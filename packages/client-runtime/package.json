@@ -391,6 +391,10 @@
       "types": "./src/state/usageProgress.ts",
       "default": "./src/state/usageProgress.ts"
     },
+    "./state/sidebar-visibility": {
+      "types": "./src/state/sidebarVisibility.ts",
+      "default": "./src/state/sidebarVisibility.ts"
+    },
     "./state/server": {
       "types": "./src/state/server.ts",
       "default": "./src/state/server.ts"

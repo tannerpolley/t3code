@@ -1,4 +1,5 @@
 import { indexSidebarChildren } from "@t3tools/client-runtime/state/sidebar-families";
+import { sidebarVisibility } from "@t3tools/client-runtime/state/sidebar-visibility";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import { createInboxReturnTracker } from "@t3tools/client-runtime/state/thread-inbox";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -69,6 +70,118 @@ function makeThread(
 }
 
 const NOW = "2026-06-02T00:00:00.000Z";
+
+it("keeps an open thread and pending questions and approvals from a hidden project visible", () => {
+  const hiddenProject = ProjectId.make("hidden");
+  const visibleProject = ProjectId.make("visible");
+  const thread = (title: string, overrides?: Partial<EnvironmentThreadShell>) =>
+    makeThread({ id: ThreadId.make(title), title, projectId: hiddenProject, ...overrides });
+  const threads = [
+    thread("quiet"),
+    thread("open"),
+    thread("question", { hasPendingUserInput: true, settledOverride: "settled" }),
+    thread("approval", { hasPendingApprovals: true }),
+    thread("visible", { projectId: visibleProject }),
+  ];
+  const child = (title: string) =>
+    thread(title, {
+      lineage: {
+        parentThreadId: ThreadId.make("open"),
+        rootThreadId: ThreadId.make("open"),
+        relationshipToParent: "subagent",
+      },
+    });
+  const openAgent = child("open-agent");
+  const quietAgent = child("quiet-agent");
+  const visibility = sidebarVisibility(
+    new Map([[environmentId, { ...EMPTY_SIDEBAR_LAYOUT, hiddenProjectIds: [hiddenProject] }]]),
+    [],
+  );
+  const input = {
+    threads,
+    environmentId,
+    searchQuery: "",
+    now: NOW,
+    settledLimit: 20,
+    settledShelfExpanded: false,
+    selectedThreadKey: `${environmentId}:open`,
+    sidebarProjectHidden: visibility.isProjectHidden,
+  };
+  const activeIds = (layout: ReturnType<typeof buildThreadListV2Items>) =>
+    layout.items.map((item) => item.thread.id).sort();
+
+  expect(activeIds(buildThreadListV2Items(input))).toEqual([
+    "approval",
+    "open",
+    "question",
+    "visible",
+  ]);
+  expect(
+    activeIds(
+      buildThreadListV2Items({
+        ...input,
+        projectRefs: [{ environmentId, projectId: visibleProject }],
+      }),
+    ),
+  ).toEqual(["approval", "open", "question", "visible"]);
+  expect(
+    activeIds(
+      buildThreadListV2Items({
+        ...input,
+        sidebarProjectHidden: undefined,
+        settledShelfExpanded: true,
+      }),
+    ),
+  ).toEqual(["approval", "open", "question", "quiet", "visible"]);
+
+  const layouts = new Map([
+    [
+      environmentId,
+      {
+        ...EMPTY_SIDEBAR_LAYOUT,
+        sidebarProjectSections: [
+          {
+            id: "hidden-section",
+            name: "Hidden section",
+            collapsed: false,
+            projectKeys: [hiddenProject],
+            hidden: true as const,
+          },
+        ],
+      },
+    ],
+  ]);
+  const projects = [hiddenProject, visibleProject].map((id) =>
+    makeProjectFixture({ environmentId, id, title: id }),
+  );
+  const sectionVisibility = sidebarVisibility(layouts, projects);
+  const items = buildThreadListV2ListItems({
+    items: buildThreadListV2Items({
+      ...input,
+      agentThreads: [openAgent, quietAgent],
+      openThreadKey: `${environmentId}:open-agent`,
+      sidebarProjectHidden: sectionVisibility.isProjectHidden,
+    }).items,
+    folders: {
+      children: indexSidebarChildren([openAgent, quietAgent]),
+      projects: buildHomeProjectScopes({
+        projects,
+        environmentId,
+        projectGroupingMode: "separate",
+      }),
+      layouts,
+      visibility: sectionVisibility,
+      expanded: new Map(),
+      scoped: false,
+      routeKey: `${environmentId}:open-agent`,
+      now: NOW,
+    },
+    pendingTasks: [],
+  });
+  expect(
+    items.map((item) => (item.type === "v2-thread" ? item.item.thread.id : item.type)).sort(),
+  ).toEqual(["approval", "open-agent", "question", "v2-project-folder", "visible"]);
+});
 
 describe("resolveThreadListV2SnoozeMenuSelection", () => {
   it("recomputes the environment's presets instead of using old timestamps", () => {

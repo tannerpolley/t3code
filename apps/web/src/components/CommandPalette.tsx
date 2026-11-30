@@ -64,6 +64,7 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
+  EyeOffIcon,
   ArrowLeftIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
@@ -137,6 +138,11 @@ import { desktopLocalBackendId } from "../connection/desktopLocal";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesystem";
 import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
+import {
+  sidebarVisibility,
+  sidebarVisibilityMutation,
+} from "@t3tools/client-runtime/state/sidebar-visibility";
+import { useSidebarLayout } from "../state/sidebarLayout";
 import { serverEnvironment } from "../state/server";
 import { threadEnvironment } from "../state/threads";
 import {
@@ -533,6 +539,25 @@ function OpenCommandPaletteDialog(props: {
     useHandleNewThread();
   const paletteRouteTarget = useThreadRouteTarget();
   const projects = useProjects();
+  const { byEnvironment: sidebarLayouts, change: changeSidebarLayout } = useSidebarLayout(
+    environments.flatMap(({ environmentId, serverConfig }) =>
+      serverConfig?.sidebarVisibility ? [environmentId] : [],
+    ),
+  );
+  const visibility = sidebarVisibility(
+    new Map(
+      [...sidebarLayouts].flatMap(([id, state]) =>
+        state.record ? [[id, state.record.layout] as const] : [],
+      ),
+    ),
+    projects,
+  );
+  const canChangeSidebarVisibility = (environmentId: EnvironmentId) =>
+    sidebarLayouts.get(environmentId)?.writable === true &&
+    environments.some(
+      (environment) =>
+        environment.environmentId === environmentId && environment.connection.phase === "connected",
+    );
   const referenceThreadRef =
     pathname === "/pull-requests"
       ? environments.some((environment) => environment.serverConfig !== null)
@@ -1401,6 +1426,62 @@ function OpenCommandPaletteDialog(props: {
   };
 
   const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
+
+  const visibilityIcon = <EyeOffIcon className={ITEM_ICON_CLASS} />;
+  const hideableProjects = visibility.visibleTargets.filter(
+    (item) => item.kind === "project" && canChangeSidebarVisibility(item.environmentId),
+  );
+  const recoverableItems = visibility.hiddenItems.filter((item) =>
+    canChangeSidebarVisibility(item.environmentId),
+  );
+  for (const [action, title, targets] of [
+    ["hide", gt("Hide project"), hideableProjects],
+    ["unhide", gt("Unhide"), recoverableItems],
+  ] as const) {
+    if (targets.length === 0) continue;
+    actionItems.push({
+      kind: "submenu",
+      value: `action:sidebar-${action}`,
+      title,
+      searchTerms: [title, ...targets.map((target) => target.label)],
+      icon: visibilityIcon,
+      addonIcon: visibilityIcon,
+      groups: [
+        {
+          value: `sidebar-${action}`,
+          label: title,
+          items: targets.map((target) => ({
+            kind: "action",
+            value: `sidebar-${action}:${target.id}`,
+            title: target.label,
+            description: environmentLabelById.get(target.environmentId),
+            searchTerms: [target.label],
+            icon: visibilityIcon,
+            run: async () => {
+              await changeSidebarLayout(target.environmentId, sidebarVisibilityMutation(target));
+            },
+          })),
+        },
+      ],
+    });
+  }
+  if (recoverableItems.length > 0) {
+    const title = gt("Show hidden");
+    actionItems.push({
+      kind: "action",
+      value: "action:sidebar-show-hidden",
+      title,
+      searchTerms: [title],
+      icon: visibilityIcon,
+      run: async () => {
+        await Promise.all(
+          [...new Set(recoverableItems.map((item) => item.environmentId))].map((environmentId) =>
+            changeSidebarLayout(environmentId, { type: "showHidden" }),
+          ),
+        );
+      },
+    });
+  }
 
   if (projects.length > 0) {
     const activeProjectTitle =

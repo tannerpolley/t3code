@@ -1,5 +1,7 @@
 import { projectSidebarLayoutsAtom } from "../../state/server";
 import { steadyThreadShells } from "../../state/threads";
+import { useSidebarVisibility } from "../../state/sidebarVisibility";
+import { SidebarVisibilityControls } from "./SidebarVisibilityControls";
 import { useGT, useMessages } from "gt-react-native";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { ThreadUndoNotice } from "../home/ThreadUndoNotice";
@@ -132,6 +134,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const insets = useSafeAreaInsets();
   const { fabClearance, fabSize } = useAndroidControlSizing();
   const projects = useProjects();
+  const sidebarVisibility = useSidebarVisibility(projects);
+  const visibleProjects = sidebarVisibility.visibility.visibleProjects;
+  const visibilityControls = <SidebarVisibilityControls {...sidebarVisibility} />;
+
   const threads = useAtomValue(steadyNavigationThreadShellsAtom);
   const selectedThreadKey = useSidebarRowThreadKey(props.selectedThreadKey);
   const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
@@ -182,13 +188,13 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     () =>
       buildHomeProjectScopes(
         {
-          projects,
+          projects: visibleProjects,
           environmentId: options.selectedEnvironmentId,
           projectGroupingMode: options.projectGroupingMode,
         },
         messages,
       ),
-    [projects, options.selectedEnvironmentId, options.projectGroupingMode, messages],
+    [visibleProjects, options.selectedEnvironmentId, options.projectGroupingMode, messages],
   );
   const projectFilterOptions = pickableProjectGroups(
     sortHomeProjectScopes({
@@ -276,6 +282,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     projectLayouts,
     openThreadKey: activeNewTask ? null : props.selectedThreadKey,
     threads: launchingThreads,
+    sidebarVisibility: sidebarVisibility.visibility,
     pendingTasks,
     environmentId: options.selectedEnvironmentId,
     projectRefs: selectedProjectScope === null ? null : selectedProjectScope.projectRefs,
@@ -639,6 +646,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}
                 style={styles.threadList}
+                ListFooterComponent={visibilityControls}
                 ListEmptyComponent={listEmpty}
               />
             </GestureDetector>
@@ -663,7 +671,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           overflow: "hidden",
         }}
       >
-        {listItems.length === 0 ? (
+        {listItems.length === 0 &&
+        sidebarVisibility.hiddenItems.length === 0 &&
+        sidebarVisibility.hideableItems.length === 0 ? (
           <View className="flex-1 items-center justify-center">{listEmpty}</View>
         ) : (
           <SwipeableScrollGateProvider enabled={swipeEnabled}>
@@ -693,6 +703,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}
                 style={styles.threadList}
+                ListFooterComponent={visibilityControls}
                 ListEmptyComponent={listEmpty}
               />
             </GestureDetector>

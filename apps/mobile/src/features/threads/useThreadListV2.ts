@@ -4,6 +4,7 @@ import {
   indexSidebarChildren,
   sidebarOrphanAgents,
 } from "@t3tools/client-runtime/state/sidebar-families";
+import type { sidebarVisibility } from "@t3tools/client-runtime/state/sidebar-visibility";
 import type { OlderSettledScope } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useCallback, useMemo } from "react";
@@ -55,6 +56,7 @@ export function useThreadListV2(input: {
   readonly projectSortOrder: HomeProjectSortOrder;
   readonly projectLayouts: ProjectThreadLayouts;
   readonly openThreadKey: string | null;
+  readonly sidebarVisibility?: ReturnType<typeof sidebarVisibility>;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs: LayoutInput["projectRefs"];
@@ -72,10 +74,22 @@ export function useThreadListV2(input: {
 }) {
   const { threads } = input;
   const [expanded, setExpanded] = useAtom(expandedSidebarRowsAtom);
-  const children = useMemo(() => indexSidebarChildren(input.agentThreads), [input.agentThreads]);
+  const isProjectHidden = input.sidebarVisibility?.isProjectHidden;
+  const reorderableThreads = useMemo(
+    () => (isProjectHidden ? threads.filter((thread) => !isProjectHidden(thread)) : threads),
+    [threads, isProjectHidden],
+  );
+  const visibleAgentThreads = useMemo(
+    () =>
+      isProjectHidden
+        ? input.agentThreads.filter((thread) => !isProjectHidden(thread))
+        : input.agentThreads,
+    [input.agentThreads, isProjectHidden],
+  );
+  const children = useMemo(() => indexSidebarChildren(visibleAgentThreads), [visibleAgentThreads]);
   const orphanAgents = useMemo(
-    () => sidebarOrphanAgents(input.agentThreads, children),
-    [input.agentThreads, children],
+    () => sidebarOrphanAgents(visibleAgentThreads, children),
+    [visibleAgentThreads, children],
   );
   const projects = useMemo(() => {
     const projectKeys =
@@ -111,12 +125,12 @@ export function useThreadListV2(input: {
   const moveAvailability = useMemo(
     () =>
       computeThreadMoveAvailability({
-        allThreads: threads,
+        allThreads: reorderableThreads,
         section: "pinned",
         pendingOrder: input.pendingOrder,
         reorderableEnvironmentIds: input.pinReorderEnvironmentIds,
         ordered: getThreadListV2OrderedSection({
-          threads,
+          threads: reorderableThreads,
           section: "pinned",
           pendingOrder: input.pendingOrder,
           now: layoutTime,
@@ -126,7 +140,7 @@ export function useThreadListV2(input: {
         }),
       }),
     [
-      threads,
+      reorderableThreads,
       input.pendingOrder,
       input.pinReorderEnvironmentIds,
       layoutTime,
@@ -136,15 +150,19 @@ export function useThreadListV2(input: {
     ],
   );
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
-  const scopes = useMemo(
-    () =>
-      olderSettledScopes({
-        environmentId: input.environmentId,
-        projectRefs: input.projectRefs,
-        settlementEnvironmentIds: input.settlementEnvironmentIds,
-      }),
-    [input.environmentId, input.projectRefs, input.settlementEnvironmentIds],
-  );
+  const scopes = useMemo(() => {
+    const scopes = olderSettledScopes({
+      environmentId: input.environmentId,
+      projectRefs: input.projectRefs,
+      settlementEnvironmentIds: input.settlementEnvironmentIds,
+    });
+    return input.sidebarVisibility?.visibleSettledScopes(scopes) ?? scopes;
+  }, [
+    input.environmentId,
+    input.projectRefs,
+    input.settlementEnvironmentIds,
+    input.sidebarVisibility,
+  ]);
   const olderSettledShelf = useOlderSettledShelf({
     scopes,
     expanded: true,
@@ -156,9 +174,11 @@ export function useThreadListV2(input: {
     () =>
       buildThreadListV2Items({
         pendingOrder: input.pendingOrder,
-        threads: threads.filter((thread) => thread.archivedAt === null),
+        threads,
+        agentThreads: input.agentThreads,
         environmentId: input.environmentId,
         projectRefs: input.projectRefs,
+        sidebarProjectHidden: isProjectHidden,
         searchQuery: input.searchQuery,
         matchedThreadKeys: new Set(input.searchMatches.keys()),
         settlementEnvironmentIds: input.settlementEnvironmentIds,
@@ -167,6 +187,7 @@ export function useThreadListV2(input: {
         now: layoutTime,
         snoozedShelfExpanded: true,
         settledShelfExpanded: true,
+        openThreadKey: input.openThreadKey,
         selectedThreadKey: input.selectedThreadKey,
         isListedSettled: isListed,
         unloadedSettledCount: unloadedCount(
@@ -184,14 +205,17 @@ export function useThreadListV2(input: {
     [
       input.pendingOrder,
       threads,
+      input.agentThreads,
       input.environmentId,
       input.projectRefs,
+      isProjectHidden,
       input.searchQuery,
       input.searchMatches,
       input.settlementEnvironmentIds,
       input.snoozeEnvironmentIds,
       input.queuedThreadKeys,
       layoutTime,
+      input.openThreadKey,
       input.selectedThreadKey,
       isListed,
       unloadedCount,
@@ -229,6 +253,7 @@ export function useThreadListV2(input: {
                 orphanAgents,
                 projects,
                 layouts: input.projectLayouts,
+                visibility: input.sidebarVisibility,
                 environmentId: input.environmentId,
                 expanded,
                 scoped: input.projectRefs != null,
@@ -250,6 +275,7 @@ export function useThreadListV2(input: {
       orphanAgents,
       projects,
       input.projectLayouts,
+      input.sidebarVisibility,
       input.environmentId,
       expanded,
       input.projectRefs,

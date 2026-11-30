@@ -9,6 +9,10 @@ import {
   type SidebarAgentRole,
   type SidebarAgentState,
 } from "@t3tools/client-runtime/state/sidebar-families";
+import {
+  keepSidebarThreadVisible,
+  type sidebarVisibility,
+} from "@t3tools/client-runtime/state/sidebar-visibility";
 import { msg } from "gt-react-native";
 import {
   canSnooze,
@@ -670,6 +674,7 @@ export function buildThreadListV2ListItems(input: {
     readonly orphanAgents?: readonly EnvironmentThreadShell[];
     readonly projects: readonly HomeProjectScope[];
     readonly layouts: ProjectThreadLayouts;
+    readonly visibility?: ReturnType<typeof sidebarVisibility> | undefined;
     readonly environmentId?: EnvironmentId | null;
     readonly expanded: ReadonlyMap<string, boolean>;
     readonly scoped: boolean;
@@ -754,6 +759,7 @@ export function buildThreadListV2ListItems(input: {
         ),
       );
     const threadKey = (thread: EnvironmentThreadShell) => `${thread.environmentId}:${thread.id}`;
+    const hiddenRows = input.items.filter((row) => folders.visibility?.isProjectHidden(row.thread));
     const pinnedKeys = new Set(
       input.items.filter((row) => row.pinned).map((row) => threadKey(row.thread)),
     );
@@ -772,7 +778,11 @@ export function buildThreadListV2ListItems(input: {
       groups,
       [
         ...input.items.flatMap((row) =>
-          row.pinned || orphanKeys.has(threadKey(row.thread)) ? [] : [row.thread],
+          row.pinned ||
+          orphanKeys.has(threadKey(row.thread)) ||
+          folders.visibility?.isProjectHidden(row.thread)
+            ? []
+            : [row.thread],
         ),
         ...orphanAgents,
       ],
@@ -836,6 +846,9 @@ export function buildThreadListV2ListItems(input: {
         );
       }
     };
+    for (const row of hiddenRows) {
+      renderFamily(families.get(threadKey(row.thread)) ?? [], 0, false);
+    }
     for (const row of input.items) {
       if (row.pinned) renderFamily(families.get(threadKey(row.thread)) ?? [], 0);
     }
@@ -849,6 +862,7 @@ export function buildThreadListV2ListItems(input: {
       sectionLayouts,
       collapsedById,
       folders.scoped,
+      folders.visibility,
     )) {
       const { depth } = row;
       if (row.kind === "section") {
@@ -982,6 +996,7 @@ function sortSettledThreadsReusingLast(
 export function buildThreadListV2Items(input: {
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly agentThreads?: ReadonlyArray<EnvironmentThreadShell>;
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs?: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
@@ -999,7 +1014,11 @@ export function buildThreadListV2Items(input: {
   readonly inboxReturnAt?: (thread: EnvironmentThreadShell) => number | undefined;
   readonly snoozedShelfExpanded?: boolean;
   readonly settledShelfExpanded?: boolean;
+  readonly openThreadKey?: string | null;
   readonly selectedThreadKey?: string | null;
+  readonly sidebarProjectHidden?:
+    | ReturnType<typeof sidebarVisibility>["isProjectHidden"]
+    | undefined;
   readonly queuedThreadKeys?: ReadonlySet<string>;
   /** Whether the shelf may list a settled row yet; older settled rows load in pages. */
   readonly isListedSettled?: (thread: EnvironmentThreadShell) => boolean;
@@ -1014,6 +1033,9 @@ export function buildThreadListV2Items(input: {
           input.pendingOrder,
           getThreadListV2OrderedSection({
             ...input,
+            threads: input.sidebarProjectHidden
+              ? input.threads.filter((thread) => !input.sidebarProjectHidden?.(thread))
+              : input.threads,
             section: input.pendingOrder.section,
             pendingOrder: null,
           }),
@@ -1032,13 +1054,39 @@ export function buildThreadListV2Items(input: {
   const snoozed: EnvironmentThreadShell[] = [];
   let nextSnoozeWakeAt: string | null = null;
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
-  const listedThreads = input.threads.filter(
-    (thread) =>
-      thread.archivedAt === null &&
-      isListedThreadLineage(thread.lineage) &&
+  const threadKey = (thread: EnvironmentThreadShell) => `${thread.environmentId}:${thread.id}`;
+  const isSelectable = (thread: EnvironmentThreadShell) =>
+    thread.archivedAt === null && !thread.lineage.sideChat && !thread.lineage.workflowStep;
+  const isOpenThread = (thread: EnvironmentThreadShell) =>
+    threadKey(thread) === input.openThreadKey && isSelectable(thread);
+  const openSidebarThreadKey =
+    input.sidebarProjectHidden &&
+    input.openThreadKey != null &&
+    (input.threads.some(isOpenThread) || input.agentThreads?.some(isOpenThread))
+      ? input.openThreadKey
+      : input.selectedThreadKey;
+  const keepHiddenThread = (thread: EnvironmentThreadShell) =>
+    isSelectable(thread) &&
+    keepSidebarThreadVisible(thread, threadKey(thread) === openSidebarThreadKey);
+  const listedThreads = input.threads.filter((thread) => {
+    if (input.sidebarProjectHidden?.(thread)) return keepHiddenThread(thread);
+    if (thread.archivedAt !== null || !isListedThreadLineage(thread.lineage)) return false;
+    return (
       (input.environmentId === null || thread.environmentId === input.environmentId) &&
-      (projectKeys === null || projectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
-  );
+      (projectKeys === null || projectKeys.has(`${thread.environmentId}:${thread.projectId}`))
+    );
+  });
+  if (input.sidebarProjectHidden && input.agentThreads) {
+    const listedKeys = new Set(listedThreads.map(threadKey));
+    for (const thread of input.agentThreads) {
+      if (
+        !listedKeys.has(threadKey(thread)) &&
+        input.sidebarProjectHidden(thread) &&
+        keepHiddenThread(thread)
+      )
+        listedThreads.push(thread);
+    }
+  }
   // The same matches as the command palette, typo fallback included. Only
   // listed threads are ranked: a hidden exact match must not turn typos off.
   const rankedMatches =
@@ -1062,6 +1110,10 @@ export function buildThreadListV2Items(input: {
       });
       if (input.matchedThreadKeys?.has(key) !== true) continue;
       contentOnlyThreadKeys.add(key);
+    }
+    if (input.sidebarProjectHidden?.(thread)) {
+      active.push(thread);
+      continue;
     }
     const supportsSettlement = input.settlementEnvironmentIds?.has(thread.environmentId) ?? true;
     const supportsSnooze = input.snoozeEnvironmentIds?.has(thread.environmentId) ?? true;

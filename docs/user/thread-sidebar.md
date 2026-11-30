@@ -171,6 +171,22 @@ Pinned threads stay above the folders.
 Tap or click a folder to open or close it. A closed folder can show how many threads are working,
 waiting on you, or failed. Use the button next to the project name to start a thread in that project.
 
+### Hide projects and sections
+
+On web and desktop, open a project folder's or custom section's menu and choose
+**Hide**. On mobile, open **Sidebar options** (…) at the bottom of the thread
+list, choose a project or section, then tap **Hide**.
+
+Open **Hidden (N)** at the bottom of the sidebar and choose **Unhide** for the
+item you want back. A project in a hidden section returns with the section if
+you haven’t also hidden the project. Choose **Sidebar options** (…) → **Show hidden**
+to restore every hidden item. The command palette also offers **Hide project**,
+**Unhide**, and **Show hidden**.
+
+Visibility follows the server across your devices. An open thread and threads
+waiting for your input or approval still appear. Running agents and phone
+alerts continue as usual.
+
 ## Settle finished work
 
 Choose **Settle thread** from its menu to move finished work out of the active list

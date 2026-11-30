@@ -94,7 +94,44 @@ function applyMutation(layout: SidebarLayout, mutation: SidebarLayoutMutation): 
       };
     case "placeThreads":
       return { ...layout, threadRanks: { ...layout.threadRanks, ...mutation.ranks } };
+    case "hideProjects": {
+      const ids = new Set(layout.hiddenProjectIds);
+      for (const id of mutation.projectIds) {
+        if (mutation.hidden) ids.add(id);
+        else ids.delete(id);
+      }
+      const next = { ...layout };
+      if (ids.size > 0) next.hiddenProjectIds = [...ids];
+      else delete next.hiddenProjectIds;
+      return next;
+    }
+    case "hideSection":
+      return {
+        ...layout,
+        sidebarProjectSections: sections.map((section) =>
+          section.id === mutation.sectionId ? setSectionHidden(section, mutation.hidden) : section,
+        ),
+      };
+    case "showHidden": {
+      const next = {
+        ...layout,
+        sidebarProjectSections: sections.map((section) => setSectionHidden(section, false)),
+      };
+      delete next.hiddenProjectIds;
+      return next;
+    }
   }
+}
+
+function setSectionHidden(
+  section: SidebarLayout["sidebarProjectSections"][number],
+  hidden: boolean,
+) {
+  if (hidden) return { ...section, hidden: true as const };
+  if (!section.hidden) return section;
+  const next = { ...section };
+  delete next.hidden;
+  return next;
 }
 
 export class SidebarLayoutService extends Context.Service<
@@ -148,7 +185,11 @@ const make = Effect.gen(function* () {
       ) {
         return yield* new SidebarLayoutError({ reason: "missing-section" });
       }
-      if ("projectIds" in mutation && mutation.projectIds !== undefined) {
+      if (
+        "projectIds" in mutation &&
+        mutation.projectIds !== undefined &&
+        (mutation.type !== "hideProjects" || mutation.hidden)
+      ) {
         const ids = [...new Set(mutation.projectIds)];
         const rows = yield* sql<{ project_id: string }>`
         SELECT project_id FROM projection_projects

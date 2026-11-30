@@ -268,6 +268,12 @@ import {
 } from "./ui/combobox";
 import { SidebarContent, SidebarGroup, useSidebar } from "./ui/sidebar";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
+import {
+  keepSidebarThreadVisible,
+  sidebarVisibility,
+  sidebarVisibilityMutation,
+} from "@t3tools/client-runtime/state/sidebar-visibility";
+import { HiddenSidebarItems } from "./sidebar/SidebarVisibilityMenu";
 import { useSidebarLayout } from "../state/sidebarLayout";
 import {
   projectThreadPlacement,
@@ -472,6 +478,8 @@ function useSidebarThreads(input: {
   readonly threads: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly routeThreadKey: string | null;
+  readonly hiddenThreadExceptions: readonly EnvironmentThreadShell[];
+  readonly visibility: ReturnType<typeof sidebarVisibility>;
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
   // Set in project mode: the project groups to fold threads into, in order.
@@ -492,6 +500,8 @@ function useSidebarThreads(input: {
     threads,
     delegatedUnderParent,
     routeThreadKey,
+    hiddenThreadExceptions,
+    visibility,
     routeRowThreadKey,
     departingThreadKey,
     folderGroups,
@@ -555,7 +565,9 @@ function useSidebarThreads(input: {
     partition;
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
-    scopes: olderSettledScopes([...serverConfigs.keys()], scopedProjectKeys),
+    scopes: visibility.visibleSettledScopes(
+      olderSettledScopes([...serverConfigs.keys()], scopedProjectKeys),
+    ),
     expanded: settledShelfExpanded || folderGroups !== null,
     visibleCount: settledVisibleCount,
   });
@@ -648,8 +660,10 @@ function useSidebarThreads(input: {
           projectLayouts,
           collapseOverrides,
           scopedProjectKeys !== null,
+          visibility,
         );
   const orderedThreads = [
+    ...hiddenThreadExceptions,
     ...pinnedThreads,
     ...(projectRows === null
       ? [
@@ -703,6 +717,7 @@ function useSidebarThreads(input: {
     projectRows === null
       ? orderedThreads.map(threadShellKey)
       : [
+          ...hiddenThreadExceptions.map(threadShellKey),
           ...pinnedThreads.map(threadShellKey),
           ...projectRows.flatMap((row) =>
             row.kind === "folder"
@@ -1210,6 +1225,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
   const [searchHighlightKey, setSearchHighlightKey] = useState<string | null>(null);
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
+  const { byEnvironment: layoutStates, change: changeLayout } = useSidebarLayout(
+    [...serverConfigs].flatMap(([id, config]) =>
+      config.sidebarVisibility || (boringSidebarEnabled && config.sidebarProjectPlacement)
+        ? [id]
+        : [],
+    ),
+  );
+  const projectLayouts: Layouts = new Map(
+    [...layoutStates].flatMap(([id, state]) =>
+      state.record ? [[id, state.record.layout] as const] : [],
+    ),
+  );
+  const visibility = sidebarVisibility(projectLayouts, projects);
+  const sidebarProjectGroups = projectGroups.filter(
+    (group) => !group.memberProjectRefs.every(visibility.isProjectHidden),
+  );
+  const sidebarProjectGroupKeys = new Set(sidebarProjectGroups.map((group) => group.projectKey));
+
   const queuePendingFileDrop = useSidebarPendingFileDropStore((s) => s.queuePendingFileDrop);
   const clearPendingFileDrop = useSidebarPendingFileDropStore((s) => s.clearPendingFileDrop);
   const [renamingThreadRef, setRenamingThreadRef] = useState<ScopedThreadRef | null>(null);
@@ -1268,12 +1301,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // A scope whose project is gone reads as all projects once every snapshot has
   // loaded. The stored keys are left alone, so the scope returns with its project.
   // An archived project's scope reads as all projects, matching the menu.
-  const scopeGroups = pickableProjectGroups(projectGroups);
+  const scopeGroups = pickableProjectGroups(sidebarProjectGroups);
   const archivedProjectKeys = new Set(
     projectGroups.filter((project) => project.archived).map((project) => project.projectKey),
   );
   const chosenProjectScopeKeys = resolveSidebarProjectScopeKeys({
-    groups: projectGroups,
+    groups: sidebarProjectGroups,
     keys: persistedProjectScopeKeys,
     settings: projectGroupingSettings,
     canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
@@ -1355,7 +1388,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   // Pinning from a row keeps rows in place while the menu is open.
   const projectScopeItems = useOrderWhileOpen(
-    lookupProjectScopeItems,
+    lookupProjectScopeItems.filter(
+      (item) => !projectGroupByScopeKey.has(item.value) || sidebarProjectGroupKeys.has(item.value),
+    ),
     (item) => item.value,
     projectScopeMenuState.open,
   );
@@ -1385,7 +1420,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const visibleDraftSessionCount = useComposerDraftStore((store) => {
     let count = 0;
     for (const [draftKey, session] of Object.entries(store.draftThreadsByThreadKey)) {
-      if (session.promotedTo != null) {
+      if (
+        session.promotedTo != null ||
+        (draftKey !== routeDraftIdForRows && visibility.isProjectHidden(session))
+      ) {
         continue;
       }
       if (
@@ -1452,16 +1490,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const target = entry?.targetProject ?? group;
     void handleNewThread(scopeProjectRef(target.environmentId, target.id));
   });
-  const { byEnvironment: layoutStates, change: changeLayout } = useSidebarLayout(
-    boringSidebarEnabled
-      ? [...serverConfigs].flatMap(([id, config]) => (config.sidebarProjectPlacement ? [id] : []))
-      : [],
-  );
-  const projectLayouts: Layouts = new Map(
-    [...layoutStates].flatMap(([id, state]) =>
-      state.record ? [[id, state.record.layout] as const] : [],
-    ),
-  );
   const [collapseOverrides, setCollapseOverrides] = useState<ReadonlyMap<string, boolean>>(
     () => new Map(),
   );
@@ -1485,6 +1513,43 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const canWriteLayout = (environmentId: EnvironmentId) =>
     writableLayouts.some((state) => state.environmentId === environmentId);
+
+  const canChangeVisibility = (environmentId: EnvironmentId) =>
+    canWriteLayout(environmentId) && serverConfigs.get(environmentId)?.sidebarVisibility === true;
+  const showHidden = useStableCallback(() => {
+    const environmentIds = new Set(visibility.hiddenItems.map((item) => item.environmentId));
+    for (const environmentId of environmentIds) {
+      if (canChangeVisibility(environmentId)) {
+        void changeLayout(environmentId, { type: "showHidden" });
+      }
+    }
+  });
+  const hiddenItems = visibility.hiddenItems.map((item) => ({
+    id: item.id,
+    label: item.label,
+    environmentLabel:
+      projectLayouts.size > 1 ? (environmentLabelById.get(item.environmentId) ?? "") : "",
+    disabled: !canChangeVisibility(item.environmentId),
+    unhide: () => void changeLayout(item.environmentId, sidebarVisibilityMutation(item)),
+  }));
+  const openSidebarThreadKey = listedThreads.some(
+    (thread) =>
+      threadShellKey(thread) === routeThreadKey &&
+      !thread.lineage.sideChat &&
+      !thread.lineage.workflowStep,
+  )
+    ? routeThreadKey
+    : routeAncestorKey;
+  const hiddenThreadExceptions = listedThreads.filter(
+    (thread) =>
+      visibility.isProjectHidden(thread) &&
+      !thread.archivedAt &&
+      !thread.lineage.sideChat &&
+      !thread.lineage.workflowStep &&
+      keepSidebarThreadVisible(thread, threadShellKey(thread) === openSidebarThreadKey),
+  );
+  const hiddenExceptionKeys = new Set(hiddenThreadExceptions.map(threadShellKey));
+  const sidebarThreads = listedThreads.filter((thread) => !visibility.isProjectHidden(thread));
 
   const handleProjectFolderContextMenu = useStableCallback(
     (
@@ -1522,7 +1587,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           const names = new Map(
             record.layout.sidebarProjectSections.map((section) => [section.id, section.name]),
           );
-          const sections = record.layout.sidebarProjectSections.map((section) => {
+          const visibleSections = record.layout.sidebarProjectSections.filter(
+            (section) => !visibility.isSectionHidden(environmentId, section.id),
+          );
+          const sections = visibleSections.map((section) => {
             const id = `section-move:${environmentId}:${section.id}`;
             placementActions.set(
               id,
@@ -1565,6 +1633,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             },
           ];
         });
+        const hideEnvironments = [
+          ...new Set(group.memberProjectRefs.map((ref) => ref.environmentId)),
+        ];
+        const canHide = hideEnvironments.every(canChangeVisibility);
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             [
@@ -1573,6 +1645,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 ? [{ id: "repo-issue-board", label: gt("Open repository issue board") }]
                 : []),
               ...moveMenus,
+              ...(canHide ? [{ id: "hide-project", label: gt("Hide") }] : []),
               { id: "copy-path", label: gt("Copy path") },
               ...(canPinProject(group)
                 ? [
@@ -1590,6 +1663,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (clicked._tag === "Failure") return;
         if (clicked.value !== null) placementActions.get(clicked.value)?.();
         switch (clicked.value) {
+          case "hide-project":
+            for (const environmentId of hideEnvironments) {
+              void changeLayout(environmentId, {
+                type: "hideProjects",
+                projectIds: sectionProjectIds(group, environmentId),
+                hidden: true,
+              });
+            }
+            return;
           case "new-thread":
             startThreadInProjectFolder(group);
             return;
@@ -1670,7 +1752,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads: listedThreads,
+    threads: sidebarThreads,
+    hiddenThreadExceptions,
+    visibility,
     delegatedUnderParent,
     routeThreadKey,
     routeRowThreadKey: routeAncestorKey,
@@ -1704,7 +1788,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     folderGroups: boringSidebarEnabled
       ? scopedProjectGroups.length === 0
         ? // An archived project keeps a folder for its active threads, below the rest.
-          [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
+          [...scopeGroups, ...sidebarProjectGroups.filter((project) => project.archived)]
         : scopedProjectGroups
       : null,
     keepEmptyFolders: (group) =>
@@ -1751,6 +1835,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       api.contextMenu.show(
         [
           { id: "rename", label: gt("Rename section") },
+          ...(canChangeVisibility(environmentId) ? [{ id: "hide", label: gt("Hide") }] : []),
           { id: "delete", label: gt("Delete section"), destructive: true },
         ],
         position,
@@ -1758,6 +1843,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ),
     );
     if (clicked._tag === "Failure") return;
+    if (clicked.value === "hide")
+      void changeLayout(environmentId, { type: "hideSection", sectionId, hidden: true });
     if (clicked.value === "rename") setSectionNameDialog({ environmentId, sectionId, name });
     if (clicked.value === "delete") void changeLayout(environmentId, { type: "delete", sectionId });
   };
@@ -1848,6 +1935,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     scopedProjectKeys,
     routeDraftIdForRows,
     draftTerminalLabels,
+    visibility.isProjectHidden,
   );
   // Draft rows sit above the threads, so jumps and traversal reach them first.
   // Search hides them, so they drop out while it is open.
@@ -2399,6 +2487,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
     if (
       !hasProjectFolders &&
+      hiddenThreadExceptions.length === 0 &&
       pinnedThreads.length +
         activeThreads.length +
         workingThreads.length +
@@ -2408,7 +2497,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) {
       return [];
     }
-    const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
+    const items: SidebarListItem[] = [
+      ...rowsOf(hiddenThreadExceptions, "active"),
+      { kind: "marker", marker: "pinned-header" },
+    ];
     const pinnedRows = rowsOf(pinnedThreads, "pinned");
     items.push(...pinnedRows);
     items.push({ kind: "marker", marker: "pinned-divider" });
@@ -3774,6 +3866,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               searchResultCount={threadSearchResults.length}
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
+              {...(writableLayouts.some(({ environmentId }) => canChangeVisibility(environmentId))
+                ? {
+                    showHidden: {
+                      enabled: hiddenItems.some((item) => !item.disabled),
+                      run: showHidden,
+                    },
+                  }
+                : {})}
             />
           </SidebarGroup>
         }
@@ -3858,6 +3958,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
           {!isSearchingThreads &&
           !hasProjectFolders &&
+          hiddenThreadExceptions.length === 0 &&
           visibleDraftSessionCount === 0 &&
           pinnedThreads.length +
             activeThreads.length +
@@ -4117,7 +4218,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     for (const item of sidebarListItems) {
                       if (item.kind === "thread") {
                         // Folders draw active rows in their own place below.
-                        if (projectFolders !== null && item.section === "active") continue;
+                        if (
+                          projectFolders !== null &&
+                          item.section === "active" &&
+                          !hiddenExceptionKeys.has(item.key)
+                        )
+                          continue;
                         for (const row of familyRows.get(item.key) ?? []) {
                           items.push(renderFamilyItem(row, item.section));
                         }
@@ -4213,6 +4319,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                     tasks={tasks}
                                     now={Date.parse(snoozeNow)}
                                     collapsed={!sectionExpanded(`tasks:${folderRow}`)}
+                                    isExpanded={sectionExpanded}
                                     onToggle={toggleSection}
                                     onOpen={(task) => {
                                       const ref = scopeThreadRef(
@@ -4398,6 +4505,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             </DndContext>
           ) : null}
         </SidebarGroup>
+        {hiddenItems.length > 0 ? (
+          <SidebarGroup>
+            <HiddenSidebarItems items={hiddenItems} />
+          </SidebarGroup>
+        ) : null}
       </SidebarContent>
       <SidebarChromeFooter />
     </SidebarFolderDrop>

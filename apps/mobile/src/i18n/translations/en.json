@@ -1,4 +1,10 @@
 {
+  "7f16718015b8ca52": "Hide project {name}",
+  "f1c3053bb04a034c": "Unhide {name}",
+  "bc3c0012c667bb14": "Show hidden",
+  "bfa07604bcb1eb3d": "Hidden ({count})",
+  "55556e217edef043": "Sidebar options",
+  "8606270b82d0c05a": "{name} on {environment}",
   "4bcfa3b976a421cf": "Side chat",
   "23be753133ae6950": "Thread",
   "0001ae5846061bb6": "Thread on {machine}",

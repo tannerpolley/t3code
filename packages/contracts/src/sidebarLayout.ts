@@ -13,6 +13,7 @@ export const SidebarProjectSection = Schema.Struct({
   /** Stable environment-local project IDs, never repository grouping keys. */
   projectKeys: ForwardCompatibleArray(TrimmedNonEmptyString),
   collapsed: Schema.Boolean,
+  hidden: Schema.optionalKey(Schema.Literal(true)),
   color: Schema.optionalKey(ProjectIconColor),
   parentId: Schema.optionalKey(TrimmedNonEmptyString),
   folderIcons: Schema.optionalKey(Schema.Boolean),
@@ -42,6 +43,7 @@ export const SidebarLayout = Schema.Struct({
   projectOrder: ForwardCompatibleArray(Schema.String),
   sidebarOtherProjectsExpanded: Schema.Boolean,
   threadRanks: Schema.optionalKey(Schema.Record(ThreadId, Rank)),
+  hiddenProjectIds: Schema.optionalKey(ForwardCompatibleArray(ProjectId)),
 });
 export type SidebarLayout = typeof SidebarLayout.Type;
 export const EMPTY_SIDEBAR_LAYOUT: SidebarLayout = {
@@ -68,6 +70,9 @@ export const SidebarLayoutMutation = Schema.Union([
   Schema.Struct({ type: Schema.Literal("move"), sectionId: Schema.NullOr(sectionId), projectIds }),
   Schema.Struct({ type: Schema.Literal("expandProjects"), projectIds, expanded: Schema.Boolean }),
   Schema.Struct({ type: Schema.Literal("placeThreads"), ranks: Schema.Record(ThreadId, Rank) }),
+  Schema.Struct({ type: Schema.Literal("hideProjects"), projectIds, hidden: Schema.Boolean }),
+  Schema.Struct({ type: Schema.Literal("hideSection"), sectionId, hidden: Schema.Boolean }),
+  Schema.Struct({ type: Schema.Literal("showHidden") }),
 ]);
 export type SidebarLayoutMutation = typeof SidebarLayoutMutation.Type;
 
