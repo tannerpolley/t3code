@@ -9,6 +9,7 @@ The fork is upstream `pingdotgg/main` plus a short keep list. It was rebuilt fro
 - Codex Default speed (`codexDefaultSpeed`).
 - Automatic redemption of expiring credits (`autoUseExpiringResetCredits`).
 - The Linux AppImage build and staged install (`apps/desktop/src/updates/ForkStagedUpdates.ts`).
+- The desktop tray keeps the app running when the main window closes on Linux with a supported tray host and on Windows (`apps/desktop/src/app/DesktopTray.ts`).
 - The GitHub issue pipeline Workflow ([docs/user/workflows.md](../user/workflows.md#run-the-forks-github-issue-pipeline)).
 
 Mobile runs the fork through its own Android app; see [Android app](#android-app).
