@@ -25,12 +25,14 @@ export function SidebarRunningCount(props: {
   return (
     <span className={cn("inline-flex shrink-0 items-center gap-1 tabular-nums", props.className)}>
       {props.label && <span className="sr-only">{props.label}</span>}
-      <SidebarWorkingSpinner
-        className={cn(
-          "size-3.5",
-          props.kind === "agent" ? "text-info-foreground" : "text-sidebar-muted-foreground",
-        )}
-      />
+      {props.count > 0 && (
+        <SidebarWorkingSpinner
+          className={cn(
+            "size-3.5",
+            props.kind === "agent" ? "text-info-foreground" : "text-sidebar-muted-foreground",
+          )}
+        />
+      )}
       <span aria-hidden>{props.count}</span>
     </span>
   );

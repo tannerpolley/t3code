@@ -30,6 +30,7 @@ import {
   DialogTitle,
 } from "../../../components/ui/dialog";
 import { Input } from "../../../components/ui/input";
+import { SidebarGroup } from "../../../components/ui/sidebar";
 import { SidebarCollapsibleSection } from "./SidebarCollapsibleSection";
 import { SidebarRunningCount } from "../../../components/sidebar/SidebarRunningCount";
 
@@ -126,6 +127,30 @@ export function useSidebarAgentStateSummary(
     }),
   );
   return formatSidebarAgentStates(counts, messages, short);
+}
+
+export function SidebarRunningTotal({ threads }: { threads: readonly EnvironmentThreadShell[] }) {
+  const gt = useGT();
+  const { working } = useSidebarAgentStateSummary(
+    threads.filter(
+      (thread) => !thread.archivedAt && !thread.lineage.sideChat && !thread.lineage.workflowStep,
+    ),
+  );
+  const count = working?.count ?? 0;
+  const label = gt("{count, plural, one {{count} running agent} other {{count} running agents}}", {
+    count,
+  });
+  return (
+    <SidebarGroup className="shrink-0">
+      <div role="status" className="flex justify-end pe-(--sidebar-row-content-inset)">
+        <SidebarStateSummary
+          working={{ count, label }}
+          details=""
+          className="me-5.5 text-xs text-sidebar-muted-foreground"
+        />
+      </div>
+    </SidebarGroup>
+  );
 }
 
 export const SidebarAgentSectionHeader = memo(function SidebarAgentSectionHeader(props: {
