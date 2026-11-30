@@ -3064,13 +3064,23 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     ),
   );
 
-  it.effect.each(["orchestrator", "review"] as const)(
-    "applies the %s preset to Codex child start and resume",
-    (delegatedRole) =>
+  it.effect.each([
+    { delegatedRole: "orchestrator", contextWindow: "872000", contextWindowTokens: 872_000 },
+    { delegatedRole: "review", contextWindow: undefined, contextWindowTokens: undefined },
+    { delegatedRole: "review", contextWindow: "default", contextWindowTokens: undefined },
+  ] as const)(
+    "applies the $delegatedRole preset and context window $contextWindow to Codex child start and resume",
+    ({ delegatedRole, contextWindow, contextWindowTokens }) =>
       Effect.gen(function* () {
-        const scenario = `delegated-thread-${delegatedRole}`;
+        const scenario = `delegated-thread-${delegatedRole}-${contextWindow}`;
         const childNativeId = "delegated-child-thread";
         const config = CodexAdapterV2.CODEX_THREAD_CONFIG;
+        const modelSelection = {
+          ...CODEX_TEST_MODEL_SELECTION,
+          ...(contextWindow === undefined
+            ? {}
+            : { options: [{ id: "contextWindow", value: contextWindow }] }),
+        };
         const leafConfig = {
           "features.apps": false,
           "features.multi_agent": false,
@@ -3095,8 +3105,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         const harness = yield* makeCodexReplayHarness(
           makeCodexReplayTranscript({
             scenario,
-            // The captured configs own the role assertions, so replay can reach both requests.
-            metadata: { recorderThreadConfigKeys: Object.keys(leafConfig) },
+            metadata: {
+              recorderThreadConfigKeys: [...Object.keys(leafConfig), "model_context_window"],
+            },
             entries: [
               ...preamble,
               {
@@ -3155,10 +3166,10 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         const providerThread = yield* harness.runtime.ensureThread({
           threadId,
           delegatedRole,
-          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          modelSelection,
           runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
         });
-        yield* harness.runtime.resumeThread({ providerThread, delegatedRole });
+        yield* harness.runtime.resumeThread({ providerThread, delegatedRole, modelSelection });
         const directMcpConfig =
           delegatedRole === "review"
             ? { url: "http://127.0.0.1:43123/mcp", enabled: false }
@@ -3168,6 +3179,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           ["thread/start", "thread/start", "thread/resume"],
         );
         for (const { method, config } of requests.slice(1)) {
+          if (contextWindowTokens === undefined) {
+            assert.notProperty(config, "model_context_window", method);
+          } else {
+            assert.strictEqual(config.model_context_window, contextWindowTokens, method);
+          }
           const directMcp = config["mcp_servers.t3-code-direct"];
           assert.deepInclude(directMcp, directMcpConfig);
           if (delegatedRole === "review") {
