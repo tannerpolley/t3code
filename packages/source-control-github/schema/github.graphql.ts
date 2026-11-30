@@ -156,6 +156,15 @@ export const MilestoneState = Schema.Literals(["CLOSED", "OPEN"])
 export type MilestoneState = typeof MilestoneState.Type
 
 /**
+ * Possible directions in which to order a list of items when provided an `orderBy` argument.
+ *
+ * - `ASC`: Specifies an ascending order for a given `orderBy` argument.
+ * - `DESC`: Specifies a descending order for a given `orderBy` argument.
+ */
+export const OrderDirection = Schema.Literals(["ASC", "DESC"])
+export type OrderDirection = typeof OrderDirection.Type
+
+/**
  * The type of a project field.
  *
  * - `ASSIGNEES`: Assignees

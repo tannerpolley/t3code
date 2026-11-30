@@ -51,6 +51,7 @@ import {
   FileDiff,
   Files,
   Globe2,
+  KanbanIcon,
   MessagesSquare,
   Plus,
   TerminalSquare,
@@ -73,7 +74,7 @@ import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
 import type { RightPanelSurface } from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
-import { IssueGlyph, issueStatePresentation } from "~/components/issue/issuePresentation";
+import { issueStatePresentation } from "~/components/issue/issuePresentation";
 import { issueEnvironment } from "~/state/issues";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
 import { readLocalApi } from "~/localApi";
@@ -426,8 +427,8 @@ function RightPanelEmptyState(props: {
     ...(props.onAddIssues
       ? [
           {
-            label: msg("Issues"),
-            icon: IssueGlyph.issue,
+            label: msg("Projects"),
+            icon: KanbanIcon,
             shortcut: "I",
             available: true,
             disabledReason: "",
@@ -647,7 +648,7 @@ function surfaceTitle(
     case "pull-requests":
       return resolve(msg("Linked items"));
     case "issues":
-      return resolve(msg("Issues"));
+      return resolve(msg("Projects"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -752,7 +753,7 @@ function SurfaceIcon({
     case "pull-requests":
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
     case "issues":
-      return <IssueGlyph.issue className="size-3 shrink-0" />;
+      return <KanbanIcon className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -1259,8 +1260,8 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
     ...(props.onAddIssues
       ? [
           {
-            label: msg("Issues"),
-            icon: IssueGlyph.issue,
+            label: msg("Projects"),
+            icon: KanbanIcon,
             shortcut: "I",
             available: true,
             disabledReason: "",

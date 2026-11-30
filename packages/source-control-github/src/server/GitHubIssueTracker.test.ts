@@ -1013,6 +1013,10 @@ describe("Dispatch Projects", () => {
                   __typename: "Issue",
                   number: 42,
                   state: "OPEN",
+                  createdAt: "2026-11-24T00:00:00Z",
+                  updatedAt: "2026-11-25T00:00:00Z",
+                  closedAt: null,
+                  parent: { number: 40, url: "https://github.com/acme/web/issues/40" },
                   title: "Move this card",
                   url: "https://github.com/acme/web/issues/42",
                   repository: { nameWithOwner: "acme/web" },
@@ -1059,7 +1063,27 @@ describe("Dispatch Projects", () => {
                                   ],
                                 },
                                 views: {
-                                  nodes: [{ id: "view", name: "My work", filter: "assignee:@me" }],
+                                  nodes: [
+                                    {
+                                      id: "view",
+                                      name: "My work",
+                                      filter: "assignee:@me",
+                                      fields: { nodes: [null, dispatchStatus.field] },
+                                      groupByFields: { nodes: [dispatchStatus.field] },
+                                      verticalGroupByFields: {
+                                        nodes: [{ __typename: "ProjectV2Field", id: "SIZE" }],
+                                      },
+                                      sortByFields: {
+                                        nodes: [
+                                          {
+                                            direction: "DESC",
+                                            field: { __typename: "ProjectV2Field", id: "PRIORITY" },
+                                          },
+                                          { direction: "ASC", field: dispatchStatus.field },
+                                        ],
+                                      },
+                                    },
+                                  ],
                                 },
                               }
                             : {}),
@@ -1100,11 +1124,27 @@ describe("Dispatch Projects", () => {
           board: {
             cost: 4,
             viewer: "octocat",
-            views: [{ name: "My work", filter: "assignee:@me" }],
+            views: [
+              {
+                name: "My work",
+                filter: "assignee:@me",
+                settings: {
+                  fields: ["FIELD_1"],
+                  columnBy: "FIELD_1",
+                  swimlanes: "SIZE",
+                  sortBy: [
+                    { field: "PRIORITY", descending: true },
+                    { field: "FIELD_1", descending: false },
+                  ],
+                },
+              },
+            ],
             items: [
               {
                 id: "CARD_42",
                 issueType: "Task",
+                createdAt: "2026-11-24T00:00:00Z",
+                parentIssue: { number: 40 },
                 subIssues: { total: 4, completed: 1 },
                 pullRequest: { checks: "SUCCESS" },
                 fields: [{ fieldId: "FIELD_1", values: ["backlog"] }],
@@ -1312,6 +1352,10 @@ describe("Dispatch Projects", () => {
                                 number: 42,
                                 state: "OPEN",
                                 title: "Already seeded",
+                                createdAt: "2026-11-26T00:00:00Z",
+                                updatedAt: "2026-11-26T00:00:00Z",
+                                closedAt: null,
+                                parent: null,
                                 url: issueUrl,
                                 repository: { nameWithOwner: "acme/web" },
                                 author: null,

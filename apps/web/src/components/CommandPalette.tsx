@@ -92,6 +92,7 @@ import {
   TextSearchIcon,
   UserPlusIcon,
   WorkflowIcon,
+  KanbanIcon,
 } from "lucide-react";
 import {
   collapseSidebarSectionsLabel,
@@ -318,7 +319,6 @@ import { buildSidebarProjectPickerEntries } from "../sidebarProjectGrouping";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { readPullRequestListPreferences } from "~/components/pullRequest/pullRequestListPreferences";
 import { readIssueListPreferences } from "~/components/issue/issueListPreferences";
-import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { repoIssueBoardBinding } from "~/state/issues";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { threadRecentUse } from "@t3tools/shared/paletteSearch";
@@ -1863,9 +1863,9 @@ function OpenCommandPaletteDialog(props: {
     actionItems.push({
       kind: "action",
       value: "action:issues",
-      searchTerms: ["issues", "issue", "bugs", "tracker", "github", "triage"],
-      title: gt("Open issues"),
-      icon: <IssueGlyph.issue className={ITEM_ICON_CLASS} />,
+      searchTerms: ["projects", "issues", "issue", "bugs", "tracker", "github", "triage"],
+      title: gt("Open Projects"),
+      icon: <KanbanIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/issues", search: readIssueListPreferences() });
       },
@@ -1889,8 +1889,8 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:repo-issue-board",
       searchTerms: ["repo", "repository", "issues", "board"],
-      title: gt("Open repository issue board"),
-      icon: <IssueGlyph.issue className={ITEM_ICON_CLASS} />,
+      title: gt("Open repository Projects board"),
+      icon: <KanbanIcon className={ITEM_ICON_CLASS} />,
       run: async () => useRightPanelStore.getState().open(panelThreadRef, "issues"),
     });
   }

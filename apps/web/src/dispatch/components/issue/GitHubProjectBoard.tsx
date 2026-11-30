@@ -14,28 +14,28 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { T, useGT } from "gt-react";
+import { T, useGT, useLocale } from "gt-react";
 import {
-  ArrowDownUpIcon,
   ChevronDownIcon,
-  Columns3Icon,
+  EllipsisIcon,
   ExternalLinkIcon,
   LoaderCircleIcon,
   MilestoneIcon,
   TagIcon,
-  UserIcon,
   UsersIcon,
   XIcon,
 } from "lucide-react";
 import { Schema } from "effect";
 import { useState, useSyncExternalStore } from "react";
 
-import { PullRequestCompactFilterMenu } from "~/components/pullRequest/PullRequestCompactFilterMenu";
 import { PullRequestListGhost } from "~/components/pullRequest/PullRequestGhosts";
 import { PullRequestsUnavailableState } from "~/components/pullRequest/PullRequestsUnavailableState";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Input } from "~/components/ui/input";
+import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "~/components/ui/preview-card";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useProject, useServerConfigs, useVisibleThreadShells } from "~/state/entities";
 import { repoIssueBoardBinding } from "~/state/issues";
@@ -44,14 +44,22 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { projectBoard } from "../../state/projectBoard";
 import {
   appendBoardFilter,
-  baseFields,
   fieldValues,
   filterBoardItems,
   groupBoardItems,
-  groupFields,
   sortBoardItems,
-  statusField,
+  linkedPullRequests,
 } from "./projectBoardFilter";
+import {
+  boardIssueTarget,
+  cardFieldValues,
+  projectFields,
+  resolveBoardView,
+  viewOverrides,
+} from "./projectBoardView";
+import { ProjectBoardViewMenu } from "./ProjectBoardViewMenu";
+
+type OpenIssue = (target: NonNullable<ReturnType<typeof boardIssueTarget>>) => void;
 
 const collapsedGroups = Schema.Array(Schema.String);
 const savedFilters = Schema.Array(Schema.Struct({ name: Schema.String, filter: Schema.String }));
@@ -94,6 +102,7 @@ export function RepoIssuesPanel({
         environmentId={threadRef.environmentId}
         projectId={projectId}
         scope={binding.scope}
+        onOpenIssue={(target) => useRightPanelStore.getState().openIssue(threadRef, target)}
       />
     </div>
   );
@@ -103,10 +112,12 @@ export function GitHubProjectBoard({
   environmentId,
   projectId,
   scope,
+  onOpenIssue,
 }: {
   environmentId: EnvironmentId;
   projectId: ProjectId;
   scope: string;
+  onOpenIssue: OpenIssue;
 }) {
   const gt = useGT();
   const visible = useSyncExternalStore(watchVisibility, isVisible, () => true);
@@ -206,7 +217,14 @@ export function GitHubProjectBoard({
     );
   }
   return (
-    <Board key={data.board.id} board={data.board} environmentId={environmentId} scope={scope} />
+    <Board
+      key={data.board.id}
+      board={data.board}
+      environmentId={environmentId}
+      projectId={projectId}
+      scope={scope}
+      onOpenIssue={onOpenIssue}
+    />
   );
 }
 
@@ -226,18 +244,21 @@ const colorOf = (color: string | null) =>
 function Board({
   board,
   environmentId,
+  projectId,
   scope,
+  onOpenIssue,
 }: {
   board: ProjectBoard;
   environmentId: EnvironmentId;
+  projectId: ProjectId;
   scope: string;
+  onOpenIssue: OpenIssue;
 }) {
   const gt = useGT();
+  const locale = useLocale();
   const [filter, setFilter] = useState("");
   const [activeView, setActiveView] = useState<string | null>(null);
-  const [groupBy, setGroupBy] = useState<string>();
-  const [sortBy, setSortBy] = useState("");
-  const [descending, setDescending] = useState(false);
+  const [sliceValue, setSliceValue] = useState<{ name: string | null } | null>(null);
   const [viewName, setViewName] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useLocalStorage(
     `dispatch.board.groups.${board.id}`,
@@ -245,24 +266,45 @@ function Board({
     collapsedGroups,
   );
   const [local, setLocal] = useLocalStorage(`dispatch.board.views.${board.id}`, [], savedFilters);
-  const status = statusField(board);
-  const groupKey = groupBy ?? status?.id ?? "";
-  const nativeLabels: Record<(typeof baseFields)[number], string> = {
-    title: gt("Title"),
-    author: gt("Author"),
-    assignee: gt("Assignee"),
-    label: gt("Label"),
-    milestone: gt("Milestone"),
-    type: gt("Issue type"),
-    repo: gt("Repository"),
-    created: gt("Created"),
-    updated: gt("Updated"),
-  };
-  const groups = groupBoardItems(
-    board,
-    sortBoardItems(board, filterBoardItems(board, filter), sortBy, descending),
-    groupKey,
+  const [overrides, setOverrides] = useLocalStorage(
+    `dispatch.board.view.${JSON.stringify([board.viewer.toLowerCase(), board.id, activeView])}`,
+    null,
+    viewOverrides,
   );
+  const view = resolveBoardView(board, activeView, overrides);
+  const builtInFields = [
+    { id: "title", name: gt("Title") },
+    { id: "assignee", name: gt("Assignees"), groupable: true },
+    { id: "label", name: gt("Labels"), groupable: true },
+    { id: "linked-pull-requests", name: gt("Linked pull requests") },
+    { id: "milestone", name: gt("Milestone"), groupable: true },
+    { id: "repo", name: gt("Repository"), groupable: true },
+    { id: "type", name: gt("Issue type"), groupable: true },
+    { id: "reviewers", name: gt("Reviewers"), groupable: true },
+    { id: "parent-issue", name: gt("Parent issue"), groupable: true },
+    { id: "sub-issues-progress", name: gt("Sub-issues progress") },
+    { id: "created", name: gt("Created") },
+    { id: "updated", name: gt("Updated") },
+    { id: "closed", name: gt("Closed", { $context: "Project issue closure date" }) },
+  ];
+  const customFields = projectFields(board).map((field) => ({
+    ...field,
+    groupable: ["SINGLE_SELECT", "MULTI_SELECT", "ITERATION"].includes(field.type),
+  }));
+  const names = new Map([...builtInFields, ...customFields].map(({ id, name }) => [id, name]));
+  const dateFields = new Set([
+    "created",
+    "updated",
+    "closed",
+    ...customFields.filter(({ type }) => type === "DATE").map(({ id }) => id),
+  ]);
+  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+  const numberFormat = new Intl.NumberFormat(locale, { maximumSignificantDigits: 15 });
+  const sorted = sortBoardItems(board, filterBoardItems(board, filter), view.sortBy);
+  const slices = view.sliceBy === null ? [] : groupBoardItems(board, sorted, view.sliceBy);
+  const activeSlice =
+    sliceValue === null ? undefined : slices.find(({ name }) => name === sliceValue.name);
+  const groups = groupBoardItems(board, activeSlice?.items ?? sorted, view.columnBy);
   const threads = useVisibleThreadShells();
   const overlays = new Map<string, EnvironmentThreadShell[]>();
   for (const thread of threads) {
@@ -275,13 +317,12 @@ function Board({
       else overlays.set(issue.key, [thread]);
     }
   }
-  const chip = (key: string, value: string) => {
-    setActiveView(null);
+  const chip = (key: string, value: string) =>
     setFilter((current) => appendBoardFilter(current, key, value));
-  };
-  const changeFilter = (value: string) => {
-    setActiveView(null);
-    setFilter(value);
+  const selectView = (id: string | null, filter: string) => {
+    setActiveView(id);
+    setFilter(filter);
+    setSliceValue(null);
   };
   const views = [
     ...board.views.map((view) => ({ ...view, local: false })),
@@ -307,7 +348,7 @@ function Board({
             size="sm"
             variant="ghost-muted"
             aria-pressed={activeView === null}
-            onClick={() => changeFilter("")}
+            onClick={() => selectView(null, "")}
           >
             <T>All items</T>
           </Button>
@@ -317,10 +358,7 @@ function Board({
               size="sm"
               variant={activeView === view.id ? "outline" : "ghost-muted"}
               aria-pressed={activeView === view.id}
-              onClick={() => {
-                setActiveView(view.id);
-                setFilter(view.filter ?? "");
-              }}
+              onClick={() => selectView(view.id, view.filter ?? "")}
             >
               {view.name}
             </Button>
@@ -332,7 +370,8 @@ function Board({
               aria-label={gt("Delete saved view")}
               onClick={() => {
                 setLocal(local.filter((view) => `local:${view.name}` !== activeView));
-                setActiveView(null);
+                setOverrides(null);
+                selectView(null, "");
               }}
             >
               <XIcon aria-hidden />
@@ -340,56 +379,32 @@ function Board({
           )}
         </div>
       )}
-      <Input
-        aria-label={gt("Filter Project items")}
-        placeholder={gt("Filter Project items")}
-        value={filter}
-        onChange={(event) => changeFilter(event.target.value)}
-      />
-      <div className="flex flex-wrap items-center gap-1">
-        <PullRequestCompactFilterMenu
-          label={gt("Group by")}
-          triggerLabel={gt("Group by")}
-          closeOnSelect
-          triggerIcon={<Columns3Icon aria-hidden />}
-          value={groupKey}
-          options={[
-            { value: "", label: gt("None"), Icon: Columns3Icon },
-            ...board.fields
-              .filter(({ type }) => type === "SINGLE_SELECT" || type === "ITERATION")
-              .map(({ id, name }) => ({ value: id, label: name, Icon: Columns3Icon })),
-            ...groupFields.map((id) => ({
-              value: id,
-              label: nativeLabels[id],
-              Icon: Columns3Icon,
-            })),
-          ]}
-          onChange={setGroupBy}
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <Input
+            aria-label={gt("Filter Project items")}
+            placeholder={gt("Filter Project items")}
+            value={filter}
+            onChange={(event) => {
+              setFilter(event.target.value);
+              setSliceValue(null);
+            }}
+          />
+        </div>
+        <ProjectBoardViewMenu
+          builtInFields={builtInFields}
+          projectFields={customFields}
+          view={view}
+          hasOverrides={overrides !== null}
+          onChange={(patch) => {
+            if ("sliceBy" in patch) setSliceValue(null);
+            setOverrides((current) => ({ ...current, ...patch }));
+          }}
+          onReset={() => {
+            setOverrides(null);
+            setSliceValue(null);
+          }}
         />
-        <PullRequestCompactFilterMenu
-          label={gt("Sort by")}
-          triggerLabel={gt("Sort by")}
-          closeOnSelect
-          triggerIcon={<ArrowDownUpIcon aria-hidden />}
-          value={sortBy}
-          options={[
-            { value: "", label: gt("Project order"), Icon: ArrowDownUpIcon },
-            ...baseFields.map((id) => ({
-              value: id,
-              label: nativeLabels[id],
-              Icon: ArrowDownUpIcon,
-            })),
-            ...board.fields
-              .filter(({ name }) => !baseFields.some((id) => id === name.toLowerCase()))
-              .map(({ id, name }) => ({ value: id, label: name, Icon: ArrowDownUpIcon })),
-          ]}
-          onChange={setSortBy}
-        />
-        {sortBy && (
-          <Button size="sm" variant="ghost-muted" onClick={() => setDescending(!descending)}>
-            {descending ? <T>Descending</T> : <T>Ascending</T>}
-          </Button>
-        )}
         {viewName === null && filter.trim() && (
           <Button size="sm" variant="ghost-muted" onClick={() => setViewName("")}>
             <T>Save view</T>
@@ -404,7 +419,7 @@ function Board({
             const name = viewName.trim();
             if (!name) return;
             setLocal([...local.filter((view) => view.name !== name), { name, filter }]);
-            setActiveView(`local:${name}`);
+            selectView(`local:${name}`, filter);
             setViewName(null);
           }}
         >
@@ -422,159 +437,376 @@ function Board({
           </Button>
         </form>
       )}
-      {groups.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          <T>No items match this view.</T>
-        </p>
-      )}
-      {groups.map(({ name, items, color }) => {
-        const rows = (
-          <ul className="divide-y divide-border/60">
-            {items.map((item) => (
-              <ProjectItem
-                key={item.id}
-                item={item}
-                board={board}
-                threads={
-                  item.kind === "issue" && item.number !== null
-                    ? (overlays.get(String(item.number)) ?? [])
-                    : []
-                }
-                onFilter={chip}
-              />
-            ))}
-          </ul>
-        );
-        const key = JSON.stringify([groupKey, name]);
-        return groupKey ? (
-          <div key={key} className="rounded-lg border">
-            <Collapsible
-              open={!collapsed.includes(key)}
-              onOpenChange={(open) =>
-                setCollapsed((current) =>
-                  open ? current.filter((value) => value !== key) : [...current, key],
-                )
-              }
+      <div className="flex min-w-0 items-start gap-3">
+        {view.sliceBy !== null && (
+          <aside
+            aria-label={gt("Slice by")}
+            className="flex w-27 shrink-0 flex-col items-start gap-1 overflow-hidden sm:w-40"
+          >
+            <h3 className="px-2 text-xs font-semibold text-muted-foreground">
+              {names.get(view.sliceBy)}
+            </h3>
+            <Button
+              size="sm"
+              variant="ghost-muted"
+              aria-pressed={!activeSlice}
+              onClick={() => setSliceValue(null)}
             >
-              <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-lg bg-muted/35 px-3 py-2 text-start text-sm font-semibold">
-                <ChevronDownIcon
-                  className="size-4 -rotate-90 group-data-panel-open:rotate-0"
-                  aria-hidden
-                />
-                {color && (
-                  <span
-                    className="size-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: colorOf(color) }}
-                  />
-                )}
-                <span className="min-w-0 break-words">{name ?? gt("No value")}</span>
-                <span className="ms-auto text-xs font-normal tabular-nums text-muted-foreground">
-                  {items.length}
-                </span>
-              </CollapsibleTrigger>
-              <CollapsiblePanel>{rows}</CollapsiblePanel>
-            </Collapsible>
-          </div>
-        ) : (
-          <div key="all" className="rounded-lg border">
-            {rows}
-          </div>
-        );
-      })}
+              <T>All items</T>
+            </Button>
+            {slices.map(({ name, color }) => (
+              <Button
+                key={JSON.stringify(name)}
+                size="sm"
+                variant={name === activeSlice?.name ? "outline" : "ghost-muted"}
+                aria-pressed={name === activeSlice?.name}
+                onClick={() => setSliceValue({ name })}
+              >
+                {color && <FieldColor color={color} />}
+                <span className="truncate">{name ?? gt("No value")}</span>
+              </Button>
+            ))}
+          </aside>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          {groups.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              <T>No items match this view.</T>
+            </p>
+          )}
+          {groups.map((group) => {
+            const key = JSON.stringify([view.columnBy ?? "", group.name]);
+            const lanes = groupBoardItems(board, group.items, view.swimlanes);
+            const rows = lanes.map((lane) => {
+              const laneKey = JSON.stringify([
+                view.columnBy,
+                group.name,
+                view.swimlanes,
+                lane.name,
+              ]);
+              const items = (
+                <ul key={laneKey} className="divide-y divide-border/60">
+                  {lane.items.map((item) => {
+                    const target = boardIssueTarget(item, environmentId, projectId);
+                    return (
+                      <ProjectItem
+                        key={item.id}
+                        item={item}
+                        fields={cardFieldValues(board, item, view.fields, [
+                          { field: view.columnBy, value: group.name },
+                          { field: view.swimlanes, value: lane.name },
+                        ])}
+                        names={names}
+                        dateFields={dateFields}
+                        dateFormat={dateFormat}
+                        numberFormat={numberFormat}
+                        projectFields={customFields}
+                        threads={target ? (overlays.get(target.key) ?? []) : []}
+                        onOpenIssue={target ? () => onOpenIssue(target) : undefined}
+                        onFilter={chip}
+                      />
+                    );
+                  })}
+                </ul>
+              );
+              return view.swimlanes === null ? (
+                items
+              ) : (
+                <BoardGroup
+                  key={laneKey}
+                  name={lane.name}
+                  color={lane.color}
+                  open={!collapsed.includes(laneKey)}
+                  onOpenChange={(open) =>
+                    setCollapsed((current) =>
+                      open ? current.filter((value) => value !== laneKey) : [...current, laneKey],
+                    )
+                  }
+                  summaries={summaries(lane.items)}
+                >
+                  {items}
+                </BoardGroup>
+              );
+            });
+            return view.columnBy === null ? (
+              <div key={key} className="divide-y rounded-lg border">
+                {rows}
+              </div>
+            ) : (
+              <div key={key} className="rounded-lg border">
+                <BoardGroup
+                  name={group.name}
+                  color={group.color}
+                  open={!collapsed.includes(key)}
+                  onOpenChange={(open) =>
+                    setCollapsed((current) =>
+                      open ? current.filter((value) => value !== key) : [...current, key],
+                    )
+                  }
+                  summaries={summaries(group.items)}
+                >
+                  {rows}
+                </BoardGroup>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </section>
+  );
+
+  function summaries(items: readonly ProjectBoardItem[]) {
+    return view.fieldSum.map((field) => {
+      if (field === "count") return numberFormat.format(items.length);
+      const total = items.reduce(
+        (sum, item) =>
+          sum +
+          fieldValues(item, field, board).reduce<number>(
+            (subtotal, value) => (typeof value === "number" ? subtotal + value : subtotal),
+            0,
+          ),
+        0,
+      );
+      return gt("{field}: {value}", {
+        field: names.get(field) ?? field,
+        value: numberFormat.format(total),
+      });
+    });
+  }
+}
+
+function FieldColor({ color }: { color: string }) {
+  return (
+    <span
+      aria-hidden
+      className="size-2 shrink-0 rounded-full"
+      style={{ backgroundColor: colorOf(color) }}
+    />
+  );
+}
+
+function BoardGroup({
+  name,
+  color,
+  open,
+  onOpenChange,
+  summaries,
+  children,
+}: {
+  name: string | null;
+  color: string | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  summaries: readonly string[];
+  children: React.ReactNode;
+}) {
+  const gt = useGT();
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange}>
+      <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-lg bg-muted/35 px-3 py-1.5 text-start text-sm font-semibold">
+        <ChevronDownIcon className="size-4 -rotate-90 group-data-panel-open:rotate-0" aria-hidden />
+        {color && <FieldColor color={color} />}
+        <span className="min-w-0 break-words">{name ?? gt("No value")}</span>
+        <span className="ms-auto shrink-0 text-xs font-normal tabular-nums text-muted-foreground">
+          {summaries.join(" · ")}
+        </span>
+      </CollapsibleTrigger>
+      <CollapsiblePanel>{children}</CollapsiblePanel>
+    </Collapsible>
   );
 }
 
 function ProjectItem({
   item,
-  board,
+  fields,
+  names,
+  dateFields,
+  dateFormat,
+  numberFormat,
+  projectFields,
   threads,
+  onOpenIssue,
   onFilter,
 }: {
   item: ProjectBoardItem;
-  board: ProjectBoard;
+  fields: ReturnType<typeof cardFieldValues>;
+  names: ReadonlyMap<string, string>;
+  dateFields: ReadonlySet<string>;
+  dateFormat: Intl.DateTimeFormat;
+  numberFormat: Intl.NumberFormat;
+  projectFields: ProjectBoard["fields"];
   threads: readonly EnvironmentThreadShell[];
+  onOpenIssue?: (() => void) | undefined;
   onFilter: (key: string, value: string) => void;
 }) {
   const gt = useGT();
-  const chip = (key: string, value: string, color?: string) => (
-    <Button
-      key={`${key}:${value}`}
-      size="xs"
-      variant="outline"
-      title={`${key}: ${value}`}
-      onClick={() => onFilter(key, value)}
-    >
-      {color && (
-        <span
-          className="size-2 shrink-0 rounded-full"
-          style={{ backgroundColor: colorOf(color) }}
-        />
-      )}
-      {key === "author" && <UserIcon aria-hidden />}
-      {key === "assignee" && <UsersIcon aria-hidden />}
-      {key === "label" && !color && <TagIcon aria-hidden />}
-      {key === "milestone" && <MilestoneIcon aria-hidden />}
-      <span className="max-w-40 truncate">{value}</span>
-    </Button>
-  );
-  const status = statusField(board);
-  const linkedPr = item.pullRequest;
-  const checks =
-    threads
-      .flatMap((thread) => thread.pullRequests)
-      .find((pr) => pr.url === linkedPr?.url && pr.snapshot?.checksState)?.snapshot?.checksState ??
-    linkedPr?.checks;
-  const details = board.fields.filter(({ type }) =>
-    ["SINGLE_SELECT", "MULTI_SELECT", "ITERATION", "DATE", "NUMBER", "TEXT"].includes(type),
+  const chipText = (field: string, value: string | number) => {
+    if (field === "linked-pull-requests") return gt("PR #{number}", { number: value });
+    if (field === "parent-issue") return `#${value}`;
+    if (field === "sub-issues-progress" && item.subIssues)
+      return gt("{completed} of {total} sub-issues", item.subIssues);
+    if (dateFields.has(field)) {
+      const time = Date.parse(String(value));
+      return Number.isNaN(time) ? String(value) : dateFormat.format(time);
+    }
+    return typeof value === "number" ? numberFormat.format(value) : value;
+  };
+  const colorFor = (field: string, value: string | number) =>
+    field === "label"
+      ? item.labels.find(({ name }) => name === value)?.color
+      : projectFields.find(({ id }) => id === field)?.options.find(({ name }) => name === value)
+          ?.color;
+  const details = (
+    <ProjectItemDetails
+      item={item}
+      fields={fields}
+      names={names}
+      projectFields={projectFields}
+      threads={threads}
+      chipText={chipText}
+      colorFor={colorFor}
+      onFilter={onFilter}
+    />
   );
   return (
-    <li className="grid min-w-0 gap-2 px-3 py-2.5">
-      <a
-        href={item.url}
-        target="_blank"
-        rel="noreferrer"
-        className="min-w-0 text-sm font-medium break-words hover:underline"
-      >
-        {item.number !== null && (
-          <span className="me-1 text-xs font-normal tabular-nums text-muted-foreground">
-            #{item.number}{" "}
-          </span>
-        )}
-        {item.title}
-      </a>
-      <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-        {item.author && chip("author", item.author)}
-        {item.assignees.map((user) => chip("assignee", user))}
-        {item.labels.map(({ name, color }) => chip("label", name, color))}
-        {item.milestone && chip("milestone", item.milestone)}
-        {item.issueType && chip("type", item.issueType)}
-        {details.flatMap((field) =>
-          fieldValues(item, field.id, board).map((value) =>
-            field.id === status?.id ? (
-              chip(
-                field.name,
-                String(value),
-                field.options.find(({ name }) => name === value)?.color ?? undefined,
-              )
+    <li className="flex min-w-0 items-center gap-1 px-2">
+      <PreviewCard>
+        <PreviewCardTrigger
+          render={
+            onOpenIssue ? (
+              <button type="button" onClick={onOpenIssue} />
             ) : (
-              <span key={`${field.id}:${value}`} className="break-all">
-                {field.name} · {value}
-              </span>
-            ),
-          ),
-        )}
-        {item.subIssues && item.subIssues.total > 0 && (
-          <span>{gt("{completed} of {total} sub-issues", item.subIssues)}</span>
-        )}
-        {linkedPr && item.kind !== "pr" && (
-          <a className="hover:underline" href={linkedPr.url} target="_blank" rel="noreferrer">
-            {gt("PR #{number}", { number: linkedPr.number })}
-            {checks && <> · {checksLabel(checks, gt)}</>}
-          </a>
-        )}
-        {item.kind === "pr" && checks && <span>{checksLabel(checks, gt)}</span>}
-      </div>
+              <a href={item.url} target="_blank" rel="noreferrer" />
+            )
+          }
+          className="flex min-w-0 flex-1 cursor-pointer text-start"
+          delay={350}
+          closeDelay={120}
+        >
+          <span className="flex min-w-0 flex-1 items-center gap-2 py-1">
+            <span className="flex min-w-24 shrink items-center gap-1.5 text-sm font-medium">
+              {item.number !== null && (
+                <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">
+                  #{item.number}
+                </span>
+              )}
+              <span className="truncate">{item.title}</span>
+            </span>
+            <span aria-hidden className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+              {fields.flatMap(({ field, values }) =>
+                values.map((value) => {
+                  const color = colorFor(field, value);
+                  return (
+                    <span
+                      key={`${field}:${value}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded border px-1 text-xs text-muted-foreground"
+                    >
+                      {color && <FieldColor color={color} />}
+                      <span className="max-w-32 truncate">{chipText(field, value)}</span>
+                    </span>
+                  );
+                }),
+              )}
+            </span>
+          </span>
+        </PreviewCardTrigger>
+        <PreviewCardPopup className="w-96 max-w-[calc(100vw-2rem)] max-h-(--available-height) overflow-auto">
+          {details}
+        </PreviewCardPopup>
+      </PreviewCard>
+      <Popover>
+        <PopoverTrigger
+          render={<Button size="icon-xs" variant="ghost-muted" />}
+          aria-label={gt("Show details for {title}", { title: item.title })}
+        >
+          <EllipsisIcon aria-hidden />
+        </PopoverTrigger>
+        <PopoverPopup width="lg" padding="none" align="end">
+          {details}
+        </PopoverPopup>
+      </Popover>
+    </li>
+  );
+}
+
+function ProjectItemDetails({
+  item,
+  fields,
+  names,
+  projectFields,
+  threads,
+  chipText,
+  colorFor,
+  onFilter,
+}: {
+  item: ProjectBoardItem;
+  fields: ReturnType<typeof cardFieldValues>;
+  names: ReadonlyMap<string, string>;
+  projectFields: ProjectBoard["fields"];
+  threads: readonly EnvironmentThreadShell[];
+  chipText: (field: string, value: string | number) => string;
+  colorFor: (field: string, value: string | number) => string | null | undefined;
+  onFilter: (key: string, value: string) => void;
+}) {
+  const gt = useGT();
+  const linked = linkedPullRequests(item);
+  const checksFor = (pr: NonNullable<ProjectBoardItem["pullRequest"]>) =>
+    threads
+      .flatMap((thread) => thread.pullRequests)
+      .find((candidate) => candidate.url === pr.url && candidate.snapshot?.checksState)?.snapshot
+      ?.checksState ?? pr.checks;
+  return (
+    <div className="grid min-w-0 gap-2 p-3 text-sm">
+      <p className="break-words font-medium">{item.title}</p>
+      {fields.map(({ field, values }) => (
+        <div key={field} className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
+          <span className="text-muted-foreground">{names.get(field) ?? field}</span>
+          {values.map((value) => {
+            const pr =
+              field === "linked-pull-requests"
+                ? linked.find(({ number }) => number === value)
+                : undefined;
+            const url = pr?.url ?? (field === "parent-issue" ? item.parentIssue?.url : undefined);
+            const checks = pr && checksFor(pr);
+            const color = colorFor(field, value);
+            return url ? (
+              <a
+                key={value}
+                className="hover:underline"
+                href={url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {chipText(field, value)}
+                {checks && <> · {checksLabel(checks, gt)}</>}
+              </a>
+            ) : (
+              <Button
+                key={value}
+                size="xs"
+                variant="outline"
+                onClick={() =>
+                  onFilter(
+                    projectFields.find(({ id }) => id === field)?.name ?? field,
+                    String(value),
+                  )
+                }
+              >
+                {color && <FieldColor color={color} />}
+                {field === "assignee" && <UsersIcon aria-hidden />}
+                {field === "label" && !color && <TagIcon aria-hidden />}
+                {field === "milestone" && <MilestoneIcon aria-hidden />}
+                <span className="min-w-0 whitespace-normal break-all">
+                  {chipText(field, value)}
+                </span>
+              </Button>
+            );
+          })}
+        </div>
+      ))}
+      {item.kind === "pr" && item.pullRequest?.checks && (
+        <p>{checksLabel(item.pullRequest.checks, gt)}</p>
+      )}
       {threads.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {threads.map((thread) => (
@@ -582,7 +814,17 @@ function ProjectItem({
           ))}
         </div>
       )}
-    </li>
+      <div className="justify-self-start">
+        <Button
+          size="xs"
+          variant="ghost-muted"
+          render={<a href={item.url} target="_blank" rel="noreferrer" />}
+        >
+          <T>Open on GitHub</T>
+          <ExternalLinkIcon aria-hidden />
+        </Button>
+      </div>
+    </div>
   );
 }
 

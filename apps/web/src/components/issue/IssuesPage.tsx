@@ -29,6 +29,7 @@ import {
   CircleCheckIcon,
   ClockIcon,
   Columns3Icon,
+  KanbanIcon,
   LayersIcon,
   PenLineIcon,
   Plug2Icon,
@@ -688,11 +689,24 @@ export function IssuesPage() {
             reserveNativeControls={!rightPanelState.isOpen}
             className="relative bg-background"
           >
-            <WorkspaceBreadcrumb ariaLabel={gt("Issues breadcrumb")}>
+            <WorkspaceBreadcrumb
+              ariaLabel={
+                capableEnvironments.length > 0 ? gt("Projects breadcrumb") : gt("Issues breadcrumb")
+              }
+            >
               <WorkspaceBreadcrumbItem current>
-                <h1 className="truncate">
-                  <T context="page title, list of issues">Issues</T>
-                </h1>
+                {capableEnvironments.length > 0 ? (
+                  <h1 className="flex min-w-0 items-center gap-1.5">
+                    <KanbanIcon className="size-4 shrink-0" aria-hidden />
+                    <span className="truncate">
+                      <T>Projects</T>
+                    </span>
+                  </h1>
+                ) : (
+                  <h1 className="truncate">
+                    <T context="page title, list of issues">Issues</T>
+                  </h1>
+                )}
               </WorkspaceBreadcrumbItem>
             </WorkspaceBreadcrumb>
             <div className="min-w-0 flex-1" />
@@ -752,6 +766,7 @@ export function IssuesPage() {
                     environmentId={board.project.environmentId}
                     projectId={board.project.id}
                     scope={board.binding.scope}
+                    onOpenIssue={selectEntry}
                   />
                 )
               }

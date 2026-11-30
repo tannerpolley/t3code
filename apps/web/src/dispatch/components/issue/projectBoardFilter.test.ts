@@ -7,6 +7,7 @@ import {
   groupBoardItems,
   sortBoardItems,
 } from "./projectBoardFilter";
+import { cardFieldValues, resolveBoardView } from "./projectBoardView";
 
 const issue = {
   id: "a",
@@ -113,10 +114,11 @@ describe("Project board filters", () => {
   });
 
   it("sorts numeric values and keeps the Project option order and colors when grouped", () => {
-    expect(sortBoardItems(board, board.items, "estimate", false).map(({ id }) => id)).toEqual([
-      "b",
-      "a",
-    ]);
+    expect(
+      sortBoardItems(board, board.items, [{ field: "estimate", descending: false }]).map(
+        ({ id }) => id,
+      ),
+    ).toEqual(["b", "a"]);
     expect(
       groupBoardItems(board, board.items, "status").map(({ name, color }) => [name, color]),
     ).toEqual([
@@ -134,5 +136,64 @@ describe("Project board filters", () => {
     expect(filter).toBe('is:pr label:"docs, external"');
     expect(filterBoardItems(board, filter).map(({ id }) => id)).toEqual(["b"]);
     expect(appendBoardFilter(filter, "label", "docs, external")).toBe("is:pr");
+  });
+});
+
+describe("Project board views", () => {
+  it("uses GitHub field IDs, explicit ungrouping, and ordered sort terms with per-setting overrides", () => {
+    const configured = {
+      ...board,
+      fields: [...board.fields, { id: "gh-labels", name: "Labels", type: "LABELS", options: [] }],
+      views: [
+        {
+          id: "test",
+          name: "By sprint",
+          filter: null,
+          settings: {
+            fields: ["gh-labels", "status"],
+            columnBy: null,
+            swimlanes: "iteration",
+            sortBy: [
+              { field: "estimate", descending: true },
+              { field: "title", descending: true },
+            ],
+          },
+        },
+      ],
+    } satisfies ProjectBoard;
+    const view = resolveBoardView(configured, "test", { swimlanes: null, fieldSum: ["estimate"] });
+    expect(view).toMatchObject({
+      fields: ["label", "status"],
+      columnBy: null,
+      swimlanes: null,
+      fieldSum: ["estimate"],
+    });
+    const sameEstimate = { ...issue, id: "c", title: "Zebra" };
+    expect(
+      sortBoardItems(configured, [issue, sameEstimate, board.items[1]!], view.sortBy).map(
+        ({ id }) => id,
+      ),
+    ).toEqual(["c", "a", "b"]);
+    expect(resolveBoardView(configured, "test", null)).toMatchObject({
+      swimlanes: "iteration",
+      fieldSum: ["count"],
+      sliceBy: null,
+    });
+  });
+
+  it("omits unselected fields and the values already shown in column and swimlane headings", () => {
+    const headings = [
+      { field: "status", value: "Ready" },
+      { field: "assignee", value: "octocat" },
+    ];
+    expect(
+      cardFieldValues(board, issue, ["title", "status", "assignee", "estimate"], headings),
+    ).toEqual([
+      { field: "assignee", values: ["vader"] },
+      { field: "estimate", values: [12] },
+    ]);
+    expect(cardFieldValues(board, issue, ["label"], headings)).toEqual([
+      { field: "label", values: ["bug"] },
+    ]);
   });
 });

@@ -5,18 +5,27 @@ export const statusField = (board: ProjectBoard) =>
     (field) => field.name.toLowerCase() === "status" && field.type === "SINGLE_SELECT",
   );
 
-export const baseFields = [
-  "title",
-  "author",
-  "assignee",
-  "label",
-  "milestone",
-  "type",
-  "repo",
-  "created",
-  "updated",
-] as const;
-export const groupFields = ["assignee", "label", "milestone", "type"] as const;
+const nativeFieldKeys: Readonly<Record<string, string>> = {
+  TITLE: "title",
+  ASSIGNEES: "assignee",
+  LABELS: "label",
+  LINKED_PULL_REQUESTS: "linked-pull-requests",
+  MILESTONE: "milestone",
+  REPOSITORY: "repo",
+  ISSUE_TYPE: "type",
+  REVIEWERS: "reviewers",
+  PARENT_ISSUE: "parent-issue",
+  SUB_ISSUES_PROGRESS: "sub-issues-progress",
+  CREATED: "created",
+  UPDATED: "updated",
+  CLOSED: "closed",
+};
+
+export const boardFieldKey = ({ id, type }: ProjectBoard["fields"][number]) =>
+  nativeFieldKeys[type] ?? id;
+
+export const linkedPullRequests = (item: ProjectBoardItem) =>
+  item.linkedPullRequests ?? (item.kind === "issue" && item.pullRequest ? [item.pullRequest] : []);
 
 const fieldKey = (value: string) => value.trim().toLowerCase().replace(/\s+/g, "-");
 
@@ -28,12 +37,7 @@ export function fieldValues(
   const field = board.fields.find(
     (candidate) => candidate.id === key || fieldKey(candidate.name) === key,
   );
-  const native =
-    field &&
-    !["TEXT", "DATE", "NUMBER", "SINGLE_SELECT", "MULTI_SELECT", "ITERATION"].includes(field.type)
-      ? fieldKey(field.name)
-      : key;
-  switch (native) {
+  switch (field && nativeFieldKeys[field.type] ? boardFieldKey(field) : key) {
     case "title":
       return [item.title];
     case "author":
@@ -53,13 +57,19 @@ export function fieldValues(
     case "repository":
       return [item.repository];
     case "linked-pull-requests":
-      return item.pullRequest ? [item.pullRequest.number] : [];
+      return linkedPullRequests(item).map(({ number }) => number);
+    case "reviewers":
+      return item.reviewers ?? [];
+    case "parent-issue":
+      return item.parentIssue ? [item.parentIssue.number] : [];
     case "sub-issues-progress":
       return item.subIssues?.total ? [item.subIssues.completed / item.subIssues.total] : [];
     case "created":
       return [item.createdAt];
     case "updated":
       return [item.updatedAt];
+    case "closed":
+      return item.closedAt ? [item.closedAt] : [];
     case "is":
       return item.state === "merged" ? [item.kind, "merged", "closed"] : [item.kind, item.state];
     default: {
@@ -80,7 +90,7 @@ const splitValues = (value: string) =>
   value.match(/(?:[^,"]|"(?:\\.|[^"\\])*")+/g)?.map(unquote) ?? [];
 
 export function appendBoardFilter(filter: string, key: string, value: string) {
-  const qualifier = `${fieldKey(key)}:${/^[^\s",\\]+$/.test(value) ? value : JSON.stringify(value)}`;
+  const qualifier = `${/[:"]/.test(key) ? JSON.stringify(key) : fieldKey(key)}:${/^[^\s",\\]+$/.test(value) ? value : JSON.stringify(value)}`;
   const terms = parseTerms(filter);
   return terms.includes(qualifier)
     ? terms.filter((term) => term !== qualifier).join(" ")
@@ -203,34 +213,45 @@ export function filterBoardItems(
 export function sortBoardItems(
   board: ProjectBoard,
   items: readonly ProjectBoardItem[],
-  key: string,
-  descending: boolean,
+  sortBy: readonly { field: string; descending: boolean }[],
 ) {
-  if (!key) return items;
-  const field = board.fields.find(({ id }) => id === key);
-  const valueOf = (item: ProjectBoardItem) => {
-    const value = fieldValues(item, key, board)[0];
-    const option = field?.options.findIndex(({ name }) => name === value) ?? -1;
-    return option < 0 ? value : option;
-  };
+  if (sortBy.length === 0) return items;
+  const sorts = sortBy.map(({ field, descending }) => {
+    const options = board.fields.find(({ id }) => id === field)?.options ?? [];
+    const order = new Map(options.map(({ name }, index) => [name, index]));
+    return {
+      descending,
+      values: new Map(
+        items.map((item) => {
+          const value = fieldValues(item, field, board)[0];
+          return [item, typeof value === "string" ? (order.get(value) ?? value) : value];
+        }),
+      ),
+    };
+  });
   return items.toSorted((a, b) => {
-    const left = valueOf(a);
-    const right = valueOf(b);
-    if (left === undefined) return right === undefined ? 0 : 1;
-    if (right === undefined) return -1;
-    const result =
-      typeof left === "number" && typeof right === "number"
-        ? left - right
-        : String(left).localeCompare(String(right), undefined, { numeric: true });
-    return descending ? -result : result;
+    for (const { descending, values } of sorts) {
+      const left = values.get(a);
+      const right = values.get(b);
+      if (left === undefined && right === undefined) continue;
+      if (left === undefined) return 1;
+      if (right === undefined) return -1;
+      const result =
+        typeof left === "number" && typeof right === "number"
+          ? left - right
+          : String(left).localeCompare(String(right), undefined, { numeric: true });
+      if (result !== 0) return descending ? -result : result;
+    }
+    return 0;
   });
 }
 
 export function groupBoardItems(
   board: ProjectBoard,
   items: readonly ProjectBoardItem[],
-  key: string,
+  key: string | null,
 ) {
+  if (key === null) return items.length ? [{ name: null, items, color: null }] : [];
   const groups = new Map<string | null, ProjectBoardItem[]>();
   for (const item of items) {
     const values = fieldValues(item, key, board);
@@ -248,7 +269,7 @@ export function groupBoardItems(
       if (b === null) return -1;
       const ai = ordered.indexOf(a);
       const bi = ordered.indexOf(b);
-      return ai >= 0 && bi >= 0 ? ai - bi : a.localeCompare(b);
+      return ai >= 0 && bi >= 0 ? ai - bi : a.localeCompare(b, undefined, { numeric: true });
     })
     .map(([name, items]) => ({
       name,

@@ -1,3 +1,9 @@
+fragment DispatchFieldId on ProjectV2FieldConfiguration {
+  ... on ProjectV2FieldCommon {
+    id
+  }
+}
+
 fragment DispatchField on ProjectV2FieldConfiguration {
   ... on ProjectV2FieldCommon {
     id
@@ -100,6 +106,29 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
             id
             name
             filter
+            fields(first: 100) {
+              nodes {
+                ...DispatchFieldId
+              }
+            }
+            groupByFields(first: 1) {
+              nodes {
+                ...DispatchFieldId
+              }
+            }
+            verticalGroupByFields(first: 1) {
+              nodes {
+                ...DispatchFieldId
+              }
+            }
+            sortByFields(first: 10) {
+              nodes {
+                direction
+                field {
+                  ...DispatchFieldId
+                }
+              }
+            }
           }
         }
         items(first: 50, after: $cursor, archivedStates: NOT_ARCHIVED) {
@@ -162,6 +191,13 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
                 title
                 url
                 state
+                createdAt
+                updatedAt
+                closedAt
+                parent {
+                  number
+                  url
+                }
                 author {
                   login
                 }
@@ -190,7 +226,7 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
                   completed
                 }
                 closedByPullRequestsReferences(
-                  first: 1
+                  first: 20
                   includeClosedPrs: true
                   orderByState: true
                 ) {
@@ -201,6 +237,24 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
               }
               ... on PullRequest {
                 ...DispatchPullRequest
+                createdAt
+                updatedAt
+                closedAt
+                reviewRequests(first: 20) {
+                  nodes {
+                    requestedReviewer {
+                      ... on Actor {
+                        login
+                      }
+                      ... on Team {
+                        slug
+                      }
+                      ... on EnterpriseTeam {
+                        slug: combinedSlug
+                      }
+                    }
+                  }
+                }
                 author {
                   login
                 }
