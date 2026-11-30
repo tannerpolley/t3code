@@ -24,13 +24,14 @@ export function SidebarProjectTasks(props: {
   const gt = useGT();
   const messages = useMessages();
   if (props.tasks.length === 0) return null;
-  const inset = `calc(var(--sidebar-row-content-inset) + 32px + ${Math.min(props.depth + 1, 3) * 10}px)`;
+  const inset = `calc(var(--sidebar-row-content-inset) + 44px + ${Math.min(props.depth + 1, 3) * 10}px)`;
   return (
     <li className="list-none">
       <SidebarCollapsibleSection
         id={props.id}
         parent={props.parent}
         depth={props.depth}
+        familyDepth={1}
         collapsed={props.collapsed}
         onToggle={props.onToggle}
         label={gt("Tasks", { $context: "project sidebar section" })}
@@ -58,6 +59,7 @@ export function SidebarProjectTasks(props: {
                 id={id}
                 parent={props.id}
                 depth={props.depth + 1}
+                familyDepth={1}
                 collapsed={collapsed}
                 onToggle={props.onToggle}
                 label={messages(section.label)}
