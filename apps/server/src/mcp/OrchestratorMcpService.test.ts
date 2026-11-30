@@ -1679,7 +1679,11 @@ describe("OrchestratorMcpService provider resolution", () => {
                   scenario === "state failure"
                     ? Effect.fail(unavailable)
                     : Effect.sync(() => {
-                        assert.deepEqual(input, { ...ref, state: "In progress" });
+                        assert.deepEqual(input, {
+                          ...ref,
+                          state: "In progress",
+                          projectStatus: true,
+                        });
                         states.push(input.state);
                       }),
               }),
