@@ -64,14 +64,14 @@ describe("thread life ring", () => {
       ...(contextFillPercent === undefined ? {} : { contextFillPercent }),
     }) as unknown as OrchestrationV2ThreadShell;
 
-  it("fills with lifetime toward the compaction limit, not the context window", () => {
-    expect(threadLifeRing(shell(2, 90), 4)).toEqual({
+  it("fills with compactions toward the limit, never with the current context", () => {
+    expect(threadLifeRing(shell(2, 90), 5)).toEqual({
       count: 2,
       context: 90,
-      fill: 73,
+      fill: 40,
       warning: false,
     });
-    expect(threadLifeRing(shell(0, 50), 4)?.fill).toBe(13);
+    expect(threadLifeRing(shell(0, 99), 5)?.fill).toBe(0);
   });
 
   it("is full and warns once the compaction limit is reached", () => {

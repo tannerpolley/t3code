@@ -8556,21 +8556,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                     INDEXED BY orchestration_v2_projection_turn_items_thread_type_idx
                   WHERE compaction_item.thread_id = t.thread_id
                     AND compaction_item.type = 'compaction' AND compaction_item.status = 'completed'
-                    AND NOT EXISTS (
-                      SELECT 1 FROM orchestration_v2_projection_runs run
-                      JOIN orchestration_v2_projection_messages prompt
-                        ON prompt.message_id = json_extract(run.payload_json, '$.userMessageId')
-                      WHERE run.run_id = compaction_item.run_id
-                        AND (
-                          ${trimmedMessageText("prompt")} = ${IDLE_COMPACTION_TEXT}
-                          OR (
-                            substr(${trimmedMessageText("prompt")}, 1, 8) = ${IDLE_COMPACTION_TEXT}
-                            AND unicode(substr(${trimmedMessageText("prompt")}, 9, 1)) IN
-                              (9, 10, 11, 12, 13, 32, 160, 5760, 8192, 8193, 8194, 8195,
-                               8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288, 65279)
-                          )
-                        )
-                    )
                 ) END AS compaction_count,
               CASE WHEN json_type(t.payload_json, '$.retirement') = 'object' THEN (
                 SELECT COUNT(*) FROM json_each(t.payload_json, '$.retirement.pendingTaskIds') pending
