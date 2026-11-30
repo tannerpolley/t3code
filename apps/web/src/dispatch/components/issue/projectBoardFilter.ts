@@ -18,7 +18,7 @@ export const baseFields = [
 ] as const;
 export const groupFields = ["assignee", "label", "milestone", "type"] as const;
 
-export const fieldKey = (value: string) => value.trim().toLowerCase().replace(/\s+/g, "-");
+const fieldKey = (value: string) => value.trim().toLowerCase().replace(/\s+/g, "-");
 
 export function fieldValues(
   item: ProjectBoardItem,

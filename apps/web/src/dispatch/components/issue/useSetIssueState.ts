@@ -8,7 +8,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { readableFailure } from "../../../components/pullRequest/pullRequestDetail.logic";
 import { toastManager } from "../../../components/ui/toast";
 
-export function reportIssueStateFailure(cause: unknown) {
+function reportIssueStateFailure(cause: unknown) {
   toastManager.add({
     type: "error",
     title: m(msg("The state could not be changed")),
