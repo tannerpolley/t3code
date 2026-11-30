@@ -183,6 +183,8 @@ vi.mock("../../state/threads", () => ({
           if (action === state.failedAction)
             return AsyncResult.failure(Cause.fail(new Error("Server rejected action")));
           state.afterRequest?.();
+          if (action === "archive" && state.retiringArchive)
+            return AsyncResult.success({ sequence: 1, retiring: true });
           return AsyncResult.success(
             action === "regenerateTitle"
               ? state.titleOutcome

@@ -9282,6 +9282,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             WHERE t.deleted_at IS NULL${threadId === undefined ? sql`` : sql` AND t.thread_id = ${threadId}`}
               AND json_extract(t.payload_json, '$.archivedAt') IS NULL
               AND (
+                json_type(t.payload_json, '$.autoArchiveDisabled') IS NOT 'true'
+                ${options?.includeSettledChildren === true ? sql`OR json_type(t.payload_json, '$.retirement') = 'object'` : sql``}
+              )
+              AND (
                 json_extract(t.payload_json, '$.pinnedAt') IS NULL
                 OR json_type(t.payload_json, '$.retirement') = 'object'
               )
@@ -9307,8 +9311,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     : sql``
                 }
                 OR (
-                  json_type(t.payload_json, '$.autoArchiveDisabled') IS NOT 'true'
-                  AND NOT EXISTS (
+                  NOT EXISTS (
                     SELECT 1 FROM orchestration_v2_projection_subagents task
                     WHERE task.child_thread_id = t.thread_id
                       AND task.thread_id = json_extract(t.payload_json, '$.lineage.parentThreadId')

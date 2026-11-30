@@ -11,6 +11,7 @@ import {
   CommandId,
   CheckpointId,
   CodexSettings,
+  type CodexDefaultSpeed,
   EnvironmentId,
   MessageId,
   type ModelSelection,
@@ -874,12 +875,14 @@ function codexReplayPreamble(input: {
 function withConfigReadBeforeTurnStart(
   entries: ReadonlyArray<CodexReplay.CodexAppServerReplayEntry>,
   threadName = CODEX_TEST_THREAD_TITLE,
+  turnConfig: ReadonlyArray<{ readonly service_tier?: string }> = [],
 ): Array<CodexReplay.CodexAppServerReplayEntry> {
   const result: Array<CodexReplay.CodexAppServerReplayEntry> = [];
   let offset = 0;
   let clientIds = new Map<number, number>();
   let namedThreads = new Set<unknown>();
   let transcriptReads = 0;
+  let turnIndex = 0;
   let previousOutbound: { readonly method: string; readonly id: number } | undefined;
   let failedMethod: string | undefined;
   for (const entry of entries) {
@@ -922,7 +925,7 @@ function withConfigReadBeforeTurnStart(
         exchanges.push([
           "config/read",
           { cwd: params.cwd, includeLayers: false },
-          { config: {}, origins: {} },
+          { config: turnConfig[turnIndex++] ?? {}, origins: {} },
         ]);
       }
       for (const [method, requestParams, response] of exchanges) {
@@ -959,13 +962,18 @@ function withConfigReadBeforeTurnStart(
 function withConfigReads(
   transcript: CodexReplay.CodexAppServerReplayTranscript,
   threadName?: string,
+  turnConfig?: Parameters<typeof withConfigReadBeforeTurnStart>[2],
 ): CodexReplay.CodexAppServerReplayTranscript {
-  return { ...transcript, entries: withConfigReadBeforeTurnStart(transcript.entries, threadName) };
+  return {
+    ...transcript,
+    entries: withConfigReadBeforeTurnStart(transcript.entries, threadName, turnConfig),
+  };
 }
 
 function makeCodexReplayTranscript(input: {
   readonly scenario: string;
   readonly entries: ReadonlyArray<CodexReplay.CodexAppServerReplayEntry>;
+  readonly metadata?: CodexReplay.CodexAppServerReplayTranscript["metadata"];
 }): CodexReplay.CodexAppServerReplayTranscript {
   return {
     provider: "codex",
@@ -973,6 +981,7 @@ function makeCodexReplayTranscript(input: {
     version: "0.144.0",
     scenario: input.scenario,
     entries: input.entries,
+    ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
   };
 }
 
@@ -1765,6 +1774,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     promptSuggestions: Effect.Effect<boolean> = Effect.succeed(false),
     onNotification: (method: string) => Effect.Effect<void> = () => Effect.void,
     models?: CodexAdapterV2.CodexAdapterV2Options["models"],
+    speedOptions?: Pick<CodexAdapterV2.CodexAdapterV2Options, "defaultSpeed" | "resolveRuntime"> & {
+      turnConfig?: Parameters<typeof withConfigReadBeforeTurnStart>[2];
+    },
   ) =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
@@ -1776,8 +1788,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const continuationRequests: Array<ProviderContinuationRequests.ProviderContinuationRequest> =
         [];
       const commandStopWatchers: Array<PortScanner.AgentCommandStopWatcher> = [];
+      const { turnConfig, ...adapterSpeedOptions } = speedOptions ?? {};
       const driver = yield* CodexReplay.makeReplayDriver(
-        withConfigReads(transcript),
+        withConfigReads(transcript, undefined, turnConfig),
         beforeEmitInbound === undefined ? {} : { beforeEmitInbound },
       );
       const clientFactory: CodexAdapterV2.CodexAppServerClientFactoryShape = {
@@ -1829,6 +1842,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         clientFactory,
         ...(onUsageLimits ? { onUsageLimits } : {}),
         ...(models ? { models } : {}),
+        ...adapterSpeedOptions,
         digest: yield* Digest.Digest,
         fileSystem,
         idAllocator,

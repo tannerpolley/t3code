@@ -99,6 +99,7 @@ import * as RuntimeLayer from "./runtimeLayer.ts";
 import { shellStreamItemFromThreadShell } from "./ShellStream.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
+import * as PendingSettleScripts from "./PendingSettleScripts.ts";
 import * as ThreadSettlementService from "./ThreadSettlementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ScratchThreadPromotion from "../project/ScratchThreadPromotion.ts";
@@ -3986,6 +3987,10 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         commandId: CommandId.make("finished-child-unarchive"),
       });
 
+      assert.isTrue(
+        (yield* orchestrator.getThreadProjection(unarchived)).thread.autoArchiveDisabled,
+      );
+
       const queued = childId("queued");
       yield* orchestrator.dispatch({
         type: "message.dispatch",
@@ -4023,6 +4028,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             NodeServices.layer,
             NodeCrypto.layer,
             ServerSettings.layerTest(),
+            PendingSettleScripts.layer,
             Layer.mock(GitManager.GitManager)({}),
             Layer.mock(PullRequestService.PullRequestService)({
               subscribeMerges: Effect.succeed(Stream.empty),

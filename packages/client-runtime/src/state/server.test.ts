@@ -1480,7 +1480,7 @@ describe("server state projection", () => {
       }),
   );
 
-  it.effect("keeps the stall and the ntfy topic in the live config only", () =>
+  it.effect("keeps the stall, host pressure and ntfy topic in the live config only", () =>
     Effect.gen(function* () {
       const events = yield* Queue.unbounded<ServerConfigStreamEvent>();
       const client = {
@@ -1555,10 +1555,7 @@ describe("server state projection", () => {
       const cachedConfig = yield* Queue.take(savedConfigs);
       expect(cachedConfig).not.toHaveProperty("lastEventLoopStall");
       expect(cachedConfig.settings.notificationNtfyTopic).toBe("");
-      const saved = yield* Queue.take(savedConfigs);
-      expect(saved).not.toHaveProperty("lastEventLoopStall");
-      // Never read back, and changes every sample while memory is short.
-      expect(saved).not.toHaveProperty("hostPressure");
+      expect(cachedConfig).not.toHaveProperty("hostPressure");
     }),
   );
 });

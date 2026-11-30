@@ -147,6 +147,7 @@ import { useThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
+import { AgentElapsed } from "../chat/AgentElapsed";
 import { EffortGlyph, FastBolt } from "../chat/EffortGlyph";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
@@ -1352,7 +1353,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   ) : (
     <span
       className={cn(
-        "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
+        "min-w-0 text-start text-(length:--sidebar-row-text-size,var(--text-sm)) transition-opacity motion-reduce:transition-none",
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
         shouldRecede ? "font-normal" : "font-medium",
         isRegeneratingTitle
@@ -1518,12 +1519,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     )
   ) : null;
   const familyIndent = Math.min(props.familyDepth, 4) * 12;
+  const folderIndent = 16 + Math.min(props.folderDepth ?? 0, 3) * 10 + familyIndent;
+  const startedAt =
+    status === "working" || status === "waiting" || status === "preparing"
+      ? resolveWorkingStartedAt(thread)
+      : null;
+  const elapsed = startedAt
+    ? { status: "running" as const, startedAt, completedAt: null }
+    : thread.latestRun && thread.source.latestRunCompletedAt != null
+      ? { ...thread.latestRun, status: "completed" as const }
+      : null;
   const modelIndicator = dispatchEnabled ? (
     <span className="flex min-w-0 shrink items-center gap-1 text-2xs text-muted-foreground">
-      <span className="truncate">
-        {modelParts.name}
-        {modelParts.version ? ` ${modelParts.version}` : ""}
-      </span>
+      <span className="truncate">{modelParts.name}</span>
+      {modelParts.version ? (
+        <span className="shrink-0 tabular-nums">{modelParts.version}</span>
+      ) : null}
       {effort ? <EffortGlyph count={effort.count} filled={effort.filled} /> : null}
       {speed !== "standard" ? <FastBolt ultra={speed === "ultrafast"} /> : null}
     </span>
@@ -1537,7 +1548,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <button
         type="button"
         className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
-        aria-label={familyLabel}
+        aria-label={gt("{count, plural, one {{count} child agent} other {{count} child agents}}", {
+          count: props.childCount,
+        })}
         aria-expanded={props.familyExpanded}
         onClick={(event) => {
           event.stopPropagation();
@@ -1931,8 +1944,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               aria-current={accessibility.current}
               data-testid={inFolder ? "sidebar-row-folder" : "sidebar-row-slim"}
               aria-busy={isRegeneratingTitle || undefined}
+              style={inFolder ? { paddingInlineStart: folderIndent } : undefined}
               className={cn(
                 rowSurfaceClassName,
+                props.familyDepth > 0
+                  ? "[--sidebar-row-text-size:var(--sidebar-agent-text-size,var(--text-sm))]"
+                  : "[--sidebar-row-text-size:var(--sidebar-thread-text-size,var(--text-sm))]",
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
@@ -1966,9 +1983,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {draftIndicator}
             {lifeIndicator}
+            {modelIndicator}
             {title}
             {familyToggle}
-            {modelIndicator}
+            {inFolder && elapsed ? (
+              <span className="shrink-0 text-xs text-muted-foreground">
+                <AgentElapsed agent={elapsed} />
+              </span>
+            ) : null}
             {multiline ? titleLineItems : null}
             {pinIndicator}
             {hostPressureIcon}
@@ -2151,7 +2173,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             aria-busy={isRegeneratingTitle || undefined}
             className={cn(
               rowSurfaceClassName,
-              "flex h-9 items-center gap-1 pe-2.5 whitespace-nowrap",
               props.familyDepth > 0
                 ? "[--sidebar-row-text-size:var(--sidebar-agent-text-size,var(--text-sm))]"
                 : "[--sidebar-row-text-size:var(--sidebar-thread-text-size,var(--text-sm))]",

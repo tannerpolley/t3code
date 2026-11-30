@@ -612,19 +612,11 @@ export function IssuesPage() {
         const showScope = new Set(group.rows.map((row) => row.scope.toLowerCase())).size > 1;
         const renderRow = (row: (typeof group.rows)[number]) => {
           const key = issueEntryKey(row);
-          const selected =
-            renderedSurface?.kind === "issue" &&
-            renderedSurface.environmentId === row.environmentId &&
-            issueEntryKey({
-              ...renderedSurface,
-              host: renderedSurface.host ?? "",
-              projectId: renderedSurface.projectId as ProjectId,
-            }) === key;
           return (
             <IssueRow
               key={`${row.environmentId}:${key}`}
               entry={row}
-              selected={selected}
+              selected={row === panelListEntry}
               wrapTitle={search.view === "board"}
               showScope={search.view !== "board" && showScope}
               showTracker={showTracker}
