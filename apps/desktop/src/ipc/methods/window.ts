@@ -6,6 +6,7 @@ import {
   DesktopEnvironmentBootstrapSchema,
   DesktopMediaReadSchema,
   DesktopThemeSchema,
+  DesktopTrayUsage,
   EDITORS,
   EditorId,
   PickedThemeFileSchema,
@@ -26,6 +27,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Ref from "effect/Ref";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as DesktopState from "../../app/DesktopState.ts";
 
 import * as DesktopBackendConfiguration from "../../backend/DesktopBackendConfiguration.ts";
@@ -83,6 +85,16 @@ export const getDatabaseMigrationProgress = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.window.getDatabaseMigrationProgress")(function* () {
     const state = yield* DesktopState.DesktopState;
     return yield* Ref.get(state.databaseMigrationProgress);
+  }),
+});
+
+export const setTrayUsage = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.SET_TRAY_USAGE_CHANNEL,
+  payload: Schema.NullOr(DesktopTrayUsage),
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.setTrayUsage")(function* (usage) {
+    const state = yield* DesktopState.DesktopState;
+    yield* SubscriptionRef.set(state.trayUsage, usage);
   }),
 });
 

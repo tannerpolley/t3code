@@ -16,6 +16,32 @@ import {
 const checkedAt = "2026-07-18T10:00:00.000Z";
 
 describe("codexRateLimitsToLimits", () => {
+  it("reads the purchased credit balance from the Codex bucket independently of reset credits", () => {
+    const limits = codexRateLimitsToLimits({
+      checkedAt,
+      snapshot: { limitId: "spark", credits: { balance: "180", unlimited: false } },
+      rateLimitsByLimitId: {
+        codex: { credits: { balance: "43999.1250", unlimited: false } },
+      },
+      resetCredits: { availableCount: 2 },
+    });
+
+    expect(limits.creditBalance).toEqual({ balance: "43999.1250", checkedAt });
+    expect(limits.resetCredits?.availableCount).toBe(2);
+  });
+
+  it.each([
+    { credits: { balance: "0", unlimited: false }, expected: "0" },
+    { credits: { balance: null, unlimited: true }, expected: "unlimited" },
+    { credits: { balance: null, unlimited: false }, expected: undefined },
+    { credits: { balance: "unknown", unlimited: false }, expected: undefined },
+    { credits: null, expected: undefined },
+  ])("distinguishes an explicit balance from missing data ($expected)", ({ credits, expected }) => {
+    expect(
+      codexRateLimitsToLimits({ checkedAt, snapshot: { credits } }).creditBalance?.balance,
+    ).toBe(expected);
+  });
+
   it("pairs the first available expiry with its exact grant", () => {
     const limits = codexRateLimitsToLimits({
       checkedAt,

@@ -122,6 +122,12 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   restartAudioService: () => ipcRenderer.invoke(IpcChannels.RESTART_AUDIO_SERVICE_CHANNEL),
   setNotificationBadge: (badge) =>
     ipcRenderer.invoke(IpcChannels.SET_NOTIFICATION_BADGE_CHANNEL, badge),
+  ...(clientPlatform === "linux" || clientPlatform === "win32"
+    ? {
+        setTrayUsage: (usage: Parameters<NonNullable<DesktopBridge["setTrayUsage"]>>[0]) =>
+          ipcRenderer.invoke(IpcChannels.SET_TRAY_USAGE_CHANNEL, usage),
+      }
+    : {}),
   onNotificationBadgeClear: (listener) => {
     const handler = () => listener();
     ipcRenderer.on(IpcChannels.SET_NOTIFICATION_BADGE_CHANNEL, handler);

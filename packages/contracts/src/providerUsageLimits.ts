@@ -43,6 +43,14 @@ export const ServerProviderResetCredits = Schema.Struct({
 });
 export type ServerProviderResetCredits = typeof ServerProviderResetCredits.Type;
 
+export const ServerProviderCreditBalance = Schema.Struct({
+  balance: Schema.Union([
+    Schema.Literal("unlimited"),
+    Schema.String.check(Schema.isPattern(/^\d+(?:\.\d+)?$/u)),
+  ]),
+  checkedAt: IsoDateTime,
+});
+
 /** Clear bars for unavailable accounts; retain last good bars after a failed probe. */
 export const ServerProviderUsageLimits = Schema.Struct({
   checkedAt: IsoDateTime,
@@ -51,6 +59,7 @@ export const ServerProviderUsageLimits = Schema.Struct({
   zeroSpendCap: Schema.optional(Schema.Boolean),
   credentialFingerprint: Schema.optional(TrimmedNonEmptyString),
   resetCredits: Schema.optional(ServerProviderResetCredits),
+  creditBalance: Schema.optional(ServerProviderCreditBalance),
   externalUsage: Schema.optional(
     Schema.Struct({
       label: TrimmedNonEmptyString,

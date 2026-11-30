@@ -1,9 +1,10 @@
 import * as Schema from "effect/Schema";
 import type { DatabaseMigrationProgress } from "./server.ts";
 import type { PreviewCaptureFailureEncoded } from "./previewCapture.ts";
+import { HttpQuotaAccount, ServerProviderCreditBalance } from "./providerUsageLimits.ts";
 
 import { SnapShotSource } from "./chatAttachment.ts";
-import { EnvironmentId, PortSchema, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { EnvironmentId, IsoDateTime, PortSchema, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { BrowserProfileId } from "./browserProfile.ts";
 import type {
   BrowserImportResult,
@@ -21,6 +22,20 @@ import type {
   DesktopAppActivationRequest,
   DesktopAppActivationResponse,
 } from "./desktopAppActivation.ts";
+
+const DesktopTrayUsageAccount = Schema.Struct({
+  label: TrimmedNonEmptyString,
+  checkedAt: IsoDateTime,
+  windows: HttpQuotaAccount.fields.windows,
+  creditBalance: Schema.optionalKey(ServerProviderCreditBalance),
+});
+
+export const DesktopTrayUsage = Schema.Struct({
+  codex: Schema.Array(DesktopTrayUsageAccount),
+  antigravity: Schema.Array(DesktopTrayUsageAccount),
+});
+export const REFRESH_TRAY_USAGE_ACTION = "refresh-tray-usage";
+export type DesktopTrayUsage = typeof DesktopTrayUsage.Type;
 
 export interface ContextMenuItem<T extends string = string> {
   id: T;
@@ -1118,6 +1133,7 @@ export interface DesktopBridge {
   getClientPlatform: () => string;
   restartAudioService?: () => Promise<boolean>;
   setNotificationBadge: (badge: { count: number; image: string | null }) => Promise<void>;
+  setTrayUsage?: (usage: DesktopTrayUsage | null) => Promise<void>;
   onNotificationBadgeClear: (listener: () => void) => () => void;
   onTrackpadScrollBegin: (listener: () => void) => () => void;
   onTrackpadScrollEnd: (listener: () => void) => () => void;
