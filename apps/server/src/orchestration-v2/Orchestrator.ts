@@ -5766,6 +5766,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
       return;
     }
+    if (
+      updatedThread === thread &&
+      (command.type === "thread.issue.link" || command.type === "thread.pull-request.link")
+    )
+      return;
     const eventType = (() => {
       switch (command.type) {
         case "thread.archive":
@@ -15205,19 +15210,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  const delegatingParentId = (thread: OrchestrationV2AppThread) =>
+    thread.lineage.relationshipToParent === "subagent" && thread.forkedFrom?.type === "node"
+      ? thread.lineage.parentThreadId
+      : null;
+
   /**
    * Thread lineage and fork origin are immutable, so this
    * is safe to read without holding either thread's dispatch lock.
    */
   const appOwnedSubagentParentThreadId = Effect.fn("Orchestrator.appOwnedSubagentParentThreadId")(
     function* (childThreadId: ThreadId) {
-      const childThread = yield* projectionStore.getThread(childThreadId);
-      const lineage = childThread.lineage;
-      return lineage.relationshipToParent === "subagent" &&
-        lineage.parentThreadId !== null &&
-        childThread.forkedFrom?.type === "node"
-        ? lineage.parentThreadId
-        : undefined;
+      return delegatingParentId(yield* projectionStore.getThread(childThreadId)) ?? undefined;
     },
   );
 
@@ -16944,6 +16948,8 @@ ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
           command.type === "thread.background-work.settle" ||
           // A stale visit changes no read state.
           command.type === "thread.visit" ||
+          command.type === "thread.issue.link" ||
+          command.type === "thread.pull-request.link" ||
           // A read can answer a watch again before a push's reopen lands; nothing is left to clear.
           command.type === "thread.pull-request-watch.checks-reopen" ||
           command.type === "thread.interrupt.unresponsive" ||
@@ -17170,8 +17176,127 @@ ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
       ),
     );
 
+  const dispatchWithLinkRollup = Effect.fn("Orchestrator.dispatchWithLinkRollup")(function* (
+    command: OrchestrationV2ServerCommand & { readonly threadId: ThreadId },
+  ) {
+    const { threadId, commandId } = command;
+    const { before, result } = yield* threadDispatch.withLock(
+      threadId,
+      Effect.gen(function* () {
+        const before = yield* findThread(threadId);
+        const result = yield* dispatchWithReceiptEffect(command);
+        return { before, result };
+      }),
+    );
+    const parentThreadId = before === null ? null : delegatingParentId(before);
+    if (before === null || parentThreadId === null || result.replayed) return result;
+    const decision = result.storedEvents.find(
+      ({ event }) =>
+        event.threadId === threadId &&
+        (event.type === "thread.issue-synced" ||
+          event.type === "thread.pull-request-synced" ||
+          event.type === "thread.metadata-updated"),
+    )?.event;
+    if (
+      decision?.type !== "thread.issue-synced" &&
+      decision?.type !== "thread.pull-request-synced" &&
+      decision?.type !== "thread.metadata-updated"
+    )
+      return result;
+
+    const after = decision.payload;
+    const issueLinks = (after.issues ?? []).filter(
+      (link) => !before.issues?.some((previous) => threadIssueKeysEqual(previous, link)),
+    );
+    const previousPullRequests = visibleThreadPullRequests(threadPullRequestsOf(before));
+    const pullRequestLinks = [...visibleThreadPullRequests(threadPullRequestsOf(after))];
+    const branch = after.branchPullRequest;
+    if (
+      branch != null &&
+      (before.branchPullRequest == null ||
+        !threadPullRequestKeysEqual(
+          legacyThreadPullRequestKey(before.branchPullRequest),
+          legacyThreadPullRequestKey(branch),
+        ))
+    ) {
+      pullRequestLinks.push(legacyPullRequestLink(after, branch, decision.occurredAt));
+    }
+    const links = [
+      ...issueLinks.map(({ linkedAt: _linkedAt, ...link }) => ({
+        ...link,
+        type: "thread.issue.link" as const,
+      })),
+      ...pullRequestLinks
+        .filter(
+          (link) =>
+            !previousPullRequests.some((previous) => threadPullRequestKeysEqual(previous, link)),
+        )
+        .map((link) => ({
+          type: "thread.pull-request.link" as const,
+          host: link.host,
+          repository: link.repository,
+          number: link.number,
+          url: link.url,
+          ...(link.repositoryWebUrl === undefined
+            ? {}
+            : { repositoryWebUrl: link.repositoryWebUrl }),
+          // Like a manual attachment, a child link should preserve the parent's branch PR.
+          source: "manual" as const,
+        })),
+    ];
+    yield* Effect.forEach(
+      links,
+      (link, index) =>
+        Effect.gen(function* () {
+          const visited = new Set([threadId]);
+          let parentId: ThreadId | null = parentThreadId;
+          // Each hop commits under its own lock, after releasing the child's lock.
+          while (parentId !== null && !visited.has(parentId)) {
+            const target: ThreadId = parentId;
+            visited.add(target);
+            parentId = yield* threadDispatch.withLock(
+              target,
+              Effect.gen(function* () {
+                const parent = yield* findThread(target);
+                if (parent === null || parent.deletedAt !== null) return null;
+                const alreadyLinked =
+                  link.type === "thread.issue.link"
+                    ? parent.issues?.some((existing) => threadIssueKeysEqual(existing, link))
+                    : threadPullRequestsOf(parent).some((existing) =>
+                        threadPullRequestKeysEqual(existing, link),
+                      );
+                if (alreadyLinked) return null;
+                yield* dispatchWithReceiptEffect({
+                  ...link,
+                  threadId: target,
+                  commandId: CommandId.make(`${commandId}:link-rollup:${index}:${target}`),
+                });
+                return delegatingParentId(parent);
+              }),
+            );
+          }
+        }).pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("Could not roll up a delegated thread link", { threadId, cause }),
+          ),
+        ),
+      { discard: true },
+    );
+    return result;
+  });
+
   // dispatchWithReceiptEffect owns the dispatch span; this wrapper selects the thread locks.
   const dispatchWithReceipt = Effect.fnUntraced(function* (command: OrchestrationV2ServerCommand) {
+    if (
+      command.type === "thread.issue.link" ||
+      command.type === "thread.pull-request.link" ||
+      (command.type === "thread.metadata.update" &&
+        command.linkedPullRequest != null &&
+        metadataUpdateContinuation(command) === undefined) ||
+      (command.type === "thread.pull-request.sync" &&
+        (command.branchPullRequest != null || command.linkedPullRequest != null))
+    )
+      return yield* dispatchWithLinkRollup(command);
     // The latest stable run is the one with a checkpoint. Wait for a just-completed run's capture,
     // outside the locks its commit takes, so a fork right after a turn starts from that turn.
     if (

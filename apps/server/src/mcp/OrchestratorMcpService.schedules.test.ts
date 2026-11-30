@@ -20,9 +20,11 @@ import * as Secrets from "../secrets/SecretRequests.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as Git from "../vcs/GitVcsDriver.ts";
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
+import { layerUnusedIssueServices } from "./McpToolAccess.testkit.ts";
 import * as Mcp from "./OrchestratorMcpService.ts";
 
 const dependencies = Layer.mergeAll(
+  layerUnusedIssueServices,
   NodeCrypto.layer,
   NodeServices.layer,
   Sqlite.layerMemory,

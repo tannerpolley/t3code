@@ -103,6 +103,9 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as IssueService from "../issue/IssueService.ts";
+import * as ThreadIssueService from "../orchestration-v2/ThreadIssueService.ts";
+import { assertNotLinked } from "./linkOrigin.ts";
 import { derive } from "@t3tools/provider-core/server/IdAllocator";
 import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
@@ -1396,6 +1399,57 @@ const make = Effect.gen(function* () {
   const gitDriver = yield* GitVcsDriver.GitVcsDriver;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
+  const issues = yield* IssueService.IssueService;
+  const threadIssues = yield* ThreadIssueService.ThreadIssueService;
+
+  const linkDelegatedIssue = Effect.fn("OrchestratorMcpService.linkDelegatedIssue")(
+    function* (
+      scope: McpInvocationScope,
+      parent: Pick<OrchestrationV2ThreadShell, "id" | "projectId" | "linkOrigin">,
+      childThreadId: ThreadId,
+      issue: string,
+    ) {
+      if (!scope.capabilities.has("issues")) {
+        return yield* failure(
+          "capability_denied",
+          "This MCP credential does not grant issue access.",
+        );
+      }
+      const key = issue.replace(/^#(?=\d+$)/, "");
+      const ref = /^https?:\/\//i.test(issue)
+        ? yield* issues.resolveUrl(issue, parent.projectId)
+        : { ...(yield* issues.projectScope(parent.projectId, { key })), key };
+      const metadata =
+        "issue" in ref && ref.issue !== undefined ? ref.issue : yield* issues.linkMetadata(ref);
+      yield* threadIssues.link({
+        threadId: childThreadId,
+        ref,
+        url: metadata.url,
+        displayKey: metadata.displayKey,
+        title: metadata.title,
+        source: "agent",
+      });
+      yield* assertNotLinked({ scope, caller: parent }, "change an issue's state");
+      yield* issues.setState({
+        projectId: ref.projectId,
+        tracker: ref.tracker,
+        host: ref.host,
+        scope: ref.scope,
+        key: ref.key,
+        state: "In progress",
+      });
+    },
+    (effect, _scope, parent, childThreadId) =>
+      effect.pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not finish linking a delegated issue", {
+            parentThreadId: parent.id,
+            childThreadId,
+            reason: cause.message,
+          }),
+        ),
+      ),
+  );
 
   const requireProject = (projectId: ProjectId) =>
     projects.getById(projectId).pipe(
@@ -3009,10 +3063,17 @@ const make = Effect.gen(function* () {
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
         // The task's child runs as an ordinary thread there; this thread keeps the task.
+        const { issue, ...remoteInput } = input;
         const { taskId } = yield* remoteDelegation.delegate(scope, {
-          ...input,
+          ...remoteInput,
           target: { ...input.target, environmentId },
         });
+        if (issue !== undefined) {
+          yield* Effect.logWarning("Delegated issue linking requires a local child", {
+            parentThreadId: scope.thread.threadId,
+            environmentId,
+          });
+        }
         return yield* input.mode === "wait"
           ? awaitTask(scope, taskId, taskId, input.timeoutMs)
           : readTask(scope, taskId, false, true);
@@ -3204,6 +3265,9 @@ const make = Effect.gen(function* () {
               threadId: childThreadId,
               runId: childRunEvent.event.payload.id,
             });
+          }
+          if (input.issue !== undefined && childThreadId !== null && !isRetryOfAcceptedDelegation) {
+            yield* restore(linkDelegatedIssue(scope, parent.thread, childThreadId, input.issue));
           }
           return yield* input.mode === "wait"
             ? awaitTask(scope, taskId, key, input.timeoutMs, restore)
@@ -4077,4 +4141,6 @@ export const layer: Layer.Layer<
   | SecretRequests.SecretRequests
   | ServerSettings.ServerSettingsService
   | RemoteDelegation.RemoteDelegation
+  | IssueService.IssueService
+  | ThreadIssueService.ThreadIssueService
 > = Layer.effect(OrchestratorMcpService, make);
