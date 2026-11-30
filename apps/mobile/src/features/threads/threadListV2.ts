@@ -52,7 +52,12 @@ import {
   type ProjectThreadLayouts,
   sortSettledThreads,
 } from "@t3tools/client-runtime/state/thread-sort";
-import { isListedThreadLineage, type EnvironmentId, type ProjectId } from "@t3tools/contracts";
+import {
+  isListedThreadLineage,
+  type EnvironmentId,
+  type ProjectIconColor,
+  type ProjectId,
+} from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import type { MenuAction } from "@react-native-menu/menu";
 
@@ -501,6 +506,7 @@ export interface ThreadListV2ProjectSectionItem {
   readonly environmentId: EnvironmentId;
   readonly sectionId: string;
   readonly title: string;
+  readonly sectionColor?: ProjectIconColor | undefined;
   readonly depth: number;
   readonly expanded: boolean;
 }
@@ -521,6 +527,7 @@ export interface ThreadListV2ProjectFolderItem {
   readonly depth: number;
   readonly title: string;
   readonly project: EnvironmentProject;
+  readonly sectionColor?: ProjectIconColor | undefined;
   readonly total: number;
   readonly counts: Readonly<Record<SidebarAgentState, number>>;
   readonly expanded: boolean;
@@ -584,6 +591,7 @@ export function threadListV2ListItemsAreEqual(
         previous.key === item.key &&
         previous.depth === item.depth &&
         previous.title === item.title &&
+        previous.sectionColor === item.sectionColor &&
         previous.expanded === item.expanded
       );
     case "v2-project-folder":
@@ -593,6 +601,7 @@ export function threadListV2ListItemsAreEqual(
         previous.depth === item.depth &&
         previous.title === item.title &&
         previous.project === item.project &&
+        previous.sectionColor === item.sectionColor &&
         previous.total === item.total &&
         previous.expanded === item.expanded &&
         previous.counts.working === item.counts.working &&
@@ -872,6 +881,7 @@ export function buildThreadListV2ListItems(input: {
           environmentId: row.environmentId,
           sectionId: row.section.id,
           title: row.section.name,
+          sectionColor: row.section.color,
           depth,
           expanded: !row.collapsed,
         });
@@ -905,6 +915,7 @@ export function buildThreadListV2ListItems(input: {
         depth,
         title: group.project.title,
         project: group.project.representative,
+        sectionColor: row.sectionColor,
         total: hiddenThreads.length,
         counts: countStates(hiddenThreads),
         expanded,

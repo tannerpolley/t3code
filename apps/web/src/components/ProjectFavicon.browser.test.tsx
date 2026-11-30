@@ -1,5 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, type ProjectIconColor } from "@t3tools/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -155,6 +155,48 @@ it("shows a plain folder for a project with no chosen icon and no favicon", asyn
     await screen.rerender(view({ kind: "monogram", text: "PR", color: "blue" }, true));
     expect(screen.container.querySelector(".lucide-folder")).toBeNull();
     expect(screen.container.textContent).toBe("PR");
+  } finally {
+    registry.dispose();
+  }
+});
+
+it("uses the section folder in place of custom icons and favicons while a color is inherited", async () => {
+  const registry = AtomRegistry.make();
+  const favicon =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
+  state.favicon = Atom.make<string | null>(favicon);
+  state.refresh = () => {};
+  const project: ProjectFaviconProject = {
+    environmentId: EnvironmentId.make("test"),
+    workspaceRoot: "/project",
+    title: "Project",
+    faviconPath: "icon.png",
+    projectIcon: { kind: "monogram", text: "PR", color: "blue" },
+  };
+  const view = (
+    projectIcon: ProjectFaviconProject["projectIcon"],
+    sectionColor?: ProjectIconColor,
+    open = false,
+  ) => (
+    <RegistryContext value={registry}>
+      <ProjectFavicon
+        project={{ ...project, projectIcon }}
+        sectionColor={sectionColor}
+        open={open}
+      />
+    </RegistryContext>
+  );
+  try {
+    await using screen = await render(view(project.projectIcon, "red"));
+    expect(screen.container.querySelector(".lucide-folder.text-red-600")).toBeVisible();
+    expect(screen.container.textContent).toBe("");
+    await screen.rerender(view(project.projectIcon));
+    expect(screen.container.textContent).toBe("PR");
+    await screen.rerender(view(null, "violet", true));
+    expect(screen.container.querySelector(".lucide-folder-open.text-violet-600")).toBeVisible();
+    expect(screen.container.querySelector("img")).toBeNull();
+    await screen.rerender(view(null));
+    await expect.poll(() => screen.container.querySelector("img")?.naturalWidth).toBe(1);
   } finally {
     registry.dispose();
   }

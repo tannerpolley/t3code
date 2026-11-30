@@ -49,6 +49,17 @@ function applyMutation(layout: SidebarLayout, mutation: SidebarLayoutMutation): 
               : { ...section, collapsed: mutation.collapsed },
         ),
       };
+    case "color":
+      return {
+        ...layout,
+        sidebarProjectSections: sections.map((section) => {
+          if (section.id !== mutation.sectionId) return section;
+          const next = { ...section };
+          if (mutation.color === null) delete next.color;
+          else next.color = mutation.color;
+          return next;
+        }),
+      };
     case "delete": {
       const deleted = sections.find((section) => section.id === mutation.sectionId);
       return {

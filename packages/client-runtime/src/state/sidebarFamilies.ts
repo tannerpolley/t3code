@@ -1,6 +1,7 @@
 import {
   isDelegationModelRole,
   type EnvironmentId,
+  type ProjectIconColor,
   type ScopedProjectRef,
   type SidebarProjectSection,
 } from "@t3tools/contracts";
@@ -352,12 +353,15 @@ export type ProjectSectionRow<F> =
       readonly parent?: string;
       readonly depth: number;
       readonly collapsed: boolean;
+      /** Folders anywhere under this section, so a closed section can show their work. */
+      readonly folders: readonly F[];
     }
   | {
       readonly kind: "folder";
       readonly folder: F;
       readonly parent?: string;
       readonly depth: number;
+      readonly sectionColor?: ProjectIconColor;
     };
 
 export function projectSectionRows<
@@ -407,6 +411,7 @@ export function projectSectionRows<
       parent: string | undefined,
       depth: number,
       hidden: boolean,
+      ancestorFolders: readonly F[][],
     ) => {
       if (
         visited.has(section.id) ||
@@ -417,6 +422,8 @@ export function projectSectionRows<
       visited.add(section.id);
       const id = `project-section:${environmentId}:${section.id}`;
       const collapsed = collapsedById.get(id) ?? section.collapsed;
+      const sectionFolders: F[] = [];
+      const sinks = [...ancestorFolders, sectionFolders];
       if (!hidden)
         rows.push({
           kind: "section",
@@ -426,6 +433,7 @@ export function projectSectionRows<
           ...(parent === undefined ? {} : { parent }),
           depth,
           collapsed,
+          folders: sectionFolders,
         });
       const children = childrenByParent.get(section.id) ?? [];
       const projects = new Set(section.projectKeys);
@@ -437,20 +445,28 @@ export function projectSectionRows<
       ]);
       for (const key of childOrder) {
         const child = childByKey.get(key);
-        if (child) walk(child, id, depth + 1, hidden || collapsed);
+        if (child) walk(child, id, depth + 1, hidden || collapsed, sinks);
         else if (projects.has(key)) {
           const folder = foldersByProject.get(`${environmentId}:${key}`);
           if (!folder || claimed.has(folder)) continue;
           claimed.add(folder);
+          for (const sink of sinks) sink.push(folder);
           if (!hidden && !collapsed)
-            rows.push({ kind: "folder", folder, parent: id, depth: depth + 1 });
+            rows.push({
+              kind: "folder",
+              folder,
+              parent: id,
+              depth: depth + 1,
+              ...(section.color === undefined ? {} : { sectionColor: section.color }),
+            });
         }
       }
     };
     for (const section of sections.values()) {
-      if (!section.parentId || !sections.has(section.parentId)) walk(section, undefined, 0, false);
+      if (!section.parentId || !sections.has(section.parentId))
+        walk(section, undefined, 0, false, []);
     }
-    for (const section of sections.values()) walk(section, undefined, 0, false);
+    for (const section of sections.values()) walk(section, undefined, 0, false, []);
   }
 
   const projectOrder = new Map<string, number>();

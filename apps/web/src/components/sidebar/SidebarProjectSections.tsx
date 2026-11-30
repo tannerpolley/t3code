@@ -7,13 +7,14 @@ import {
   sidebarAgentsSectionLabel,
   type SidebarAgentRole,
 } from "@t3tools/client-runtime/state/sidebar-families";
-import type { ContextMenuSource } from "@t3tools/contracts";
+import type { ContextMenuSource, ProjectIconColor } from "@t3tools/contracts";
 import { ChevronDownIcon, FolderIcon, FolderOpenIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 import { memo, useRef, useState } from "react";
 
 import { cn } from "../../lib/utils";
 import { contextMenuSourceOf } from "../../contextMenuSource";
+import { projectIconColorClassName } from "../../projectIconColors";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveSidebarAgentState, resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { Button } from "../ui/button";
@@ -32,13 +33,17 @@ import { TopStatusIcon } from "./SidebarThreadRow";
 export function SidebarProjectSectionHeader(props: {
   id: string;
   name: string;
+  color?: ProjectIconColor | undefined;
   parent?: string | undefined;
   depth: number;
   collapsed: boolean;
+  // Threads in a closed section's projects; empty while it is open.
+  hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: () => void;
   onContextMenu: (position: { x: number; y: number }, source: ContextMenuSource) => void;
 }) {
   const SectionIcon = props.collapsed ? FolderIcon : FolderOpenIcon;
+  const { working, details } = useSidebarAgentStateSummary(props.hiddenThreads, true);
   return (
     <li className="mt-2 list-none first:mt-0">
       <button
@@ -57,10 +62,21 @@ export function SidebarProjectSectionHeader(props: {
         }}
         className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <SectionIcon aria-hidden className="size-4 shrink-0 text-sidebar-muted-foreground" />
+        <SectionIcon
+          aria-hidden
+          className={cn(
+            "size-4 shrink-0",
+            props.color ? projectIconColorClassName(props.color) : "text-sidebar-muted-foreground",
+          )}
+        />
         <span className="min-w-0 flex-1 truncate text-(length:--sidebar-section-text-size,var(--text-sm)) leading-tight font-semibold">
           {props.name}
         </span>
+        <SidebarStateSummary
+          working={working}
+          details={details}
+          className="shrink text-xs text-sidebar-muted-foreground"
+        />
         <ChevronDownIcon
           aria-hidden
           className={cn(
@@ -70,6 +86,29 @@ export function SidebarProjectSectionHeader(props: {
         />
       </button>
     </li>
+  );
+}
+
+/** A spinner with the working count, then any waiting or failed counts. */
+export function SidebarStateSummary(props: {
+  working: { count: number; label: string } | null;
+  details: string;
+  className?: string;
+}) {
+  const { working, details } = props;
+  if (!working && !details) return null;
+  return (
+    <span className={cn("flex min-w-0 items-center gap-1 tabular-nums", props.className)}>
+      {working && (
+        <span className="flex shrink-0 items-center gap-1">
+          <span className="sr-only">{working.label}</span>
+          <TopStatusIcon icon="working" className="size-3.5 text-info-foreground" />
+          <span aria-hidden>{working.count}</span>
+        </span>
+      )}
+      {working && details && <span aria-hidden>·</span>}
+      {details && <span className="truncate">{details}</span>}
+    </span>
   );
 }
 
@@ -121,17 +160,7 @@ export const SidebarAgentSectionHeader = memo(function SidebarAgentSectionHeader
         )}
       >
         <span className="tabular-nums">{props.threads.length}</span>
-        <span className="ms-auto flex min-w-0 items-center gap-1 tabular-nums">
-          {working && (
-            <span className="flex shrink-0 items-center gap-1">
-              <span className="sr-only">{working.label}</span>
-              <TopStatusIcon icon="working" className="size-3.5 text-info-foreground" />
-              <span aria-hidden>{working.count}</span>
-            </span>
-          )}
-          {working && details && <span aria-hidden>·</span>}
-          {details && <span className="truncate">{details}</span>}
-        </span>
+        <SidebarStateSummary working={working} details={details} className="ms-auto" />
       </SidebarCollapsibleSection>
     </li>
   );

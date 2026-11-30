@@ -1,4 +1,5 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { ProjectIconColor } from "@t3tools/contracts";
 import {
   getProjectFaviconResourceKey,
   isProjectFaviconFallbackUrl,
@@ -33,11 +34,20 @@ export type ProjectFaviconProject = Pick<
 >;
 export function ProjectFavicon(input: {
   project: ProjectFaviconProject;
+  sectionColor?: ProjectIconColor | undefined;
   open?: boolean;
   className?: string | undefined;
   fallbackIcon?: ComponentType<{ className?: string }>;
 }) {
   const { project } = input;
+  if (input.sectionColor !== undefined) {
+    return (
+      <ProjectFaviconFallback
+        className={cn(projectIconColorClassName(input.sectionColor), input.className)}
+        icon={input.open ? FolderOpenIcon : FolderIcon}
+      />
+    );
+  }
   if (project.projectIcon?.kind === "monogram") {
     return (
       <ProjectMonogram

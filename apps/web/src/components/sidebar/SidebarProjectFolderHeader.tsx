@@ -1,6 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ContextMenuSource } from "@t3tools/contracts";
+import type { ContextMenuSource, ProjectIconColor } from "@t3tools/contracts";
 import { ChevronDownIcon, SquarePenIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { memo } from "react";
@@ -12,7 +12,7 @@ import { useUiStateStore } from "../../uiStateStore";
 import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
-import { useSidebarAgentStateSummary } from "./SidebarProjectSections";
+import { SidebarStateSummary, useSidebarAgentStateSummary } from "./SidebarProjectSections";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const FOLDER_DOT_CLASS_NAME = {
@@ -41,6 +41,7 @@ export function sidebarFolderRowId(projectKey: string) {
  */
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
+  sectionColor?: ProjectIconColor | undefined;
   collapsed: boolean;
   parent?: string | undefined;
   depth?: number | undefined;
@@ -60,7 +61,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const { group, collapsed, hiddenThreads, hiddenAgents } = props;
   const hiddenWork =
     hiddenAgents.length === 0 ? hiddenThreads : [...hiddenThreads, ...hiddenAgents];
-  const { text: summary } = useSidebarAgentStateSummary(collapsed ? hiddenWork : [], true);
+  const { working, details } = useSidebarAgentStateSummary(collapsed ? hiddenWork : [], true);
   const rowId = sidebarFolderRowId(group.projectKey);
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const dot = collapsed
@@ -104,18 +105,27 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         }}
         className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <ProjectFavicon project={group} open={!collapsed} className="size-4 shrink-0" />
+        <ProjectFavicon
+          project={group}
+          sectionColor={props.sectionColor}
+          open={!collapsed}
+          className="size-4 shrink-0"
+        />
         <span className="min-w-0 flex-1 truncate text-(length:--sidebar-project-text-size,var(--text-sm)) leading-tight font-medium text-sidebar-foreground/90">
           {group.displayName}
         </span>
-        {dot ? (
+        {dot && dot !== "working" ? (
           <span className={cn("size-1.5 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])}>
             <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
           </span>
         ) : null}
-        {collapsed && (summary !== "" || hiddenThreads.length > 0) ? (
-          <span className="min-w-0 shrink truncate text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
-            {summary !== "" ? summary : hiddenThreads.length}
+        {collapsed && (working || details || hiddenThreads.length > 0) ? (
+          <span className="flex min-w-0 shrink text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
+            {working || details ? (
+              <SidebarStateSummary working={working} details={details} />
+            ) : (
+              hiddenThreads.length
+            )}
           </span>
         ) : null}
         <ChevronDownIcon

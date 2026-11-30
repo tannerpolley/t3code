@@ -136,6 +136,17 @@ it("preserves saved nested membership, order, and collapse without duplicating g
     "project-section:remote:root",
     "other",
   ]);
+  // A closed section still knows every folder beneath it, nested ones included.
+  const closedRoot = projectSectionRows(
+    folders,
+    layouts,
+    new Map([["project-section:local:root", true]]),
+  ).find((row) => row.kind === "section" && row.id === "project-section:local:root");
+  expect(
+    closedRoot?.kind === "section"
+      ? closedRoot.folders.map((folder) => folder.group.projectKey)
+      : null,
+  ).toEqual(["grouped", "inner"]);
 });
 
 it("removes hidden folders and whole sections and restores their original positions", () => {

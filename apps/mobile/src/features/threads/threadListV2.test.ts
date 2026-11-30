@@ -28,6 +28,7 @@ import {
   RunId,
   RuntimeRequestId,
   ThreadId,
+  type SidebarLayout,
 } from "@t3tools/contracts";
 import type { MenuAction } from "@react-native-menu/menu";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -1457,7 +1458,7 @@ describe("cross-section thread drops", () => {
   });
 });
 
-it("renders saved section names, nesting, and interleaved project order", () => {
+it("renders saved section names, colors, nesting, and interleaved project order", () => {
   const projects = buildHomeProjectScopes({
     projects: ["loose-first", "inner", "alpha", "beta", "loose-second"].map((title) =>
       makeProjectFixture({ id: ProjectId.make(title), title, environmentId }),
@@ -1465,7 +1466,7 @@ it("renders saved section names, nesting, and interleaved project order", () => 
     environmentId: null,
     projectGroupingMode: "separate",
   });
-  const layouts = new Map([
+  const layouts = new Map<EnvironmentId, SidebarLayout>([
     [
       environmentId,
       {
@@ -1477,6 +1478,7 @@ it("renders saved section names, nesting, and interleaved project order", () => 
             id: "root",
             name: "Work",
             collapsed: false,
+            color: "blue",
             projectKeys: ["alpha", "beta"],
             childOrder: ["beta", "section:nested", "alpha"],
           },
@@ -1506,26 +1508,36 @@ it("renders saved section names, nesting, and interleaved project order", () => 
       },
     }).flatMap((row) =>
       row.type === "v2-project-section" || row.type === "v2-project-folder"
-        ? [[row.type, row.title, row.depth, row.expanded]]
+        ? [[row.type, row.title, row.depth, row.expanded, row.sectionColor]]
         : [],
     );
 
   expect(read()).toEqual([
-    ["v2-project-section", "Later", 0, true],
-    ["v2-project-section", "Work", 0, true],
-    ["v2-project-folder", "beta", 1, true],
-    ["v2-project-section", "In progress", 1, true],
-    ["v2-project-folder", "inner", 2, true],
-    ["v2-project-folder", "alpha", 1, true],
-    ["v2-project-folder", "loose-second", 0, true],
-    ["v2-project-folder", "loose-first", 0, true],
+    ["v2-project-section", "Later", 0, true, undefined],
+    ["v2-project-section", "Work", 0, true, "blue"],
+    ["v2-project-folder", "beta", 1, true, "blue"],
+    ["v2-project-section", "In progress", 1, true, undefined],
+    ["v2-project-folder", "inner", 2, true, undefined],
+    ["v2-project-folder", "alpha", 1, true, "blue"],
+    ["v2-project-folder", "loose-second", 0, true, undefined],
+    ["v2-project-folder", "loose-first", 0, true, undefined],
   ]);
   expect(read(new Map([[`project-section:${environmentId}:root`, false]]))).toEqual([
-    ["v2-project-section", "Later", 0, true],
-    ["v2-project-section", "Work", 0, false],
-    ["v2-project-folder", "loose-second", 0, true],
-    ["v2-project-folder", "loose-first", 0, true],
+    ["v2-project-section", "Later", 0, true, undefined],
+    ["v2-project-section", "Work", 0, false, "blue"],
+    ["v2-project-folder", "loose-second", 0, true, undefined],
+    ["v2-project-folder", "loose-first", 0, true, undefined],
   ]);
+  const layout = layouts.get(environmentId)!;
+  layouts.set(environmentId, {
+    ...layout,
+    sidebarProjectSections: layout.sidebarProjectSections.map((section) =>
+      section.id === "root"
+        ? { ...section, projectKeys: ["beta"], childOrder: ["beta", "section:nested"] }
+        : section,
+    ),
+  });
+  expect(read()).toContainEqual(["v2-project-folder", "alpha", 0, true, undefined]);
 });
 
 it("groups orchestrator and orphan agents separately and summarizes collapsed folders", () => {
