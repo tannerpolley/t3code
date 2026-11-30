@@ -179,13 +179,11 @@ export function GitHubProjectBoard({
             disabled={creating}
             onClick={async () => {
               setCreating(true);
-              try {
-                const response = await create({ environmentId, input: { projectId } });
-                if (response._tag === "Success" && response.value.status === "grant-access")
-                  setWriteGrant(response.value);
-              } finally {
-                setCreating(false);
-              }
+              // useAtomCommand settles to a Result; it never throws.
+              const response = await create({ environmentId, input: { projectId } });
+              setCreating(false);
+              if (response._tag === "Success" && response.value.status === "grant-access")
+                setWriteGrant(response.value);
             }}
           >
             <T>Create board</T>
