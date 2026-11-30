@@ -414,6 +414,20 @@ export class OrchestratorCommandIdConflictError extends Schema.TaggedError<Orche
   }
 }
 
+export const RequireIdleThread = Context.Reference<boolean>(
+  "t3/orchestration-v2/RequireIdleThread",
+  { defaultValue: () => false },
+);
+
+export class OrchestratorIdleSendDeferred extends Schema.TaggedError<OrchestratorIdleSendDeferred>()(
+  "OrchestratorIdleSendDeferred",
+  { threadId: ThreadId },
+) {
+  override get message(): string {
+    return "The thread has active or queued work.";
+  }
+}
+
 export const OrchestratorV2Error = Schema.Union([
   OrchestratorDispatchError,
   OrchestratorThreadAlreadyExistsError,
@@ -427,6 +441,7 @@ export const OrchestratorV2Error = Schema.Union([
   OrchestratorThreadMovedError,
   OrchestratorThreadAboveModeLimitError,
   OrchestratorProviderSelectionBusyError,
+  OrchestratorIdleSendDeferred,
   OrchestratorRuntimeModeAboveCeilingError,
 ]);
 export type OrchestratorV2Error = typeof OrchestratorV2Error.Type;
@@ -17505,6 +17520,16 @@ ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
 
     if (Option.isSome(existingReceipt)) {
       return yield* replayCommandReceipt(command, existingReceipt.value);
+    }
+
+    if (command.type === "message.dispatch" && (yield* RequireIdleThread)) {
+      const { threadId } = command;
+      const { runs } = yield* projectionStore
+        .getThreadRecords(threadId, ["runs"], {
+          runStatuses: ["queued", "preparing", "starting", "running", "waiting"],
+        })
+        .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
+      if (runs.length > 0) return yield* new OrchestratorIdleSendDeferred({ threadId });
     }
 
     // Recheck under the lock; the user may have raised modes since sender preflight.

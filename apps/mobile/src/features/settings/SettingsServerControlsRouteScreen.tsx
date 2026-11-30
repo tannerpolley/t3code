@@ -6,6 +6,7 @@ import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/sess
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { AppText as Text } from "../../components/ui/AppText";
 import {
+  isDispatchEnabled,
   type ResponseStreamingMode,
   type ServerSettings,
   type ServerSettingsPatch,
@@ -57,6 +58,7 @@ const PAGE_TITLES: Record<SettingsPage, string> = {
 
 const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettingKey[]> = {
   threads: [
+    "coordinatorReadyPickup",
     "defaultThreadEnvMode",
     "defaultRuntimeMode",
     "responseStreamingMode",
@@ -334,6 +336,25 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       value={uniform("dispatchEnabled")}
                       disabled={disabledFor("dispatchEnabled")}
                       onValueChange={(dispatchEnabled) => write({ dispatchEnabled })}
+                    />
+                  </SettingsSection>
+                ) : null}
+                {projectSelected &&
+                targets.length === 1 &&
+                reference !== null &&
+                isDispatchEnabled(reference.environment.serverConfig) ? (
+                  <SettingsSection
+                    title={gt("Dispatch")}
+                    footer={managed("coordinatorReadyPickup")}
+                  >
+                    <SettingsSwitchRow
+                      label={gt("Coordinator Ready pickup")}
+                      subtitle={gt(
+                        "Send Ready issues to the oldest active thread tagged Coordinator when it is idle.",
+                      )}
+                      value={uniform("coordinatorReadyPickup")}
+                      disabled={disabledFor("coordinatorReadyPickup")}
+                      onValueChange={(coordinatorReadyPickup) => write({ coordinatorReadyPickup })}
                     />
                   </SettingsSection>
                 ) : null}

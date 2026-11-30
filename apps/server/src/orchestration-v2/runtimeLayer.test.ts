@@ -1407,6 +1407,104 @@ const layerSharedApplicationDataPlaneTest = Layer.mergeAll(
 );
 
 it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
+  it.effect("defers an idle-only send while a queue remains after the active run ends", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const threads = yield* ThreadManagementService.ThreadManagementService;
+      const threadId = ThreadId.make("idle-only-send");
+      const projectId = ProjectId.make("idle-only-send-project");
+      yield* seedProject({
+        projectId,
+        title: "Idle-only send",
+        workspaceRoot: "/tmp/t3-idle-only-send",
+        defaultModelSelection: modelSelection,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("idle-only-send-create"),
+        threadId,
+        projectId,
+        title: "Coordinator",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      const send = (label: string) =>
+        orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make(`idle-only:${label}`),
+          messageId: MessageId.make(`idle-only:${label}`),
+          threadId,
+          text: label,
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+      const pickup = threads
+        .sendToThread({
+          projectId,
+          threadId,
+          commandId: CommandId.make("idle-only:pickup"),
+          messageId: MessageId.make("idle-only:pickup"),
+          text: "pickup",
+          attachments: [],
+          mode: "queue",
+          createdBy: "system",
+          creationSource: "server",
+        })
+        .pipe(Effect.provideService(Orchestrator.RequireIdleThread, true));
+      yield* send("active");
+      yield* send("queued");
+      assert.equal((yield* Effect.flip(pickup))._tag, "OrchestratorIdleSendDeferred");
+      const { runs } = yield* orchestrator.getThreadProjection(threadId);
+      const [active, queued] = runs;
+      assert.equal(active?.status, "starting");
+      assert.equal(queued?.status, "queued");
+      const now = yield* DateTime.now;
+      yield* eventSink.write({
+        events: [
+          {
+            id: EventId.make("idle-only:hold"),
+            type: "run.updated",
+            threadId,
+            runId: queued!.id,
+            occurredAt: now,
+            payload: { ...queued!, queueHeld: true },
+          },
+          {
+            id: EventId.make("idle-only:complete"),
+            type: "run.updated",
+            threadId,
+            runId: active!.id,
+            occurredAt: now,
+            payload: { ...active!, status: "completed", completedAt: now },
+          },
+        ],
+      });
+      assert.isNull((yield* orchestrator.getThreadShell(threadId))?.activeRunId);
+      assert.equal((yield* Effect.flip(pickup))._tag, "OrchestratorIdleSendDeferred");
+      yield* orchestrator.dispatch({
+        type: "queued-run.cancel",
+        threadId,
+        commandId: CommandId.make("idle-only:cancel"),
+        runId: queued!.id,
+      });
+      yield* pickup;
+      const projection = yield* orchestrator.getThreadProjection(threadId);
+      assert.lengthOf(
+        projection.messages.filter((message) => message.text === "pickup"),
+        1,
+      );
+    }),
+  );
+
   const seedFailingRollbackThread = (name: string) =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;

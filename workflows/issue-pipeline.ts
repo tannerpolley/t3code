@@ -165,6 +165,7 @@ const worker = workflow(
         "admission",
         { returns: Schema.NullOr(T3.IssueDetail) },
         Effect.gen(function* () {
+          if (yield* issues.hasCoordinator(project)) return null;
           const current = yield* issues.read(issue);
           if (!current.writable || current.state.category !== "open") return null;
           const board = yield* linkedBoard(project);
@@ -473,6 +474,7 @@ workflow(
         `admit-${index}`,
         { returns: Schema.Array(Schema.String) },
         Effect.gen(function* () {
+          if (yield* issues.hasCoordinator(project)) return [];
           const board = yield* linkedBoard(project);
           const urls = board
             ? board.items

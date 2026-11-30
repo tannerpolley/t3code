@@ -1,5 +1,6 @@
 import {
   CommandId,
+  type ProjectId,
   isDelegatedAppThread,
   type PullRequestDetail,
   type PullRequestRef,
@@ -18,6 +19,7 @@ import { listLinkedPullRequestThreads } from "../../pullRequest/linkedThreads.ts
 import { threadPullRequestKeysEqual } from "../../sourceControl/threadPullRequests.ts";
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
 import { withWorkspaceLease } from "../../workspace/workspaceLease.ts";
+import { findCoordinator } from "../project/CoordinatorThreads.ts";
 import { WorkflowForgeError } from "../../workflows/WorkflowForge.ts";
 
 type MergedHead = ThreadPullRequestKey &
@@ -27,6 +29,7 @@ type MergedHead = ThreadPullRequestKey &
 export class WorkflowThreads extends Context.Service<
   WorkflowThreads,
   {
+    readonly hasCoordinator: (projectId: ProjectId) => Effect.Effect<boolean, WorkflowForgeError>;
     readonly cleanUpCreator: (head: MergedHead) => Effect.Effect<string | null, WorkflowForgeError>;
   }
 >()("t3/dispatch/workflows/WorkflowThreads") {}
@@ -133,6 +136,17 @@ export const layer = Layer.effect(
           new WorkflowForgeError({ reason: `Could not clean up PR creator: ${cause.message}` }),
       ),
     );
-    return WorkflowThreads.of({ cleanUpCreator });
+    return WorkflowThreads.of({
+      cleanUpCreator,
+      hasCoordinator: Effect.fn("WorkflowThreads.hasCoordinator")(function* (projectId) {
+        return (
+          (yield* findCoordinator(threads, projectId).pipe(
+            Effect.mapError(
+              () => new WorkflowForgeError({ reason: "Could not find the project coordinator." }),
+            ),
+          )) !== undefined
+        );
+      }),
+    });
   }),
 );

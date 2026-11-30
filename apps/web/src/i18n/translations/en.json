@@ -13407,6 +13407,8 @@
   "ab6b2efa55b19f43": "Save view",
   "43ebed48979f6007": "No items match this view.",
   "d16ba019a20e0528": "The state could not be changed",
+  "2dffa0bf0670284f": "Coordinator Ready pickup",
+  "53dad096460a807f": "Send Ready issues to the oldest active thread tagged Coordinator when it is idle.",
   "a70e9ac9ccc085ed": "Icon type",
   "e5f2482b34a563f7": "Icon color",
   "6c4af397c992bade": "Search Lucide icons",

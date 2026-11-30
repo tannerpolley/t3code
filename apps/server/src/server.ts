@@ -241,6 +241,9 @@ import * as CodexUsageHistory from "./usage/CodexUsageHistory.ts";
 import * as RuntimeLayer from "./orchestration-v2/runtimeLayer.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as WorkflowThreads from "./dispatch/workflows/WorkflowThreads.ts";
+import * as CoordinatorReady from "./dispatch/project/CoordinatorReady.ts";
+import * as CommandReceiptStore from "./orchestration-v2/CommandReceiptStore.ts";
+import { layerKeyValues } from "./workflows/stepServices.ts";
 import * as WorkflowForge from "./workflows/WorkflowForge.ts";
 import * as SidebarLayout from "./dispatch/sidebarLayout.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
@@ -761,6 +764,12 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ProviderHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
   HeldHooksWaker.layer,
   layerThreadSettlementWorker,
+  Layer.effectDiscard(
+    CoordinatorReady.CoordinatorReady.pipe(Effect.flatMap((service) => service.start())),
+  ).pipe(
+    Layer.provide(CoordinatorReady.layer),
+    Layer.provide(Layer.mergeAll(layerIssueService, layerKeyValues, CommandReceiptStore.layer)),
+  ),
   DelegatedRoleRestore.layer,
   layerIdleCompactionWorker,
   StorageCleanup.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
