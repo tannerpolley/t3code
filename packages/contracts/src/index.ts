@@ -57,6 +57,7 @@ export * from "./dispatch/sidebarLayout.ts";
 export * from "./dispatch/settings.ts";
 export * from "./workspaceFolders.ts";
 export * from "./dispatch/projectArtifacts.ts";
+export * from "./dispatch/projectBoard.ts";
 export * from "./filesystem.ts";
 export * from "./agentSessions.ts";
 export * from "./assets.ts";

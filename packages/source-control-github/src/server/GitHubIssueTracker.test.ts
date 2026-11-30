@@ -855,3 +855,395 @@ Redact secrets before uploading.`);
     }),
   );
 });
+
+const dispatchStatus = {
+  id: "PV_1",
+  url: "https://github.com/users/octocat/projects/1",
+  field: {
+    __typename: "ProjectV2SingleSelectField",
+    id: "FIELD_1",
+    options: [
+      { id: "backlog", name: "Backlog", color: "GRAY" },
+      { id: "progress", name: "In progress", color: "YELLOW" },
+    ],
+  },
+};
+
+type FixtureReply = Readonly<Record<string, unknown>>;
+
+function dispatchFixture(
+  respond: (operation: string, variables: Record<string, unknown>) => FixtureReply,
+) {
+  const requests: Array<readonly [string, Record<string, unknown>]> = [];
+  const http = HttpClient.make((request) => {
+    if (request.body._tag !== "Uint8Array") return Effect.die("Expected a GraphQL request.");
+    const { query, variables } = decodeVariables(new TextDecoder().decode(request.body.body));
+    const operation = /(?:query|mutation)\s+(\w+)/.exec(query)?.[1] ?? "";
+    requests.push([operation, variables]);
+    return Effect.succeed(
+      HttpClientResponse.fromWeb(
+        request,
+        new Response(JSON.stringify(respond(operation, variables)), {
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+  });
+  return { requests, tracker: GitHubIssueTracker.make.pipe(Effect.provide(transport(http))) };
+}
+
+const dispatchTarget = { cwd: "/w", host: "github.com", scope: "acme/web", key: "42" };
+
+const apiTarget = (projects: readonly unknown[]) => ({
+  data: {
+    viewer: { id: "U_1" },
+    repository: { id: "R_1", viewerPermission: "ADMIN", projectsV2: { nodes: projects } },
+  },
+});
+const verifiedIssueReply = {
+  data: { repository: { issue: { id: "I_42", state: "OPEN", stateReason: null } } },
+};
+const addProjectIssueReply = { data: { addProjectV2ItemById: { item: { id: "CARD_42" } } } };
+const movedProjectIssueReply = {
+  data: { updateProjectV2ItemFieldValue: { projectV2Item: { id: "CARD_42" } } },
+};
+
+describe("Dispatch Projects", () => {
+  it.effect(
+    "pages Project items, shares the result by repository, and refreshes it after a Project write",
+    () =>
+      Effect.gen(function* () {
+        let optionId = "backlog";
+        const { tracker, requests } = dispatchFixture((operation, variables) => {
+          switch (operation) {
+            case "IssueNodeId":
+              return verifiedIssueReply;
+            case "DispatchProjectTarget":
+              return apiTarget([dispatchStatus]);
+            case "DispatchAddIssue":
+              return addProjectIssueReply;
+            case "DispatchMoveIssue":
+              optionId = "progress";
+              return movedProjectIssueReply;
+            case "DispatchBoard": {
+              const issue = {
+                id: "CARD_42",
+                createdAt: "2026-11-26T00:00:00Z",
+                updatedAt: "2026-11-26T00:00:00Z",
+                fieldValues: {
+                  nodes: [
+                    {
+                      __typename: "ProjectV2ItemFieldSingleSelectValue",
+                      field: { __typename: "ProjectV2SingleSelectField", id: "FIELD_1" },
+                      optionId,
+                    },
+                  ],
+                },
+                content: {
+                  __typename: "Issue",
+                  number: 42,
+                  state: "OPEN",
+                  title: "Move this card",
+                  url: "https://github.com/acme/web/issues/42",
+                  repository: { nameWithOwner: "acme/web" },
+                  author: { __typename: "User", login: "octocat" },
+                  assignees: { nodes: [{ login: "octocat" }] },
+                  milestone: { title: "Next milestone" },
+                  issueType: { name: "Task" },
+                  labels: { nodes: [{ name: "bug", color: "d73a4a" }] },
+                  subIssuesSummary: { total: 4, completed: 1 },
+                  closedByPullRequestsReferences: {
+                    nodes: [
+                      {
+                        title: "Fix",
+                        number: 5,
+                        pullRequestState: "OPEN",
+                        url: "https://github.com/acme/web/pull/5",
+                        statusCheckRollup: { state: "SUCCESS" },
+                      },
+                    ],
+                  },
+                },
+              };
+              return {
+                data: {
+                  viewer: { login: "octocat" },
+                  rateLimit: { cost: 2 },
+                  repository: {
+                    viewerPermission: "ADMIN",
+                    projectsV2: {
+                      nodes: [
+                        {
+                          id: dispatchStatus.id,
+                          url: dispatchStatus.url,
+                          title: "Team planning",
+                          ...(variables.metadata
+                            ? {
+                                fields: {
+                                  nodes: [
+                                    {
+                                      ...dispatchStatus.field,
+                                      name: "Status",
+                                      dataType: "SINGLE_SELECT",
+                                    },
+                                  ],
+                                },
+                                views: {
+                                  nodes: [{ id: "view", name: "My work", filter: "assignee:@me" }],
+                                },
+                              }
+                            : {}),
+                          items:
+                            variables.cursor === null
+                              ? {
+                                  pageInfo: { hasNextPage: true, endCursor: "next" },
+                                  nodes: [issue],
+                                }
+                              : {
+                                  pageInfo: { hasNextPage: false, endCursor: null },
+                                  nodes: [
+                                    {
+                                      ...issue,
+                                      id: "outside",
+                                      content: {
+                                        ...issue.content,
+                                        repository: { nameWithOwner: "acme/other" },
+                                      },
+                                    },
+                                  ],
+                                },
+                        },
+                      ],
+                    },
+                  },
+                },
+              };
+            }
+            default:
+              throw new Error(`Unexpected GraphQL operation: ${operation}`);
+          }
+        });
+        const api = yield* tracker;
+        const first = yield* api.projectBoard.get("Acme/Web");
+        expect(first).toMatchObject({
+          status: "ready",
+          board: {
+            cost: 4,
+            viewer: "octocat",
+            views: [{ name: "My work", filter: "assignee:@me" }],
+            items: [
+              {
+                id: "CARD_42",
+                issueType: "Task",
+                subIssues: { total: 4, completed: 1 },
+                pullRequest: { checks: "SUCCESS" },
+                fields: [{ fieldId: "FIELD_1", values: ["backlog"] }],
+              },
+            ],
+          },
+        });
+        expect(yield* api.projectBoard.get("acme/web")).toBe(first);
+        expect(requests).toEqual([
+          ["DispatchBoard", { owner: "acme", name: "web", cursor: null, metadata: true }],
+          ["DispatchBoard", { owner: "acme", name: "web", cursor: "next", metadata: false }],
+        ]);
+
+        yield* api.setState({ ...dispatchTarget, useProject: true, state: "In progress" });
+        expect(requests.slice(2)).toEqual([
+          ["IssueNodeId", { owner: "acme", name: "web", number: 42 }],
+          ["DispatchProjectTarget", { owner: "acme", name: "web" }],
+          ["DispatchAddIssue", { input: { projectId: "PV_1", contentId: "I_42" } }],
+          [
+            "DispatchMoveIssue",
+            {
+              input: {
+                projectId: "PV_1",
+                itemId: "CARD_42",
+                fieldId: "FIELD_1",
+                value: { singleSelectOptionId: "progress" },
+              },
+            },
+          ],
+        ]);
+        expect(yield* api.projectBoard.get("acme/web")).toMatchObject({
+          board: { items: [{ fields: [{ values: ["progress"] }] }] },
+        });
+      }),
+  );
+
+  it.effect(
+    "distinguishes missing scopes from a missing Project and preserves repo-status fallback",
+    () =>
+      Effect.gen(function* () {
+        const denied = dispatchFixture(() => ({
+          errors: [
+            {
+              type: "INSUFFICIENT_SCOPES",
+              message:
+                "The 'projectsV2' field requires one of the following scopes: ['read:project'].",
+            },
+          ],
+        }));
+        const unauthorised = yield* denied.tracker;
+        expect(yield* unauthorised.projectBoard.get("acme/web")).toEqual({
+          status: "grant-access",
+          credential: "gh",
+        });
+        expect(
+          yield* Effect.flip(
+            unauthorised.setState({ ...dispatchTarget, useProject: true, state: "In progress" }),
+          ),
+        ).toMatchObject({ reason: "failed" });
+
+        const absent = dispatchFixture((operation) => {
+          switch (operation) {
+            case "DispatchBoard":
+              return {
+                data: {
+                  viewer: { login: "octocat" },
+                  rateLimit: { cost: 1 },
+                  repository: { viewerPermission: "WRITE", projectsV2: { nodes: [] } },
+                },
+              };
+            case "IssueNodeId":
+              return verifiedIssueReply;
+            case "DispatchProjectTarget":
+              return apiTarget([]);
+            case "IssueStatuses":
+              return {
+                data: {
+                  repository: {
+                    planningStatuses: {
+                      nodes: [
+                        {
+                          id: "IS_2",
+                          name: "In progress",
+                          category: { key: "started", state: "OPEN", stateReason: null },
+                        },
+                      ],
+                    },
+                    issue: { viewerCanSetStatus: true, status: null },
+                  },
+                },
+              };
+            case "SetIssueStatus":
+              return { data: { setIssueStatus: { clientMutationId: null } } };
+            default:
+              throw new Error(`Unexpected GraphQL operation: ${operation}`);
+          }
+        });
+        const api = yield* absent.tracker;
+        expect(yield* api.projectBoard.get("acme/web")).toEqual({
+          status: "missing",
+          canCreate: true,
+        });
+        yield* api.setState({ ...dispatchTarget, useProject: true, state: "In progress" });
+        expect(absent.requests.at(-1)).toEqual([
+          "SetIssueStatus",
+          { issueId: "I_42", statusId: "IS_2" },
+        ]);
+      }),
+  );
+
+  it.effect(
+    "configures and seeds a new linked Project, then files a typed sub-issue at Backlog",
+    () =>
+      Effect.gen(function* () {
+        let created = false;
+        const { tracker, requests } = dispatchFixture((operation) => {
+          switch (operation) {
+            case "DispatchProjectTarget":
+              return apiTarget(created ? [dispatchStatus] : []);
+            case "DispatchCreateProject":
+              created = true;
+              return { data: { createProjectV2: { projectV2: dispatchStatus } } };
+            case "DispatchConfigureStatus":
+              return { data: { updateProjectV2Field: { projectV2Field: dispatchStatus.field } } };
+            case "DispatchProjectOpenIssues":
+              return {
+                data: {
+                  repository: {
+                    issues: {
+                      pageInfo: { hasNextPage: false, endCursor: null },
+                      nodes: [{ id: "I_42" }],
+                    },
+                  },
+                },
+              };
+            case "DispatchIssueOptions":
+              return {
+                data: {
+                  repository: {
+                    id: "R_1",
+                    issueType: { id: "TYPE_1" },
+                    milestone: { id: "MI_1", state: "OPEN" },
+                    issue: { id: "I_42" },
+                  },
+                },
+              };
+            case "DispatchCreateIssue":
+              return {
+                data: {
+                  createIssue: {
+                    issue: { id: "I_43", number: 43, url: "https://github.com/acme/web/issues/43" },
+                  },
+                },
+              };
+            case "DispatchAddIssue":
+              return addProjectIssueReply;
+            case "DispatchMoveIssue":
+              return movedProjectIssueReply;
+            default:
+              throw new Error(`Unexpected GraphQL operation: ${operation}`);
+          }
+        });
+        const api = yield* tracker;
+        yield* api.projectBoard.create("acme/web");
+        expect(requests[1]).toEqual([
+          "DispatchCreateProject",
+          { input: { ownerId: "U_1", repositoryId: "R_1", title: "web" } },
+        ]);
+        expect(requests[2]?.[1]).toMatchObject({
+          input: {
+            singleSelectOptions: ["Backlog", "Ready", "In progress", "In review", "Done"].map(
+              (name) => expect.objectContaining({ name }),
+            ),
+          },
+        });
+        expect(requests[4]).toEqual([
+          "DispatchAddIssue",
+          { input: { projectId: "PV_1", contentId: "I_42" } },
+        ]);
+
+        const issue = yield* api.create({
+          ...dispatchTarget,
+          useProject: true,
+          title: "New work",
+          body: "",
+          labels: [],
+          assignees: [],
+          type: "Task",
+          milestone: 2,
+          parent: 42,
+        });
+        expect(issue).toEqual({
+          key: "43",
+          displayKey: "#43",
+          url: "https://github.com/acme/web/issues/43",
+        });
+        expect(
+          requests.find(([operation]) => operation === "DispatchCreateIssue")?.[1],
+        ).toMatchObject({
+          input: {
+            issueTypeId: "TYPE_1",
+            milestoneId: "MI_1",
+            parentIssueId: "I_42",
+            projectV2Ids: ["PV_1"],
+          },
+        });
+        expect(requests.at(-1)?.[1]).toMatchObject({
+          input: { value: { singleSelectOptionId: "backlog" } },
+        });
+      }),
+  );
+});

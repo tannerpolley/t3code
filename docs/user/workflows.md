@@ -173,16 +173,17 @@ Cancelling a run stops its active agent turns and cancels child runs it invoked.
 
 ## Run the fork's GitHub issue pipeline
 
-The fork ships [an issue pipeline](../../workflows/issue-pipeline.ts) for repositories that
-use GitHub's repository-level Todo, In progress, and Done issue statuses. Enable Dispatch and Workflows
+The fork ships [an issue pipeline](../../workflows/issue-pipeline.ts) for GitHub repositories.
+When a GitHub Project is linked to the repository, the pipeline uses its Status field.
+Repositories without a Project use GitHub’s repository-level issue statuses. Enable Dispatch and Workflows
 and register each repository as a T3 project. On the server, set `T3CODE_WORKFLOWS` to the
 absolute path to the fork's `workflows` directory, and set `T3_ISSUE_PIPELINE_PROJECTS` to a
 JSON array of the registered projects' absolute checkout paths. Leave the list empty to
 disable intake. Each checkout needs a GitHub `origin`, authenticated `gh` and Git access,
 and a `vp run check:changed` script. The server needs Codex with Sol and Astra available.
 
-The poll runs each minute. Todo issues with a **Needs you** or **Needs orchestrator** label
-stay out of the queue. Up to four issues run at a time, configurable with
+The poll runs each minute. Move issues to Ready on the Project, or to Todo on a repository
+without a Project. The **Needs you** and **Needs orchestrator** labels hold an issue out of the queue. Up to four issues run at a time, configurable with
 `T3_ISSUE_PIPELINE_LIMIT`. An implementation runs in its own worktree and a fresh agent
 reviews each committed revision. After review and local checks pass, the workflow opens a
 PR as a record and submits the reviewed commit for merge without waiting for PR checks. It
@@ -198,9 +199,9 @@ Keep workflow PRs on their original target branch. The workflow checks the targe
 after merging and asks you to intervene if it finds a different target.
 
 A blocked review, local check, publication, or merge opens a question on the Workflows page
-with the details. The question lets you acknowledge the handoff. The issue stays In progress
-and the branch and any PR are kept for you to resolve. To deliberately retry a stopped issue,
-return it to Todo and start a new `issue-pipeline` run with a new key and an input containing
+with the details. The question lets you acknowledge the handoff. The branch and any PR
+are kept for you to resolve. To retry a stopped issue, return it to Ready (or Todo without
+a Project) and start a new `issue-pipeline` run with a new key and an input containing
 `project` (the registered checkout path) and `url` (the issue URL).
 
 ## Clean up after a delegated pull request merges

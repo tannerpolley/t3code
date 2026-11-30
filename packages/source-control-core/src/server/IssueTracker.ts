@@ -1,3 +1,9 @@
+import type {
+  IssueCreateInput,
+  ProjectBoardCreateResult,
+  ProjectBoardResult,
+} from "@t3tools/contracts";
+import type * as Stream from "effect/Stream";
 /**
  * The port every issue tracker implements. A tracker hands back the neutral contract types and
  * declares what it cannot do in `capabilities`; the service refuses a call outside them.
@@ -145,6 +151,12 @@ export interface IssueTrackerApi {
     input: IssueTarget & { readonly cursor: string },
   ) => Effect.Effect<IssueCommentsPage, IssueTrackerError>;
 
+  readonly projectBoard?: {
+    readonly get: (scope: string) => Effect.Effect<ProjectBoardResult>;
+    readonly subscribe: (scope: string) => Stream.Stream<ProjectBoardResult>;
+    readonly create: (scope: string) => Effect.Effect<ProjectBoardCreateResult, IssueTrackerError>;
+  };
+
   /** Only called when `capabilities.create` is true. */
   readonly create?: (
     input: IssueScopeTarget & {
@@ -152,7 +164,8 @@ export interface IssueTrackerApi {
       readonly body: string;
       readonly labels: ReadonlyArray<string>;
       readonly assignees: ReadonlyArray<string>;
-    },
+      readonly useProject?: boolean;
+    } & Pick<IssueCreateInput, "type" | "milestone" | "parent">,
   ) => Effect.Effect<IssueCreateResult, IssueTrackerError>;
 
   /** Only called when `capabilities.comment` is true. */
@@ -178,7 +191,7 @@ export interface IssueTrackerApi {
    * name comes from a client, so the tracker is what proves it.
    */
   readonly setState?: (
-    input: IssueTarget & { readonly state: string },
+    input: IssueTarget & { readonly state: string; readonly useProject?: boolean },
   ) => Effect.Effect<void, IssueTrackerError>;
 
   /**

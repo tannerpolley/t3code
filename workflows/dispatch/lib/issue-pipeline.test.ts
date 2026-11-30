@@ -115,3 +115,11 @@ describe("reviewed PR merge", () => {
     expect(() => verifyReviewedMerge({ ...queued, state: "MERGED" }, target)).not.toThrow();
   });
 });
+
+it("admits Ready from a Project and Todo only on the legacy path", () => {
+  expect(eligible("Ready", [], true)).toBe(true);
+  expect(eligible("Todo", [], true)).toBe(false);
+  expect(eligible("Ready", [])).toBe(false);
+  expect(claimDecision("Ready", [], "run", undefined, true)).toBe("claim");
+  expect(claimDecision("Ready", [{ name: "Needs you" }], "run", undefined, true)).toBe("skip");
+});

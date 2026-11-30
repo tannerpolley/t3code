@@ -1,3 +1,5 @@
+import type { ProjectBoard, ProjectBoardItem } from "@t3tools/contracts";
+
 export const githubRepository = (remote: string) => {
   const repository =
     /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w-]+\/[\w.-]+)$/i
@@ -17,8 +19,19 @@ export const issueNumber = (url: string, repository: string) => {
 export const hasHold = (labels: ReadonlyArray<{ readonly name: string }>) =>
   labels.some(({ name }) => ["needs you", "needs orchestrator"].includes(name.toLowerCase()));
 
-export const eligible = (status: string | undefined, labels: Parameters<typeof hasHold>[0]) =>
-  status === "Todo" && !hasHold(labels);
+export const eligible = (
+  status: string | undefined,
+  labels: Parameters<typeof hasHold>[0],
+  project = false,
+) => status === (project ? "Ready" : "Todo") && !hasHold(labels);
+
+export const projectStatus = (board: ProjectBoard, item: ProjectBoardItem | undefined) => {
+  const field = board.fields.find(
+    (field) => field.name === "Status" && field.type === "SINGLE_SELECT",
+  );
+  const value = item?.fields.find(({ fieldId }) => fieldId === field?.id)?.values[0];
+  return field?.options.find(({ id }) => id === value)?.name;
+};
 
 export const admissionKey = (url: string, previous?: { id: string; status: string }) => {
   if (previous && previous.status !== "skipped") return undefined;
@@ -30,9 +43,10 @@ export const claimDecision = (
   labels: Parameters<typeof hasHold>[0],
   runId: string,
   claim?: { runId: string; applied: boolean },
+  project = false,
 ) => {
   if ((claim && claim.runId !== runId) || hasHold(labels)) return "skip";
-  if (status === "Todo") return "claim";
+  if (eligible(status, labels, project)) return "claim";
   if (status !== "In progress" || claim?.runId !== runId) return "skip";
   return claim.applied ? "resume" : "uncertain";
 };

@@ -27,7 +27,9 @@ export type { IssueListTarget };
 export const issueEnvironment = createIssueEnvironmentAtoms(connectionAtomRuntime);
 
 export function repoIssueBoardBinding(identity: RepositoryIdentity | null | undefined) {
-  return sourceControlClients.issueBindings(identity)[0];
+  return sourceControlClients
+    .issueBindings(identity)
+    .find((binding) => binding.host === "github.com" && binding.tracker === "github");
 }
 
 const linkedIssueRef = ({ projectId, tracker, host, scope, key }: ThreadIssueLink) => ({

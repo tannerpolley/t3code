@@ -1,4 +1,9 @@
 import {
+  ProjectBoardCreateResult,
+  ProjectBoardInput,
+  ProjectBoardResult,
+} from "./dispatch/projectBoard.ts";
+import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -508,6 +513,8 @@ export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
   projectsListIgnoredFiles: "projects.listIgnoredFiles",
   projectsReadFile: "projects.readFile",
+  projectBoardSubscribe: "projectBoard.subscribe",
+  projectBoardCreate: "projectBoard.create",
   projectArtifactsSubscribe: "projectArtifacts.subscribe",
   projectArtifactsAdd: "projectArtifacts.add",
   projectArtifactsUpdate: "projectArtifacts.update",
@@ -1683,6 +1690,18 @@ const WsProjectsReadFileRpc = Rpc.make(WS_METHODS.projectsReadFile, {
   error: Schema.Union([ProjectReadFileError, EnvironmentAuthorizationError]),
 });
 
+const WsProjectBoardSubscribeRpc = Rpc.make(WS_METHODS.projectBoardSubscribe, {
+  payload: ProjectBoardInput,
+  success: ProjectBoardResult,
+  error: Schema.Union([IssueUnavailableError, IssueOperationError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+const WsProjectBoardCreateRpc = Rpc.make(WS_METHODS.projectBoardCreate, {
+  payload: ProjectBoardInput,
+  success: ProjectBoardCreateResult,
+  error: Schema.Union([IssueUnavailableError, IssueOperationError, EnvironmentAuthorizationError]),
+});
+
 const artifactRpcError = Schema.Union([ProjectArtifactError, EnvironmentAuthorizationError]);
 const WsProjectArtifactsSubscribeRpc = Rpc.make(WS_METHODS.projectArtifactsSubscribe, {
   payload: ProjectArtifactsScope,
@@ -2704,6 +2723,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsListEntriesRpc,
   WsProjectsListIgnoredFilesRpc,
   WsProjectsReadFileRpc,
+  WsProjectBoardSubscribeRpc,
+  WsProjectBoardCreateRpc,
   WsProjectArtifactsSubscribeRpc,
   WsProjectArtifactsAddRpc,
   WsProjectArtifactsUpdateRpc,

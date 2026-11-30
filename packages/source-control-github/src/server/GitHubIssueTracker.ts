@@ -16,6 +16,7 @@ import {
   type IssueTrackerApi,
 } from "@t3tools/source-control-core/server/IssueTracker";
 
+import { make as makeProjects, boardError } from "./dispatch/GitHubProjects.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import { readIssueTemplates } from "./gitHubIssueTemplates.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
@@ -141,6 +142,7 @@ const group = GraphQLGroup.merge(
 
 export const make = Effect.gen(function* () {
   const api = yield* GitHubRest.GitHubRest;
+  const projects = yield* makeProjects;
   const client = yield* GraphQLClient.make(group).pipe(Effect.provide(GitHubGraphQlClient.layer));
 
   const fail =
@@ -234,6 +236,7 @@ export const make = Effect.gen(function* () {
 
   return {
     kind: KIND,
+    projectBoard: { get: projects.get, subscribe: projects.subscribe, create: projects.create },
     capabilities: CAPABILITIES,
 
     getViewer: (input) =>
@@ -407,43 +410,61 @@ export const make = Effect.gen(function* () {
         ),
       ),
 
-    create: (input) =>
-      repository(input.scope, "create").pipe(
-        Effect.flatMap(({ owner, name }) =>
-          api
-            .rest({
-              host: input.host,
-              operation: "create",
-              method: "POST",
-              path: `repos/${owner}/${name}/issues`,
-              body: {
-                title: input.title,
-                body: input.body,
-                labels: input.labels,
-                assignees: input.assignees,
-              },
-            })
-            .pipe(Effect.mapError(fail("create"))),
-        ),
-        Effect.flatMap((response) => {
-          const decoded = decodeCreatedIssueJson(response.body);
-          return Result.isSuccess(decoded)
-            ? Effect.succeed({
-                key: String(decoded.success.number),
-                displayKey: `#${decoded.success.number}`,
-                url: decoded.success.url,
-              })
-            : Effect.fail(
-                new IssueTrackerError({
-                  tracker: KIND,
-                  operation: "create",
-                  reason: "failed",
-                  detail: "GitHub returned an unreadable create response.",
-                  cause: decoded.failure,
-                }),
-              );
-        }),
-      ),
+    create: Effect.fn("GitHubIssueTracker.create")(function* (input) {
+      const hasMetadata =
+        input.type !== undefined || input.milestone !== undefined || input.parent !== undefined;
+      if (!asksStatuses(input.host) && hasMetadata)
+        return yield* invalid("create", "Issue type, milestone and parent require github.com.");
+      const { owner, name } = yield* repository(input.scope, "create");
+      const target =
+        asksStatuses(input.host) && input.useProject ? yield* projects.target(input.scope) : null;
+      const project = target?.repository?.projectsV2.nodes?.find((node) => node !== null);
+      if (
+        project &&
+        (!project.field ||
+          !("options" in project.field) ||
+          !project.field.options.some((option) => option.name.toLowerCase() === "backlog"))
+      )
+        return yield* boardError(
+          "create",
+          "The linked Project needs a Backlog Status option before filing issues.",
+        );
+      if (hasMetadata || project) return yield* projects.fileIssue(input, { owner, name }, project);
+      return yield* api
+        .rest({
+          host: input.host,
+          operation: "create",
+          method: "POST",
+          path: `repos/${owner}/${name}/issues`,
+          body: {
+            title: input.title,
+            body: input.body,
+            labels: input.labels,
+            assignees: input.assignees,
+          },
+        })
+        .pipe(
+          Effect.mapError(fail("create")),
+          Effect.flatMap((response) => {
+            const decoded = decodeCreatedIssueJson(response.body);
+            return Result.isSuccess(decoded)
+              ? Effect.succeed({
+                  key: String(decoded.success.number),
+                  displayKey: `#${decoded.success.number}`,
+                  url: decoded.success.url,
+                })
+              : Effect.fail(
+                  new IssueTrackerError({
+                    tracker: KIND,
+                    operation: "create",
+                    reason: "failed",
+                    detail: "GitHub returned an unreadable create response.",
+                    cause: decoded.failure,
+                  }),
+                );
+          }),
+        );
+    }),
 
     comment: (input) =>
       verifiedIssue(input, "comment").pipe(
@@ -456,7 +477,11 @@ export const make = Effect.gen(function* () {
               path: `${path}/comments`,
               body: { body: input.body },
             })
-            .pipe(Effect.asVoid, Effect.mapError(fail("comment"))),
+            .pipe(
+              Effect.asVoid,
+              Effect.mapError(fail("comment")),
+              Effect.ensuring(projects.invalidate(input.scope)),
+            ),
         ),
       ),
 
@@ -475,7 +500,7 @@ export const make = Effect.gen(function* () {
             ...(input.assignees === undefined ? {} : { assignees: input.assignees }),
           },
         })
-        .pipe(Effect.mapError(fail("update")));
+        .pipe(Effect.mapError(fail("update")), Effect.ensuring(projects.invalidate(input.scope)));
       // Without triage access GitHub drops labels and assignees and still answers with success.
       const applied = decodeIssueMetadataJson(response.body);
       if (
@@ -495,6 +520,15 @@ export const make = Effect.gen(function* () {
         input,
         "setState",
       );
+      if (input.useProject && asksStatuses(input.host)) {
+        const target = yield* projects.target(input.scope);
+        const project = target.repository?.projectsV2.nodes?.find((node) => node !== null);
+        if (project) {
+          return yield* projects
+            .put(project, id, input.state)
+            .pipe(Effect.ensuring(projects.invalidate(input.scope)));
+        }
+      }
       const statuses = planningStatusesOf(
         (yield* issueStatuses(input, owner, name, number, "setState"))?.planningStatuses,
       );
@@ -504,7 +538,11 @@ export const make = Effect.gen(function* () {
       if (status !== undefined && status.category.key !== "duplicate") {
         return yield* client
           .SetIssueStatus({ issueId: id, statusId: status.id })
-          .pipe(graphql(input.host, "setState"), Effect.asVoid);
+          .pipe(
+            graphql(input.host, "setState"),
+            Effect.asVoid,
+            Effect.ensuring(projects.invalidate(input.scope)),
+          );
       }
       if (status === undefined && statuses.length > 0) {
         return yield* invalid("setState", `This repository has no "${input.state}" issue status.`);
@@ -535,7 +573,7 @@ export const make = Effect.gen(function* () {
             ...(reason === undefined ? {} : { state_reason: reason }),
           },
         })
-        .pipe(Effect.mapError(fail("setState")));
+        .pipe(Effect.mapError(fail("setState")), Effect.ensuring(projects.invalidate(input.scope)));
     }),
 
     setReaction: Effect.fn("GitHubIssueTracker.setReaction")(function* (input) {

@@ -30,7 +30,6 @@ import {
   ClockIcon,
   Columns3Icon,
   LayersIcon,
-  ListIcon,
   PenLineIcon,
   Plug2Icon,
   UserCheckIcon,
@@ -42,7 +41,7 @@ import { Fragment, useEffect, useEffectEvent, useState, type ReactNode } from "r
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { IssueDetailPanel } from "~/components/issue/IssueDetailPanel";
 import { IssueRow, type IssueRowTarget } from "~/components/issue/IssueRow";
-import { IssueBoard } from "~/dispatch/components/issue/IssueBoard";
+import { GitHubProjectBoard } from "~/dispatch/components/issue/GitHubProjectBoard";
 import {
   issueListPreferences,
   writeIssueListPreferences,
@@ -82,7 +81,6 @@ import {
 } from "~/components/ui/empty";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "~/components/ui/menu";
 import { SidebarInset } from "~/components/ui/sidebar";
-import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import { isElectron } from "~/env";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
@@ -102,12 +100,11 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useProjects } from "~/state/entities";
 import { useEnvironments, useIssuesSupported } from "~/state/environments";
-import { issueEnvironment, useIssueList } from "~/state/issues";
+import { issueEnvironment, repoIssueBoardBinding, useIssueList } from "~/state/issues";
 import { useDebouncedValue } from "~/state/queries";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 
 export interface IssuesSearch extends IssueListPreferences {
-  readonly view?: "board" | undefined;
   readonly selectedEnvironmentId?: EnvironmentId | undefined;
   readonly selectedProjectId?: ProjectId | undefined;
   /** Part of the panel tab's identity, so a link reopens the tab a row press opened. */
@@ -218,6 +215,17 @@ export function IssuesPage() {
     environmentLabels,
   );
   const hiddenProjects = issueProjectKeys(search.hideProjects);
+  const boardProjects = projects.flatMap((project) => {
+    const binding = repoIssueBoardBinding(project.repositoryIdentity);
+    if (
+      binding === undefined ||
+      !capableEnvironments.some((e) => e.environmentId === project.environmentId)
+    )
+      return [];
+    return [{ project, binding, key: JSON.stringify([project.environmentId, project.id]) }];
+  });
+  const [selectedBoard, setSelectedBoard] = useState("");
+  const board = boardProjects.find(({ key }) => key === selectedBoard);
 
   const debouncedQuery = useDebouncedValue(search.q ?? "", 300);
   const listInput: IssueListInput = {
@@ -233,14 +241,15 @@ export function IssuesPage() {
   const everyProjectHidden =
     filterProjects.length > 0 &&
     filterProjects.every((project) => hiddenProjects.has(pullRequestProjectKey(project)));
-  const targets = everyProjectHidden
-    ? []
-    : issueListTargets(
-        capableEnvironments.map((e) => e.environmentId),
-        filterProjects,
-        search.hideProjects,
-        listInput,
-      );
+  const targets =
+    board || everyProjectHidden
+      ? []
+      : issueListTargets(
+          capableEnvironments.map((e) => e.environmentId),
+          filterProjects,
+          search.hideProjects,
+          listInput,
+        );
   const list = useIssueList(targets);
   // Refreshing a list still loading would cancel it and start over, losing the scopes already read.
   useLiveRefresh(
@@ -343,7 +352,6 @@ export function IssuesPage() {
     const next: IssuesSearch = {
       who: merged.who ?? search.who,
       status: merged.status ?? search.status,
-      ...(merged.view === "board" ? { view: merged.view } : {}),
       ...(merged.hideProjects?.length ? { hideProjects: merged.hideProjects } : {}),
       ...(merged.host ? { host: merged.host } : {}),
       q: merged.q || undefined,
@@ -591,8 +599,7 @@ export function IssuesPage() {
               key={`${row.environmentId}:${key}`}
               entry={row}
               selected={selected}
-              wrapTitle={search.view === "board"}
-              showScope={search.view !== "board" && showScope}
+              showScope={showScope}
               showTracker={showTracker}
               {...(capableEnvironments.length > 1 && environmentLabels.has(row.environmentId)
                 ? { environmentLabel: environmentLabels.get(row.environmentId) }
@@ -640,11 +647,7 @@ export function IssuesPage() {
                 )}
               </p>
             ) : null}
-            {search.view === "board" ? (
-              <IssueBoard rows={group.rows} renderRow={renderRow} />
-            ) : (
-              group.rows.map(renderRow)
-            )}
+            {group.rows.map(renderRow)}
             {group.more.map((environmentId) => {
               const moreFailure = held.get(environmentId)?.moreFailure ?? null;
               return (
@@ -719,99 +722,113 @@ export function IssuesPage() {
 
           <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
             <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="min-w-0 basis-full @lg/issue-list:min-w-48 @lg/issue-list:basis-0 @lg/issue-list:flex-1">
-                  <PullRequestSearchInput
-                    value={search.q ?? ""}
-                    label={gt("Search issues")}
-                    placeholder={gt("Search issues")}
-                    busy={
-                      (search.q ?? "") !== debouncedQuery ||
-                      (debouncedQuery.length > 0 && list.isPending)
-                    }
-                    onChange={(q) => updateSearch({ q: q || undefined })}
-                    onSubmit={(q) => updateSearch({ q: q || undefined })}
+              {boardProjects.length > 0 && (
+                <div className="flex items-center">
+                  <PullRequestCompactFilterMenu
+                    label={gt("Issues and Projects")}
+                    closeOnSelect
+                    value={board?.key ?? ""}
+                    options={[
+                      { value: "", label: gt("Issue list"), Icon: LayersIcon },
+                      ...boardProjects.map(({ key, binding, project }) => ({
+                        value: key,
+                        label: gt("Project board for {repository}", { repository: binding.scope }),
+                        detail: environmentLabels.get(project.environmentId),
+                        Icon: Columns3Icon,
+                      })),
+                    ]}
+                    onChange={setSelectedBoard}
                   />
                 </div>
-                <ToggleGroup
-                  aria-label={gt("Issue layout")}
-                  value={[search.view ?? "list"]}
-                  onValueChange={([view]) => {
-                    if (view) updateSearch({ view: view === "board" ? "board" : undefined });
-                  }}
-                >
-                  <Toggle value="list">
-                    <ListIcon aria-hidden className="size-4" />
-                    <T context="issue layout">List</T>
-                  </Toggle>
-                  <Toggle value="board">
-                    <Columns3Icon aria-hidden className="size-4" />
-                    <T context="issue layout">Board</T>
-                  </Toggle>
-                </ToggleGroup>
-                <PullRequestCompactFilterMenu
-                  label={gt("Sort issues")}
-                  triggerIcon={<ArrowDownUpIcon aria-hidden className="size-4" />}
-                  triggerLabel={gt("Sort", { $context: "verb, button that sorts a list" })}
-                  outlined
-                  value={search.order ?? "updated"}
-                  options={resolveFilterOptions(SORT_OPTIONS, resolve)}
-                  onChange={(order) =>
-                    updateSearch({ order: order === "created" ? "created" : undefined })
-                  }
+              )}
+              {board ? (
+                <GitHubProjectBoard
+                  key={board.key}
+                  environmentId={board.project.environmentId}
+                  projectId={board.project.id}
+                  scope={board.binding.scope}
                 />
-                <IssueFiltersMenu
-                  state={search.status}
-                  stateOptions={resolveFilterOptions(STATE_TABS, resolve)}
-                  onState={(status) => updateSearch({ status })}
-                  involvement={search.who}
-                  involvementOptions={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
-                  onInvolvement={(who) => updateSearch({ who })}
-                  scopes={filterScopes}
-                  labels={search.label ?? []}
-                  onLabels={(label) => updateSearch({ label })}
-                  assignee={search.assignee}
-                  onAssignee={(assignee) => updateSearch({ assignee })}
-                  projects={filterProjects}
-                  hiddenProjects={hiddenProjects}
-                  onHiddenProjects={(hideProjects) => updateSearch({ hideProjects })}
-                />
-                <SavedViewsMenu
-                  kind={ISSUE_SAVED_VIEWS}
-                  preferences={search}
-                  onApply={(view) =>
-                    // Explicit clears replace the old list scope; the selected issue stays open.
-                    updateSearch({
-                      who: view.who,
-                      status: view.status,
-                      hideProjects: view.hideProjects,
-                      host: view.host,
-                      q: view.q,
-                      label: view.label,
-                      assignee: view.assignee,
-                      order: view.order,
-                    })
-                  }
-                />
-                {hostOptions.length > 1 ? (
-                  <FilterMenu
-                    label={gt("Filter by tracker")}
-                    value={search.host ?? ""}
-                    options={hostOptions}
-                    onChange={(host) => updateSearch({ host: host || undefined })}
-                  />
-                ) : null}
-                <Button
-                  size="icon"
-                  variant="outline"
-                  aria-label={gt("Refresh issues")}
-                  onClick={list.refresh}
-                  disabled={list.isPending}
-                >
-                  <RefreshIcon size="md" refreshing={list.isPending} />
-                </Button>
-              </div>
-              {listBody}
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="min-w-0 basis-full @lg/issue-list:min-w-48 @lg/issue-list:basis-0 @lg/issue-list:flex-1">
+                      <PullRequestSearchInput
+                        value={search.q ?? ""}
+                        label={gt("Search issues")}
+                        placeholder={gt("Search issues")}
+                        busy={
+                          (search.q ?? "") !== debouncedQuery ||
+                          (debouncedQuery.length > 0 && list.isPending)
+                        }
+                        onChange={(q) => updateSearch({ q: q || undefined })}
+                        onSubmit={(q) => updateSearch({ q: q || undefined })}
+                      />
+                    </div>
+                    <PullRequestCompactFilterMenu
+                      label={gt("Sort issues")}
+                      triggerIcon={<ArrowDownUpIcon aria-hidden className="size-4" />}
+                      triggerLabel={gt("Sort", { $context: "verb, button that sorts a list" })}
+                      outlined
+                      value={search.order ?? "updated"}
+                      options={resolveFilterOptions(SORT_OPTIONS, resolve)}
+                      onChange={(order) =>
+                        updateSearch({ order: order === "created" ? "created" : undefined })
+                      }
+                    />
+                    <IssueFiltersMenu
+                      state={search.status}
+                      stateOptions={resolveFilterOptions(STATE_TABS, resolve)}
+                      onState={(status) => updateSearch({ status })}
+                      involvement={search.who}
+                      involvementOptions={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
+                      onInvolvement={(who) => updateSearch({ who })}
+                      scopes={filterScopes}
+                      labels={search.label ?? []}
+                      onLabels={(label) => updateSearch({ label })}
+                      assignee={search.assignee}
+                      onAssignee={(assignee) => updateSearch({ assignee })}
+                      projects={filterProjects}
+                      hiddenProjects={hiddenProjects}
+                      onHiddenProjects={(hideProjects) => updateSearch({ hideProjects })}
+                    />
+                    <SavedViewsMenu
+                      kind={ISSUE_SAVED_VIEWS}
+                      preferences={search}
+                      onApply={(view) =>
+                        // Explicit clears replace the old list scope; the selected issue stays open.
+                        updateSearch({
+                          who: view.who,
+                          status: view.status,
+                          hideProjects: view.hideProjects,
+                          host: view.host,
+                          q: view.q,
+                          label: view.label,
+                          assignee: view.assignee,
+                          order: view.order,
+                        })
+                      }
+                    />
+                    {hostOptions.length > 1 ? (
+                      <FilterMenu
+                        label={gt("Filter by tracker")}
+                        value={search.host ?? ""}
+                        options={hostOptions}
+                        onChange={(host) => updateSearch({ host: host || undefined })}
+                      />
+                    ) : null}
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      aria-label={gt("Refresh issues")}
+                      onClick={list.refresh}
+                      disabled={list.isPending}
+                    >
+                      <RefreshIcon size="md" refreshing={list.isPending} />
+                    </Button>
+                  </div>
+                  {listBody}
+                </>
+              )}
             </WorkspacePageContainer>
           </div>
         </div>

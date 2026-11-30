@@ -15,6 +15,7 @@ import {
   type PullRequestUntil,
   type PullRequestWatch,
   WorkflowForge,
+  WorkflowForgeError,
 } from "./WorkflowForge.ts";
 
 const forge = <A, E>(use: (forge: WorkflowForge["Service"]) => Effect.Effect<A, E>) =>
@@ -27,6 +28,12 @@ const forge = <A, E>(use: (forge: WorkflowForge["Service"]) => Effect.Effect<A, 
  */
 export const issues = {
   opened: issuesOpened,
+  projectBoard: (project: string) =>
+    forge(
+      (all) =>
+        all.issues.projectBoard?.(project) ??
+        Effect.fail(new WorkflowForgeError({ reason: "GitHub Projects are unavailable." })),
+    ),
   list: (query: Parameters<WorkflowForge["Service"]["issues"]["list"]>[0]) => {
     checkOptions("issues.list", query, [
       "project",
