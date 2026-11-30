@@ -102,7 +102,7 @@ export const SidebarAutoSettleAfterDays = Schema.Number.check(
   }),
 );
 export type SidebarAutoSettleAfterDays = typeof SidebarAutoSettleAfterDays.Type;
-const DEFAULT_THREAD_RETIREMENT_COMPACTIONS = 4;
+const DEFAULT_THREAD_RETIREMENT_COMPACTIONS = 5;
 export const MAX_THREAD_RETIREMENT_COMPACTIONS = 100;
 const ThreadRetirementCompactions = Schema.Int.check(
   Schema.isBetween({ minimum: 1, maximum: MAX_THREAD_RETIREMENT_COMPACTIONS }),

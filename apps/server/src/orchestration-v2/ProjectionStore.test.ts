@@ -8463,10 +8463,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: EventId.make(`event:projection-shell-silent:${key}:completed`),
           payload: { ...compaction.payload, status: "completed" },
         });
-        assert.equal(
-          (yield* projectionStore.getThreadShell(threadId))?.compactionCount,
-          text === "Continue" ? 1 : undefined,
-        );
+        // Every completed compaction ages the thread, idle and manual /compact included.
+        assert.equal((yield* projectionStore.getThreadShell(threadId))?.compactionCount, 1);
       }),
   );
 
