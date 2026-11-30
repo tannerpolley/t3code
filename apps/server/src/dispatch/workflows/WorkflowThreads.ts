@@ -16,10 +16,11 @@ import * as GitWorkflow from "../../git/GitWorkflowService.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import { listLinkedPullRequestThreads } from "../../pullRequest/linkedThreads.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import { threadPullRequestKeysEqual } from "../../sourceControl/threadPullRequests.ts";
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
 import { withWorkspaceLease } from "../../workspace/workspaceLease.ts";
-import { findCoordinator } from "../project/CoordinatorThreads.ts";
+import { findCoordinator, isCoordinatorReadyPickupEnabled } from "../project/CoordinatorThreads.ts";
 import { WorkflowForgeError } from "../../workflows/WorkflowForge.ts";
 
 type MergedHead = ThreadPullRequestKey &
@@ -39,6 +40,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const threads = yield* ThreadManagement.ThreadManagementService;
+    const settings = yield* ServerSettings.ServerSettingsService;
     const projection = yield* ProjectionStore.ProjectionStoreV2;
     const git = yield* GitWorkflow.GitWorkflowService;
     const vcs = yield* VcsProcess.VcsProcess;
@@ -138,15 +140,16 @@ export const layer = Layer.effect(
     );
     return WorkflowThreads.of({
       cleanUpCreator,
-      hasCoordinator: Effect.fn("WorkflowThreads.hasCoordinator")(function* (projectId) {
-        return (
-          (yield* findCoordinator(threads, projectId).pipe(
-            Effect.mapError(
-              () => new WorkflowForgeError({ reason: "Could not find the project coordinator." }),
-            ),
-          )) !== undefined
-        );
-      }),
+      hasCoordinator: Effect.fn("WorkflowThreads.hasCoordinator")(
+        function* (projectId) {
+          if (!isCoordinatorReadyPickupEnabled(yield* settings.getSettings, projectId))
+            return false;
+          return (yield* findCoordinator(threads, projectId)) !== undefined;
+        },
+        Effect.mapError(
+          () => new WorkflowForgeError({ reason: "Could not find the project coordinator." }),
+        ),
+      ),
     });
   }),
 );

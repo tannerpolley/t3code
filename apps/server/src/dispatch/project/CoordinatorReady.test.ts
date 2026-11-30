@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import {
   EventId,
+  IssueOperationError,
   MessageId,
   ProjectId,
   ProviderInstanceId,
@@ -11,15 +12,20 @@ import {
   type ProjectBoardItem,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as IssueService from "../../issue/IssueService.ts";
 import * as CommandReceiptStore from "../../orchestration-v2/CommandReceiptStore.ts";
+import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
+import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import { v2PullRequestThread } from "../../orchestration-v2/testkit/pullRequestFixtures.ts";
+import * as OrchestrationEventStore from "../../persistence/OrchestrationEventStore.ts";
 import * as Sqlite from "../../persistence/Sqlite.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import { layerKeyValues } from "../../workflows/stepServices.ts";
@@ -102,12 +108,24 @@ const board = (...items: ProjectBoardItem[]): ProjectBoard => ({
 const setup = Effect.fn("CoordinatorReady.testSetup")(function* (
   options: {
     readonly busyBoard?: ProjectBoard;
-    readonly projectEnabled?: boolean;
+    readonly projectEnabled?: boolean | null;
+    readonly globalEnabled?: boolean;
+    readonly queueBusy?: boolean;
+    readonly failAfterAcceptedSend?: boolean;
+    readonly watchBoard?: ProjectBoard;
+    readonly failFirstBoardSubscription?: boolean;
     readonly dispatchEnabled?: boolean;
   } = {},
 ) {
   const runId = RunId.make("active");
   let activeRunId = options.busyBoard ? runId : null;
+  let queueBusy = options.queueBusy ?? false;
+  let boardAttempts = 0;
+  const firstBoardAttempt = yield* Deferred.make<void>();
+  const storage = yield* Layer.build(
+    Layer.merge(layerKeyValues, CommandReceiptStore.layer).pipe(Layer.provide(Sqlite.layerMemory)),
+  );
+  const receipts = Context.get(storage, CommandReceiptStore.CommandReceiptStoreV2);
   const checkedBusy = yield* Deferred.make<void>();
   const runFinished = yield* Deferred.make<OrchestrationV2DomainEvent>();
   const sent = yield* Deferred.make<void>();
@@ -128,22 +146,79 @@ const setup = Effect.fn("CoordinatorReady.testSetup")(function* (
       streamDomainEvents: Stream.fromEffect(Deferred.await(runFinished)),
       sendToThread: (input) =>
         Effect.gen(function* () {
+          if ((yield* Orchestrator.RequireIdleThread) && queueBusy) {
+            return yield* new Orchestrator.OrchestratorIdleSendDeferred({
+              threadId: input.threadId,
+            });
+          }
           messages.push(input);
+          if (options.failAfterAcceptedSend && messages.length === 1) {
+            yield* receipts
+              .insertIfAbsent({
+                commandId: input.commandId,
+                threadId: input.threadId,
+                commandType: "message.dispatch",
+                acceptedAt: yield* DateTime.now,
+                resultSequence: 1,
+                status: "accepted",
+                error: null,
+              })
+              .pipe(Effect.orDie);
+            return yield* new Orchestrator.OrchestratorDispatchError({
+              commandId: input.commandId,
+              commandType: "message.dispatch",
+              cause: new Error("Send result lost after commit"),
+            });
+          }
           yield* Deferred.succeed(sent, undefined);
           return {} as ThreadManagement.ThreadManagementSendResult;
         }),
     }),
     Layer.mock(IssueService.IssueService)({
       watchProjectBoard: () =>
-        options.busyBoard
-          ? Stream.make({ status: "ready", board: options.busyBoard })
-          : Stream.empty,
+        Stream.unwrap(
+          Effect.gen(function* () {
+            boardAttempts++;
+            yield* Deferred.succeed(firstBoardAttempt, undefined);
+            if (options.failFirstBoardSubscription && boardAttempts === 1) {
+              return yield* new IssueOperationError({
+                operation: "listProjects",
+                detail: "Project binding temporarily unavailable.",
+              });
+            }
+            const current = options.watchBoard ?? options.busyBoard;
+            return current
+              ? Stream.make({ status: "ready" as const, board: current })
+              : Stream.empty;
+          }),
+        ),
     }),
-    Layer.merge(layerKeyValues, CommandReceiptStore.layer).pipe(Layer.provide(Sqlite.layerMemory)),
+    Layer.mock(ProjectStore.ProjectStoreV2)({
+      listShells: () =>
+        Effect.succeed([
+          {
+            id: projectId,
+            title: "Project",
+            workspaceRoot: "/workspace/project",
+            defaultModelSelection: null,
+            scripts: [],
+            createdAt: "2026-11-01T00:00:00.000Z",
+            updatedAt: "2026-11-01T00:00:00.000Z",
+          },
+        ]),
+    }),
+    Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({
+      latestApplicationSequence: Effect.succeed(0),
+      streamProjectedApplicationEvents: () => Stream.empty,
+    }),
+    Layer.succeedContext(storage),
     ServerSettings.layerTest({
       dispatchEnabled: options.dispatchEnabled ?? true,
+      coordinatorReadyPickup: options.globalEnabled ?? false,
       projectSettingsOverrides:
-        options.projectEnabled === false ? {} : { [projectId]: { coordinatorReadyPickup: true } },
+        options.projectEnabled === null
+          ? {}
+          : { [projectId]: { coordinatorReadyPickup: options.projectEnabled ?? true } },
     }),
   );
   const context = yield* Layer.build(CoordinatorReady.layer.pipe(Layer.provide(dependencies)));
@@ -153,6 +228,10 @@ const setup = Effect.fn("CoordinatorReady.testSetup")(function* (
     start,
     messages,
     checkedBusy: Deferred.await(checkedBusy),
+    firstBoardAttempt: Deferred.await(firstBoardAttempt),
+    releaseQueue: () => {
+      queueBusy = false;
+    },
     sent: Deferred.await(sent),
     finishRun: Effect.gen(function* () {
       activeRunId = null;
@@ -231,12 +310,80 @@ it.effect("waits for the chosen coordinator even while another is idle, and hono
   }),
 );
 
-it.effect.each([{ projectEnabled: false }, { dispatchEnabled: false }])(
-  "sends nothing with pickup disabled by %j",
-  (options) =>
-    Effect.gen(function* () {
-      const { check, messages } = yield* setup(options);
-      yield* check(board(issue(1)));
-      assert.isEmpty(messages);
-    }),
+it.effect("does not send when queued work makes an apparently idle coordinator busy", () =>
+  Effect.gen(function* () {
+    const { check, messages, releaseQueue } = yield* setup({ queueBusy: true });
+    const snapshot = board(issue(1));
+    yield* check(snapshot);
+    assert.isEmpty(messages);
+    releaseQueue();
+    yield* check(snapshot);
+    assert.lengthOf(messages, 1);
+  }),
+);
+
+it.effect("does not resend a batch with an accepted receipt after the send result was lost", () =>
+  Effect.gen(function* () {
+    const { check, messages } = yield* setup({ failAfterAcceptedSend: true });
+    yield* check(board(issue(1)));
+    assert.lengthOf(messages, 1);
+    yield* check(board(issue(1), issue(2)));
+    assert.lengthOf(messages, 2);
+    assert.notInclude(messages[1]?.text, '#1 "Issue 1"');
+    assert.include(messages[1]?.text, '#2 "Issue 2"');
+  }),
+);
+
+it.effect("offers a Ready issue again after its hold label is removed", () =>
+  Effect.gen(function* () {
+    const { check, messages } = yield* setup();
+    const ready = board(issue(1));
+    yield* check(ready);
+    assert.lengthOf(messages, 1);
+    yield* check(board(issue(1, "ready", ["Needs you"])));
+    assert.lengthOf(messages, 1);
+    yield* check(ready);
+    assert.lengthOf(messages, 2);
+    assert.include(messages[1]?.text, '#1 "Issue 1"');
+  }),
+);
+
+it.effect("recovers from a board subscription startup failure without a settings change", () =>
+  Effect.gen(function* () {
+    const { start, firstBoardAttempt, messages, sent } = yield* setup({
+      watchBoard: board(issue(1)),
+      failFirstBoardSubscription: true,
+    });
+    yield* start();
+    yield* firstBoardAttempt;
+    assert.isEmpty(messages);
+    yield* TestClock.adjust("1 second");
+    yield* sent;
+    assert.lengthOf(messages, 1);
+  }),
+);
+
+it.effect("starts a watcher for a registered project that inherits the global setting", () =>
+  Effect.gen(function* () {
+    const { start, messages, sent } = yield* setup({
+      watchBoard: board(issue(1)),
+      projectEnabled: null,
+      globalEnabled: true,
+    });
+    yield* start();
+    yield* sent;
+    assert.lengthOf(messages, 1);
+  }),
+);
+
+it.effect.each([
+  { projectEnabled: false },
+  { projectEnabled: false, globalEnabled: true },
+  { dispatchEnabled: false },
+])("sends nothing with pickup disabled by %j", (options) =>
+  Effect.gen(function* () {
+    const { check, messages } = yield* setup(options);
+    yield* check(board(issue(1)));
+    assert.isEmpty(messages);
+  }),
 );

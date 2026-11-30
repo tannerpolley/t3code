@@ -105,7 +105,7 @@ and a `vp run check:changed` script. The server needs Codex with Sol and Astra a
 To have a coordinator pick up Ready issues, tag a project thread `Coordinator` and turn on
 **Coordinator Ready pickup** in the checkout's project settings. On mobile, select the project
 and environment in Threads settings. The oldest active tagged thread receives a batch when it
-is idle. A project with an active tagged coordinator is skipped by the issue pipeline.
+is idle. The issue pipeline skips projects with pickup enabled and an active tagged coordinator.
 
 The poll runs each minute. Move issues to Ready on the Project, or to Todo on a repository
 without a Project. The **Needs you** and **Needs coordinator** labels hold an issue out of
