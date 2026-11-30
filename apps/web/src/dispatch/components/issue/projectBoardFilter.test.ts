@@ -194,19 +194,28 @@ describe("Project board views", () => {
     });
   });
 
-  it("omits unselected fields and the values already shown in column and swimlane headings", () => {
+  it("omits values shown in group headings and marks the selected date fields", () => {
     const headings = [
       { field: "status", value: "Ready" },
       { field: "assignee", value: "octocat" },
     ];
     expect(
-      cardFieldValues(board, issue, ["title", "status", "assignee", "estimate"], headings),
+      cardFieldValues(
+        board,
+        { ...issue, closedAt: "2026-11-20" },
+        ["title", "status", "assignee", "estimate", "created", "updated", "closed", "target"],
+        headings,
+      ),
     ).toEqual([
-      { field: "assignee", values: ["vader"] },
-      { field: "estimate", values: [12] },
+      { field: "assignee", values: ["vader"], isDate: false },
+      { field: "estimate", values: [12], isDate: false },
+      { field: "created", values: ["2026-10-23"], isDate: true },
+      { field: "updated", values: ["2026-11-20"], isDate: true },
+      { field: "closed", values: ["2026-11-20"], isDate: true },
+      { field: "target", values: ["2026-11-30"], isDate: true },
     ]);
     expect(cardFieldValues(board, issue, ["label"], headings)).toEqual([
-      { field: "label", values: ["bug"] },
+      { field: "label", values: ["bug"], isDate: false },
     ]);
   });
 });

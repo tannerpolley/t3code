@@ -7,7 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { Schema } from "effect";
 
-import { boardFieldKey, fieldValues, statusField } from "./projectBoardFilter";
+import { boardFieldIndex, boardFieldKey, fieldValues, statusField } from "./projectBoardFilter";
 
 const customFieldTypes = ["SINGLE_SELECT", "MULTI_SELECT", "ITERATION", "DATE", "NUMBER", "TEXT"];
 
@@ -90,13 +90,20 @@ export function cardFieldValues(
   fields: readonly string[],
   headings: readonly { field: string | null; value: string | null }[],
 ) {
+  const { byId } = boardFieldIndex(board.fields);
   return fields.flatMap((field) => {
     if (field === "title") return [];
     const values = fieldValues(item, field, board).filter(
       (value) =>
         !headings.some((heading) => heading.field === field && heading.value === String(value)),
     );
-    return values.length > 0 ? [{ field, values }] : [];
+    if (values.length === 0) return [];
+    const isDate =
+      field === "created" ||
+      field === "updated" ||
+      field === "closed" ||
+      byId.get(field)?.type === "DATE";
+    return [{ field, values, isDate }];
   });
 }
 

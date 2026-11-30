@@ -296,12 +296,6 @@ function Board({
   }));
   const fieldsById = boardFieldIndex(board.fields).byId;
   const names = new Map([...builtInFields, ...customFields].map(({ id, name }) => [id, name]));
-  const dateFields = new Set([
-    "created",
-    "updated",
-    "closed",
-    ...customFields.filter(({ type }) => type === "DATE").map(({ id }) => id),
-  ]);
   const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
   const numberFormat = new Intl.NumberFormat(locale, { maximumSignificantDigits: 15 });
   const sorted = sortBoardItems(board, filterBoardItems(board, filter), view.sortBy);
@@ -535,7 +529,6 @@ function Board({
                           { field: view.swimlanes, value: lane.name },
                         ])}
                         names={names}
-                        dateFields={dateFields}
                         dateFormat={dateFormat}
                         numberFormat={numberFormat}
                         fieldsById={fieldsById}
@@ -692,7 +685,6 @@ function ProjectItem({
   item,
   fields,
   names,
-  dateFields,
   dateFormat,
   numberFormat,
   fieldsById,
@@ -703,7 +695,6 @@ function ProjectItem({
   item: ProjectBoardItem;
   fields: ReturnType<typeof cardFieldValues>;
   names: ReadonlyMap<string, string>;
-  dateFields: ReadonlySet<string>;
   dateFormat: Intl.DateTimeFormat;
   numberFormat: Intl.NumberFormat;
   fieldsById: ReadonlyMap<string, ProjectBoard["fields"][number]>;
@@ -712,12 +703,12 @@ function ProjectItem({
   onFilter: (key: string, value: string) => void;
 }) {
   const gt = useGT();
-  const chipText = (field: string, value: string | number) => {
+  const chipText = (field: string, value: string | number, isDate: boolean) => {
     if (field === "linked-pull-requests") return gt("PR #{number}", { number: value });
     if (field === "parent-issue") return `#${value}`;
     if (field === "sub-issues-progress" && item.subIssues)
       return gt("{completed} of {total} sub-issues", item.subIssues);
-    if (dateFields.has(field)) {
+    if (isDate) {
       const time = Date.parse(String(value));
       return Number.isNaN(time) ? String(value) : dateFormat.format(time);
     }
@@ -768,7 +759,7 @@ function ProjectItem({
             <span className="line-clamp-2 text-sm font-medium wrap-anywhere">{item.title}</span>
             {fields.length > 0 && (
               <span aria-hidden className="flex min-w-0 flex-wrap items-center gap-1">
-                {fields.flatMap(({ field, values }) =>
+                {fields.flatMap(({ field, values, isDate }) =>
                   values.map((value) => {
                     const color = colorFor(field, value);
                     const linkedPr =
@@ -778,6 +769,7 @@ function ProjectItem({
                     const presentation =
                       linkedPr &&
                       projectBoardPullRequestPresentation(linkedPr.state, linkedPr.isDraft);
+                    const text = linkedPr ? `#${linkedPr.number}` : chipText(field, value, isDate);
                     return (
                       <span
                         key={`${field}:${value}`}
@@ -790,7 +782,12 @@ function ProjectItem({
                         )}
                         {color && <FieldColor color={color} />}
                         <span className="truncate">
-                          {linkedPr ? `#${linkedPr.number}` : chipText(field, value)}
+                          {isDate
+                            ? gt("{field}: {value}", {
+                                field: names.get(field) ?? field,
+                                value: text,
+                              })
+                            : text}
                         </span>
                       </span>
                     );
@@ -844,7 +841,7 @@ function ProjectItemDetails({
   names: ReadonlyMap<string, string>;
   fieldsById: ReadonlyMap<string, ProjectBoard["fields"][number]>;
   threads: readonly EnvironmentThreadShell[];
-  chipText: (field: string, value: string | number) => string;
+  chipText: (field: string, value: string | number, isDate: boolean) => string;
   colorFor: (field: string, value: string | number) => string | null | undefined;
   onFilter: (key: string, value: string) => void;
 }) {
@@ -855,7 +852,7 @@ function ProjectItemDetails({
   return (
     <div className="grid min-w-0 gap-2 p-3 text-sm">
       <p className="break-words font-medium">{item.title}</p>
-      {fields.map(({ field, values }) => (
+      {fields.map(({ field, values, isDate }) => (
         <div key={field} className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
           <span className="text-muted-foreground">{names.get(field) ?? field}</span>
           {values.map((value) => {
@@ -874,7 +871,7 @@ function ProjectItemDetails({
                 target="_blank"
                 rel="noreferrer"
               >
-                {chipText(field, value)}
+                {chipText(field, value, isDate)}
                 {checks && <> · {checksLabel(checks, gt)}</>}
               </a>
             ) : (
@@ -889,7 +886,7 @@ function ProjectItemDetails({
                 {field === "label" && !color && <TagIcon aria-hidden />}
                 {field === "milestone" && <MilestoneIcon aria-hidden />}
                 <span className="min-w-0 whitespace-normal break-all">
-                  {chipText(field, value)}
+                  {chipText(field, value, isDate)}
                 </span>
               </Button>
             );
