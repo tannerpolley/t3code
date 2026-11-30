@@ -5,7 +5,11 @@ import * as Schema from "effect/Schema";
 import { expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
 import { IssueDetail, type ProjectBoardResult } from "@t3tools/contracts";
-import type { WorkflowDefinition } from "./workflow.ts";
+
+type WorkflowBody = (
+  payload: unknown,
+  run: { readonly id: string },
+) => Effect.Effect<unknown, unknown>;
 
 const execFile = vi.hoisted(() => vi.fn());
 vi.mock("node:child_process", async () => {
@@ -30,7 +34,7 @@ async function loadWorkflows() {
   vi.resetModules();
   vi.stubEnv("T3_ISSUE_PIPELINE_PROJECTS", JSON.stringify([project]));
   vi.stubEnv("T3_MERGE_CLEANUP_PROJECTS", JSON.stringify([project]));
-  const definitions = new Map<string, WorkflowDefinition>();
+  const definitions = new Map<string, WorkflowBody>();
   const setState = vi.fn<
     (_issue: unknown, _state: string, _options?: unknown) => Effect.Effect<void, string>
   >(() => Effect.void);
@@ -45,8 +49,7 @@ async function loadWorkflows() {
   vi.stubGlobal("Option", Option);
   vi.stubGlobal("T3", {
     IssueDetail,
-    workflow: (name: string, _options: unknown, body: WorkflowDefinition["body"]) =>
-      definitions.set(name, { body } as WorkflowDefinition),
+    workflow: (name: string, _options: unknown, body: WorkflowBody) => definitions.set(name, body),
     step: Object.assign(step, {
       try: <A, E>(name: string, options: unknown, effect: Effect.Effect<A, E>) =>
         step(name, options, effect).pipe(
@@ -73,8 +76,7 @@ async function loadWorkflows() {
     "../../../../workflows/merge-cleanup.ts",
   ];
   for (const file of files) await import(NodeURL.fileURLToPath(new URL(file, import.meta.url)));
-  const run = (name: string, payload: unknown) =>
-    definitions.get(name)!.body(payload as never, { id: "run" }) as Effect.Effect<unknown>;
+  const run = (name: string, payload: unknown) => definitions.get(name)!(payload, { id: "run" });
   return { run, ask, start, setState, projectBoard, recorded };
 }
 
