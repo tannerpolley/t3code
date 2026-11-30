@@ -183,7 +183,7 @@ disable intake. Each checkout needs a GitHub `origin`, authenticated `gh` and Gi
 and a `vp run check:changed` script. The server needs Codex with Sol and Astra available.
 
 The poll runs each minute. Move issues to Ready on the Project, or to Todo on a repository
-without a Project. The **Needs you** and **Needs orchestrator** labels hold an issue out of the queue. Up to four issues run at a time, configurable with
+without a Project. The **Needs you** and **Needs coordinator** labels hold an issue out of the queue. Up to four issues run at a time, configurable with
 `T3_ISSUE_PIPELINE_LIMIT`. An implementation runs in its own worktree and a fresh agent
 reviews each committed revision. After review and local checks pass, the workflow opens a
 PR as a record and submits the reviewed commit for merge without waiting for PR checks. It
