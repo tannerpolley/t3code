@@ -12,7 +12,7 @@ import { useUiStateStore } from "../../uiStateStore";
 import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
-import { useSidebarAgentStateSummary } from "./SidebarProjectSections";
+import { SidebarStateSummary, useSidebarAgentStateSummary } from "./SidebarProjectSections";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const FOLDER_DOT_CLASS_NAME = {
@@ -61,7 +61,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const { group, collapsed, hiddenThreads, hiddenAgents } = props;
   const hiddenWork =
     hiddenAgents.length === 0 ? hiddenThreads : [...hiddenThreads, ...hiddenAgents];
-  const { text: summary } = useSidebarAgentStateSummary(collapsed ? hiddenWork : [], true);
+  const { working, details } = useSidebarAgentStateSummary(collapsed ? hiddenWork : [], true);
   const rowId = sidebarFolderRowId(group.projectKey);
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const dot = collapsed
@@ -114,14 +114,18 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         <span className="min-w-0 flex-1 truncate text-(length:--sidebar-project-text-size,var(--text-sm)) leading-tight font-medium text-sidebar-foreground/90">
           {group.displayName}
         </span>
-        {dot ? (
+        {dot && dot !== "working" ? (
           <span className={cn("size-1.5 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])}>
             <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
           </span>
         ) : null}
-        {collapsed && (summary !== "" || hiddenThreads.length > 0) ? (
-          <span className="min-w-0 shrink truncate text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
-            {summary !== "" ? summary : hiddenThreads.length}
+        {collapsed && (working || details || hiddenThreads.length > 0) ? (
+          <span className="flex min-w-0 shrink text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
+            {working || details ? (
+              <SidebarStateSummary working={working} details={details} />
+            ) : (
+              hiddenThreads.length
+            )}
           </span>
         ) : null}
         <ChevronDownIcon

@@ -37,10 +37,13 @@ export function SidebarProjectSectionHeader(props: {
   parent?: string | undefined;
   depth: number;
   collapsed: boolean;
+  // Threads in a closed section's projects; empty while it is open.
+  hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: () => void;
   onContextMenu: (position: { x: number; y: number }, source: ContextMenuSource) => void;
 }) {
   const SectionIcon = props.collapsed ? FolderIcon : FolderOpenIcon;
+  const { working, details } = useSidebarAgentStateSummary(props.hiddenThreads, true);
   return (
     <li className="mt-2 list-none first:mt-0">
       <button
@@ -69,6 +72,11 @@ export function SidebarProjectSectionHeader(props: {
         <span className="min-w-0 flex-1 truncate text-(length:--sidebar-section-text-size,var(--text-sm)) leading-tight font-semibold">
           {props.name}
         </span>
+        <SidebarStateSummary
+          working={working}
+          details={details}
+          className="shrink text-xs text-sidebar-muted-foreground"
+        />
         <ChevronDownIcon
           aria-hidden
           className={cn(
@@ -78,6 +86,29 @@ export function SidebarProjectSectionHeader(props: {
         />
       </button>
     </li>
+  );
+}
+
+/** A spinner with the working count, then any waiting or failed counts. */
+export function SidebarStateSummary(props: {
+  working: { count: number; label: string } | null;
+  details: string;
+  className?: string;
+}) {
+  const { working, details } = props;
+  if (!working && !details) return null;
+  return (
+    <span className={cn("flex min-w-0 items-center gap-1 tabular-nums", props.className)}>
+      {working && (
+        <span className="flex shrink-0 items-center gap-1">
+          <span className="sr-only">{working.label}</span>
+          <TopStatusIcon icon="working" className="size-3.5 text-info-foreground" />
+          <span aria-hidden>{working.count}</span>
+        </span>
+      )}
+      {working && details && <span aria-hidden>·</span>}
+      {details && <span className="truncate">{details}</span>}
+    </span>
   );
 }
 
@@ -129,17 +160,7 @@ export const SidebarAgentSectionHeader = memo(function SidebarAgentSectionHeader
         )}
       >
         <span className="tabular-nums">{props.threads.length}</span>
-        <span className="ms-auto flex min-w-0 items-center gap-1 tabular-nums">
-          {working && (
-            <span className="flex shrink-0 items-center gap-1">
-              <span className="sr-only">{working.label}</span>
-              <TopStatusIcon icon="working" className="size-3.5 text-info-foreground" />
-              <span aria-hidden>{working.count}</span>
-            </span>
-          )}
-          {working && details && <span aria-hidden>·</span>}
-          {details && <span className="truncate">{details}</span>}
-        </span>
+        <SidebarStateSummary working={working} details={details} className="ms-auto" />
       </SidebarCollapsibleSection>
     </li>
   );

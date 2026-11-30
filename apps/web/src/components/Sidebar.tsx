@@ -644,6 +644,11 @@ function useSidebarThreads(input: {
           return {
             group: folder.group,
             collapsed,
+            // Every thread and child agent, for a closed section's summary.
+            work: threads.flatMap((thread) => [
+              thread,
+              ...(childrenByParent.get(threadShellKey(thread)) ?? []),
+            ]),
             hiddenAgents: collapsed
               ? threads.flatMap((thread) => childrenByParent.get(threadShellKey(thread)) ?? [])
               : EMPTY_THREADS,
@@ -4305,6 +4310,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 parent={row.parent}
                                 depth={row.depth}
                                 collapsed={row.collapsed}
+                                hiddenThreads={
+                                  row.collapsed
+                                    ? row.folders.flatMap((folder) => folder.work)
+                                    : EMPTY_THREADS
+                                }
                                 onContextMenu={(position, source) =>
                                   void openSectionMenu(
                                     row.environmentId,
