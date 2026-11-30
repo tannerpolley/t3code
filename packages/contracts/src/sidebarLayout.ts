@@ -65,7 +65,11 @@ export const SidebarLayoutMutation = Schema.Union([
     projectIds: Schema.optionalKey(projectIds),
   }),
   Schema.Struct({ type: Schema.Literal("rename"), sectionId, name }),
-  Schema.Struct({ type: Schema.Literal("color"), sectionId, color: Schema.NullOr(ProjectIconColor) }),
+  Schema.Struct({
+    type: Schema.Literal("color"),
+    sectionId,
+    color: Schema.NullOr(ProjectIconColor),
+  }),
   Schema.Struct({ type: Schema.Literal("delete"), sectionId }),
   Schema.Struct({ type: Schema.Literal("collapse"), sectionId, collapsed: Schema.Boolean }),
   Schema.Struct({ type: Schema.Literal("move"), sectionId: Schema.NullOr(sectionId), projectIds }),

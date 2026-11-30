@@ -179,7 +179,11 @@ it("uses the section folder in place of custom icons and favicons while a color 
     open = false,
   ) => (
     <RegistryContext value={registry}>
-      <ProjectFavicon project={{ ...project, projectIcon }} sectionColor={sectionColor} open={open} />
+      <ProjectFavicon
+        project={{ ...project, projectIcon }}
+        sectionColor={sectionColor}
+        open={open}
+      />
     </RegistryContext>
   );
   try {
@@ -192,9 +196,7 @@ it("uses the section folder in place of custom icons and favicons while a color 
     expect(screen.container.querySelector(".lucide-folder-open.text-violet-600")).toBeVisible();
     expect(screen.container.querySelector("img")).toBeNull();
     await screen.rerender(view(null));
-    await expect
-      .poll(() => screen.container.querySelector("img")?.naturalWidth)
-      .toBe(1);
+    await expect.poll(() => screen.container.querySelector("img")?.naturalWidth).toBe(1);
   } finally {
     registry.dispose();
   }

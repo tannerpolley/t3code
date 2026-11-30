@@ -684,7 +684,9 @@ export function ThreadListV2ProjectSectionHeader({
         name={item.expanded ? "folder.open" : "folder.fill"}
         size={18}
         tintColorClassName={
-          item.sectionColor ? projectIconColorClassNames(item.sectionColor).text : "foreground-muted"
+          item.sectionColor
+            ? projectIconColorClassNames(item.sectionColor).text
+            : "foreground-muted"
         }
       />
       <Text className="min-w-0 flex-1 text-sm font-t3-medium" numberOfLines={1}>
