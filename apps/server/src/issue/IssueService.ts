@@ -5,6 +5,8 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
+import { ServerSettingsService } from "../serverSettings.ts";
 import {
   IssueOperationError,
   IssueTrackerKind,
@@ -34,6 +36,8 @@ import {
   type IssueUpdateInput,
   type OrchestrationProjectShell,
   type ProjectId,
+  type ProjectBoardCreateResult,
+  type ProjectBoardResult,
 } from "@t3tools/contracts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import {
@@ -174,7 +178,16 @@ export class IssueService extends Context.Service<
     readonly create: (input: IssueCreateInput) => Effect.Effect<IssueCreateResult, IssueError>;
     readonly comment: (input: IssueCommentInput) => Effect.Effect<void, IssueError>;
     readonly update: (input: IssueUpdateInput) => Effect.Effect<void, IssueError>;
-    readonly setState: (input: IssueSetStateInput) => Effect.Effect<void, IssueError>;
+    readonly projectBoard?: (projectId: ProjectId) => Effect.Effect<ProjectBoardResult, IssueError>;
+    readonly watchProjectBoard?: (
+      projectId: ProjectId,
+    ) => Stream.Stream<ProjectBoardResult, IssueError>;
+    readonly createProjectBoard?: (
+      projectId: ProjectId,
+    ) => Effect.Effect<ProjectBoardCreateResult, IssueError>;
+    readonly setState: (
+      input: IssueSetStateInput & { readonly projectStatus?: boolean },
+    ) => Effect.Effect<void, IssueError>;
     readonly react: (input: IssueReactionInput) => Effect.Effect<void, IssueError>;
     /**
      * The tracker and container a project's own issues live in: the bound `scope` when named, else
@@ -634,23 +647,70 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  const settings = yield* Effect.serviceOption(ServerSettingsService);
+  const dispatchEnabled = Option.isSome(settings)
+    ? settings.value.getSettings.pipe(
+        Effect.map((settings) => settings.dispatchEnabled !== false),
+        Effect.mapError(
+          (cause) =>
+            new IssueOperationError({
+              operation: "projectBoard",
+              detail: "The server could not read the Dispatch setting.",
+              cause,
+            }),
+        ),
+      )
+    : Effect.succeed(false);
+
+  const projectBoardTarget = Effect.fn("IssueService.projectBoardTarget")(function* (
+    projectId: ProjectId,
+  ) {
+    if (!(yield* dispatchEnabled)) return null;
+    const { supported } = yield* listProjects({ projectId });
+    const project = supported.find(
+      (project) => project.host === "github.com" && project.api.projectBoard !== undefined,
+    );
+    return project?.api.projectBoard
+      ? { scope: project.scope, api: project.api.projectBoard }
+      : null;
+  });
+
+  const requireProjectBoardTarget = (projectId: ProjectId) =>
+    projectBoardTarget(projectId).pipe(
+      Effect.filterOrFail(
+        (target) => target !== null,
+        () => unsupported("projectBoard", "GitHub Projects"),
+      ),
+    );
+
   const create: IssueService["Service"]["create"] = (input) =>
     requireWritable(input, "create").pipe(
-      Effect.flatMap((project) =>
-        project.api.create === undefined || !project.api.capabilities.create
-          ? Effect.fail(unsupported("create", "filing issues"))
-          : project.api
-              .create({
-                cwd: project.project.workspaceRoot,
-                host: project.host,
-                scope: project.scope,
-                title: input.title,
-                body: input.body,
-                labels: input.labels,
-                assignees: input.assignees,
-              })
-              .pipe(Effect.mapError(toIssueError("create"))),
-      ),
+      Effect.flatMap((project) => {
+        if (project.api.create === undefined || !project.api.capabilities.create)
+          return Effect.fail(unsupported("create", "filing issues"));
+        const file = project.api.create;
+        const fields = {
+          cwd: project.project.workspaceRoot,
+          host: project.host,
+          scope: project.scope,
+          title: input.title,
+          body: input.body,
+          labels: input.labels,
+          assignees: input.assignees,
+          ...(input.type === undefined ? {} : { type: input.type }),
+          ...(input.milestone === undefined ? {} : { milestone: input.milestone }),
+          ...(input.parent === undefined ? {} : { parent: input.parent }),
+        };
+        if (project.api.projectBoard)
+          return dispatchEnabled.pipe(
+            Effect.flatMap((enabled) =>
+              file(enabled ? { ...fields, useProject: true } : fields).pipe(
+                Effect.mapError(toIssueError("create")),
+              ),
+            ),
+          );
+        return file(fields).pipe(Effect.mapError(toIssueError("create")));
+      }),
     );
 
   const comment: IssueService["Service"]["comment"] = (input) =>
@@ -709,19 +769,23 @@ const make = Effect.gen(function* () {
 
   const setState: IssueService["Service"]["setState"] = (input) =>
     requireWritable(input, "setState").pipe(
-      Effect.flatMap((project) => {
-        if (project.api.setState === undefined)
-          return Effect.fail(unsupported("setState", "changing an issue's state"));
-        return project.api
-          .setState({
-            cwd: project.project.workspaceRoot,
-            host: project.host,
-            scope: project.scope,
-            key: input.key,
-            state: input.state,
-          })
-          .pipe(Effect.mapError(toIssueError("setState")));
-      }),
+      Effect.flatMap((project) =>
+        Effect.gen(function* () {
+          if (project.api.setState === undefined)
+            return yield* unsupported("setState", "changing an issue's state");
+          const useProject = input.projectStatus === true && (yield* dispatchEnabled);
+          return yield* project.api
+            .setState({
+              cwd: project.project.workspaceRoot,
+              host: project.host,
+              scope: project.scope,
+              key: input.key,
+              state: input.state,
+              ...(useProject && project.api.projectBoard ? { useProject } : {}),
+            })
+            .pipe(Effect.mapError(toIssueError("setState")));
+        }),
+      ),
     );
 
   const react: IssueService["Service"]["react"] = (input) =>
@@ -904,6 +968,29 @@ const make = Effect.gen(function* () {
     create: interactive(traced("create", create)),
     comment: interactive(traced("comment", comment)),
     update: interactive(traced("update", update)),
+    projectBoard: Effect.fn("IssueService.projectBoard")((projectId: ProjectId) =>
+      projectBoardTarget(projectId).pipe(
+        Effect.flatMap((target) =>
+          target
+            ? target.api.get(target.scope)
+            : Effect.succeed({ status: "missing", canCreate: false } as const),
+        ),
+      ),
+    ),
+    watchProjectBoard: (projectId) =>
+      Stream.unwrap(
+        requireProjectBoardTarget(projectId).pipe(
+          Effect.map(({ api, scope }) => api.subscribe(scope)),
+        ),
+      ),
+    createProjectBoard: Effect.fn("IssueService.createProjectBoard")((projectId: ProjectId) =>
+      requireProjectBoardTarget(projectId).pipe(
+        Effect.flatMap(({ api, scope }) =>
+          api.create(scope).pipe(Effect.mapError(toIssueError("createProjectBoard"))),
+        ),
+        Effect.provideService(SourceControlRateLimit.Interactive, true),
+      ),
+    ),
     setState: interactive(traced("setState", setState)),
     react: interactive(traced("react", react)),
     projectScope,

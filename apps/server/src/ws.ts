@@ -1,3 +1,4 @@
+import { IssueUnavailableError } from "@t3tools/contracts";
 import {
   ProjectArtifactError,
   SidebarLayoutError,
@@ -3251,6 +3252,12 @@ export const layerWsRpc = (
                 }),
             ),
           ),
+        [WS_METHODS.projectBoardSubscribe]: ({ projectId }) =>
+          issues.watchProjectBoard?.(projectId) ??
+          Stream.fail(new IssueUnavailableError({ reason: "tracker-unsupported" })),
+        [WS_METHODS.projectBoardCreate]: ({ projectId }) =>
+          issues.createProjectBoard?.(projectId) ??
+          Effect.fail(new IssueUnavailableError({ reason: "tracker-unsupported" })),
         [WS_METHODS.projectArtifactsSubscribe]: ({ projectId }) =>
           Stream.unwrap(artifactDispatch.pipe(Effect.as(projectArtifacts.subscribe(projectId)))),
         [WS_METHODS.projectArtifactsAdd]: (input) =>

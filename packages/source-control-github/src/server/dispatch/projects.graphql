@@ -1,0 +1,343 @@
+fragment DispatchField on ProjectV2FieldConfiguration {
+  ... on ProjectV2FieldCommon {
+    id
+    name
+    dataType
+  }
+  ... on ProjectV2SingleSelectField {
+    options {
+      id
+      name
+      color
+    }
+  }
+  ... on ProjectV2IterationField {
+    configuration {
+      iterations {
+        id
+        title
+        startDate
+        duration
+      }
+      completedIterations {
+        id
+        title
+        startDate
+        duration
+      }
+    }
+  }
+}
+
+fragment DispatchStatus on ProjectV2 {
+  id
+  title
+  url
+  field(name: "Status") {
+    ... on ProjectV2SingleSelectField {
+      id
+      options {
+        id
+        name
+        color
+      }
+    }
+  }
+}
+
+fragment DispatchPullRequest on PullRequest {
+  number
+  url
+  title
+  pullRequestState: state
+  statusCheckRollup {
+    state
+  }
+}
+
+query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata: Boolean!) {
+  viewer {
+    login
+  }
+  rateLimit {
+    cost
+  }
+  repository(owner: $owner, name: $name) {
+    viewerPermission
+    labels(first: 100) @include(if: $metadata) {
+      nodes {
+        name
+        color
+      }
+    }
+    assignableUsers(first: 100) @include(if: $metadata) {
+      nodes {
+        login
+      }
+    }
+    milestones(first: 100, states: OPEN) @include(if: $metadata) {
+      nodes {
+        title
+      }
+    }
+    issueTypes(first: 100) @include(if: $metadata) {
+      nodes {
+        name
+      }
+    }
+    projectsV2(first: 1) {
+      nodes {
+        id
+        title
+        url
+        fields(first: 100) @include(if: $metadata) {
+          nodes {
+            ...DispatchField
+          }
+        }
+        views(first: 100) @include(if: $metadata) {
+          nodes {
+            id
+            name
+            filter
+          }
+        }
+        items(first: 50, after: $cursor, archivedStates: NOT_ARCHIVED) {
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+          nodes {
+            id
+            createdAt
+            updatedAt
+            fieldValues(first: 100) {
+              nodes {
+                ... on ProjectV2ItemFieldValueCommon {
+                  field {
+                    ... on ProjectV2FieldCommon {
+                      id
+                    }
+                  }
+                }
+                ... on ProjectV2ItemFieldTextValue {
+                  text
+                }
+                ... on ProjectV2ItemFieldDateValue {
+                  date
+                }
+                ... on ProjectV2ItemFieldNumberValue {
+                  number
+                }
+                ... on ProjectV2ItemFieldIterationValue {
+                  iterationId
+                }
+                ... on ProjectV2ItemFieldSingleSelectValue {
+                  optionId
+                }
+                ... on ProjectV2ItemFieldMultiSelectValue {
+                  options {
+                    id
+                    name
+                    color
+                  }
+                }
+              }
+            }
+            content {
+              __typename
+              ... on DraftIssue {
+                title
+                creator {
+                  login
+                }
+                assignees(first: 20) {
+                  nodes {
+                    login
+                  }
+                }
+              }
+              ... on Issue {
+                number
+                title
+                url
+                state
+                author {
+                  login
+                }
+                repository {
+                  nameWithOwner
+                }
+                assignees(first: 20) {
+                  nodes {
+                    login
+                  }
+                }
+                labels(first: 100) {
+                  nodes {
+                    name
+                    color
+                  }
+                }
+                milestone {
+                  title
+                }
+                issueType {
+                  name
+                }
+                subIssuesSummary {
+                  total
+                  completed
+                }
+                closedByPullRequestsReferences(
+                  first: 1
+                  includeClosedPrs: true
+                  orderByState: true
+                ) {
+                  nodes {
+                    ...DispatchPullRequest
+                  }
+                }
+              }
+              ... on PullRequest {
+                ...DispatchPullRequest
+                author {
+                  login
+                }
+                repository {
+                  nameWithOwner
+                }
+                assignees(first: 20) {
+                  nodes {
+                    login
+                  }
+                }
+                labels(first: 100) {
+                  nodes {
+                    name
+                    color
+                  }
+                }
+                milestone {
+                  title
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+query DispatchProjectTarget($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    id
+    viewerPermission
+    projectsV2(first: 1) {
+      nodes {
+        ...DispatchStatus
+      }
+    }
+  }
+  viewer {
+    id
+  }
+}
+
+query DispatchProjectOpenIssues($owner: String!, $name: String!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    issues(first: 100, after: $cursor, states: OPEN) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        id
+        url
+      }
+    }
+  }
+}
+
+mutation DispatchCreateProject($input: CreateProjectV2Input!) {
+  createProjectV2(input: $input) {
+    projectV2 {
+      ...DispatchStatus
+    }
+  }
+}
+
+mutation DispatchFinishProject($input: UpdateProjectV2Input!) {
+  updateProjectV2(input: $input) {
+    projectV2 {
+      title
+    }
+  }
+}
+
+mutation DispatchConfigureStatus($input: UpdateProjectV2FieldInput!) {
+  updateProjectV2Field(input: $input) {
+    projectV2Field {
+      ... on ProjectV2SingleSelectField {
+        id
+        options {
+          id
+          name
+          color
+        }
+      }
+    }
+  }
+}
+
+mutation DispatchAddIssue($input: AddProjectV2ItemByIdInput!) {
+  addProjectV2ItemById(input: $input) {
+    item {
+      id
+    }
+  }
+}
+
+mutation DispatchMoveIssue($input: UpdateProjectV2ItemFieldValueInput!) {
+  updateProjectV2ItemFieldValue(input: $input) {
+    projectV2Item {
+      id
+    }
+  }
+}
+
+query DispatchIssueOptions(
+  $owner: String!
+  $name: String!
+  $type: String!
+  $milestone: Int!
+  $parent: Int!
+  $withType: Boolean!
+  $withMilestone: Boolean!
+  $withParent: Boolean!
+) {
+  repository(owner: $owner, name: $name) {
+    id
+    issueType(name: $type) @include(if: $withType) {
+      id
+    }
+    milestone(number: $milestone) @include(if: $withMilestone) {
+      id
+      state
+    }
+    issue(number: $parent) @include(if: $withParent) {
+      id
+    }
+  }
+}
+
+mutation DispatchCreateIssue($input: CreateIssueInput!) {
+  createIssue(input: $input) {
+    issue {
+      id
+      number
+      url
+    }
+  }
+}

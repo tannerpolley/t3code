@@ -23,7 +23,7 @@ import {
   type PersistentThreadTerminalPanelProps,
 } from "../PersistentThreadTerminals";
 import { IssueDetailPanel } from "../issue/IssueDetailPanel";
-import { RepoIssuesPanel } from "../../dispatch/components/issue/RepoIssueBoard";
+import { RepoIssuesPanel } from "../../dispatch/components/issue/GitHubProjectBoard";
 import { pullRequestPanelContext } from "../pullRequest/pullRequestDetail.logic";
 import { PullRequestDetailPanel } from "../pullRequest/PullRequestDetailPanel";
 import { PullRequestDetailGhost } from "../pullRequest/PullRequestGhosts";

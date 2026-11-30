@@ -8,6 +8,7 @@ import {
   eligible,
   githubRepository,
   issueNumber,
+  projectStatus,
   submitReviewed,
   verifyReviewedMerge,
 } from "./dispatch/lib/issue-pipeline.ts";
@@ -88,6 +89,13 @@ query($owner: String!, $name: String!, $endCursor: String) {
   }
 }`;
 
+const linkedBoard = Effect.fn(function* (project: string) {
+  const result = yield* issues.projectBoard(project);
+  if (result.status === "ready") return result.board;
+  if (result.status === "missing" || result.status === "grant-access") return null;
+  return yield* Effect.fail(new Error(result.detail));
+});
+
 const reviewedPullRequestQuery = `
 query($owner:String!, $name:String!, $number:Int!) {
   repository(owner:$owner, name:$name) {
@@ -159,8 +167,15 @@ const worker = workflow(
         Effect.gen(function* () {
           const current = yield* issues.read(issue);
           if (!current.writable || current.state.category !== "open") return null;
+          const board = yield* linkedBoard(project);
+          const status = board
+            ? (projectStatus(
+                board,
+                board.items.find((item) => item.url.toLowerCase() === url.toLowerCase()),
+              ) ?? "")
+            : current.state.name;
           const previous = Option.getOrUndefined(yield* claim.get);
-          switch (claimDecision(current.state.name, current.labels, run.id, previous)) {
+          switch (claimDecision(status, current.labels, run.id, previous, board !== null)) {
             case "skip":
               return null;
             case "resume":
@@ -335,6 +350,13 @@ ${patch}`,
     if (opened.outcome === "failed")
       return yield* handoff("pr-blocked", "Could not open the reviewed PR", opened.reason);
     const pr = opened.value;
+    yield* step.try(
+      "move-issue-to-review",
+      { returns: Schema.Void },
+      Effect.gen(function* () {
+        if (yield* linkedBoard(project)) yield* issues.setState(issue, "In review");
+      }),
+    );
 
     const address = { project, url: pr };
     const target = { base, head };
@@ -424,7 +446,13 @@ ${patch}`,
         `${pr}\n${verified.reason}`,
       );
 
-    yield* step("done", { returns: Schema.Void }, issues.setState(issue, "Done"));
+    yield* step(
+      "done",
+      { returns: Schema.Void },
+      Effect.gen(function* () {
+        if (!(yield* linkedBoard(project))) yield* issues.setState(issue, "Done");
+      }),
+    );
     return { pr, head };
   }),
 );
@@ -445,33 +473,43 @@ workflow(
         `admit-${index}`,
         { returns: Schema.Array(Schema.String) },
         Effect.gen(function* () {
-          const urls = yield* Effect.tryPromise(async (signal) => {
-            const { git, gh } = commands(project, signal);
-            const [owner, name] = (await repositoryOf(git)).split("/");
-            const output = await gh(
-              "api",
-              "graphql",
-              "--hostname",
-              "github.com",
-              "--paginate",
-              "-f",
-              `query=${candidatesQuery}`,
-              "-f",
-              `owner=${owner}`,
-              "-f",
-              `name=${name}`,
-              "--jq",
-              ".data.repository.issues.nodes[] | @json",
-            );
-            const candidates: Array<{
-              url: string;
-              status: { name: string } | null;
-              labels: { nodes: Array<{ name: string }> };
-            }> = output ? output.split("\n").map((line) => JSON.parse(line)) : [];
-            return candidates
-              .filter((row) => eligible(row.status?.name, row.labels.nodes))
-              .map((row) => row.url);
-          });
+          const board = yield* linkedBoard(project);
+          const urls = board
+            ? board.items
+                .filter(
+                  (item) =>
+                    item.kind === "issue" &&
+                    item.state === "open" &&
+                    eligible(projectStatus(board, item), item.labels, true),
+                )
+                .map((item) => item.url)
+            : yield* Effect.tryPromise(async (signal) => {
+                const { git, gh } = commands(project, signal);
+                const [owner, name] = (await repositoryOf(git)).split("/");
+                const output = await gh(
+                  "api",
+                  "graphql",
+                  "--hostname",
+                  "github.com",
+                  "--paginate",
+                  "-f",
+                  `query=${candidatesQuery}`,
+                  "-f",
+                  `owner=${owner}`,
+                  "-f",
+                  `name=${name}`,
+                  "--jq",
+                  ".data.repository.issues.nodes[] | @json",
+                );
+                const candidates: Array<{
+                  url: string;
+                  status: { name: string } | null;
+                  labels: { nodes: Array<{ name: string }> };
+                }> = output ? output.split("\n").map((line) => JSON.parse(line)) : [];
+                return candidates
+                  .filter((row) => eligible(row.status?.name, row.labels.nodes))
+                  .map((row) => row.url);
+              });
           const result: string[] = [];
           for (const url of urls) {
             const [previous] = yield* runs({

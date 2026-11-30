@@ -16,6 +16,7 @@ import {
   type IssueTrackerApi,
 } from "@t3tools/source-control-core/server/IssueTracker";
 
+import { make as makeProjects } from "./dispatch/GitHubProjects.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import { readIssueTemplates } from "./gitHubIssueTemplates.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
@@ -141,6 +142,7 @@ const group = GraphQLGroup.merge(
 
 export const make = Effect.gen(function* () {
   const api = yield* GitHubRest.GitHubRest;
+  const projects = yield* makeProjects;
   const client = yield* GraphQLClient.make(group).pipe(Effect.provide(GitHubGraphQlClient.layer));
 
   const fail =
@@ -234,6 +236,7 @@ export const make = Effect.gen(function* () {
 
   return {
     kind: KIND,
+    projectBoard: { get: projects.get, subscribe: projects.subscribe, create: projects.create },
     capabilities: CAPABILITIES,
 
     getViewer: (input) =>
@@ -407,8 +410,8 @@ export const make = Effect.gen(function* () {
         ),
       ),
 
-    create: (input) =>
-      repository(input.scope, "create").pipe(
+    create: Effect.fn("GitHubIssueTracker.create")(function* (input) {
+      const fileInRepository = repository(input.scope, "create").pipe(
         Effect.flatMap(({ owner, name }) =>
           api
             .rest({
@@ -443,7 +446,18 @@ export const make = Effect.gen(function* () {
                 }),
               );
         }),
-      ),
+      );
+      const hasMetadata =
+        input.type !== undefined || input.milestone !== undefined || input.parent !== undefined;
+      if (!asksStatuses(input.host) && hasMetadata)
+        return yield* invalid("create", "Issue type, milestone and parent require github.com.");
+      if (asksStatuses(input.host) && (input.useProject || hasMetadata)) {
+        const repo = yield* repository(input.scope, "create");
+        const project = input.useProject ? yield* projects.optionalTarget(input.scope) : undefined;
+        if (project || hasMetadata) return yield* projects.fileIssue(input, repo, project);
+      }
+      return yield* fileInRepository;
+    }),
 
     comment: (input) =>
       verifiedIssue(input, "comment").pipe(
@@ -475,7 +489,7 @@ export const make = Effect.gen(function* () {
             ...(input.assignees === undefined ? {} : { assignees: input.assignees }),
           },
         })
-        .pipe(Effect.mapError(fail("update")));
+        .pipe(Effect.mapError(fail("update")), Effect.ensuring(projects.invalidate(input.scope)));
       // Without triage access GitHub drops labels and assignees and still answers with success.
       const applied = decodeIssueMetadataJson(response.body);
       if (
@@ -495,24 +509,44 @@ export const make = Effect.gen(function* () {
         input,
         "setState",
       );
-      const statuses = planningStatusesOf(
-        (yield* issueStatuses(input, owner, name, number, "setState"))?.planningStatuses,
-      );
+      let lifecycle: "open" | "closed" | undefined;
+      if (input.useProject && asksStatuses(input.host)) {
+        const project = yield* projects.optionalTarget(input.scope);
+        if (project) {
+          if (projects.hasStatus(project, input.state))
+            return yield* projects
+              .put(project, id, input.state)
+              .pipe(Effect.ensuring(projects.invalidate(input.scope)));
+          const state = input.state.toLowerCase();
+          if (state === "open" || state === "closed") lifecycle = state;
+        }
+      }
+      const statuses = lifecycle
+        ? []
+        : planningStatusesOf(
+            (yield* issueStatuses(input, owner, name, number, "setState"))?.planningStatuses,
+          );
       const status = statuses.find((candidate) => candidate.name === input.state);
       // Closing as a duplicate through a status needs the original issue, which nothing here
       // names; closing it over REST leaves GitHub to pick the duplicate status.
       if (status !== undefined && status.category.key !== "duplicate") {
         return yield* client
           .SetIssueStatus({ issueId: id, statusId: status.id })
-          .pipe(graphql(input.host, "setState"), Effect.asVoid);
+          .pipe(
+            graphql(input.host, "setState"),
+            Effect.asVoid,
+            Effect.ensuring(projects.invalidate(input.scope)),
+          );
       }
       if (status === undefined && statuses.length > 0) {
         return yield* invalid("setState", `This repository has no "${input.state}" issue status.`);
       }
       const wanted =
-        status === undefined
-          ? ISSUE_STATES.find((candidate) => candidate.name === input.state)
-          : toPlanningState(status);
+        lifecycle !== undefined
+          ? { category: lifecycle, closeReason: undefined }
+          : status === undefined
+            ? ISSUE_STATES.find((candidate) => candidate.name === input.state)
+            : toPlanningState(status);
       if (wanted === undefined) {
         return yield* invalid("setState", `A GitHub issue has no "${input.state}" state.`);
       }
@@ -535,7 +569,7 @@ export const make = Effect.gen(function* () {
             ...(reason === undefined ? {} : { state_reason: reason }),
           },
         })
-        .pipe(Effect.mapError(fail("setState")));
+        .pipe(Effect.mapError(fail("setState")), Effect.ensuring(projects.invalidate(input.scope)));
     }),
 
     setReaction: Effect.fn("GitHubIssueTracker.setReaction")(function* (input) {

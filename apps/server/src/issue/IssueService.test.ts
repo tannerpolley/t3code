@@ -202,6 +202,16 @@ function makeService(input: {
 }
 
 describe("IssueService", () => {
+  it.effect("returns no workflow board when Dispatch is disabled", () =>
+    Effect.gen(function* () {
+      const service = yield* makeService({ projects: [], trackers: [fakeTracker()] });
+      expect(yield* service.projectBoard!("p" as ProjectId)).toEqual({
+        status: "missing",
+        canCreate: false,
+      });
+    }),
+  );
+
   it.effect("places a project where its host keeps its issues", () =>
     Effect.gen(function* () {
       const azure = IssueTrackerKind.make("azure-devops");
