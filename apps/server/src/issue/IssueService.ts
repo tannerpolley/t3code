@@ -649,7 +649,17 @@ const make = Effect.gen(function* () {
 
   const settings = yield* Effect.serviceOption(ServerSettingsService);
   const dispatchEnabled = Option.isSome(settings)
-    ? settings.value.getSettings.pipe(Effect.map((settings) => settings.dispatchEnabled !== false))
+    ? settings.value.getSettings.pipe(
+        Effect.map((settings) => settings.dispatchEnabled !== false),
+        Effect.mapError(
+          (cause) =>
+            new IssueOperationError({
+              operation: "projectBoard",
+              detail: "The server could not read the Dispatch setting.",
+              cause,
+            }),
+        ),
+      )
     : Effect.succeed(false);
 
   const projectBoardTarget = Effect.fn("IssueService.projectBoardTarget")(function* (
@@ -944,19 +954,21 @@ const make = Effect.gen(function* () {
     create: interactive(traced("create", create)),
     comment: interactive(traced("comment", comment)),
     update: interactive(traced("update", update)),
-    projectBoard: (projectId) =>
+    projectBoard: Effect.fn("IssueService.projectBoard")((projectId: ProjectId) =>
       projectBoardTarget(projectId).pipe(Effect.flatMap(({ api, scope }) => api.get(scope))),
+    ),
     watchProjectBoard: (projectId) =>
       Stream.unwrap(
         projectBoardTarget(projectId).pipe(Effect.map(({ api, scope }) => api.subscribe(scope))),
       ),
-    createProjectBoard: (projectId) =>
+    createProjectBoard: Effect.fn("IssueService.createProjectBoard")((projectId: ProjectId) =>
       projectBoardTarget(projectId).pipe(
         Effect.flatMap(({ api, scope }) =>
           api.create(scope).pipe(Effect.mapError(toIssueError("createProjectBoard"))),
         ),
         Effect.provideService(SourceControlRateLimit.Interactive, true),
       ),
+    ),
     setState: interactive(traced("setState", setState)),
     react: interactive(traced("react", react)),
     projectScope,
