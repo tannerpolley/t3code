@@ -106,6 +106,7 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
             id
             name
             filter
+            layout
             fields(first: 100) {
               nodes {
                 ...DispatchFieldId

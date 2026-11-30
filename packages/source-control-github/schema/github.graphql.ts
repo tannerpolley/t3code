@@ -208,6 +208,16 @@ export const ProjectV2SingleSelectFieldOptionColor = Schema.Literals(["BLUE", "G
 export type ProjectV2SingleSelectFieldOptionColor = typeof ProjectV2SingleSelectFieldOptionColor.Type
 
 /**
+ * The layout of a project v2 view.
+ *
+ * - `BOARD_LAYOUT`: Board layout
+ * - `ROADMAP_LAYOUT`: Roadmap layout
+ * - `TABLE_LAYOUT`: Table layout
+ */
+export const ProjectV2ViewLayout = Schema.Literals(["BOARD_LAYOUT", "ROADMAP_LAYOUT", "TABLE_LAYOUT"])
+export type ProjectV2ViewLayout = typeof ProjectV2ViewLayout.Type
+
+/**
  * The possible methods for updating a pull request's head branch with the base branch.
  *
  * - `MERGE`: Update branch via merge

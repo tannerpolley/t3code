@@ -36,7 +36,7 @@ import { Input } from "~/components/ui/input";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "~/components/ui/preview-card";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { useLocalStorage, writeLocalStorageValue } from "~/hooks/useLocalStorage";
 import { useProject, useServerConfigs, useVisibleThreadShells } from "~/state/entities";
 import { repoIssueBoardBinding } from "~/state/issues";
 import { useEnvironmentQuery } from "~/state/query";
@@ -44,6 +44,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { projectBoard } from "../../state/projectBoard";
 import {
   appendBoardFilter,
+  boardFieldIndex,
   fieldValues,
   filterBoardItems,
   groupBoardItems,
@@ -241,6 +242,15 @@ const projectColors: Record<string, string> = {
 const colorOf = (color: string | null) =>
   color === null ? undefined : /^[a-f\d]{6}$/i.test(color) ? `#${color}` : projectColors[color];
 
+const viewStorageKey = (viewer: string, boardId: string, viewId: string | null) =>
+  `dispatch.board.view.${JSON.stringify([viewer.toLowerCase(), boardId, viewId])}`;
+
+function useBoardView(board: ProjectBoard, viewId: string | null, storageKey: string) {
+  const [overrides, setOverrides] = useLocalStorage(storageKey, null, viewOverrides);
+  const view = resolveBoardView(board, viewId, overrides);
+  return { view, overrides, setOverrides };
+}
+
 function Board({
   board,
   environmentId,
@@ -256,6 +266,7 @@ function Board({
 }) {
   const gt = useGT();
   const locale = useLocale();
+  const threads = useVisibleThreadShells();
   const [filter, setFilter] = useState("");
   const [activeView, setActiveView] = useState<string | null>(null);
   const [sliceValue, setSliceValue] = useState<{ name: string | null } | null>(null);
@@ -266,12 +277,11 @@ function Board({
     collapsedGroups,
   );
   const [local, setLocal] = useLocalStorage(`dispatch.board.views.${board.id}`, [], savedFilters);
-  const [overrides, setOverrides] = useLocalStorage(
-    `dispatch.board.view.${JSON.stringify([board.viewer.toLowerCase(), board.id, activeView])}`,
-    null,
-    viewOverrides,
+  const { view, overrides, setOverrides } = useBoardView(
+    board,
+    activeView,
+    viewStorageKey(board.viewer, board.id, activeView),
   );
-  const view = resolveBoardView(board, activeView, overrides);
   const builtInFields = [
     { id: "title", name: gt("Title") },
     { id: "assignee", name: gt("Assignees"), groupable: true },
@@ -291,6 +301,7 @@ function Board({
     ...field,
     groupable: ["SINGLE_SELECT", "MULTI_SELECT", "ITERATION"].includes(field.type),
   }));
+  const fieldsById = boardFieldIndex(board.fields).byId;
   const names = new Map([...builtInFields, ...customFields].map(({ id, name }) => [id, name]));
   const dateFields = new Set([
     "created",
@@ -305,7 +316,6 @@ function Board({
   const activeSlice =
     sliceValue === null ? undefined : slices.find(({ name }) => name === sliceValue.name);
   const groups = groupBoardItems(board, activeSlice?.items ?? sorted, view.columnBy);
-  const threads = useVisibleThreadShells();
   const overlays = new Map<string, EnvironmentThreadShell[]>();
   for (const thread of threads) {
     if (thread.environmentId !== environmentId || thread.archivedAt !== null) continue;
@@ -328,6 +338,25 @@ function Board({
     ...board.views.map((view) => ({ ...view, local: false })),
     ...local.map((view) => ({ ...view, id: `local:${view.name}`, local: true })),
   ];
+
+  function summaries(items: readonly ProjectBoardItem[]) {
+    return view.fieldSum.map((field) => {
+      if (field === "count") return numberFormat.format(items.length);
+      const total = items.reduce(
+        (sum, item) =>
+          sum +
+          fieldValues(item, field, board).reduce<number>(
+            (subtotal, value) => (typeof value === "number" ? subtotal + value : subtotal),
+            0,
+          ),
+        0,
+      );
+      return gt("{field}: {value}", {
+        field: names.get(field) ?? field,
+        value: numberFormat.format(total),
+      });
+    });
+  }
 
   return (
     <section className="flex min-w-0 flex-col gap-3">
@@ -418,8 +447,21 @@ function Board({
             event.preventDefault();
             const name = viewName.trim();
             if (!name) return;
-            setLocal([...local.filter((view) => view.name !== name), { name, filter }]);
-            selectView(`local:${name}`, filter);
+            const id = `local:${name}`;
+            const settings = board.views.some(({ id }) => id === activeView)
+              ? { ...view, ...overrides }
+              : overrides;
+            writeLocalStorageValue(
+              viewStorageKey(board.viewer, board.id, id),
+              settings,
+              null,
+              viewOverrides,
+            );
+            setLocal((current) => [
+              ...current.filter((view) => view.name !== name),
+              { name, filter },
+            ]);
+            selectView(id, filter);
             setViewName(null);
           }}
         >
@@ -500,7 +542,7 @@ function Board({
                         dateFields={dateFields}
                         dateFormat={dateFormat}
                         numberFormat={numberFormat}
-                        projectFields={customFields}
+                        fieldsById={fieldsById}
                         threads={target ? (overlays.get(target.key) ?? []) : []}
                         onOpenIssue={target ? () => onOpenIssue(target) : undefined}
                         onFilter={chip}
@@ -554,25 +596,6 @@ function Board({
       </div>
     </section>
   );
-
-  function summaries(items: readonly ProjectBoardItem[]) {
-    return view.fieldSum.map((field) => {
-      if (field === "count") return numberFormat.format(items.length);
-      const total = items.reduce(
-        (sum, item) =>
-          sum +
-          fieldValues(item, field, board).reduce<number>(
-            (subtotal, value) => (typeof value === "number" ? subtotal + value : subtotal),
-            0,
-          ),
-        0,
-      );
-      return gt("{field}: {value}", {
-        field: names.get(field) ?? field,
-        value: numberFormat.format(total),
-      });
-    });
-  }
 }
 
 function FieldColor({ color }: { color: string }) {
@@ -623,7 +646,7 @@ function ProjectItem({
   dateFields,
   dateFormat,
   numberFormat,
-  projectFields,
+  fieldsById,
   threads,
   onOpenIssue,
   onFilter,
@@ -634,7 +657,7 @@ function ProjectItem({
   dateFields: ReadonlySet<string>;
   dateFormat: Intl.DateTimeFormat;
   numberFormat: Intl.NumberFormat;
-  projectFields: ProjectBoard["fields"];
+  fieldsById: ReadonlyMap<string, ProjectBoard["fields"][number]>;
   threads: readonly EnvironmentThreadShell[];
   onOpenIssue?: (() => void) | undefined;
   onFilter: (key: string, value: string) => void;
@@ -654,14 +677,15 @@ function ProjectItem({
   const colorFor = (field: string, value: string | number) =>
     field === "label"
       ? item.labels.find(({ name }) => name === value)?.color
-      : projectFields.find(({ id }) => id === field)?.options.find(({ name }) => name === value)
-          ?.color;
+      : fieldsById.get(field)?.options.find(({ name }) => name === value)?.color;
+  const pr = item.pullRequest ?? linkedPullRequests(item)[0];
+  const checks = pr && pullRequestChecks(pr, threads);
   const details = (
     <ProjectItemDetails
       item={item}
       fields={fields}
       names={names}
-      projectFields={projectFields}
+      fieldsById={fieldsById}
       threads={threads}
       chipText={chipText}
       colorFor={colorFor}
@@ -714,6 +738,16 @@ function ProjectItem({
           {details}
         </PreviewCardPopup>
       </PreviewCard>
+      {(checks || threads.length > 0) && (
+        <div className="flex max-w-1/2 shrink-0 flex-wrap items-center justify-end gap-1">
+          {checks && (
+            <span className="text-xs text-muted-foreground">{checksLabel(checks, gt)}</span>
+          )}
+          {threads.map((thread) => (
+            <AgentChip key={thread.id} thread={thread} boardPrUrl={pr?.url} compact />
+          ))}
+        </div>
+      )}
       <Popover>
         <PopoverTrigger
           render={<Button size="icon-xs" variant="ghost-muted" />}
@@ -733,7 +767,7 @@ function ProjectItemDetails({
   item,
   fields,
   names,
-  projectFields,
+  fieldsById,
   threads,
   chipText,
   colorFor,
@@ -742,7 +776,7 @@ function ProjectItemDetails({
   item: ProjectBoardItem;
   fields: ReturnType<typeof cardFieldValues>;
   names: ReadonlyMap<string, string>;
-  projectFields: ProjectBoard["fields"];
+  fieldsById: ReadonlyMap<string, ProjectBoard["fields"][number]>;
   threads: readonly EnvironmentThreadShell[];
   chipText: (field: string, value: string | number) => string;
   colorFor: (field: string, value: string | number) => string | null | undefined;
@@ -750,11 +784,8 @@ function ProjectItemDetails({
 }) {
   const gt = useGT();
   const linked = linkedPullRequests(item);
-  const checksFor = (pr: NonNullable<ProjectBoardItem["pullRequest"]>) =>
-    threads
-      .flatMap((thread) => thread.pullRequests)
-      .find((candidate) => candidate.url === pr.url && candidate.snapshot?.checksState)?.snapshot
-      ?.checksState ?? pr.checks;
+  const ownChecks =
+    item.kind === "pr" && item.pullRequest ? pullRequestChecks(item.pullRequest, threads) : null;
   return (
     <div className="grid min-w-0 gap-2 p-3 text-sm">
       <p className="break-words font-medium">{item.title}</p>
@@ -767,7 +798,7 @@ function ProjectItemDetails({
                 ? linked.find(({ number }) => number === value)
                 : undefined;
             const url = pr?.url ?? (field === "parent-issue" ? item.parentIssue?.url : undefined);
-            const checks = pr && checksFor(pr);
+            const checks = pr && pullRequestChecks(pr, threads);
             const color = colorFor(field, value);
             return url ? (
               <a
@@ -785,12 +816,7 @@ function ProjectItemDetails({
                 key={value}
                 size="xs"
                 variant="outline"
-                onClick={() =>
-                  onFilter(
-                    projectFields.find(({ id }) => id === field)?.name ?? field,
-                    String(value),
-                  )
-                }
+                onClick={() => onFilter(fieldsById.get(field)?.name ?? field, String(value))}
               >
                 {color && <FieldColor color={color} />}
                 {field === "assignee" && <UsersIcon aria-hidden />}
@@ -804,9 +830,7 @@ function ProjectItemDetails({
           })}
         </div>
       ))}
-      {item.kind === "pr" && item.pullRequest?.checks && (
-        <p>{checksLabel(item.pullRequest.checks, gt)}</p>
-      )}
+      {ownChecks && <p>{checksLabel(ownChecks, gt)}</p>}
       {threads.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {threads.map((thread) => (
@@ -826,6 +850,19 @@ function ProjectItemDetails({
       </div>
     </div>
   );
+}
+
+function pullRequestChecks(
+  pr: NonNullable<ProjectBoardItem["pullRequest"]>,
+  threads: readonly EnvironmentThreadShell[],
+) {
+  for (const thread of threads) {
+    const checks = thread.pullRequests.find(
+      (candidate) => candidate.url === pr.url && candidate.snapshot?.checksState,
+    )?.snapshot?.checksState;
+    if (checks) return checks;
+  }
+  return pr.checks;
 }
 
 function checksLabel(checks: string, gt: ReturnType<typeof useGT>) {
@@ -848,9 +885,11 @@ function checksLabel(checks: string, gt: ReturnType<typeof useGT>) {
 function AgentChip({
   thread,
   boardPrUrl,
+  compact = false,
 }: {
   thread: EnvironmentThreadShell;
   boardPrUrl?: string | undefined;
+  compact?: boolean;
 }) {
   const gt = useGT();
   const waiting =
@@ -880,7 +919,11 @@ function AgentChip({
         }
       >
         {working && <LoaderCircleIcon className="size-3 animate-spin" aria-hidden />}
-        {[thread.delegatedRole, thread.modelSelection.model, caption].filter(Boolean).join(" · ")}
+        {compact
+          ? (caption ?? thread.delegatedRole ?? thread.modelSelection.model)
+          : [thread.delegatedRole, thread.modelSelection.model, caption]
+              .filter(Boolean)
+              .join(" · ")}
       </Button>
       {link && link.url !== boardPrUrl && (
         <a

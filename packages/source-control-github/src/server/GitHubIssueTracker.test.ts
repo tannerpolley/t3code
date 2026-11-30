@@ -1066,13 +1066,19 @@ describe("Dispatch Projects", () => {
                                   nodes: [
                                     {
                                       id: "view",
-                                      name: "My work",
+                                      name: "Priority board",
                                       filter: "assignee:@me",
+                                      layout: "BOARD_LAYOUT",
                                       fields: { nodes: [null, dispatchStatus.field] },
-                                      groupByFields: { nodes: [dispatchStatus.field] },
-                                      verticalGroupByFields: {
-                                        nodes: [{ __typename: "ProjectV2Field", id: "SIZE" }],
+                                      groupByFields: {
+                                        nodes: [
+                                          {
+                                            __typename: "ProjectV2SingleSelectField",
+                                            id: "PRIORITY",
+                                          },
+                                        ],
                                       },
+                                      verticalGroupByFields: { nodes: [dispatchStatus.field] },
                                       sortByFields: {
                                         nodes: [
                                           {
@@ -1082,6 +1088,23 @@ describe("Dispatch Projects", () => {
                                           { direction: "ASC", field: dispatchStatus.field },
                                         ],
                                       },
+                                    },
+                                    {
+                                      id: "table",
+                                      name: "Priority table",
+                                      filter: null,
+                                      layout: "TABLE_LAYOUT",
+                                      fields: null,
+                                      groupByFields: {
+                                        nodes: [
+                                          {
+                                            __typename: "ProjectV2SingleSelectField",
+                                            id: "PRIORITY",
+                                          },
+                                        ],
+                                      },
+                                      verticalGroupByFields: null,
+                                      sortByFields: null,
                                     },
                                   ],
                                 },
@@ -1126,17 +1149,21 @@ describe("Dispatch Projects", () => {
             viewer: "octocat",
             views: [
               {
-                name: "My work",
+                name: "Priority board",
                 filter: "assignee:@me",
                 settings: {
                   fields: ["FIELD_1"],
                   columnBy: "FIELD_1",
-                  swimlanes: "SIZE",
+                  swimlanes: "PRIORITY",
                   sortBy: [
                     { field: "PRIORITY", descending: true },
                     { field: "FIELD_1", descending: false },
                   ],
                 },
+              },
+              {
+                name: "Priority table",
+                settings: { columnBy: "PRIORITY", swimlanes: null },
               },
             ],
             items: [

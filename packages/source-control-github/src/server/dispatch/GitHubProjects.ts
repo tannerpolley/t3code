@@ -70,14 +70,17 @@ function toField(field: DispatchField): ProjectBoard["fields"][number][] {
 function toView(view: ProjectV2View): ProjectBoard["views"][number] {
   const fieldIds = (nodes: readonly (DispatchFieldId | null)[] | null | undefined) =>
     present(nodes).flatMap((field) => ("id" in field ? [field.id] : []));
+  const groupBy = fieldIds(view.groupByFields?.nodes)[0] ?? null;
+  const verticalGroupBy = fieldIds(view.verticalGroupByFields?.nodes)[0] ?? null;
+  const isBoard = view.layout === "BOARD_LAYOUT";
   return {
     id: view.id,
     name: view.name,
     filter: view.filter,
     settings: {
       fields: view.fields === null ? null : fieldIds(view.fields.nodes),
-      columnBy: fieldIds(view.groupByFields?.nodes)[0] ?? null,
-      swimlanes: fieldIds(view.verticalGroupByFields?.nodes)[0] ?? null,
+      columnBy: isBoard ? verticalGroupBy : groupBy,
+      swimlanes: isBoard ? groupBy : null,
       sortBy: present(view.sortByFields?.nodes).flatMap(({ field, direction }) =>
         "id" in field ? [{ field: field.id, descending: direction === "DESC" }] : [],
       ),

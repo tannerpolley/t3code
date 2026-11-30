@@ -29,14 +29,34 @@ export const linkedPullRequests = (item: ProjectBoardItem) =>
 
 const fieldKey = (value: string) => value.trim().toLowerCase().replace(/\s+/g, "-");
 
+function indexFields(fields: ProjectBoard["fields"]) {
+  const byId = new Map<string, ProjectBoard["fields"][number]>();
+  const byKey = new Map<string, ProjectBoard["fields"][number]>();
+  for (const field of fields) {
+    if (!byId.has(field.id)) byId.set(field.id, field);
+    if (!byKey.has(field.id)) byKey.set(field.id, field);
+    const nameKey = fieldKey(field.name);
+    if (!byKey.has(nameKey)) byKey.set(nameKey, field);
+  }
+  return { byId, byKey };
+}
+
+const fieldIndexes = new WeakMap<ProjectBoard["fields"], ReturnType<typeof indexFields>>();
+
+export function boardFieldIndex(fields: ProjectBoard["fields"]) {
+  const existing = fieldIndexes.get(fields);
+  if (existing) return existing;
+  const index = indexFields(fields);
+  fieldIndexes.set(fields, index);
+  return index;
+}
+
 export function fieldValues(
   item: ProjectBoardItem,
   key: string,
   board: ProjectBoard,
 ): readonly (number | string)[] {
-  const field = board.fields.find(
-    (candidate) => candidate.id === key || fieldKey(candidate.name) === key,
-  );
+  const field = boardFieldIndex(board.fields).byKey.get(key);
   switch (field && nativeFieldKeys[field.type] ? boardFieldKey(field) : key) {
     case "title":
       return [item.title];
@@ -217,7 +237,7 @@ export function sortBoardItems(
 ) {
   if (sortBy.length === 0) return items;
   const sorts = sortBy.map(({ field, descending }) => {
-    const options = board.fields.find(({ id }) => id === field)?.options ?? [];
+    const options = boardFieldIndex(board.fields).byId.get(field)?.options ?? [];
     const order = new Map(options.map(({ name }, index) => [name, index]));
     return {
       descending,
@@ -261,7 +281,7 @@ export function groupBoardItems(
       else groups.set(value, [item]);
     }
   }
-  const options = board.fields.find(({ id }) => id === key)?.options ?? [];
+  const options = boardFieldIndex(board.fields).byId.get(key)?.options ?? [];
   const ordered = options.map(({ name }) => name);
   return [...groups]
     .toSorted(([a], [b]) => {
