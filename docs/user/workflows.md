@@ -181,7 +181,7 @@ JSON array of the registered projects' absolute checkout paths. Leave the list e
 disable intake. Each checkout needs a GitHub `origin`, authenticated `gh` and Git access,
 and a `vp run check:changed` script. The server needs Codex with Sol and Astra available.
 
-The poll runs each minute. Todo issues with a **Needs you** or **Needs orchestrator** label
+The poll runs each minute. Todo issues with a **Needs you** or **Needs coordinator** label
 stay out of the queue. Up to four issues run at a time, configurable with
 `T3_ISSUE_PIPELINE_LIMIT`. An implementation runs in its own worktree and a fresh agent
 reviews each committed revision. After review and local checks pass, the workflow opens a

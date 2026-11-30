@@ -161,7 +161,7 @@ function RoleModelRow({
               />
             ) : undefined
           }
-          choices={[{ id: "", label: gt("Orchestrator decides") }, ...providerChoices]}
+          choices={[{ id: "", label: gt("Coordinator decides") }, ...providerChoices]}
           onPick={(id) => {
             if (id === "") {
               save(null);
@@ -206,7 +206,7 @@ function RoleModelRow({
             disabled={disabled}
             choices={[
               { id: "", label: gt("Model default") },
-              { id: "orchestrator", label: gt("Orchestrator decides") },
+              { id: "orchestrator", label: gt("Coordinator decides") },
               ...effortChoices.map(({ id, label }) => ({ id: `option:${id}`, label })),
             ]}
             onPick={(id) => {

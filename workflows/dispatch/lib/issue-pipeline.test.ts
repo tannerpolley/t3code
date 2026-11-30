@@ -15,6 +15,7 @@ describe("issue pipeline admission", () => {
     expect(eligible("Todo", [{ name: "enhancement" }])).toBe(true);
     expect(eligible("Todo", [{ name: "Needs YOU" }])).toBe(false);
     expect(eligible("Todo", [{ name: "Needs orchestrator" }])).toBe(false);
+    expect(eligible("Todo", [{ name: "Needs coordinator" }])).toBe(false);
     expect(eligible("Backlog", [])).toBe(false);
   });
 
