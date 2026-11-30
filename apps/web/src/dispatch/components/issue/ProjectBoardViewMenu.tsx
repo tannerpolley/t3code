@@ -77,10 +77,7 @@ export function ProjectBoardViewMenu({
   const fields = [...builtInFields, ...projectFields];
   const none = gt("None");
   const nameOf = (key: string | null) => fields.find(({ id }) => id === key)?.name ?? none;
-  const sumFields = [
-    { id: "count", name: gt("Count", { $context: "number of Project cards in a group" }) },
-    ...projectFields.filter(({ type }) => type === "NUMBER"),
-  ];
+  const sumFields = projectFields.filter(({ type }) => type === "NUMBER");
   const chooseGroup = (key: "columnBy" | "swimlanes" | "sliceBy", excluded?: string | null) => (
     <MenuRadioGroup value={view[key] ?? ""} onValueChange={(id) => onChange({ [key]: id || null })}>
       <MenuRadioItem value="">{none}</MenuRadioItem>

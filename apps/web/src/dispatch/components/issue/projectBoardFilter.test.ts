@@ -1,5 +1,8 @@
 import type { ProjectBoard, ProjectBoardItem } from "@t3tools/contracts";
+import { CircleCheckIcon, CircleDashedIcon, CircleDotIcon, CircleSlashIcon } from "lucide-react";
 import { describe, expect, it } from "vite-plus/test";
+
+import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 
 import {
   appendBoardFilter,
@@ -7,6 +10,11 @@ import {
   groupBoardItems,
   sortBoardItems,
 } from "./projectBoardFilter";
+import {
+  projectBoardColor,
+  projectBoardItemPresentation,
+  projectBoardPullRequestPresentation,
+} from "./projectBoardPresentation";
 import { cardFieldValues, resolveBoardView } from "./projectBoardView";
 
 const issue = {
@@ -50,7 +58,7 @@ const board = {
       name: "Status",
       type: "SINGLE_SELECT",
       options: [
-        { id: "progress", name: "In progress", color: "YELLOW" },
+        { id: "progress", name: "In progress", color: "ORANGE", description: "Work has started" },
         { id: "ready", name: "Ready", color: "BLUE" },
       ],
     },
@@ -122,13 +130,18 @@ describe("Project board filters", () => {
     expect(
       groupBoardItems(board, board.items, "status").map(({ name, color }) => [name, color]),
     ).toEqual([
-      ["In progress", "YELLOW"],
+      ["In progress", "ORANGE"],
       ["Ready", "BLUE"],
     ]);
     expect(groupBoardItems(board, [issue], "assignee").map(({ name }) => name)).toEqual([
       "octocat",
       "vader",
     ]);
+    expect(groupBoardItems(board, [issue], "status", true)).toMatchObject([
+      { name: "In progress", items: [], color: "ORANGE", description: "Work has started" },
+      { name: "Ready", items: [issue], color: "BLUE", description: null },
+    ]);
+    expect(groupBoardItems(board, [issue], "status").map(({ name }) => name)).toEqual(["Ready"]);
   });
 
   it("adds a quoted chip qualifier and removes the same chip when clicked again", () => {
@@ -176,7 +189,7 @@ describe("Project board views", () => {
     ).toEqual(["c", "a", "b"]);
     expect(resolveBoardView(configured, "test", null)).toMatchObject({
       swimlanes: "iteration",
-      fieldSum: ["count"],
+      fieldSum: [],
       sliceBy: null,
     });
   });
@@ -195,5 +208,32 @@ describe("Project board views", () => {
     expect(cardFieldValues(board, issue, ["label"], headings)).toEqual([
       { field: "label", values: ["bug"] },
     ]);
+  });
+});
+
+describe("Project board presentation", () => {
+  it("distinguishes Primer option colors from literal GitHub label colors", () => {
+    expect(projectBoardColor("ORANGE")).toBe("light-dark(#bc4c00, #db6d28)");
+    expect(projectBoardColor("YELLOW")).toBe("light-dark(#9a6700, #d29922)");
+    expect(projectBoardColor("ff0000")).toBe("#ff0000");
+    expect(projectBoardColor(null)).toBeUndefined();
+  });
+
+  it("uses shared issue and pull-request glyphs for card and linked PR states", () => {
+    expect(projectBoardItemPresentation(issue).Icon).toBe(CircleDotIcon);
+    expect(
+      projectBoardItemPresentation({ ...issue, state: "closed", closeReason: "completed" }).Icon,
+    ).toBe(CircleCheckIcon);
+    expect(
+      projectBoardItemPresentation({ ...issue, state: "closed", closeReason: "not-planned" }).Icon,
+    ).toBe(CircleSlashIcon);
+    expect(projectBoardItemPresentation({ ...issue, kind: "draft" }).Icon).toBe(CircleDashedIcon);
+    expect(projectBoardItemPresentation({ ...issue, kind: "pr", state: "merged" }).Icon).toBe(
+      PullRequestGlyph.merged,
+    );
+    expect(projectBoardPullRequestPresentation("OPEN").Icon).toBe(PullRequestGlyph.pullRequest);
+    expect(projectBoardPullRequestPresentation("OPEN", true).Icon).toBe(PullRequestGlyph.draft);
+    expect(projectBoardPullRequestPresentation("CLOSED").Icon).toBe(PullRequestGlyph.closed);
+    expect(projectBoardPullRequestPresentation("MERGED", true).Icon).toBe(PullRequestGlyph.merged);
   });
 });

@@ -15,6 +15,7 @@ fragment DispatchField on ProjectV2FieldConfiguration {
       id
       name
       color
+      description
     }
   }
   ... on ProjectV2IterationField {
@@ -56,6 +57,7 @@ fragment DispatchPullRequest on PullRequest {
   url
   title
   pullRequestState: state
+  isDraft
   statusCheckRollup {
     state
   }
@@ -192,6 +194,10 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
                 title
                 url
                 state
+                stateReason
+                issueDependenciesSummary {
+                  blockedBy
+                }
                 createdAt
                 updatedAt
                 closedAt

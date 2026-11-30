@@ -53,7 +53,7 @@ export function resolveBoardView(
     swimlanes: native?.swimlanes ? keyOf(native.swimlanes) : null,
     sortBy:
       native?.sortBy.map(({ field, descending }) => ({ field: keyOf(field), descending })) ?? [],
-    fieldSum: ["count"],
+    fieldSum: [],
     sliceBy: null,
   };
   const view = { ...defaults, ...overrides };
@@ -78,9 +78,8 @@ export function resolveBoardView(
     swimlanes:
       groupingExists(view.swimlanes) && view.swimlanes !== columnBy ? view.swimlanes : null,
     sliceBy: groupingExists(view.sliceBy) ? view.sliceBy : null,
-    fieldSum: view.fieldSum.filter(
-      (key) =>
-        key === "count" || fields.some((field) => field.id === key && field.type === "NUMBER"),
+    fieldSum: view.fieldSum.filter((key) =>
+      fields.some((field) => field.id === key && field.type === "NUMBER"),
     ),
   };
 }

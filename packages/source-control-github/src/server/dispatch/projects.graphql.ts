@@ -116,15 +116,17 @@ export const DispatchFieldProjectV2MultiSelectField = Schema.Struct({
 export interface DispatchFieldProjectV2MultiSelectField extends Schema.Struct.Type<typeof DispatchFieldProjectV2MultiSelectField.fields> {}
 
 /** Single select field option for a configuration for a project. */
-export const ProjectV2SingleSelectFieldOption = Schema.Struct({
+export const DispatchFieldOptionsProjectV2SingleSelectFieldOption = Schema.Struct({
   /** The option's ID. */
   id: Schema.String,
   /** The option's name. */
   name: Schema.String,
   /** The option's display color. */
-  color: GraphQL.enumLiterals(Shared.ProjectV2SingleSelectFieldOptionColor.literals)
+  color: GraphQL.enumLiterals(Shared.ProjectV2SingleSelectFieldOptionColor.literals),
+  /** The option's plain-text description. */
+  description: Schema.String
 })
-export interface ProjectV2SingleSelectFieldOption extends Schema.Struct.Type<typeof ProjectV2SingleSelectFieldOption.fields> {}
+export interface DispatchFieldOptionsProjectV2SingleSelectFieldOption extends Schema.Struct.Type<typeof DispatchFieldOptionsProjectV2SingleSelectFieldOption.fields> {}
 
 /** A single select field inside a project. */
 export const DispatchFieldProjectV2SingleSelectField = Schema.Struct({
@@ -136,7 +138,7 @@ export const DispatchFieldProjectV2SingleSelectField = Schema.Struct({
   /** The field's type. */
   dataType: GraphQL.enumLiterals(Shared.ProjectV2FieldType.literals),
   /** Options for the single select field */
-  options: Schema.Array(ProjectV2SingleSelectFieldOption)
+  options: Schema.Array(DispatchFieldOptionsProjectV2SingleSelectFieldOption)
 })
 export interface DispatchFieldProjectV2SingleSelectField extends Schema.Struct.Type<typeof DispatchFieldProjectV2SingleSelectField.fields> {}
 
@@ -154,13 +156,24 @@ export const DispatchField = Schema.Union([
 ])
 export type DispatchField = typeof DispatchField.Type
 
+/** Single select field option for a configuration for a project. */
+export const FieldOptionsProjectV2SingleSelectFieldOption = Schema.Struct({
+  /** The option's ID. */
+  id: Schema.String,
+  /** The option's name. */
+  name: Schema.String,
+  /** The option's display color. */
+  color: GraphQL.enumLiterals(Shared.ProjectV2SingleSelectFieldOptionColor.literals)
+})
+export interface FieldOptionsProjectV2SingleSelectFieldOption extends Schema.Struct.Type<typeof FieldOptionsProjectV2SingleSelectFieldOption.fields> {}
+
 /** A single select field inside a project. */
 export const FieldProjectV2SingleSelectField = Schema.Struct({
   __typename: Schema.Literal("ProjectV2SingleSelectField"),
   /** The Node ID of the ProjectV2SingleSelectField object */
   id: Shared.ID,
   /** Options for the single select field */
-  options: Schema.Array(ProjectV2SingleSelectFieldOption)
+  options: Schema.Array(FieldOptionsProjectV2SingleSelectFieldOption)
 })
 export interface FieldProjectV2SingleSelectField extends Schema.Struct.Type<typeof FieldProjectV2SingleSelectField.fields> {}
 
@@ -211,6 +224,8 @@ export const DispatchPullRequest = Schema.Struct({
   title: Schema.String,
   /** Identifies the state of the pull request. */
   pullRequestState: GraphQL.enumLiterals(Shared.PullRequestState.literals),
+  /** Identifies if the pull request is a draft. */
+  isDraft: Schema.Boolean,
   /** Check and Status rollup information for the PR's head ref. */
   statusCheckRollup: Schema.NullOr(StatusCheckRollup)
 })
@@ -496,6 +511,13 @@ export const DraftIssue = Schema.Struct({
 })
 export interface DraftIssue extends Schema.Struct.Type<typeof DraftIssue.fields> {}
 
+/** Summary of the state of an issue's dependencies */
+export const IssueDependenciesSummary = Schema.Struct({
+  /** Count of issues this issue is blocked by */
+  blockedBy: Shared.Int
+})
+export interface IssueDependenciesSummary extends Schema.Struct.Type<typeof IssueDependenciesSummary.fields> {}
+
 /** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
 export const ParentIssue = Schema.Struct({
   /** Identifies the issue number. */
@@ -539,6 +561,10 @@ export const ContentIssue = Schema.Struct({
   url: Shared.URI,
   /** Identifies the state of the issue. */
   state: GraphQL.enumLiterals(Shared.IssueState.literals),
+  /** Identifies the reason for the issue state. */
+  stateReason: Schema.NullOr(GraphQL.enumLiterals(Shared.IssueStateReason.literals)),
+  /** Summary of the state of an issue's dependencies */
+  issueDependenciesSummary: IssueDependenciesSummary,
   /** Identifies the date and time when the object was created. */
   createdAt: Shared.DateTime,
   /** Identifies the date and time when the object was last updated. */
@@ -746,12 +772,12 @@ export const DispatchBoard = GraphQL.query("DispatchBoard", {
     selections: [
       { name: "viewer", body: ["{login}"] },
       { name: "rateLimit", body: ["{cost}"] },
-      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){viewerPermission labels(first:100)@include(if:$", "metadata", "){nodes{name color}}assignableUsers(first:100)@include(if:$", "metadata", "){nodes{login}}milestones(first:100 states:OPEN)@include(if:$", "metadata", "){nodes{title}}issueTypes(first:100)@include(if:$", "metadata", "){nodes{name}}projectsV2(first:1){nodes{id title url fields(first:100)@include(if:$", "metadata", "){nodes{__typename...DispatchField}}views(first:100)@include(if:$", "metadata", "){nodes{id name filter layout fields(first:100){nodes{__typename...DispatchFieldId}}groupByFields(first:1){nodes{__typename...DispatchFieldId}}verticalGroupByFields(first:1){nodes{__typename...DispatchFieldId}}sortByFields(first:10){nodes{direction field{__typename...DispatchFieldId}}}}}items(first:50 after:$", "cursor", " archivedStates:NOT_ARCHIVED){pageInfo{hasNextPage endCursor}nodes{id createdAt updatedAt fieldValues(first:100){nodes{__typename...on ProjectV2ItemFieldValueCommon{field{__typename...on ProjectV2FieldCommon{id}}}...on ProjectV2ItemFieldTextValue{text}...on ProjectV2ItemFieldDateValue{date}...on ProjectV2ItemFieldNumberValue{number}...on ProjectV2ItemFieldIterationValue{iterationId}...on ProjectV2ItemFieldSingleSelectValue{optionId}...on ProjectV2ItemFieldMultiSelectValue{options{id name color}}}}content{__typename...on DraftIssue{title creator{__typename login}assignees(first:20){nodes{login}}}...on Issue{number title url state createdAt updatedAt closedAt parent{number url}author{__typename login}repository{nameWithOwner}assignees(first:20){nodes{login}}labels(first:100){nodes{name color}}milestone{title}issueType{name}subIssuesSummary{total completed}closedByPullRequestsReferences(first:20 includeClosedPrs:true orderByState:true){nodes{...DispatchPullRequest}}}...on PullRequest{...DispatchPullRequest createdAt updatedAt closedAt reviewRequests(first:20){nodes{requestedReviewer{__typename...on Actor{login}...on Team{slug}...on EnterpriseTeam{slug:combinedSlug}}}}author{__typename login}repository{nameWithOwner}assignees(first:20){nodes{login}}labels(first:100){nodes{name color}}milestone{title}}}}}}}}"] }
+      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){viewerPermission labels(first:100)@include(if:$", "metadata", "){nodes{name color}}assignableUsers(first:100)@include(if:$", "metadata", "){nodes{login}}milestones(first:100 states:OPEN)@include(if:$", "metadata", "){nodes{title}}issueTypes(first:100)@include(if:$", "metadata", "){nodes{name}}projectsV2(first:1){nodes{id title url fields(first:100)@include(if:$", "metadata", "){nodes{__typename...DispatchField}}views(first:100)@include(if:$", "metadata", "){nodes{id name filter layout fields(first:100){nodes{__typename...DispatchFieldId}}groupByFields(first:1){nodes{__typename...DispatchFieldId}}verticalGroupByFields(first:1){nodes{__typename...DispatchFieldId}}sortByFields(first:10){nodes{direction field{__typename...DispatchFieldId}}}}}items(first:50 after:$", "cursor", " archivedStates:NOT_ARCHIVED){pageInfo{hasNextPage endCursor}nodes{id createdAt updatedAt fieldValues(first:100){nodes{__typename...on ProjectV2ItemFieldValueCommon{field{__typename...on ProjectV2FieldCommon{id}}}...on ProjectV2ItemFieldTextValue{text}...on ProjectV2ItemFieldDateValue{date}...on ProjectV2ItemFieldNumberValue{number}...on ProjectV2ItemFieldIterationValue{iterationId}...on ProjectV2ItemFieldSingleSelectValue{optionId}...on ProjectV2ItemFieldMultiSelectValue{options{id name color}}}}content{__typename...on DraftIssue{title creator{__typename login}assignees(first:20){nodes{login}}}...on Issue{number title url state stateReason issueDependenciesSummary{blockedBy}createdAt updatedAt closedAt parent{number url}author{__typename login}repository{nameWithOwner}assignees(first:20){nodes{login}}labels(first:100){nodes{name color}}milestone{title}issueType{name}subIssuesSummary{total completed}closedByPullRequestsReferences(first:20 includeClosedPrs:true orderByState:true){nodes{...DispatchPullRequest}}}...on PullRequest{...DispatchPullRequest createdAt updatedAt closedAt reviewRequests(first:20){nodes{requestedReviewer{__typename...on Actor{login}...on Team{slug}...on EnterpriseTeam{slug:combinedSlug}}}}author{__typename login}repository{nameWithOwner}assignees(first:20){nodes{login}}labels(first:100){nodes{name color}}milestone{title}}}}}}}}"] }
     ],
     fragments: [
-      { name: "DispatchField", body: ["on ProjectV2FieldConfiguration{__typename...on ProjectV2FieldCommon{id name dataType}...on ProjectV2SingleSelectField{options{id name color}}...on ProjectV2IterationField{configuration{iterations{id title startDate duration}completedIterations{id title startDate duration}}}}"] },
+      { name: "DispatchField", body: ["on ProjectV2FieldConfiguration{__typename...on ProjectV2FieldCommon{id name dataType}...on ProjectV2SingleSelectField{options{id name color description}}...on ProjectV2IterationField{configuration{iterations{id title startDate duration}completedIterations{id title startDate duration}}}}"] },
       { name: "DispatchFieldId", body: ["on ProjectV2FieldConfiguration{__typename...on ProjectV2FieldCommon{id}}"] },
-      { name: "DispatchPullRequest", body: ["on PullRequest{number url title pullRequestState:state statusCheckRollup{state}}"] }
+      { name: "DispatchPullRequest", body: ["on PullRequest{number url title pullRequestState:state isDraft statusCheckRollup{state}}"] }
     ]
   },
   variables: {

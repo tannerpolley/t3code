@@ -94,6 +94,7 @@ function pullRequest(pr: DispatchPullRequest) {
     url: pr.url,
     title: pr.title,
     state: pr.pullRequestState,
+    ...(pr.isDraft ? { isDraft: true } : {}),
     checks: pr.statusCheckRollup?.state ?? null,
   };
 }
@@ -140,6 +141,12 @@ function toItem(item: NodesProjectV2Item, scope: string, projectUrl: string): Pr
       url: draft ? projectUrl : content.url,
       number: draft ? null : content.number,
       state: state === "OPEN" ? "open" : state === "MERGED" ? "merged" : "closed",
+      ...(issue && state === "CLOSED" && content.stateReason
+        ? { closeReason: content.stateReason.toLowerCase().replace("_", "-") }
+        : {}),
+      ...(issue && state === "OPEN" && content.issueDependenciesSummary.blockedBy > 0
+        ? { blocked: true }
+        : {}),
       repository: draft ? scope : content.repository.nameWithOwner,
       author: (draft ? content.creator : content.author)?.login ?? null,
       labels: draft ? [] : present(content.labels?.nodes),

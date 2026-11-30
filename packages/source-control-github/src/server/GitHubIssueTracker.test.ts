@@ -864,8 +864,8 @@ const dispatchStatus = {
     __typename: "ProjectV2SingleSelectField",
     id: "FIELD_1",
     options: [
-      { id: "backlog", name: "Backlog", color: "GRAY" },
-      { id: "progress", name: "In progress", color: "YELLOW" },
+      { id: "backlog", name: "Backlog", color: "GREEN", description: "Waiting to start" },
+      { id: "progress", name: "In progress", color: "ORANGE", description: "Work has started" },
     ],
   },
 };
@@ -1013,6 +1013,8 @@ describe("Dispatch Projects", () => {
                   __typename: "Issue",
                   number: 42,
                   state: "OPEN",
+                  stateReason: null,
+                  issueDependenciesSummary: { blockedBy: 1 },
                   createdAt: "2026-11-24T00:00:00Z",
                   updatedAt: "2026-11-25T00:00:00Z",
                   closedAt: null,
@@ -1032,6 +1034,7 @@ describe("Dispatch Projects", () => {
                         title: "Fix",
                         number: 5,
                         pullRequestState: "OPEN",
+                        isDraft: true,
                         url: "https://github.com/acme/web/pull/5",
                         statusCheckRollup: { state: "SUCCESS" },
                       },
@@ -1121,6 +1124,16 @@ describe("Dispatch Projects", () => {
                                   nodes: [
                                     {
                                       ...issue,
+                                      id: "CARD_43",
+                                      content: {
+                                        ...issue.content,
+                                        number: 43,
+                                        state: "CLOSED",
+                                        stateReason: "NOT_PLANNED",
+                                      },
+                                    },
+                                    {
+                                      ...issue,
                                       id: "outside",
                                       content: {
                                         ...issue.content,
@@ -1147,6 +1160,12 @@ describe("Dispatch Projects", () => {
           board: {
             cost: 4,
             viewer: "octocat",
+            fields: [
+              {
+                id: "FIELD_1",
+                options: [{ color: "GREEN", description: "Waiting to start" }, { color: "ORANGE" }],
+              },
+            ],
             views: [
               {
                 name: "Priority board",
@@ -1169,13 +1188,15 @@ describe("Dispatch Projects", () => {
             items: [
               {
                 id: "CARD_42",
+                blocked: true,
                 issueType: "Task",
                 createdAt: "2026-11-24T00:00:00Z",
                 parentIssue: { number: 40 },
                 subIssues: { total: 4, completed: 1 },
-                pullRequest: { checks: "SUCCESS" },
+                pullRequest: { checks: "SUCCESS", isDraft: true },
                 fields: [{ fieldId: "FIELD_1", values: ["backlog"] }],
               },
+              { id: "CARD_43", state: "closed", closeReason: "not-planned" },
             ],
           },
         });
@@ -1203,7 +1224,7 @@ describe("Dispatch Projects", () => {
           ],
         ]);
         expect(yield* api.projectBoard.get("acme/web")).toMatchObject({
-          board: { items: [{ fields: [{ values: ["progress"] }] }] },
+          board: { items: [{ fields: [{ values: ["progress"] }] }, { id: "CARD_43" }] },
         });
       }),
   );
@@ -1378,6 +1399,8 @@ describe("Dispatch Projects", () => {
                                 __typename: "Issue",
                                 number: 42,
                                 state: "OPEN",
+                                stateReason: null,
+                                issueDependenciesSummary: { blockedBy: 0 },
                                 title: "Already seeded",
                                 createdAt: "2026-11-26T00:00:00Z",
                                 updatedAt: "2026-11-26T00:00:00Z",

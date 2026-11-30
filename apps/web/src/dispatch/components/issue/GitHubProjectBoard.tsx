@@ -14,9 +14,10 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { T, useGT, useLocale } from "gt-react";
+import { T, useGT, useLocale, useMessages } from "gt-react";
 import {
   ChevronDownIcon,
+  CircleMinusIcon,
   EllipsisIcon,
   ExternalLinkIcon,
   LoaderCircleIcon,
@@ -51,6 +52,11 @@ import {
   sortBoardItems,
   linkedPullRequests,
 } from "./projectBoardFilter";
+import {
+  projectBoardColor,
+  projectBoardItemPresentation,
+  projectBoardPullRequestPresentation,
+} from "./projectBoardPresentation";
 import {
   boardIssueTarget,
   cardFieldValues,
@@ -229,19 +235,6 @@ export function GitHubProjectBoard({
   );
 }
 
-const projectColors: Record<string, string> = {
-  GRAY: "var(--color-slate-500)",
-  BLUE: "var(--color-blue-500)",
-  GREEN: "var(--color-green-500)",
-  YELLOW: "var(--color-yellow-500)",
-  ORANGE: "var(--color-orange-500)",
-  RED: "var(--color-red-500)",
-  PINK: "var(--color-pink-500)",
-  PURPLE: "var(--color-purple-500)",
-};
-const colorOf = (color: string | null) =>
-  color === null ? undefined : /^[a-f\d]{6}$/i.test(color) ? `#${color}` : projectColors[color];
-
 const viewStorageKey = (viewer: string, boardId: string, viewId: string | null) =>
   `dispatch.board.view.${JSON.stringify([viewer.toLowerCase(), boardId, viewId])}`;
 
@@ -315,7 +308,8 @@ function Board({
   const slices = view.sliceBy === null ? [] : groupBoardItems(board, sorted, view.sliceBy);
   const activeSlice =
     sliceValue === null ? undefined : slices.find(({ name }) => name === sliceValue.name);
-  const groups = groupBoardItems(board, activeSlice?.items ?? sorted, view.columnBy);
+  const visibleItems = activeSlice?.items ?? sorted;
+  const groups = groupBoardItems(board, visibleItems, view.columnBy, true);
   const overlays = new Map<string, EnvironmentThreadShell[]>();
   for (const thread of threads) {
     if (thread.environmentId !== environmentId || thread.archivedAt !== null) continue;
@@ -341,7 +335,6 @@ function Board({
 
   function summaries(items: readonly ProjectBoardItem[]) {
     return view.fieldSum.map((field) => {
-      if (field === "count") return numberFormat.format(items.length);
       const total = items.reduce(
         (sum, item) =>
           sum +
@@ -351,10 +344,13 @@ function Board({
           ),
         0,
       );
-      return gt("{field}: {value}", {
-        field: names.get(field) ?? field,
-        value: numberFormat.format(total),
-      });
+      return {
+        field,
+        label: gt("{field}: {value}", {
+          field: names.get(field) ?? field,
+          value: numberFormat.format(total),
+        }),
+      };
     });
   }
 
@@ -511,7 +507,7 @@ function Board({
           </aside>
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          {groups.length === 0 && (
+          {visibleItems.length === 0 && (
             <p className="text-sm text-muted-foreground">
               <T>No items match this view.</T>
             </p>
@@ -558,6 +554,8 @@ function Board({
                   key={laneKey}
                   name={lane.name}
                   color={lane.color}
+                  description={lane.description}
+                  count={numberFormat.format(lane.items.length)}
                   open={!collapsed.includes(laneKey)}
                   onOpenChange={(open) =>
                     setCollapsed((current) =>
@@ -579,6 +577,8 @@ function Board({
                 <BoardGroup
                   name={group.name}
                   color={group.color}
+                  description={group.description}
+                  count={numberFormat.format(group.items.length)}
                   open={!collapsed.includes(key)}
                   onOpenChange={(open) =>
                     setCollapsed((current) =>
@@ -603,7 +603,7 @@ function FieldColor({ color }: { color: string }) {
     <span
       aria-hidden
       className="size-2 shrink-0 rounded-full"
-      style={{ backgroundColor: colorOf(color) }}
+      style={{ backgroundColor: projectBoardColor(color) }}
     />
   );
 }
@@ -611,6 +611,8 @@ function FieldColor({ color }: { color: string }) {
 function BoardGroup({
   name,
   color,
+  description,
+  count,
   open,
   onOpenChange,
   summaries,
@@ -618,24 +620,71 @@ function BoardGroup({
 }: {
   name: string | null;
   color: string | null;
+  description: string | null;
+  count: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  summaries: readonly string[];
+  summaries: readonly { field: string; label: string }[];
   children: React.ReactNode;
 }) {
   const gt = useGT();
   return (
     <Collapsible open={open} onOpenChange={onOpenChange}>
-      <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-lg bg-muted/35 px-3 py-1.5 text-start text-sm font-semibold">
-        <ChevronDownIcon className="size-4 -rotate-90 group-data-panel-open:rotate-0" aria-hidden />
-        {color && <FieldColor color={color} />}
-        <span className="min-w-0 break-words">{name ?? gt("No value")}</span>
-        <span className="ms-auto shrink-0 text-xs font-normal tabular-nums text-muted-foreground">
-          {summaries.join(" · ")}
+      <CollapsibleTrigger className="group flex w-full items-start gap-2 rounded-lg bg-muted/35 px-3 py-2 text-start">
+        <ChevronDownIcon
+          className="mt-0.5 size-4 shrink-0 -rotate-90 group-data-panel-open:rotate-0"
+          aria-hidden
+        />
+        <span className="min-w-0">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {color && (
+              <span
+                aria-hidden
+                className="size-3.5 shrink-0 rounded-full border-2"
+                style={{ borderColor: projectBoardColor(color) }}
+              />
+            )}
+            <span className="min-w-0 break-words text-sm font-semibold">
+              {name ?? gt("No value")}
+            </span>
+            <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
+              {count}
+            </span>
+            {summaries.map(({ field, label }) => (
+              <span
+                key={field}
+                className="rounded-full border px-1.5 text-xs text-muted-foreground"
+              >
+                {label}
+              </span>
+            ))}
+          </span>
+          {description && (
+            <span className="mt-0.5 block text-xs text-muted-foreground">{description}</span>
+          )}
         </span>
       </CollapsibleTrigger>
       <CollapsiblePanel>{children}</CollapsiblePanel>
     </Collapsible>
+  );
+}
+
+function ProjectItemStateIcon({ item }: { item: ProjectBoardItem }) {
+  const gt = useGT();
+  const resolve = useMessages();
+  const { Icon, label, toneClassName } = projectBoardItemPresentation(item);
+  return (
+    <span className="relative inline-flex shrink-0">
+      <Icon className={`size-4 ${toneClassName}`} role="img" aria-label={resolve(label)} />
+      {item.blocked && (
+        <CircleMinusIcon
+          role="img"
+          aria-label={gt("Blocked")}
+          className="absolute -end-1 -bottom-0.5 size-2.5 rounded-full bg-background"
+          style={{ color: projectBoardColor("RED") }}
+        />
+      )}
+    </span>
   );
 }
 
@@ -678,7 +727,8 @@ function ProjectItem({
     field === "label"
       ? item.labels.find(({ name }) => name === value)?.color
       : fieldsById.get(field)?.options.find(({ name }) => name === value)?.color;
-  const pr = item.pullRequest ?? linkedPullRequests(item)[0];
+  const linked = linkedPullRequests(item);
+  const pr = item.pullRequest ?? linked[0];
   const checks = pr && pullRequestChecks(pr, threads);
   const details = (
     <ProjectItemDetails
@@ -693,7 +743,7 @@ function ProjectItem({
     />
   );
   return (
-    <li className="flex min-w-0 items-center gap-1 px-2">
+    <li className="flex min-w-0 items-start gap-1 px-2 py-1.5">
       <PreviewCard>
         <PreviewCardTrigger
           render={
@@ -707,31 +757,47 @@ function ProjectItem({
           delay={350}
           closeDelay={120}
         >
-          <span className="flex min-w-0 flex-1 items-center gap-2 py-1">
-            <span className="flex min-w-24 shrink items-center gap-1.5 text-sm font-medium">
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+              <ProjectItemStateIcon item={item} />
+              <span className="truncate">{item.repository.split("/").at(-1)}</span>
               {item.number !== null && (
-                <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">
-                  #{item.number}
-                </span>
-              )}
-              <span className="truncate">{item.title}</span>
-            </span>
-            <span aria-hidden className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
-              {fields.flatMap(({ field, values }) =>
-                values.map((value) => {
-                  const color = colorFor(field, value);
-                  return (
-                    <span
-                      key={`${field}:${value}`}
-                      className="inline-flex shrink-0 items-center gap-1 rounded border px-1 text-xs text-muted-foreground"
-                    >
-                      {color && <FieldColor color={color} />}
-                      <span className="max-w-32 truncate">{chipText(field, value)}</span>
-                    </span>
-                  );
-                }),
+                <span className="shrink-0 tabular-nums">#{item.number}</span>
               )}
             </span>
+            <span className="line-clamp-2 text-sm font-medium wrap-anywhere">{item.title}</span>
+            {fields.length > 0 && (
+              <span aria-hidden className="flex min-w-0 flex-wrap items-center gap-1">
+                {fields.flatMap(({ field, values }) =>
+                  values.map((value) => {
+                    const color = colorFor(field, value);
+                    const linkedPr =
+                      field === "linked-pull-requests"
+                        ? linked.find(({ number }) => number === value)
+                        : undefined;
+                    const presentation =
+                      linkedPr &&
+                      projectBoardPullRequestPresentation(linkedPr.state, linkedPr.isDraft);
+                    return (
+                      <span
+                        key={`${field}:${value}`}
+                        className="inline-flex max-w-full items-center gap-1 rounded-full border bg-muted/35 px-1.5 text-xs text-muted-foreground"
+                      >
+                        {presentation && (
+                          <presentation.Icon
+                            className={`size-3 shrink-0 ${presentation.toneClassName}`}
+                          />
+                        )}
+                        {color && <FieldColor color={color} />}
+                        <span className="truncate">
+                          {linkedPr ? `#${linkedPr.number}` : chipText(field, value)}
+                        </span>
+                      </span>
+                    );
+                  }),
+                )}
+              </span>
+            )}
           </span>
         </PreviewCardTrigger>
         <PreviewCardPopup className="w-96 max-w-[calc(100vw-2rem)] max-h-(--available-height) overflow-auto">
@@ -739,7 +805,7 @@ function ProjectItem({
         </PreviewCardPopup>
       </PreviewCard>
       {(checks || threads.length > 0) && (
-        <div className="flex max-w-1/2 shrink-0 flex-wrap items-center justify-end gap-1">
+        <div className="flex max-w-1/3 shrink-0 flex-wrap items-center justify-end gap-1">
           {checks && (
             <span className="text-xs text-muted-foreground">{checksLabel(checks, gt)}</span>
           )}
