@@ -15,6 +15,7 @@ import {
   type PullRequestUntil,
   type PullRequestWatch,
   WorkflowForge,
+  WorkflowForgeError,
 } from "./WorkflowForge.ts";
 
 const forge = <A, E>(use: (forge: WorkflowForge["Service"]) => Effect.Effect<A, E>) =>
@@ -27,6 +28,12 @@ const forge = <A, E>(use: (forge: WorkflowForge["Service"]) => Effect.Effect<A, 
  */
 export const issues = {
   opened: issuesOpened,
+  projectBoard: (project: string) =>
+    forge(
+      (all) =>
+        all.issues.projectBoard?.(project) ??
+        Effect.fail(new WorkflowForgeError({ reason: "GitHub Projects are unavailable." })),
+    ),
   list: (query: Parameters<WorkflowForge["Service"]["issues"]["list"]>[0]) => {
     checkOptions("issues.list", query, [
       "project",
@@ -42,8 +49,14 @@ export const issues = {
   read: (issue: IssueAddress) => forge((all) => all.issues.read(issue)),
   comment: (issue: IssueAddress, body: string) => forge((all) => all.issues.comment(issue, body)),
   /** Move the issue to one of its `states`, as `read` lists them. */
-  setState: (issue: IssueAddress, state: string) =>
-    forge((all) => all.issues.setState(issue, state)),
+  setState: (
+    issue: IssueAddress,
+    state: string,
+    options?: Parameters<WorkflowForge["Service"]["issues"]["setState"]>[2],
+  ) => {
+    if (options) checkOptions("issues.setState", options, ["projectStatus"]);
+    return forge((all) => all.issues.setState(issue, state, options));
+  },
   create: (input: Parameters<WorkflowForge["Service"]["issues"]["create"]>[0]) => {
     checkOptions("issues.create", input, ["project", "title", "body", "labels", "assignees"]);
     return forge((all) => all.issues.create(input));

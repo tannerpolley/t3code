@@ -33,7 +33,6 @@ import {
   ClockIcon,
   Columns3Icon,
   LayersIcon,
-  ListIcon,
   PenLineIcon,
   Plug2Icon,
   UserCheckIcon,
@@ -54,7 +53,7 @@ import {
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { IssueDetailPanel } from "~/components/issue/IssueDetailPanel";
 import { IssueRow, type IssueRowTarget } from "~/components/issue/IssueRow";
-import { IssueBoard } from "~/dispatch/components/issue/IssueBoard";
+import { GitHubProjectBoard } from "~/dispatch/components/issue/GitHubProjectBoard";
 import {
   issueListPreferences,
   writeIssueListPreferences,
@@ -94,7 +93,6 @@ import {
 } from "~/components/ui/empty";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "~/components/ui/menu";
 import { SidebarInset } from "~/components/ui/sidebar";
-import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import { isElectron } from "~/env";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
@@ -115,12 +113,11 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useProjects } from "~/state/entities";
 import { useEnvironments, useIssuesSupported } from "~/state/environments";
-import { issueEnvironment, useIssueList } from "~/state/issues";
+import { issueEnvironment, repoIssueBoardBinding, useIssueList } from "~/state/issues";
 import { useDebouncedValue } from "~/state/queries";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 
 export interface IssuesSearch extends IssueListPreferences {
-  readonly view?: "board" | undefined;
   readonly selectedEnvironmentId?: EnvironmentId | undefined;
   readonly selectedProjectId?: ProjectId | undefined;
   /** Part of the panel tab's identity, so a link reopens the tab a row press opened. */
@@ -231,6 +228,17 @@ export function IssuesPage() {
     environmentLabels,
   );
   const hiddenProjects = issueProjectKeys(search.hideProjects);
+  const boardProjects = projects.flatMap((project) => {
+    const binding = repoIssueBoardBinding(project.repositoryIdentity);
+    if (
+      binding === undefined ||
+      !capableEnvironments.some((e) => e.environmentId === project.environmentId)
+    )
+      return [];
+    return [{ project, binding, key: JSON.stringify([project.environmentId, project.id]) }];
+  });
+  const [selectedBoard, setSelectedBoard] = useState("");
+  const board = boardProjects.find(({ key }) => key === selectedBoard);
 
   const debouncedQuery = useDebouncedValue(search.q ?? "", 300);
   const listInput: IssueListInput = {
@@ -246,14 +254,15 @@ export function IssuesPage() {
   const everyProjectHidden =
     filterProjects.length > 0 &&
     filterProjects.every((project) => hiddenProjects.has(pullRequestProjectKey(project)));
-  const targets = everyProjectHidden
-    ? []
-    : issueListTargets(
-        capableEnvironments.map((e) => e.environmentId),
-        filterProjects,
-        search.hideProjects,
-        listInput,
-      );
+  const targets =
+    board || everyProjectHidden
+      ? []
+      : issueListTargets(
+          capableEnvironments.map((e) => e.environmentId),
+          filterProjects,
+          search.hideProjects,
+          listInput,
+        );
   const list = useIssueList(targets);
   // Refreshing a list still loading would cancel it and start over, losing the scopes already read.
   useLiveRefresh(
@@ -372,7 +381,6 @@ export function IssuesPage() {
     const next: IssuesSearch = {
       who: merged.who ?? search.who,
       status: merged.status ?? search.status,
-      ...(merged.view === "board" ? { view: merged.view } : {}),
       ...(merged.hideProjects?.length ? { hideProjects: merged.hideProjects } : {}),
       ...(merged.host ? { host: merged.host } : {}),
       q: merged.q || undefined,
@@ -617,8 +625,7 @@ export function IssuesPage() {
               key={`${row.environmentId}:${key}`}
               entry={row}
               selected={row === panelListEntry}
-              wrapTitle={search.view === "board"}
-              showScope={search.view !== "board" && showScope}
+              showScope={showScope}
               showTracker={showTracker}
               {...(capableEnvironments.length > 1 && environmentLabels.has(row.environmentId)
                 ? { environmentLabel: environmentLabels.get(row.environmentId) }
@@ -666,11 +673,7 @@ export function IssuesPage() {
                 )}
               </p>
             ) : null}
-            {search.view === "board" ? (
-              <IssueBoard rows={group.rows} renderRow={renderRow} />
-            ) : (
-              group.rows.map(renderRow)
-            )}
+            {group.rows.map(renderRow)}
             {group.more.map((environmentId) => {
               const page = held.get(environmentId);
               const moreFailure = page ? issueMoreFailureForHost(page, group.tracker.host) : null;
@@ -748,7 +751,41 @@ export function IssuesPage() {
           </WorkspacePageHeader>
 
           <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-            <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
+            <IssuesPageContent
+              selector={
+                boardProjects.length > 0 && (
+                  <div className="flex items-center">
+                    <PullRequestCompactFilterMenu
+                      label={gt("Issues and Projects")}
+                      closeOnSelect
+                      value={board?.key ?? ""}
+                      options={[
+                        { value: "", label: gt("Issue list"), Icon: LayersIcon },
+                        ...boardProjects.map(({ key, binding, project }) => ({
+                          value: key,
+                          label: gt("Project board for {repository}", {
+                            repository: binding.scope,
+                          }),
+                          detail: environmentLabels.get(project.environmentId),
+                          Icon: Columns3Icon,
+                        })),
+                      ]}
+                      onChange={setSelectedBoard}
+                    />
+                  </div>
+                )
+              }
+              board={
+                board && (
+                  <GitHubProjectBoard
+                    key={board.key}
+                    environmentId={board.project.environmentId}
+                    projectId={board.project.id}
+                    scope={board.binding.scope}
+                  />
+                )
+              }
+            >
               <div className="flex flex-wrap items-center gap-2">
                 <div className="min-w-0 basis-full @lg/issue-list:min-w-48 @lg/issue-list:basis-0 @lg/issue-list:flex-1">
                   <PullRequestSearchInput
@@ -763,22 +800,6 @@ export function IssuesPage() {
                     onSubmit={(q) => updateSearch({ q: q || undefined })}
                   />
                 </div>
-                <ToggleGroup
-                  aria-label={gt("Issue layout")}
-                  value={[search.view ?? "list"]}
-                  onValueChange={([view]) => {
-                    if (view) updateSearch({ view: view === "board" ? "board" : undefined });
-                  }}
-                >
-                  <Toggle value="list">
-                    <ListIcon aria-hidden className="size-4" />
-                    <T context="issue layout">List</T>
-                  </Toggle>
-                  <Toggle value="board">
-                    <Columns3Icon aria-hidden className="size-4" />
-                    <T context="issue layout">Board</T>
-                  </Toggle>
-                </ToggleGroup>
                 <PullRequestCompactFilterMenu
                   label={gt("Sort issues")}
                   triggerIcon={<ArrowDownUpIcon aria-hidden className="size-4" />}
@@ -842,7 +863,7 @@ export function IssuesPage() {
                 </Button>
               </div>
               {listBody}
-            </WorkspacePageContainer>
+            </IssuesPageContent>
           </div>
         </div>
 
@@ -959,6 +980,30 @@ export function IssuesPage() {
         ) : null}
       </div>
     </SidebarInset>
+  );
+}
+
+function IssuesPageContent({
+  selector,
+  board,
+  children,
+}: {
+  selector: ReactNode;
+  board: ReactNode;
+  children: ReactNode;
+}) {
+  if (board)
+    return (
+      <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
+        {selector}
+        {board}
+      </WorkspacePageContainer>
+    );
+  return (
+    <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
+      {selector}
+      {children}
+    </WorkspacePageContainer>
   );
 }
 

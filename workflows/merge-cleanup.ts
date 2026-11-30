@@ -83,11 +83,39 @@ export default workflow(
             const detail = yield* issues.read(issue);
             const done = completionState(detail.states);
             if (done === undefined) return `${url} has no Done or completed state.`;
-            if (detail.state.name !== done.name) yield* issues.setState(issue, done.name);
+            if (detail.state.name !== done.name)
+              yield* issues.setState(issue, done.name, { projectStatus: false });
             return `${url} → ${done.name}`;
           }),
         ),
       );
+      if (
+        pullRequest.host === "github.com" &&
+        new URL(url).pathname
+          .toLowerCase()
+          .startsWith(`/${pullRequest.repository.toLowerCase()}/issues/`)
+      ) {
+        yield* step.try(
+          `complete Project card ${index + 1}`,
+          { returns: Schema.Void },
+          Effect.gen(function* () {
+            const issue = { project: pullRequest.projectId, url };
+            const result = yield* issues.projectBoard(issue.project);
+            if (result.status === "failed" || result.status === "rate-limited")
+              return yield* Effect.fail(new Error(result.detail));
+            if (
+              result.status === "ready" &&
+              result.board.fields.some(
+                (field) =>
+                  field.name === "Status" &&
+                  field.type === "SINGLE_SELECT" &&
+                  field.options.some((option) => option.name.toLowerCase() === "done"),
+              )
+            )
+              yield* issues.setState(issue, "Done");
+          }),
+        );
+      }
     }
     return { worktree: cleanup.worktree, branch, issues: completed };
   }),

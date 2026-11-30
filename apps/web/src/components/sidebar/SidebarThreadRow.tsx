@@ -1353,7 +1353,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   ) : (
     <span
       className={cn(
-        "min-w-0 text-start text-(length:--sidebar-row-text-size,var(--text-sm)) transition-opacity motion-reduce:transition-none",
+        "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
+        (variant === "folder" || variant === "folder-multiline") &&
+          "text-(length:--sidebar-row-text-size,var(--text-sm)) leading-tight",
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
         shouldRecede ? "font-normal" : "font-medium",
         isRegeneratingTitle

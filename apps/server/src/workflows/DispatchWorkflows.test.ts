@@ -1,0 +1,185 @@
+import * as NodeURL from "node:url";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { expect, it } from "@effect/vitest";
+import { vi } from "vite-plus/test";
+import { IssueDetail, type ProjectBoardResult } from "@t3tools/contracts";
+
+type WorkflowBody = (
+  payload: unknown,
+  run: { readonly id: string },
+) => Effect.Effect<unknown, string>;
+
+const execFile = vi.hoisted(() => vi.fn());
+vi.mock("node:child_process", async () => {
+  const { promisify } = await import("node:util");
+  return { execFile: Object.assign(() => {}, { [promisify.custom]: execFile }) };
+});
+
+const project = "/workspace/repo";
+const url = "https://github.com/acme/repo/issues/42";
+const pr = "https://github.com/acme/repo/pull/10";
+const detail = {
+  title: "Issue title",
+  body: "",
+  comments: [],
+  labels: [],
+  writable: true,
+  state: { name: "Todo", category: "open" },
+  states: [{ name: "Completed", category: "closed", closeReason: "completed" }],
+};
+
+async function loadWorkflows() {
+  vi.resetModules();
+  vi.stubEnv("T3_ISSUE_PIPELINE_PROJECTS", JSON.stringify([project]));
+  vi.stubEnv("T3_MERGE_CLEANUP_PROJECTS", JSON.stringify([project]));
+  const definitions = new Map<string, WorkflowBody>();
+  const setState = vi.fn<
+    (_issue: unknown, _state: string, _options?: unknown) => Effect.Effect<void, string>
+  >(() => Effect.void);
+  const projectBoard = vi.fn<() => Effect.Effect<ProjectBoardResult, Error>>();
+  const ask = vi.fn(() => Effect.void);
+  const start = vi.fn(() => Effect.succeed({ runId: "started" }));
+  const recorded = new Map<string, unknown>();
+  const step = <A, E>(name: string, _options: unknown, effect: Effect.Effect<A, E>) =>
+    recorded.has(name) ? Effect.succeed(recorded.get(name) as A) : effect;
+  vi.stubGlobal("Effect", Effect);
+  vi.stubGlobal("Schema", Schema);
+  vi.stubGlobal("Option", Option);
+  vi.stubGlobal("T3", {
+    IssueDetail,
+    workflow: (name: string, _options: unknown, body: WorkflowBody) => definitions.set(name, body),
+    step: Object.assign(step, {
+      try: <A, E>(name: string, options: unknown, effect: Effect.Effect<A, E>) =>
+        step(name, options, effect).pipe(
+          Effect.map((value) => ({ outcome: "done", value })),
+          Effect.catch((reason) => Effect.succeed({ outcome: "failed", reason: String(reason) })),
+        ),
+    }),
+    issues: { projectBoard, setState, read: () => Effect.succeed(detail) },
+    pullRequests: { opened: vi.fn(), wait: () => Effect.succeedSome({ state: "merged" }) },
+    agent: () => Effect.succeed({ value: { approved: true, finding: "" } }),
+    ask,
+    every: vi.fn(),
+    runs: () => Effect.succeed([]),
+    skip: (reason: string) => Effect.fail(reason),
+    start,
+    stop: (reason: string) => Effect.fail(reason),
+    store: { entry: () => ({ get: Effect.succeedNone }) },
+    subject: () => Effect.void,
+    title: () => Effect.void,
+    within: (_key: string, _options: unknown, effect: unknown) => effect,
+  });
+  const files = [
+    "../../../../workflows/issue-pipeline.ts",
+    "../../../../workflows/merge-cleanup.ts",
+  ];
+  for (const file of files) await import(NodeURL.fileURLToPath(new URL(file, import.meta.url)));
+  const run = (name: string, payload: unknown) => definitions.get(name)!(payload, { id: "run" });
+  return { run, ask, start, setState, projectBoard, recorded };
+}
+
+it.effect("admits repo Todo issues when Projects permission is missing", () =>
+  Effect.gen(function* () {
+    try {
+      const { run, projectBoard } = yield* Effect.promise(loadWorkflows);
+      projectBoard.mockReturnValue(Effect.succeed({ status: "grant-access", credential: "gh" }));
+      execFile.mockImplementation(async (file: string) => ({
+        stdout:
+          file === "git"
+            ? "https://github.com/acme/repo.git"
+            : JSON.stringify({ url, status: { name: "Todo" }, labels: { nodes: [] } }),
+      }));
+      expect(yield* run("issue-pipeline-poll", {})).toEqual({
+        failures: [],
+        selected: ["started"],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  }),
+);
+
+it.effect("closes an issue as completed and also moves its linked Project card to Done", () =>
+  Effect.gen(function* () {
+    try {
+      const { run, projectBoard, setState, recorded } = yield* Effect.promise(loadWorkflows);
+      recorded.set("clean up creator", {
+        worktree: project,
+        issueUrls: [url],
+        deleteBranch: false,
+      });
+      projectBoard.mockReturnValue(
+        Effect.succeed({
+          status: "ready",
+          board: {
+            id: "P",
+            title: "Board",
+            url: "https://github.com/users/octocat/projects/1",
+            viewer: "octocat",
+            cost: 1,
+            items: [],
+            views: [],
+            labels: [],
+            assignees: [],
+            milestones: [],
+            types: [],
+            fields: [
+              {
+                id: "F",
+                name: "Status",
+                type: "SINGLE_SELECT",
+                options: [{ id: "D", name: "Done", color: null }],
+              },
+            ],
+          },
+        }),
+      );
+      yield* run("merge-cleanup", {
+        projectId: project,
+        repository: "acme/repo",
+        host: "github.com",
+      });
+      expect(setState.mock.calls.map(([, state, options]) => [state, options])).toEqual([
+        ["Completed", { projectStatus: false }],
+        ["Done", undefined],
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  }),
+);
+
+it.effect("continues to submit an opened PR after the In review move fails", () =>
+  Effect.gen(function* () {
+    try {
+      const { run, ask, setState, projectBoard, recorded } = yield* Effect.promise(loadWorkflows);
+      for (const [name, value] of Object.entries({
+        repository: { repository: "acme/repo", base: "main", number: "42", baseHead: "base" },
+        admission: detail,
+        "find-worktree": "/worktree",
+        "review-snapshot": { head: "reviewed", patch: "patch" },
+        checks: "",
+        "submit-reviewed-head": "merged",
+        "verify-reviewed-merge": undefined,
+        done: undefined,
+      }))
+        recorded.set(name, value);
+      projectBoard.mockReturnValue(Effect.succeed({ status: "ready", board: {} as never }));
+      setState.mockImplementation(() => Effect.fail("Projects write denied"));
+      execFile.mockImplementation(async (file: string, args: string[]) => ({
+        stdout:
+          file === "git" ? "https://github.com/acme/repo.git" : args[1] === "list" ? "[]" : pr,
+      }));
+      expect(yield* run("issue-pipeline", { project, url })).toEqual({ pr, head: "reviewed" });
+      expect(setState).toHaveBeenCalledWith({ project, url }, "In review");
+      expect(ask).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  }),
+);

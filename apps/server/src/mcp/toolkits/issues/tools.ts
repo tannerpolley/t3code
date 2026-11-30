@@ -1,3 +1,4 @@
+import { IssueCreatePlanning } from "@t3tools/contracts";
 import {
   IssueCapabilities,
   IssueCommentAudience,
@@ -204,6 +205,7 @@ export const ReadIssueResult = Schema.Struct({
 export type ReadIssueResult = typeof ReadIssueResult.Type;
 
 export const CreateIssueResult = Schema.Struct({
+  projectWarning: Schema.optional(Schema.String),
   ...IssueIdentity,
   displayKey: Schema.String,
 });
@@ -282,7 +284,8 @@ const ReadIssueTool = Tool.make("read_issue", {
   .annotate(Tool.OpenWorld, true);
 
 const CreateIssueTool = Tool.make("create_issue", {
-  description: "File an issue in a project's tracker.",
+  description:
+    "File an issue in a project's tracker. For GitHub, use an issue type, existing labels, and the current open milestone. A linked Project receives the issue at Backlog.",
   parameters: Schema.Struct({
     projectId: Schema.optional(
       ProjectId.annotate({ description: "Defaults to this thread's project." }),
@@ -292,6 +295,15 @@ const CreateIssueTool = Tool.make("create_issue", {
         description: "A bound team or repository, such as OPS. Defaults to the project's first.",
       }),
     ),
+    type: IssueCreatePlanning.type.annotate({
+      description: "Existing GitHub issue type, such as Bug, Feature or Task.",
+    }),
+    milestone: IssueCreatePlanning.milestone.annotate({
+      description: "Number of the current open GitHub milestone.",
+    }),
+    parent: IssueCreatePlanning.parent.annotate({
+      description: "Number of the parent GitHub issue in the same repository.",
+    }),
     title: TrimmedNonEmptyString.check(Schema.isMaxLength(1024)),
     body: Schema.optional(Schema.String.check(Schema.isMaxLength(65_536))),
     labels: Schema.optional(Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(50))),
@@ -331,11 +343,12 @@ const CommentOnIssueTool = Tool.make("comment_on_issue", {
   .annotate(Tool.OpenWorld, true);
 
 const SetIssueStateTool = Tool.make("set_issue_state", {
-  description: "Move an issue to one of its states. read_issue lists them under states.",
+  description:
+    "Move an issue on its linked GitHub Project. Use Ready, In progress, or In review. Without a Project, read_issue lists the tracker states.",
   parameters: Schema.Struct({
     ...IssueTargetInput.fields,
     state: TrimmedNonEmptyString.annotate({
-      description: "A state name from read_issue's states.",
+      description: "A Project Status option, or a tracker state when there is no Project.",
     }),
   }),
   success: IssueWriteResult,

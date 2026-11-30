@@ -58,6 +58,7 @@ export function asIssueTrackerAccount(
     getIssue: (input) => as(api.getIssue(input)),
     getComments: (input) => as(api.getComments(input)),
     getIssueLink: getIssueLink && ((input) => as(getIssueLink(input))),
+    projectBoard: undefined,
     create: create && ((input) => as(create(input))),
     comment: comment && ((input) => as(comment(input))),
     update: update && ((input) => as(update(input))),

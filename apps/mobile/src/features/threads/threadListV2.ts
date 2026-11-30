@@ -79,6 +79,7 @@ import {
 } from "./threadOrder";
 
 export type ThreadListV2Status = Exclude<SidebarThreadStatus, "preparing">;
+export type ThreadListV2SwipeAction = "archive" | "settle" | "unsettle" | "snooze" | "unsnooze";
 
 export function resolveThreadListV2ProviderStack(
   thread: Pick<EnvironmentThreadShell, "providerInstanceHistory" | "modelSelection" | "runtime">,

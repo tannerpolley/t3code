@@ -377,7 +377,18 @@ const IssueTitle = TrimmedNonEmptyString.check(Schema.isMaxLength(1024));
 const IssueBody = Schema.String.check(Schema.isMaxLength(65_536));
 const CommentBody = Schema.String.check(Schema.isNonEmpty()).check(Schema.isMaxLength(65_536));
 
+export const IssueCreatePlanning = {
+  type: Schema.optional(TrimmedNonEmptyString),
+  milestone: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2_147_483_647 })),
+  ),
+  parent: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2_147_483_647 })),
+  ),
+};
+
 export const IssueCreateInput = Schema.Struct({
+  ...IssueCreatePlanning,
   ...IssueScopeRef.fields,
   title: IssueTitle,
   /** May be empty: an issue with a title and nothing else is a legitimate one. */
@@ -388,6 +399,7 @@ export const IssueCreateInput = Schema.Struct({
 export type IssueCreateInput = typeof IssueCreateInput.Type;
 
 export const IssueCreateResult = Schema.Struct({
+  projectWarning: Schema.optional(Schema.String),
   key: TrimmedNonEmptyString,
   displayKey: TrimmedNonEmptyString,
   url: TrimmedNonEmptyString,

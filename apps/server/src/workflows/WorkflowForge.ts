@@ -5,6 +5,7 @@ import {
   IssueDetail,
   IssueListEntry,
   type IssueCreateResult,
+  type ProjectBoardResult,
   type IssueListState,
   IssueRef,
   type PullRequestAction,
@@ -284,6 +285,9 @@ export class WorkflowForge extends Context.Service<
   WorkflowForge,
   {
     readonly issues: {
+      readonly projectBoard?: (
+        project: string,
+      ) => Effect.Effect<ProjectBoardResult, WorkflowForgeError>;
       readonly list: (query: IssueQuery) => Effect.Effect<ReadonlyArray<Issue>, WorkflowForgeError>;
       readonly read: (issue: IssueAddress) => Effect.Effect<IssueDetail, WorkflowForgeError>;
       readonly comment: (
@@ -293,6 +297,7 @@ export class WorkflowForge extends Context.Service<
       readonly setState: (
         issue: IssueAddress,
         state: string,
+        options?: { readonly projectStatus?: boolean },
       ) => Effect.Effect<void, WorkflowForgeError>;
       readonly create: (input: {
         readonly project: string;
@@ -433,6 +438,14 @@ export const layer = Layer.effect(
 
     return WorkflowForge.of({
       issues: {
+        projectBoard: Effect.fn("WorkflowForge.issues.projectBoard")(function* (project) {
+          const read = issues.projectBoard;
+          if (!read)
+            return yield* new WorkflowForgeError({ reason: "GitHub Projects are unavailable." });
+          return yield* read(yield* projectIdOf(project)).pipe(
+            Effect.mapError(failed("Could not read the Project board")),
+          );
+        }),
         list: Effect.fn("WorkflowForge.issues.list")(function* (query) {
           const result = yield* issues
             .list({
@@ -469,10 +482,10 @@ export const layer = Layer.effect(
             .pipe(Effect.mapError(failed("Could not comment on the issue")));
           yield* issueTouched(ref, issue);
         }),
-        setState: Effect.fn("WorkflowForge.issues.setState")(function* (issue, state) {
+        setState: Effect.fn("WorkflowForge.issues.setState")(function* (issue, state, options) {
           const ref = yield* issueRef(issue);
           yield* issues
-            .setState({ ...ref, state })
+            .setState({ ...ref, state, projectStatus: options?.projectStatus ?? true })
             .pipe(Effect.mapError(failed("Could not change the issue's state")));
           yield* issueTouched(ref, issue);
         }),

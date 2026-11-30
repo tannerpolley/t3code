@@ -1481,6 +1481,7 @@ const make = Effect.gen(function* () {
         scope: ref.scope,
         key: ref.key,
         state: "In progress",
+        projectStatus: true,
       });
     },
     (effect, _scope, parent, childThreadId) =>

@@ -837,6 +837,7 @@ const makeLaptop = (
           HandoffTestkit.layerUnused,
         ),
       ),
+      Layer.provide(layerUnusedIssueServices),
       Layer.provide(NodeCrypto.layer),
       Layer.provideMerge(layerThreads),
       Layer.provide(

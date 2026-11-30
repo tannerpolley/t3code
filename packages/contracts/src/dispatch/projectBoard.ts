@@ -1,0 +1,100 @@
+import * as Schema from "effect/Schema";
+import { ProjectId } from "../baseSchemas.ts";
+
+const Option = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  color: Schema.NullOr(Schema.String),
+  starts: Schema.optional(Schema.String),
+  duration: Schema.optional(Schema.Number),
+});
+
+const FieldValue = Schema.Struct({
+  fieldId: Schema.String,
+  values: Schema.Array(Schema.Union([Schema.String, Schema.Number])),
+});
+
+const Label = Schema.Struct({ name: Schema.String, color: Schema.String });
+const PullRequest = Schema.Struct({
+  number: Schema.Number,
+  url: Schema.String,
+  title: Schema.String,
+  state: Schema.String,
+  checks: Schema.NullOr(Schema.String),
+});
+
+const Item = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literals(["issue", "pr", "draft"]),
+  title: Schema.String,
+  url: Schema.String,
+  number: Schema.NullOr(Schema.Number),
+  state: Schema.Literals(["open", "closed", "merged"]),
+  repository: Schema.String,
+  author: Schema.NullOr(Schema.String),
+  labels: Schema.Array(Label),
+  assignees: Schema.Array(Schema.String),
+  milestone: Schema.NullOr(Schema.String),
+  issueType: Schema.NullOr(Schema.String),
+  subIssues: Schema.NullOr(Schema.Struct({ total: Schema.Number, completed: Schema.Number })),
+  pullRequest: Schema.NullOr(PullRequest),
+  createdAt: Schema.String,
+  updatedAt: Schema.String,
+  fields: Schema.Array(FieldValue),
+});
+
+export const ProjectBoard = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  url: Schema.String,
+  viewer: Schema.String,
+  cost: Schema.Number,
+  fields: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      type: Schema.String,
+      options: Schema.Array(Option),
+    }),
+  ),
+  items: Schema.Array(Item),
+  views: Schema.Array(
+    Schema.Struct({ id: Schema.String, name: Schema.String, filter: Schema.NullOr(Schema.String) }),
+  ),
+  labels: Schema.Array(Label),
+  assignees: Schema.Array(Schema.String),
+  milestones: Schema.Array(Schema.String),
+  types: Schema.Array(Schema.String),
+});
+
+export type ProjectBoard = typeof ProjectBoard.Type;
+export type ProjectBoardItem = typeof Item.Type;
+
+export const ProjectBoardInput = Schema.Struct({ projectId: ProjectId });
+export type ProjectBoardInput = typeof ProjectBoardInput.Type;
+
+export const ProjectBoardGrant = Schema.Struct({
+  status: Schema.Literal("grant-access"),
+  credential: Schema.NullOr(Schema.Literals(["settings", "app", "env", "gh"])),
+});
+export type ProjectBoardGrant = typeof ProjectBoardGrant.Type;
+
+export const ProjectBoardCreateResult = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("created") }),
+  ProjectBoardGrant,
+]);
+export type ProjectBoardCreateResult = typeof ProjectBoardCreateResult.Type;
+
+export const ProjectBoardResult = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("ready"), board: ProjectBoard }),
+  Schema.Struct({ status: Schema.Literal("missing"), canCreate: Schema.Boolean }),
+  ProjectBoardGrant,
+  Schema.Struct({
+    status: Schema.Literals(["rate-limited", "failed"]),
+    detail: Schema.String,
+    retryAt: Schema.optional(Schema.Number),
+  }),
+]);
+export type ProjectBoardResult = typeof ProjectBoardResult.Type;
+
+export const PROJECT_STATUS = ["Backlog", "Ready", "In progress", "In review", "Done"] as const;

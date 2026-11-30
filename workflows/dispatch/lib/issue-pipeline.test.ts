@@ -42,6 +42,8 @@ describe("issue pipeline admission", () => {
     expect(claimDecision("Todo", [], "later", applied)).toBe("skip");
     expect(claimDecision("Todo", [], "later", { ...applied, applied: false })).toBe("skip");
     expect(claimDecision("Todo", [], "later")).toBe("claim");
+    expect(claimDecision("READY", [], "first", undefined, true)).toBe("claim");
+    expect(claimDecision("In Progress", [], "first", applied, true)).toBe("resume");
   });
 
   it("rejects foreign issue URLs and multiple push destinations", () => {
@@ -115,4 +117,12 @@ describe("reviewed PR merge", () => {
     expect(() => verifyReviewedMerge(queued, target)).toThrow("could not be verified");
     expect(() => verifyReviewedMerge({ ...queued, state: "MERGED" }, target)).not.toThrow();
   });
+});
+
+it("admits Ready from a Project and Todo only on the legacy path", () => {
+  expect(eligible("Ready", [], true)).toBe(true);
+  expect(eligible("Todo", [], true)).toBe(false);
+  expect(eligible("Ready", [])).toBe(false);
+  expect(claimDecision("Ready", [], "run", undefined, true)).toBe("claim");
+  expect(claimDecision("Ready", [{ name: "Needs you" }], "run", undefined, true)).toBe("skip");
 });

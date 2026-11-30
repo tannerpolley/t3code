@@ -237,6 +237,9 @@ const make = Effect.gen(function* () {
         const scope = yield* requireProjectScope(input.projectId, { scope: input.scope });
         const created = yield* issues.create({
           ...scope,
+          ...(input.type === undefined ? {} : { type: input.type }),
+          ...(input.milestone === undefined ? {} : { milestone: input.milestone }),
+          ...(input.parent === undefined ? {} : { parent: input.parent }),
           title: input.title,
           body: input.body ?? "",
           labels: input.labels ?? [],
@@ -247,6 +250,9 @@ const make = Effect.gen(function* () {
           key: created.key,
           url: created.url,
           displayKey: created.displayKey,
+          ...(created.projectWarning === undefined
+            ? {}
+            : { projectWarning: created.projectWarning }),
         };
       }),
     ),
@@ -263,6 +269,7 @@ const make = Effect.gen(function* () {
         yield* issues.setState({
           ...refOf(target),
           state: input.state,
+          projectStatus: true,
         });
         return identityOf(target);
       }),
