@@ -43,6 +43,7 @@ import {
   getAppBranding,
   getDatabaseMigrationProgress,
   getLocalEnvironmentBootstraps,
+  setTrayUsage,
   getLocalEnvironmentBearerToken,
   installRelayTelemetryEnabled,
   getSystemLocale,
@@ -97,6 +98,7 @@ import {
 export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers")(function* () {
   const ipc = yield* DesktopIpc.DesktopIpc;
   yield* installNotificationBadge();
+  yield* ipc.handle(setTrayUsage);
   yield* PreviewIpc.installPreviewEventForwarding();
 
   yield* ipc.handle(AppActivationIpc.setReady);

@@ -1,13 +1,23 @@
+import {
+  DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL,
+  REFRESH_TRAY_USAGE_ACTION,
+  type DesktopTrayUsage,
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import type * as Duration from "effect/Duration";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import { msg } from "gt-i18n";
 
 import * as Electron from "electron";
 
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import { m } from "../i18n/messages.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
 import * as DesktopAssets from "./DesktopAssets.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
@@ -17,6 +27,56 @@ import * as DesktopState from "./DesktopState.ts";
 const { logInfo, logWarning } = makeComponentLogger("desktop-tray");
 
 const STATUS_NOTIFIER_WATCHER = "org.kde.StatusNotifierWatcher";
+const MAX_USAGE_AGE_MS = 2 * Duration.toMillis(DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL);
+const creditNumberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+const checkTimeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+
+export function trayUsageLabels(usage: DesktopTrayUsage | null, now: number): readonly string[] {
+  const isFresh = (timestamp: string) => {
+    const age = now - Date.parse(timestamp);
+    return age >= 0 && age < MAX_USAGE_AGE_MS;
+  };
+  const checkedTime = (timestamp: string) => checkTimeFormat.format(Date.parse(timestamp));
+  const unavailable = (label: string) => m(msg("{label} · Unavailable"), { label });
+  const credits = (label: string) => m(msg("{label} credits"), { label });
+  const windows = (account: DesktopTrayUsage["codex"][number]) =>
+    isFresh(account.checkedAt)
+      ? account.windows
+          .filter((window) => !window.resetsAt || Date.parse(window.resetsAt) > now)
+          .map((window) =>
+            m(msg("{provider} · {window} · {remaining}% left (checked {time})"), {
+              provider: account.label,
+              window: window.label,
+              remaining: String(Math.round(100 - window.usedPercent)),
+              time: checkedTime(account.checkedAt),
+            }),
+          )
+      : [];
+  const codex = (usage?.codex ?? []).flatMap((account) => {
+    const balance = account.creditBalance;
+    const label = credits(account.label);
+    const balanceLabel =
+      balance && isFresh(balance.checkedAt)
+        ? m(msg("{label} · {balance} (checked {time})"), {
+            label,
+            balance:
+              balance.balance === "unlimited"
+                ? m(msg("Unlimited"))
+                : creditNumberFormat.format(Number(balance.balance)),
+            time: checkedTime(balance.checkedAt),
+          })
+        : unavailable(label);
+    return [balanceLabel, ...windows(account)];
+  });
+  const antigravity = (usage?.antigravity ?? []).flatMap((account) => {
+    const labels = windows(account);
+    return labels.length > 0 ? labels : [unavailable(account.label)];
+  });
+  return [
+    ...(codex.length > 0 ? codex : [unavailable(credits("Codex"))]),
+    ...(antigravity.length > 0 ? antigravity : [unavailable("Antigravity")]),
+  ];
+}
 
 /**
  * Whether a session bus address names a plain socket. dbus-next runs the program
@@ -140,6 +200,16 @@ export const start = Effect.fn("desktop.tray.start")(function* () {
       ),
     );
   const quit = () => void runPromise(electronApp.quit);
+  const refreshUsage = () =>
+    void runPromise(
+      desktopWindow
+        .dispatchMenuAction(REFRESH_TRAY_USAGE_ACTION, { reveal: false })
+        .pipe(
+          Effect.catchCause((cause) =>
+            logWarning("failed to refresh usage from the tray", { cause }),
+          ),
+        ),
+    );
   const showTray = Effect.gen(function* () {
     if (busAddress !== undefined && !(yield* statusNotifierHostPresent(busAddress, "3 seconds"))) {
       return yield* logInfo("no system tray host found; closing the window quits");
@@ -151,16 +221,40 @@ export const start = Effect.fn("desktop.tray.start")(function* () {
     const created = new Electron.Tray(image);
     tray = created;
     created.setToolTip(environment.displayName);
-    created.setContextMenu(
-      Electron.Menu.buildFromTemplate([
-        { label: `Open ${environment.displayName}`, click: open },
-        { type: "separator" },
-        { label: `Quit ${environment.displayName}`, click: quit },
-      ]),
-    );
+    const setMenu = (usageLabels: readonly string[]) =>
+      created.setContextMenu(
+        Electron.Menu.buildFromTemplate([
+          { label: `Open ${environment.displayName}`, click: open },
+          { type: "separator" },
+          ...usageLabels.map((label) => ({ label, enabled: false })),
+          { label: m(msg("Refresh usage")), click: refreshUsage },
+          { type: "separator" },
+          { label: `Quit ${environment.displayName}`, click: quit },
+        ]),
+      );
+    setMenu(trayUsageLabels(null, 0));
     created.on("click", open);
     yield* Ref.set(state.trayActive, true);
     yield* logInfo("tray icon shown; closing the window keeps the app running");
+    yield* Stream.merge(SubscriptionRef.changes(state.trayUsage), Stream.tick("30 seconds")).pipe(
+      Stream.mapEffect(() =>
+        Effect.zipWith(
+          SubscriptionRef.get(state.trayUsage),
+          Clock.currentTimeMillis,
+          trayUsageLabels,
+        ),
+      ),
+      Stream.changesWith(
+        (previous, next) =>
+          previous.length === next.length &&
+          previous.every((label, index) => label === next[index]),
+      ),
+      Stream.runForEach((labels) =>
+        Effect.sync(() => {
+          if (!created.isDestroyed()) setMenu(labels);
+        }),
+      ),
+    );
   });
   // The host check can take a moment; startup does not wait for it.
   yield* Effect.forkScoped(

@@ -9,6 +9,61 @@ import { afterEach, expect, vi } from "vite-plus/test";
 
 import type * as Electron from "electron";
 
+describe("tray usage labels", () => {
+  it("expires a balance and a reset window independently of the other reports", () => {
+    const now = Date.parse("2026-11-30T12:00:00Z");
+    const fresh = "2026-11-30T11:59:00Z";
+    const labels = DesktopTray.trayUsageLabels(
+      {
+        codex: [
+          {
+            label: "Codex",
+            checkedAt: fresh,
+            windows: [],
+            creditBalance: { balance: "44000", checkedAt: "2026-11-30T11:45:00Z" },
+          },
+        ],
+        antigravity: [
+          {
+            label: "Antigravity",
+            checkedAt: fresh,
+            windows: [
+              {
+                id: "gemini-five-hour",
+                kind: "session",
+                label: "Gemini five-hour",
+                usedPercent: 80,
+                resetsAt: "2026-11-30T11:59:59Z",
+              },
+              { id: "gemini-weekly", kind: "weekly", label: "Gemini weekly", usedPercent: 25 },
+            ],
+          },
+        ],
+      },
+      now,
+    );
+    expect(labels).toEqual([
+      "Codex credits · Unavailable",
+      expect.stringContaining("Antigravity · Gemini weekly · 75% left"),
+    ]);
+  });
+
+  it("shows a zero balance and leaves an absent quota unavailable", () => {
+    const checkedAt = "2026-11-30T12:00:00Z";
+    expect(
+      DesktopTray.trayUsageLabels(
+        {
+          codex: [
+            { label: "Codex", checkedAt, windows: [], creditBalance: { balance: "0", checkedAt } },
+          ],
+          antigravity: [],
+        },
+        Date.parse(checkedAt),
+      ),
+    ).toEqual([expect.stringContaining("Codex credits · 0 (checked"), "Antigravity · Unavailable"]);
+  });
+});
+
 /** How the fake session bus answers one host check. */
 type BusReply = "present" | "absent" | "slow" | "error" | Promise<unknown>;
 

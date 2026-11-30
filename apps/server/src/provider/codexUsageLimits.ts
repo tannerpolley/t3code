@@ -1,11 +1,13 @@
-import type {
-  ProviderUsageLimitsUpdate,
-  ServerProviderResetCredits,
-  ServerProviderUsageLimits,
-  ServerProviderUsageWindow,
+import {
+  ServerProviderCreditBalance,
+  type ProviderUsageLimitsUpdate,
+  type ServerProviderResetCredits,
+  type ServerProviderUsageLimits,
+  type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type * as CodexErrors from "effect-codex-app-server/errors";
 
 import { clampPercent, makeUsageLimits } from "@t3tools/provider-core/server/usageLimits";
@@ -22,6 +24,10 @@ export interface CodexRateLimitSnapshot {
   readonly rateLimitReachedType?: string | null;
   readonly primary?: CodexRateLimitWindow | null;
   readonly secondary?: CodexRateLimitWindow | null;
+  readonly credits?: {
+    readonly balance?: string | null;
+    readonly unlimited: boolean;
+  } | null;
   readonly individualLimit?: {
     readonly remainingPercent: number;
     readonly resetsAt: number;
@@ -40,6 +46,7 @@ export interface CodexResetCreditsSummary {
 const SESSION_MINS = 5 * 60;
 const WEEK_MINS = 7 * 24 * 60;
 const MONTH_MINS = 30 * 24 * 60;
+const isCreditBalance = Schema.is(ServerProviderCreditBalance);
 
 function isoFromEpochSeconds(value: number | null | undefined): string | undefined {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
@@ -127,13 +134,20 @@ export function codexRateLimitsToLimits(input: {
   readonly checkedAt: string;
 }): ServerProviderUsageLimits {
   const resetCredits = codexResetCreditsToContract(input.resetCredits);
-  const windows = codexRateLimitsToWindows(input.rateLimitsByLimitId?.codex ?? input.snapshot);
+  const snapshot = input.rateLimitsByLimitId?.codex ?? input.snapshot;
+  const windows = codexRateLimitsToWindows(snapshot);
+  const credits = !snapshot.limitId || snapshot.limitId === "codex" ? snapshot.credits : null;
+  const creditBalance = {
+    balance: credits?.unlimited ? "unlimited" : credits?.balance?.trim(),
+    checkedAt: input.checkedAt,
+  };
   return {
     ...makeUsageLimits({
       checkedAt: input.checkedAt,
       windows,
     }),
     ...(resetCredits ? { resetCredits } : {}),
+    ...(isCreditBalance(creditBalance) ? { creditBalance } : {}),
   };
 }
 
