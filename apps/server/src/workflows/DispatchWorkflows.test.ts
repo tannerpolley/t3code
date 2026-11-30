@@ -39,6 +39,7 @@ async function loadWorkflows() {
     (_issue: unknown, _state: string, _options?: unknown) => Effect.Effect<void, string>
   >(() => Effect.void);
   const projectBoard = vi.fn<() => Effect.Effect<ProjectBoardResult, Error>>();
+  const hasCoordinator = vi.fn((_project: string): Effect.Effect<boolean> => Effect.succeed(false));
   const ask = vi.fn(() => Effect.void);
   const start = vi.fn(() => Effect.succeed({ runId: "started" }));
   const recorded = new Map<string, unknown>();
@@ -57,7 +58,7 @@ async function loadWorkflows() {
           Effect.catch((reason) => Effect.succeed({ outcome: "failed", reason: String(reason) })),
         ),
     }),
-    issues: { projectBoard, setState, read: () => Effect.succeed(detail) },
+    issues: { hasCoordinator, projectBoard, setState, read: () => Effect.succeed(detail) },
     pullRequests: { opened: vi.fn(), wait: () => Effect.succeedSome({ state: "merged" }) },
     agent: () => Effect.succeed({ value: { approved: true, finding: "" } }),
     ask,
@@ -77,7 +78,7 @@ async function loadWorkflows() {
   ];
   for (const file of files) await import(NodeURL.fileURLToPath(new URL(file, import.meta.url)));
   const run = (name: string, payload: unknown) => definitions.get(name)!(payload, { id: "run" });
-  return { run, ask, start, setState, projectBoard, recorded };
+  return { run, ask, start, setState, projectBoard, hasCoordinator, recorded };
 }
 
 it.effect("admits repo Todo issues when Projects permission is missing", () =>
@@ -95,6 +96,35 @@ it.effect("admits repo Todo issues when Projects permission is missing", () =>
         failures: [],
         selected: ["started"],
       });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  }),
+);
+
+it.effect("keeps the poll and worker out of a project with a coordinator", () =>
+  Effect.gen(function* () {
+    try {
+      const { run, start, setState, projectBoard, hasCoordinator, recorded } =
+        yield* Effect.promise(loadWorkflows);
+      hasCoordinator.mockReturnValue(Effect.succeed(true));
+      recorded.set("repository", {
+        repository: "acme/repo",
+        base: "main",
+        number: "42",
+        baseHead: "base",
+      });
+
+      expect(yield* run("issue-pipeline-poll", {})).toEqual({ failures: [], selected: [] });
+      const skipReason = yield* run("issue-pipeline", { project, url }).pipe(
+        Effect.match({ onFailure: (reason) => reason, onSuccess: () => null }),
+      );
+      expect(skipReason).toBe("Issue is no longer eligible");
+      expect(hasCoordinator.mock.calls).toEqual([[project], [project]]);
+      expect(start).not.toHaveBeenCalled();
+      expect(projectBoard).not.toHaveBeenCalled();
+      expect(setState).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
