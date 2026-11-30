@@ -68,6 +68,11 @@ const layerElectronTheme = Layer.succeed(ElectronTheme.ElectronTheme, {
   onUpdated: () => Effect.void,
 });
 
+const layerLinuxEnvironment = Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
+  platform: "linux",
+  appImagePath: Option.none(),
+} as DesktopEnvironment.DesktopEnvironment["Service"]);
+
 function layerElectronWindow(destroyAll: Effect.Effect<void> = Effect.void) {
   return Layer.succeed(ElectronWindow.ElectronWindow, {
     create: () => Effect.die("unexpected window creation"),
@@ -110,6 +115,75 @@ function layerDesktopWindow(
 }
 
 describe("DesktopLifecycle", () => {
+  it.effect.each([false, true])(
+    "quits after the last window only without a tray (active=%s)",
+    (trayActive) => {
+      const listeners = new Map<string, (...args: readonly unknown[]) => void>();
+      let quitCount = 0;
+      const layer = Layer.mergeAll(
+        DesktopLifecycle.layer,
+        DesktopState.layer,
+        DesktopShutdown.layer,
+        layerElectronApp(
+          listeners,
+          Effect.sync(() => {
+            quitCount += 1;
+          }),
+        ),
+        layerElectronTheme,
+        layerElectronWindow(),
+        layerDesktopWindow(),
+        layerLinuxEnvironment,
+      );
+
+      return Effect.gen(function* () {
+        const lifecycle = yield* DesktopLifecycle.DesktopLifecycle;
+        const state = yield* DesktopState.DesktopState;
+        yield* Ref.set(state.trayActive, trayActive);
+        yield* lifecycle.register;
+        listeners.get("window-all-closed")?.();
+        assert.equal(quitCount, trayActive ? 0 : 1);
+      }).pipe(Effect.provide(layer), Effect.scoped);
+    },
+  );
+
+  it.effect("honors the Linux updater's SIGTERM with an active tray", () =>
+    Effect.gen(function* () {
+      const quit = yield* Deferred.make<void>();
+      const layer = Layer.mergeAll(
+        DesktopLifecycle.layer,
+        DesktopState.layer,
+        DesktopShutdown.layer,
+        layerElectronApp(new Map(), Deferred.succeed(quit, undefined).pipe(Effect.asVoid)),
+        layerElectronTheme,
+        layerElectronWindow(),
+        layerDesktopWindow(),
+        layerLinuxEnvironment,
+      );
+
+      yield* Effect.gen(function* () {
+        const lifecycle = yield* DesktopLifecycle.DesktopLifecycle;
+        const shutdown = yield* DesktopShutdown.DesktopShutdown;
+        const state = yield* DesktopState.DesktopState;
+        yield* Ref.set(state.trayActive, true);
+        const existing = process.listeners("SIGTERM");
+        yield* lifecycle.register;
+
+        const onSignal = process
+          .listeners("SIGTERM")
+          .find((listener) => !existing.includes(listener));
+        assert.isDefined(onSignal);
+        onSignal?.("SIGTERM");
+
+        yield* shutdown.awaitRequest;
+        assert.isTrue(yield* Ref.get(state.quitting));
+        assert.isFalse(yield* Deferred.isDone(quit));
+        yield* shutdown.markComplete;
+        yield* Deferred.await(quit);
+      }).pipe(Effect.provide(layer), Effect.scoped);
+    }),
+  );
+
   it.effect.each(["darwin", "win32", "linux"] satisfies ReadonlyArray<NodeJS.Platform>)(
     "lets the updater's quit event proceed on %s",
     (platform) => {
