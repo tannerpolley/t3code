@@ -13120,6 +13120,7 @@
   "245222553e2ed1f1": "Modell für {role} ({level})",
   "b1cb968ad6f1b560": "Denkaufwand für {role} ({level})",
   "0906b18567a4850d": "Modellstandard",
+  "3ae5657b2b2e2f3a": "{count, plural, one {{count} aktiver Agent} other {{count} aktive Agenten}}",
   "7070d28e490778c2": "Abschnittsname",
   "e0d0ac58b0ddb151": "Abschnitt umbenennen",
   "c718322719497011": "Befehle",

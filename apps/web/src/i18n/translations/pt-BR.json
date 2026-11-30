@@ -13120,6 +13120,7 @@
   "245222553e2ed1f1": "Modelo de {role} ({level})",
   "b1cb968ad6f1b560": "Esforço de raciocínio de {role} ({level})",
   "0906b18567a4850d": "Padrão do modelo",
+  "3ae5657b2b2e2f3a": "{count, plural, =1 {{count} agente em execução} other {{count} agentes em execução}}",
   "7070d28e490778c2": "Nome da seção",
   "e0d0ac58b0ddb151": "Renomear seção",
   "c718322719497011": "Comandos",

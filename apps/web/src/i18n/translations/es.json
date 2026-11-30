@@ -13115,6 +13115,7 @@
   "245222553e2ed1f1": "Modelo de {role} ({level})",
   "b1cb968ad6f1b560": "Esfuerzo de razonamiento de {role} ({level})",
   "0906b18567a4850d": "Predeterminado del modelo",
+  "3ae5657b2b2e2f3a": "{count, plural, one {{count} agente en ejecución} other {{count} agentes en ejecución}}",
   "7070d28e490778c2": "Nombre de la sección",
   "e0d0ac58b0ddb151": "Cambiar el nombre de la sección",
   "c718322719497011": "Comandos",

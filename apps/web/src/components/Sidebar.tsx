@@ -288,6 +288,7 @@ import {
   SidebarProjectSectionHeader,
   SidebarProjectSectionNameDialog,
   SidebarAgentSectionHeader,
+  SidebarRunningTotal,
 } from "../dispatch/components/sidebar/SidebarProjectSections";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
@@ -4601,6 +4602,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           </SidebarGroup>
         ) : null}
       </SidebarContent>
+      {dispatchEnabled ? <SidebarRunningTotal threads={listedThreads} /> : null}
       <SidebarChromeFooter />
     </SidebarFolderDrop>
   );

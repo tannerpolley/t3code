@@ -13127,6 +13127,7 @@
   "245222553e2ed1f1": "Modell för {role} ({level})",
   "b1cb968ad6f1b560": "Resonemangsnivå för {role} ({level})",
   "0906b18567a4850d": "Modellens standard",
+  "3ae5657b2b2e2f3a": "{count, plural, one {{count} agent körs} other {{count} agenter körs}}",
   "7070d28e490778c2": "Sektionsnamn",
   "e0d0ac58b0ddb151": "Byt namn på sektionen",
   "c718322719497011": "Kommandon",

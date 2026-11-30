@@ -13120,6 +13120,7 @@
   "245222553e2ed1f1": "Modèle pour {role} ({level})",
   "b1cb968ad6f1b560": "Effort de raisonnement pour {role} ({level})",
   "0906b18567a4850d": "Valeur par défaut du modèle",
+  "3ae5657b2b2e2f3a": "{count, plural, one {{count} agent en cours d’exécution} other {{count} agents en cours d’exécution}}",
   "7070d28e490778c2": "Nom de la section",
   "e0d0ac58b0ddb151": "Renommer la section",
   "c718322719497011": "Commandes",
