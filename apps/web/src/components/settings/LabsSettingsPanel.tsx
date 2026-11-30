@@ -74,7 +74,7 @@ function DispatchRow() {
           settingKeys={["dispatchEnabled"]}
           checked={settings.dispatchEnabled}
           onCheckedChange={(checked) => updateSettings({ dispatchEnabled: Boolean(checked) })}
-          aria-label="Dispatch"
+          aria-label={gt("Dispatch")}
         />
       }
     />

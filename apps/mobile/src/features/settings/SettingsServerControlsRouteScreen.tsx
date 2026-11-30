@@ -327,7 +327,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                 {!projectSelected ? (
                   <SettingsSection footer={managed("dispatchEnabled")}>
                     <SettingsSwitchRow
-                      label="Dispatch"
+                      label={gt("Dispatch")}
                       subtitle={gt(
                         "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
                       )}
