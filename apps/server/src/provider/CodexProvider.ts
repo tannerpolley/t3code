@@ -345,16 +345,76 @@ export function mapCodexModelCapabilities(
   });
 }
 
-function parseCodexModelListResponse(
-  response: CodexSchema.V2ModelListResponse,
+const decodeCodexContextWindows = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      models: Schema.Array(
+        Schema.Struct({
+          slug: Schema.String,
+          context_window: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+          max_context_window: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+        }),
+      ),
+    }),
+  ),
+);
+
+function formatCodexContextWindow(tokens: number): string {
+  return tokens >= 1_000 ? `${tokens / 1_000}k` : String(tokens);
+}
+
+export function mapCodexModelList(
+  models: CodexSchema.V2ModelListResponse["data"],
+  cacheText: string | undefined,
 ): ReadonlyArray<ServerProviderModel> {
-  return response.data.map((model) => ({
-    slug: model.model,
-    name: formatCodexModelName(model.displayName),
-    isCustom: false,
-    ...(model.isDefault ? { isDefault: true } : {}),
-    capabilities: mapCodexModelCapabilities(model),
-  }));
+  // model/list supplies availability and picker metadata, but omits the catalog's window sizes.
+  const cachedModels = Option.getOrUndefined(decodeCodexContextWindows(cacheText))?.models ?? [];
+  const bySlug = new Map(cachedModels.map((model) => [model.slug, model]));
+  return models.map((model) => {
+    const windows = bySlug.get(model.model) ?? bySlug.get(codexModelFamily(model.model));
+    const standard = windows?.context_window ?? 0;
+    const maximum = windows?.max_context_window ?? 0;
+    let capabilities = mapCodexModelCapabilities(model);
+    if (
+      Number.isSafeInteger(standard) &&
+      Number.isSafeInteger(maximum) &&
+      standard > 0 &&
+      maximum > standard
+    ) {
+      const steps = [400_000, 600_000, 750_000].filter(
+        (tokens) => tokens > standard && tokens < maximum,
+      );
+      capabilities = {
+        optionDescriptors: [
+          ...(capabilities.optionDescriptors ?? []),
+          {
+            id: "contextWindow",
+            label: "Context Window",
+            type: "select",
+            options: [
+              // Pickers can persist this when another trait changes, so default preserves Codex config.
+              {
+                id: "default",
+                label: `${formatCodexContextWindow(standard)} (default)`,
+                isDefault: true,
+              },
+              ...[...steps, maximum].map((tokens) => ({
+                id: String(tokens),
+                label: formatCodexContextWindow(tokens),
+              })),
+            ],
+          },
+        ],
+      };
+    }
+    return {
+      slug: model.model,
+      name: formatCodexModelName(model.displayName),
+      isCustom: false,
+      ...(model.isDefault ? { isDefault: true } : {}),
+      capabilities,
+    };
+  });
 }
 
 export function applyPreferredCodexDefaultModel(
@@ -477,7 +537,11 @@ function appendCustomCodexModels(
     models,
     customModels,
     fallback?.optionDescriptors
-      ? { optionDescriptors: fallback.optionDescriptors.filter(({ id }) => id !== "serviceTier") }
+      ? {
+          optionDescriptors: fallback.optionDescriptors.filter(
+            ({ id }) => id !== "serviceTier" && id !== "contextWindow",
+          ),
+        }
       : null,
   );
 }
@@ -521,7 +585,7 @@ function parseCodexSkillsListResponse(
 const requestAllCodexModels = Effect.fn("requestAllCodexModels")(function* (
   client: CodexClient.CodexAppServerClient["Service"],
 ) {
-  const models: ServerProviderModel[] = [];
+  const models: CodexSchema.V2ModelListResponse__Model[] = [];
   let cursor: string | null | undefined = undefined;
 
   do {
@@ -529,7 +593,7 @@ const requestAllCodexModels = Effect.fn("requestAllCodexModels")(function* (
       "model/list",
       cursor ? { cursor } : {},
     );
-    models.push(...parseCodexModelListResponse(response));
+    models.push(...response.data);
     cursor = response.nextCursor;
   } while (cursor);
 
@@ -540,15 +604,19 @@ const decodeCodexModelsCacheStamp = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ fetched_at: Schema.String })),
 );
 
+const readCodexModelsCache = Effect.fn("readCodexModelsCache")(function* (codexHome: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  return yield* fileSystem
+    .readFileString(path.join(codexHome, "models_cache.json"))
+    .pipe(Effect.orElseSucceed(() => undefined));
+});
+
 const readCodexModelsCacheFetchedAt = Effect.fn("readCodexModelsCacheFetchedAt")(function* (
   codexHome: string,
 ) {
-  const fileSystem = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const text = yield* fileSystem
-    .readFileString(path.join(codexHome, "models_cache.json"))
-    .pipe(Effect.option);
-  return Option.flatMap(text, decodeCodexModelsCacheStamp).pipe(
+  const text = yield* readCodexModelsCache(codexHome);
+  return decodeCodexModelsCacheStamp(text).pipe(
     Option.flatMap((stamp) => DateTime.make(stamp.fetched_at)),
     Option.match({ onNone: () => Number.NaN, onSome: DateTime.toEpochMillis }),
   );
@@ -771,17 +839,28 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
 
   // Optional discovery must finish before the outer timeout can discard the account result.
   const deadlineMs = spawnedAtMs + input.probeTimeoutMs - CODEX_DISCOVERY_MARGIN_MS;
+  const modelList =
+    accountResponse.account?.type === "chatgpt"
+      ? requestCodexChatGptModels({
+          client,
+          codexHome: initialize.codexHome,
+          spawnedAtMs,
+          deadlineMs,
+        })
+      : withCodexDiscoveryDeadline(requestAllCodexModels(client), deadlineMs);
   const [skillsResponse, models, { config, nativeUsage, rateLimits }] = yield* Effect.all(
     [
       withCodexDiscoveryDeadline(client.request("skills/list", { cwds: [input.cwd] }), deadlineMs),
-      accountResponse.account?.type === "chatgpt"
-        ? requestCodexChatGptModels({
-            client,
-            codexHome: initialize.codexHome,
-            spawnedAtMs,
-            deadlineMs,
-          })
-        : withCodexDiscoveryDeadline(requestAllCodexModels(client), deadlineMs),
+      modelList.pipe(
+        Effect.flatMap((models) =>
+          models === undefined
+            ? Effect.undefined
+            : withCodexDiscoveryDeadline(
+                readCodexModelsCache(initialize.codexHome),
+                deadlineMs,
+              ).pipe(Effect.map((cacheText) => mapCodexModelList(models, cacheText))),
+        ),
+      ),
       // The shared catalog must exclude config from the server's launch project.
       withCodexDiscoveryDeadline(
         client.request("config/read", { includeLayers: false }),

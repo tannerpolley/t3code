@@ -17,6 +17,7 @@ import {
   codexRoutesSpendNativeQuota,
   makeCodexSkillsProbe,
   mapCodexModelCapabilities,
+  mapCodexModelList,
 } from "./CodexProvider.ts";
 
 function makeFakeCodexAppServers() {
@@ -265,6 +266,53 @@ it("uses standard routing when the catalog has no default service tier", () => {
       currentValue: "default",
     },
   ]);
+});
+
+it("offers context windows only for listed models with room to expand", () => {
+  const model = {
+    defaultReasoningEffort: "medium",
+    description: "",
+    displayName: "GPT Test",
+    hidden: false,
+    isDefault: false,
+    supportedReasoningEfforts: [],
+  };
+  const slugs = ["openai.gpt-test", "gpt-fixed", "gpt-unknown"];
+  const models = mapCodexModelList(
+    slugs.map((slug) => ({ ...model, id: slug, model: slug })),
+    JSON.stringify({
+      models: [
+        { slug: "gpt-test", context_window: 500_000, max_context_window: 872_000 },
+        { slug: "gpt-fixed", context_window: 200_000, max_context_window: 200_000 },
+        { slug: "gpt-unlisted", context_window: 272_000, max_context_window: 872_000 },
+      ],
+    }),
+  );
+
+  assert.deepStrictEqual(
+    models.map(({ slug }) => slug),
+    slugs,
+  );
+  assert.deepStrictEqual(
+    models.map(({ capabilities }) =>
+      capabilities?.optionDescriptors?.find(({ id }) => id === "contextWindow"),
+    ),
+    [
+      {
+        id: "contextWindow",
+        label: "Context Window",
+        type: "select",
+        options: [
+          { id: "default", label: "500k (default)", isDefault: true },
+          { id: "600000", label: "600k" },
+          { id: "750000", label: "750k" },
+          { id: "872000", label: "872k" },
+        ],
+      },
+      undefined,
+      undefined,
+    ],
+  );
 });
 
 it("marks the most preferred available model as default", () => {

@@ -1748,7 +1748,7 @@ function codexThreadRuntimeParams(input: {
   readonly threadId: ThreadId | null;
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
   readonly stdioMcpServers?: ReadonlyArray<string>;
-  readonly modelSelection?: { readonly model: string };
+  readonly modelSelection?: ModelSelection;
   readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
 }): {
   readonly cwd?: string;
@@ -1756,6 +1756,8 @@ function codexThreadRuntimeParams(input: {
   readonly config: Readonly<Record<string, Schema.Json>>;
 } {
   const { mcpSession } = input;
+  const contextWindow = getModelSelectionStringOptionValue(input.modelSelection, "contextWindow");
+  const contextWindowTokens = Number(contextWindow);
   const leafWorker =
     delegatedLeafSkill(input.delegatedRole) !== undefined || mcpSession?.leafWorker === true;
   const t3Server =
@@ -1771,6 +1773,9 @@ function codexThreadRuntimeParams(input: {
     ...(input.modelSelection === undefined ? {} : { model: input.modelSelection.model }),
     config: {
       ...CODEX_THREAD_CONFIG,
+      ...(Number.isSafeInteger(contextWindowTokens) && contextWindowTokens > 0
+        ? { model_context_window: contextWindowTokens }
+        : {}),
       ...(leafWorker ? CODEX_LEAF_CONFIG : {}),
       // One app-server serves many threads, so the id goes in per-thread shell config, not its env.
       ...(input.threadId === null
