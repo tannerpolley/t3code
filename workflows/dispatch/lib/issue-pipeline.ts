@@ -17,7 +17,9 @@ export const issueNumber = (url: string, repository: string) => {
 };
 
 export const hasHold = (labels: ReadonlyArray<{ readonly name: string }>) =>
-  labels.some(({ name }) => ["needs you", "needs orchestrator"].includes(name.toLowerCase()));
+  labels.some(({ name }) =>
+    ["needs you", "needs coordinator", "needs orchestrator"].includes(name.toLowerCase()),
+  );
 
 export const eligible = (
   status: string | undefined,
