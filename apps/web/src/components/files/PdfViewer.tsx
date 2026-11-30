@@ -9,7 +9,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
+import { PasswordResponses, TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
 import { msg, useGT } from "gt-react";
 import { m } from "~/i18n/messages";
 import {
@@ -24,7 +24,13 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { observeResize } from "~/lib/observeResize";
-import { FileSurfaceAction, FileSurfaceFailure, FileSurfaceLoading } from "./fileSurfaceChrome";
+import {
+  FileSurfaceAction,
+  FileSurfaceFailure,
+  FileSurfaceLoading,
+  selectRenderedContentOnSelectAll,
+} from "./fileSurfaceChrome";
+import { FilePasswordPrompt } from "./FilePasswordPrompt";
 import { readBoundedDocument } from "./readBoundedDocument";
 import { previewErrorText } from "./previewFailureMessages";
 import { openPdf } from "./pdfDocument";
@@ -267,6 +273,8 @@ export default function PdfViewer(props: {
   const [bookmarksOpen, setBookmarksOpen] = useState(true);
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
+  const [incorrectPassword, setIncorrectPassword] = useState<boolean | null>(null);
+  const submitPassword = useRef<((password: string) => void) | null>(null);
   const [revision, setRevision] = useState(0);
   const [ratios, setRatios] = useState<readonly number[]>([]);
   const [zoom, setZoom] = useState(initialView.zoom);
@@ -287,11 +295,13 @@ export default function PdfViewer(props: {
     const controller = new AbortController();
     let disposed = false;
     let task: ReturnType<typeof openPdf> | undefined;
-    const timeout = setTimeout(() => {
-      setError(m(msg("This PDF took too long to load. Try again.")));
-      controller.abort();
-      void task?.destroy();
-    }, 30_000);
+    const startTimeout = () =>
+      setTimeout(() => {
+        setError(m(msg("This PDF took too long to load. Try again.")));
+        controller.abort();
+        void task?.destroy();
+      }, 30_000);
+    let timeout = startTimeout();
     void readBoundedDocument(
       props.src,
       controller.signal,
@@ -301,6 +311,16 @@ export default function PdfViewer(props: {
       .then(async (bytes) => {
         controller.signal.throwIfAborted();
         task = openPdf(bytes);
+        task.onPassword = (updatePassword: (password: string) => void, reason: number) => {
+          if (controller.signal.aborted) return;
+          clearTimeout(timeout);
+          submitPassword.current = (password) => {
+            submitPassword.current = null;
+            timeout = startTimeout();
+            updatePassword(password);
+          };
+          setIncorrectPassword(reason === PasswordResponses.INCORRECT_PASSWORD);
+        };
         const document = await task.promise;
         if (document.numPages > MAX_PAGES)
           throw new Error(
@@ -340,6 +360,7 @@ export default function PdfViewer(props: {
       .finally(() => clearTimeout(timeout));
     return () => {
       disposed = true;
+      submitPassword.current = null;
       controller.abort();
       clearTimeout(timeout);
       void task?.destroy();
@@ -664,7 +685,9 @@ export default function PdfViewer(props: {
               event.preventDefault();
               event.stopPropagation();
               find.current?.focus();
+              return;
             }
+            selectRenderedContentOnSelectAll(event);
           }}
         >
           {error ? (
@@ -674,6 +697,14 @@ export default function PdfViewer(props: {
                 setError(null);
                 setPdf(null);
                 setRevision((value) => value + 1);
+              }}
+            />
+          ) : incorrectPassword !== null ? (
+            <FilePasswordPrompt
+              incorrect={incorrectPassword}
+              onSubmit={(password) => {
+                setIncorrectPassword(null);
+                submitPassword.current?.(password);
               }}
             />
           ) : !pdf ? (

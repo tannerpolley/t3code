@@ -1,33 +1,20 @@
-import { isDispatchEnabled } from "@t3tools/contracts";
-import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
-import Svg, { Circle, Path } from "react-native-svg";
-import { IconButton } from "../../components/ui/IconButton";
-import {
-  formatSidebarAgentStates,
-  sidebarRoleSectionLabels,
-  sidebarAgentsSectionLabel,
-} from "@t3tools/client-runtime/state/sidebar-families";
-import { useViewability } from "@legendapp/list/react-native";
 import {
   canStartFresh,
   effortBarHeights,
   sidebarCodexDefaultSpeed,
   sidebarRoleLabels,
   sidebarRowModel,
-  shouldRecedeSidebarThread,
   threadLifeRing,
 } from "@t3tools/client-runtime/sidebar-row-model";
+import { isDelegationModelRole, isDispatchEnabled, isProviderDriverKind } from "@t3tools/contracts";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
-import { isDelegationModelRole, isProviderDriverKind } from "@t3tools/contracts";
-import { ThreadRowSpinner } from "../../dispatch/features/threads/ThreadRowSpinner";
-import { useAppActive } from "../../lib/appState";
-import { useIsFocused } from "@react-navigation/native";
-import { AsyncResult } from "effect/reactivity";
+import { orchestrationEnvironment } from "../../state/orchestration";
+import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
+import Svg, { Circle, Path } from "react-native-svg";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
 import {
-  THREAD_LIST_V2_MONO_FONT as MONO_FONT,
   THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME,
   THREAD_LIST_V2_ROW_DIVIDERS,
   selectedThreadRowColors,
@@ -38,8 +25,6 @@ import { RowPressable } from "../../components/ui/RowPressable";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { threadArrangementOpenAtom } from "../../state/thread-order";
-import { orchestrationEnvironment } from "../../state/orchestration";
-import { serverEnvironment } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
@@ -53,20 +38,31 @@ import {
   formatWorkingDurationLabel,
   resolveThreadWorkingStartedAt,
 } from "@t3tools/client-runtime/state/models";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type EnvironmentMachineKind,
-} from "@t3tools/contracts";
+import { type EnvironmentId, type EnvironmentMachineKind } from "@t3tools/contracts";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
-import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
+import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages } from "gt-react-native";
-import { memo, useCallback, useContext, useMemo, useState, type ComponentProps } from "react";
-import { Platform, Pressable, Text as RNText, useWindowDimensions, View } from "react-native";
+import {
+  memo,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
+import {
+  Platform,
+  Pressable,
+  Text as RNText,
+  useWindowDimensions,
+  View,
+  type TextLayoutEvent,
+} from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 
 import type { ThreadListProvider } from "../../state/thread-list-environments";
@@ -75,14 +71,16 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
-import { projectIconColorClassNames } from "../../lib/projectIcon";
-import { ProviderInstanceIcon, providerInstanceNameLabel } from "../../components/ProviderIcon";
+import {
+  ProviderIcon,
+  ProviderInstanceIcon,
+  providerInstanceNameLabel,
+} from "../../components/ProviderIcon";
 import { useNowAfter } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { copyThreadReference } from "../../lib/copyThreadReference";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
-import { useEnvironmentScope, useEnvironmentScopeDenied } from "../../state/session";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import {
   pendingDraftBranchNeedsRefs,
@@ -100,14 +98,16 @@ import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import { threadCanArchive } from "../home/threadArchive";
-import { useCanShareWithGuest } from "./useCanShareWithGuest";
+import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import {
-  THREAD_LIST_V2_SETTLED_PAGE_COUNT,
+  threadListV2ShowMoreAccessibilityLabel,
   resolveThreadListV2SnoozeGateExpiryMs,
   resolveThreadListV2SnoozeMenuSelection,
   resolveThreadListV2SnoozePresets,
   threadHasUnseenCompletion,
   resolveThreadListV2RowStatus,
+  resolveThreadListV2Status,
+  resolveThreadListV2ProviderStack,
   resolveThreadListV2SwipeActions,
   layoutThreadListV2RowMenuActions,
   threadListV2RowAccessibilityLabel,
@@ -117,61 +117,95 @@ import {
   type ThreadListV2ProjectSectionItem,
 } from "./threadListV2";
 import { QueuedMessageIcon } from "./queued-message-icon";
+import { shouldRecedeThreadRow } from "./thread-row-emphasis";
 import { ThreadSearchMatchExcerpt } from "./thread-search-match";
+import {
+  ThreadHostPressureIcon,
+  showThreadHostPressureNote,
+  useThreadHostPressureNote,
+} from "./ThreadHostPressureIcon";
 import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
+import {
+  resolveSidebarRowLines,
+  type SidebarRowLayout,
+  type SidebarRowToken,
+} from "@t3tools/client-runtime/thread-row-layout";
 
 interface StatusLabel {
   // Null when the icon and timer carry the status on their own.
   readonly label: string | null;
   readonly icon: AppSymbolName;
+  readonly className: string;
   readonly iconTintClassName: string;
 }
-export const THREAD_ROW_VIEWABILITY = { itemVisiblePercentThreshold: 1 };
-
-const WORKING_STATUS_TINT = "accent-adaptive-sky-600-400";
-
 const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListV2Status, StatusLabel>> = {
+  connecting: {
+    label: msg("Connecting", { $context: "connection status" }),
+    icon: "wifi.slash",
+    className: "text-foreground-muted",
+    iconTintClassName: "accent-foreground-muted",
+  },
+  reconnecting: {
+    label: msg("Reconnecting", { $context: "connection status" }),
+    icon: "wifi.slash",
+    className: "text-foreground-muted",
+    iconTintClassName: "accent-foreground-muted",
+  },
+  offline: {
+    label: msg("Offline", { $context: "connection status" }),
+    icon: "wifi.slash",
+    className: "text-foreground-muted",
+    iconTintClassName: "accent-foreground-muted",
+  },
   approval: {
     label: msg("Approval", { $context: "thread status, waiting for approval" }),
     icon: "exclamationmark.shield",
+    className: "text-warning-foreground",
     iconTintClassName: "accent-warning-foreground",
   },
   input: {
     label: msg("Input", { $context: "thread status, waiting for user input" }),
     icon: "questionmark.bubble",
+    className: "text-adaptive-indigo-600-300",
     iconTintClassName: "accent-adaptive-indigo-600-300",
   },
   request: {
     label: msg("Request", { $context: "thread status, a guest request is waiting" }),
     icon: "person.crop.circle",
+    className: "text-adaptive-fuchsia-600-300",
     iconTintClassName: "accent-adaptive-fuchsia-600-300",
   },
   working: {
     label: null,
     icon: "circle.dashed",
-    iconTintClassName: WORKING_STATUS_TINT,
+    className: "text-adaptive-sky-600-400",
+    iconTintClassName: "accent-adaptive-sky-600-400",
   },
   waiting: {
     label: null,
     icon: "circle.dashed.inset.filled",
+    className: "text-foreground-muted",
     iconTintClassName: "accent-foreground-muted",
   },
   failed: {
     label: msg("Failed", { $context: "thread status" }),
     icon: "exclamationmark.circle",
+    className: "text-danger-foreground",
     iconTintClassName: "accent-danger-foreground",
   },
   limited: {
     label: msg("Limited", { $context: "thread status, usage limit reached" }),
     icon: "exclamationmark.circle",
+    className: "text-warning-foreground",
     iconTintClassName: "accent-warning-foreground",
   },
 };
 const DONE_STATUS_LABEL: StatusLabel = {
   label: msg("Done", { $context: "thread status, turn finished" }),
   icon: "checkmark.circle",
+  className: "text-adaptive-emerald-700-300",
   iconTintClassName: "accent-adaptive-emerald-700-300",
 };
 
@@ -185,26 +219,130 @@ const TABULAR_DURATION_STYLE = {
 function ThreadListV2Duration(props: {
   readonly environmentId: EnvironmentId;
   readonly startedAt: string | null;
-  readonly completedAt: string | null;
+  readonly leadingSpace: boolean;
+  readonly completedAt?: string | null;
   readonly visible: boolean;
 }) {
   const messages = useMessages();
   const startedAtMs = Date.parse(props.startedAt ?? "");
   const nowMs = useVisibleSecondClock(
-    props.visible && props.completedAt === null && Number.isFinite(startedAtMs),
+    props.visible && props.completedAt == null && Number.isFinite(startedAtMs),
   );
-  if (!Number.isFinite(startedAtMs)) return null;
+  const endMs =
+    props.completedAt == null
+      ? toServerClock(props.environmentId, nowMs)
+      : Date.parse(props.completedAt);
+  if (!Number.isFinite(startedAtMs) || !Number.isFinite(endMs)) return null;
   return (
     <>
+      {props.leadingSpace ? " " : null}
       <RNText style={TABULAR_DURATION_STYLE}>
-        {formatWorkingDurationLabel(
-          (props.completedAt
-            ? Date.parse(props.completedAt)
-            : toServerClock(props.environmentId, nowMs)) - startedAtMs,
-          messages,
-        )}
+        {formatWorkingDurationLabel(endMs - startedAtMs, messages)}
       </RNText>
     </>
+  );
+}
+
+/** The status a row with `status` shows, or undefined when it shows none. */
+export function threadRowStatusLabel(
+  status: ThreadListV2Status,
+  options: { readonly goalActive: boolean; readonly unread: boolean },
+): StatusLabel | undefined {
+  const label = STATUS_LABEL_BY_STATUS[status];
+  if (label && status === "working" && options.goalActive) {
+    return { ...label, label: msg("Goal", { $context: "thread status, working toward a goal" }) };
+  }
+  return label ?? (options.unread ? DONE_STATUS_LABEL : undefined);
+}
+
+export type ThreadRowStatusValue =
+  | { readonly kind: "woke"; readonly onDismiss: () => void }
+  | {
+      readonly kind: "run";
+      readonly label: StatusLabel | undefined;
+      readonly working?: boolean;
+      readonly timerCompletedAt?: string | null;
+      /** When the timer after the label started, or null for no timer. */
+      readonly timerStartedAt: string | null;
+    };
+
+/** A thread row's run status, shared by the thread list and the Thread rows preview. */
+export function ThreadRowStatus(props: {
+  readonly environmentId: EnvironmentId;
+  readonly selected: boolean;
+  readonly value: ThreadRowStatusValue;
+  readonly visible?: boolean;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { selected, value } = props;
+  if (value.kind === "woke") {
+    return (
+      <Pressable
+        className="-m-2.5 flex-row items-center gap-1 p-2.5"
+        accessibilityRole="button"
+        accessibilityLabel={gt("Dismiss Woke notification")}
+        onPress={value.onDismiss}
+        onLongPress={() => undefined}
+        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+      >
+        <SymbolView
+          name="bell.badge"
+          size={13}
+          tintColorClassName={
+            selected ? selectedThreadRowColors.iconTintClassName : "accent-warning-foreground"
+          }
+          type="monochrome"
+          weight="semibold"
+        />
+        <Text
+          className={cn(
+            "text-xs font-t3-bold",
+            selected ? selectedThreadRowColors.foregroundClassName : "text-warning-foreground",
+          )}
+        >
+          {gt("Woke", { $context: "thread came back from snooze" })}
+        </Text>
+      </Pressable>
+    );
+  }
+  const { label } = value;
+  const tint = selected
+    ? selectedThreadRowColors.iconTintClassName
+    : (label?.iconTintClassName ?? "accent-foreground-muted");
+  return (
+    <View className="flex-row items-center gap-1">
+      {value.working ? (
+        <ThreadRowSpinner animate={props.visible ?? true} tint={tint} />
+      ) : label ? (
+        <SymbolView
+          name={label.icon}
+          size={13}
+          tintColorClassName={tint}
+          type="monochrome"
+          weight="semibold"
+        />
+      ) : null}
+      <Text
+        className={cn(
+          "text-xs font-t3-bold",
+          selected
+            ? selectedThreadRowColors.foregroundClassName
+            : (label?.className ?? "text-foreground-muted"),
+        )}
+      >
+        {label?.label == null ? null : m(label.label)}
+        {value.timerStartedAt === null ? null : (
+          <ThreadListV2Duration
+            environmentId={props.environmentId}
+            startedAt={value.timerStartedAt}
+            leadingSpace={label?.label != null}
+            visible={props.visible ?? true}
+            completedAt={value.timerCompletedAt ?? null}
+          />
+        )}
+      </Text>
+    </View>
   );
 }
 
@@ -256,27 +394,161 @@ const LEGACY_MENU_ACTIONS: MenuAction[] = [
   },
 ];
 
-const ThreadListV2SectionDivider = memo(function ThreadListV2SectionDivider(props: {
+function ThreadListV2Section(props: {
   readonly label: string;
   readonly pane?: "screen" | "sidebar";
+  readonly tone?: "default" | "snoozed";
+  readonly disclosure?: {
+    readonly expanded: boolean;
+    readonly disabled?: boolean;
+    readonly onToggle: () => void;
+    readonly accessibilityLabel: string;
+    readonly accessibilityHint: string;
+  };
 }) {
-  const sidebar = props.pane === "sidebar";
-  return (
-    <View className={cn("mb-1.5 mt-4 flex-row items-center gap-2.5", sidebar ? "px-3" : "px-5")}>
+  const snoozed = props.tone === "snoozed";
+  const sidebarPane = props.pane === "sidebar";
+  const className = cn(
+    "mb-1.5 mt-4 flex-row items-center gap-2.5",
+    props.pane === "sidebar" ? "px-3" : "px-5",
+  );
+  const content = (
+    <>
       <Text
         className={cn(
           "text-xs font-t3-medium",
-          sidebar ? "text-drawer-foreground-muted" : "text-foreground-tertiary",
+          sidebarPane
+            ? "text-drawer-foreground-muted"
+            : snoozed
+              ? "text-foreground-secondary"
+              : "text-foreground-tertiary",
         )}
       >
         {props.label}
       </Text>
-      <View className={cn("h-px flex-1", sidebar ? "bg-drawer-border" : "bg-border")} />
-    </View>
+      <View
+        className={cn(
+          "h-px flex-1",
+          snoozed ? "bg-primary/20" : sidebarPane ? "bg-drawer-border" : "bg-border",
+        )}
+      />
+      {props.disclosure ? (
+        <SymbolView
+          name="chevron.down"
+          size={10}
+          tintColorClassName={
+            sidebarPane
+              ? "accent-drawer-foreground-muted"
+              : snoozed
+                ? "accent-icon-muted"
+                : "accent-foreground-muted"
+          }
+          type="monochrome"
+          style={{ transform: [{ rotate: props.disclosure.expanded ? "180deg" : "0deg" }] }}
+        />
+      ) : null}
+    </>
   );
+
+  return props.disclosure ? (
+    <Pressable
+      accessibilityHint={props.disclosure.accessibilityHint}
+      accessibilityLabel={props.disclosure.accessibilityLabel}
+      accessibilityRole="button"
+      accessibilityState={{
+        disabled: props.disclosure.disabled,
+        expanded: props.disclosure.expanded,
+      }}
+      className={className}
+      disabled={props.disclosure.disabled}
+      onPress={props.disclosure.onToggle}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+    >
+      {content}
+    </Pressable>
+  ) : (
+    <View className={className}>{content}</View>
+  );
+}
+
+const ThreadListV2SectionDivider = memo(function ThreadListV2SectionDivider(props: {
+  readonly label: string;
+  readonly pane?: "screen" | "sidebar";
+}) {
+  return <ThreadListV2Section {...props} />;
 });
 
+type ThreadListV2ShelfHeaderProps = {
+  readonly count: number;
+  readonly disabled?: boolean;
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
+  readonly pane?: "screen" | "sidebar";
+};
+
 const TRIAGE_MENU_ACTION_IDS = new Set(["settle", "snooze", "unsettle", "unsnooze"]);
+
+const SHELF_COPY = {
+  working: {
+    label: msg("Working", { $context: "thread list section" }),
+    count: msg("{count, plural, one {{count} working thread} other {{count} working threads}}"),
+    collapse: msg("Collapses the working threads."),
+    expand: msg("Expands the working threads."),
+  },
+  snoozed: {
+    label: msg("Snoozed", { $context: "thread list section" }),
+    count: msg("{count, plural, one {{count} snoozed thread} other {{count} snoozed threads}}"),
+    collapse: msg("Collapses the snoozed threads."),
+    expand: msg("Expands the snoozed threads."),
+  },
+  settled: {
+    label: msg("Settled", { $context: "thread list section" }),
+    count: msg("{count, plural, one {{count} settled thread} other {{count} settled threads}}"),
+    collapse: msg("Collapses the settled threads."),
+    expand: msg("Expands the settled threads."),
+  },
+} as const;
+
+function ThreadListV2ShelfHeader(
+  props: ThreadListV2ShelfHeaderProps & { readonly kind: keyof typeof SHELF_COPY },
+) {
+  const gt = useGT();
+  const m = useMessages();
+  const copy = SHELF_COPY[props.kind];
+  const label = m(copy.label);
+  return (
+    <ThreadListV2Section
+      label={props.expanded ? label : gt("{label} ({count})", { label, count: props.count })}
+      pane={props.pane}
+      tone={props.kind === "snoozed" ? "snoozed" : "default"}
+      disclosure={{
+        expanded: props.expanded,
+        disabled: props.disabled,
+        onToggle: props.onToggle,
+        accessibilityLabel: m(copy.count, { count: props.count }),
+        accessibilityHint: m(props.expanded ? copy.collapse : copy.expand),
+      }}
+    />
+  );
+}
+
+export const ThreadListV2WorkingShelfHeader = memo(function ThreadListV2WorkingShelfHeader(
+  props: ThreadListV2ShelfHeaderProps,
+) {
+  return <ThreadListV2ShelfHeader {...props} kind="working" />;
+});
+
+export const ThreadListV2SnoozedShelfHeader = memo(function ThreadListV2SnoozedShelfHeader(
+  props: ThreadListV2ShelfHeaderProps,
+) {
+  return <ThreadListV2ShelfHeader {...props} kind="snoozed" />;
+});
+
+export const ThreadListV2SettledShelfHeader = memo(function ThreadListV2SettledShelfHeader(
+  props: ThreadListV2ShelfHeaderProps,
+) {
+  return <ThreadListV2ShelfHeader {...props} kind="settled" />;
+});
 
 export const ThreadListV2ShowMoreRow = memo(function ThreadListV2ShowMoreRow(props: {
   readonly pane?: "screen" | "sidebar";
@@ -286,6 +558,7 @@ export const ThreadListV2ShowMoreRow = memo(function ThreadListV2ShowMoreRow(pro
   readonly onPress: () => void;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const label =
     props.state === "loading"
       ? gt("Loading", { $context: "older threads are loading" })
@@ -300,12 +573,7 @@ export const ThreadListV2ShowMoreRow = memo(function ThreadListV2ShowMoreRow(pro
       accessibilityRole="button"
       accessibilityLabel={
         props.state === undefined
-          ? gt(
-              "{count, plural, one {Show {count} more settled threads} other {Show {count} more settled threads}}",
-              {
-                count: Math.min(props.hiddenCount, THREAD_LIST_V2_SETTLED_PAGE_COUNT),
-              },
-            )
+          ? threadListV2ShowMoreAccessibilityLabel(props.hiddenCount, messages)
           : label
       }
       disabled={props.state === "loading"}
@@ -532,12 +800,11 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
             {branch ? (
               <Text
                 className={cn(
-                  "text-xs",
+                  "font-mono text-xs",
                   selected
                     ? selectedThreadRowColors.mutedForegroundClassName
                     : rowAppearance.mutedForegroundClassName,
                 )}
-                style={{ fontFamily: MONO_FONT }}
               >
                 {branch}
               </Text>
@@ -634,9 +901,28 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   );
 });
 
+import {
+  formatSidebarAgentStates,
+  sidebarAgentsSectionLabel,
+  sidebarRoleSectionLabels,
+} from "@t3tools/client-runtime/state/sidebar-families";
+import { ThreadRowSpinner } from "../../dispatch/features/threads/ThreadRowSpinner";
+import { projectIconColorClassNames } from "../../lib/projectIcon";
+import { useViewability } from "@legendapp/list/react-native";
+import { useAppActive } from "../../lib/appState";
+import { useIsFocused } from "@react-navigation/native";
+
+import { AsyncResult } from "effect/reactivity";
+import { serverEnvironment } from "../../state/server";
+import { IconButton } from "../../components/ui/IconButton";
+
+const WORKING_STATUS_TINT = "accent-adaptive-sky-600-400";
+
 function sectionIndent(depth: number) {
   return Math.min(depth, 3) * 10;
 }
+
+export const THREAD_ROW_VIEWABILITY = { itemVisiblePercentThreshold: 1 };
 
 export function ThreadListV2ProjectSectionHeader({
   item,
@@ -760,6 +1046,14 @@ export function ThreadListV2ProjectFolderHeader({
   );
 }
 
+function useThreadListRowVisible(listVisible: boolean, sidebarPane: boolean) {
+  const [visible, setVisible] = useState(false);
+  useViewability(useCallback((token) => setVisible(token.isViewable), []));
+  const appActive = useAppActive();
+  const focused = useIsFocused();
+  return visible && listVisible && appActive && (focused || sidebarPane);
+}
+
 export function ThreadListV2AgentSectionHeader({
   item,
   onToggle,
@@ -773,11 +1067,7 @@ export function ThreadListV2AgentSectionHeader({
 }) {
   const m = useMessages();
   const { working, details } = formatSidebarAgentStates(item.counts, m);
-  const [visible, setVisible] = useState(false);
-  useViewability(useCallback((token) => setVisible(token.isViewable), []));
-  const appActive = useAppActive();
-  const focused = useIsFocused();
-  const animate = visible && listVisible && appActive && (focused || sidebarPane);
+  const animate = useThreadListRowVisible(listVisible, sidebarPane);
 
   return (
     <RowPressable
@@ -845,12 +1135,6 @@ function ThreadSpeedBolt(props: { ultrafast: boolean; color: string; surface: st
 
 export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly thread: EnvironmentThreadShell;
-  readonly agentCount: number;
-  readonly familyExpanded?: boolean | undefined;
-  readonly onToggleFamily: (key: string, expanded: boolean) => void;
-  readonly agentRow: boolean;
-  readonly depth?: number;
-  readonly listVisible: boolean;
   readonly variant: "card" | "slim";
   readonly hasQueuedMessages?: boolean;
   readonly snoozed?: boolean;
@@ -858,12 +1142,20 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly wokeAt: string | null;
   readonly snoozeWakeLabelText?: string;
   readonly timeLabel: string;
-  readonly snoozePresetMinute: string;
+  readonly snoozePresetMinute: string | undefined;
+  readonly resolvedSnoozePresets: ReadonlyArray<SnoozePreset> | undefined;
   readonly project: EnvironmentProject | null;
   readonly providers: ReadonlyArray<ThreadListProvider> | undefined;
   readonly providerInstance: ThreadRowProviderInstance | null;
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind;
+  readonly rowLayout: SidebarRowLayout;
+  readonly listVisible: boolean;
+  readonly agentCount: number;
+  readonly familyExpanded?: boolean | undefined;
+  readonly onToggleFamily?: ((key: string, expanded: boolean) => void) | undefined;
+  readonly agentRow?: boolean | undefined;
+  readonly depth?: number | undefined;
   readonly pane?: "screen" | "sidebar";
   readonly showTrailingDivider?: boolean;
   readonly selected?: boolean;
@@ -891,6 +1183,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly pinningSupported: boolean;
   readonly autoSettleOptOutSupported: boolean;
   readonly titleRegenerationSupported: boolean;
+  readonly canOperateThread: boolean;
+  readonly triageOnly: boolean;
+  readonly canShareWithGuest: boolean;
+  readonly canMoveThreads: boolean;
   readonly reorderSupported?: boolean;
   readonly onMoveThread?: (
     thread: EnvironmentThreadShell,
@@ -906,11 +1202,13 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly simultaneousSwipeGesture?: ComponentProps<typeof ThreadSwipeable>["simultaneousWith"];
 }) {
   const { width: windowWidth } = useWindowDimensions();
+  const metrics = useThreadRowMetrics();
   const gt = useGT();
   const m = useMessages();
   const {
     thread,
     variant,
+    rowLayout,
     onSelectThread,
     onOpenThreadPullRequests,
     onDeleteThread,
@@ -932,31 +1230,18 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const dormant = useSwipeRowDormant(props.activationKey);
 
   const selectThread = () => onSelectThread(thread);
-  const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
-  const provider = props.providers?.find((candidate) => candidate.instanceId === modelInstanceId);
-  const providerIconUrl = provider?.iconUrl;
-  const driver =
-    props.providerInstance?.driverKind ??
-    (isProviderDriverKind(modelInstanceId) ? modelInstanceId : null);
-  const codexDefaultSpeed = useAtomValue(
-    serverEnvironment.settingsValueAtom(thread.environmentId),
-    (settings) => sidebarCodexDefaultSpeed(settings, thread.modelSelection, driver),
-  );
-  const { modelParts, effort, speed } = sidebarRowModel(
-    thread.modelSelection,
-    provider?.models?.find((model) => model.slug === thread.modelSelection.model),
-    driver,
-    codexDefaultSpeed,
-  );
-  const speedLabel =
-    speed === "ultrafast" ? gt("Ultrafast mode on") : speed === "fast" ? gt("Fast mode on") : null;
-  const role = thread.delegatedRole;
-  const rowTitle =
-    props.agentRow || !isDelegationModelRole(role) ? thread.title : m(sidebarRoleLabels[role]);
-  const [visible, setVisible] = useState(false);
-  useViewability(useCallback((token) => setVisible(token.isViewable), []));
-  const appActive = useAppActive();
-  const focused = useIsFocused();
+  const { providerStack, providerIconUrl } = useMemo(() => {
+    const provider = props.providers?.find(
+      (candidate) =>
+        candidate.instanceId ===
+        (thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId),
+    );
+    return {
+      providerStack: resolveThreadListV2ProviderStack(thread, props.providers),
+      providerIconUrl: provider?.iconUrl,
+    };
+  }, [thread, props.providers]);
+
   const providerInstance = props.providerInstance;
   const providerNameLabel = providerInstance
     ? providerInstanceNameLabel({
@@ -966,12 +1251,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         showBadge: providerInstance.showBadge,
       })
     : null;
-  const dispatchEnabled = useAtomValue(
-    serverEnvironment.configValueAtom(thread.environmentId),
-    isDispatchEnabled,
-  );
-  const pullRequest = useThreadPr(thread);
-  const pr = dispatchEnabled ? pullRequest : null;
+  const pr = useThreadPr(thread);
   const prBadgeLabel = pr ? resolveThreadPrBadgeAction(pr, m).accessibilityLabel : null;
   const handleOpenPullRequests = useCallback(() => {
     if (pr) onOpenThreadPullRequests(thread, pr);
@@ -979,38 +1259,23 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
 
   const theme = useUniwindTheme();
   const sidebarPane = props.pane === "sidebar";
+  const rowVisible = useThreadListRowVisible(props.listVisible, sidebarPane);
   const selected = props.selected === true;
   const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected);
 
+  const rawStatus = resolveThreadListV2Status(thread);
   const status = resolveThreadListV2RowStatus(thread);
   const isUnread = status === "ready" && threadHasUnseenCompletion(thread);
-  const workingLabel = STATUS_LABEL_BY_STATUS[status];
   const showsWoke = status === "ready" && props.wokeAt !== null;
-  const statusEntry =
-    (status === "working" && workingLabel !== undefined && thread.goal?.status === "active"
-      ? {
-          ...workingLabel,
-          label: msg("Goal", { $context: "thread status, working toward a goal" }),
-        }
-      : workingLabel) ?? (isUnread ? DONE_STATUS_LABEL : undefined);
+  const statusEntry = threadRowStatusLabel(status, {
+    goalActive: thread.goal?.status === "active",
+    unread: isUnread,
+  });
   const statusLabel = statusEntry && {
     ...statusEntry,
     label: statusEntry.label === null ? null : m(statusEntry.label),
   };
-  const recede = shouldRecedeSidebarThread({
-    status,
-    isActive: selected,
-    isSelected: selected,
-    isUnread: threadHasUnseenCompletion(thread),
-    isWoke: props.wokeAt !== null,
-    isSubagent: props.agentRow || thread.lineage.relationshipToParent === "subagent",
-  });
-  const agentCountLabel =
-    props.agentCount > 0
-      ? gt("{count, plural, one {{count} agent} other {{count} agents}}", {
-          count: props.agentCount,
-        })
-      : null;
+  const recede = shouldRecedeThreadRow({ status, selected });
   const pendingSync = useAtomValue(
     threadEnvironment.pendingSyncAtom(thread.environmentId),
     (threads) => threads.has(thread.id),
@@ -1020,7 +1285,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const timeLabel = pendingSync ? gt("Waiting to sync") : props.timeLabel && m(props.timeLabel);
   const snoozeWakeLabelText =
     props.snoozeWakeLabelText === undefined ? undefined : m(props.snoozeWakeLabelText);
-  const rowAccessibilityLabel = threadListV2RowAccessibilityLabel(
+  const hostPressure = useThreadHostPressureNote(thread.environmentId, thread.id);
+  const baseAccessibilityLabel = threadListV2RowAccessibilityLabel(
     {
       title: thread.title,
       variant,
@@ -1040,6 +1306,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     },
     m,
   );
+  const rowAccessibilityLabel =
+    hostPressure === null
+      ? baseAccessibilityLabel
+      : `${baseAccessibilityLabel}, ${hostPressure.title}`;
 
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const markThreadUnread = useAtomCommand(threadEnvironment.markUnread, { reportFailure: false });
@@ -1055,44 +1325,16 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     () => [
       ...(prBadgeLabel ? [{ name: "openPullRequests", label: prBadgeLabel }] : []),
       ...(showsWoke ? [{ name: "dismissWoke", label: gt("Dismiss Woke notification") }] : []),
+      ...(hostPressure ? [{ name: "hostPressure", label: hostPressure.title }] : []),
     ],
-    [gt, prBadgeLabel, showsWoke],
+    [gt, hostPressure, prBadgeLabel, showsWoke],
   );
 
   const handleDelete = useCallback(() => onDeleteThread(thread), [onDeleteThread, thread]);
   const handleRename = useCallback(() => onRenameThread(thread), [onRenameThread, thread]);
-  const canOperateThread = useEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
-  // Until the host answers, only settle, snooze and their undo are offered: they can queue.
-  const triageOnly =
-    !useEnvironmentScopeDenied(thread.environmentId, AuthOrchestrationOperateScope) &&
-    !canOperateThread;
-  const canShareWithGuest = useCanShareWithGuest(thread.environmentId);
+  const { canOperateThread, triageOnly, canShareWithGuest } = props;
+  const canContinueElsewhere = props.canMoveThreads && threadCanStartHandoff(thread.handoff);
   const navigation = useNavigation();
-  const selectDetail = useSelectWorkspaceDetail();
-  const successorThreadId = thread.source.successorThreadId;
-  const threshold = useAtomValue(
-    serverEnvironment.threadRetirementThresholdAtom(thread.environmentId),
-  );
-  const canStartFreshHere =
-    threshold !== null &&
-    canOperateThread &&
-    !props.hasQueuedMessages &&
-    canStartFresh(thread.source);
-  const startFresh = useAtomCommand(orchestrationEnvironment.startFresh, { reportFailure: false });
-  const handleStartFresh = useCallback(async () => {
-    const result = await startFresh({
-      environmentId: thread.environmentId,
-      input: { threadId: thread.id },
-    });
-    if (result._tag === "Success") {
-      selectDetail({
-        name: "Thread",
-        params: { environmentId: thread.environmentId, threadId: result.value.successorThreadId },
-      });
-    } else if (!isAtomCommandInterrupted(result)) {
-      Dialog.alert(gt("Could not start fresh"));
-    }
-  }, [gt, selectDetail, startFresh, thread.environmentId, thread.id]);
   const handleRegenerateTitle = useCallback(
     () => onRegenerateThreadTitle(thread),
     [onRegenerateThreadTitle, thread],
@@ -1139,14 +1381,17 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     snoozable: canSnooze(thread, { now: snoozeGateNow }),
     snoozed: snoozedRow,
   });
-  const snoozePresets = resolveThreadListV2SnoozePresets(
-    {
-      secondary: swipeActions.secondary,
-      now: props.snoozePresetMinute || snoozeGateNow,
-      presets: props.snoozePresets,
-    },
-    m,
-  );
+  const snoozePresets =
+    swipeActions.secondary === "snooze" && props.snoozePresetMinute && props.resolvedSnoozePresets
+      ? props.resolvedSnoozePresets
+      : resolveThreadListV2SnoozePresets(
+          {
+            secondary: swipeActions.secondary,
+            now: props.snoozePresetMinute ?? snoozeGateNow,
+            presets: props.snoozePresets,
+          },
+          m,
+        );
   const snoozePresetActions = useMemo<MenuAction[]>(
     () => [
       ...snoozePresets.map((preset) => ({
@@ -1159,12 +1404,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     [gt, snoozePresets],
   );
   const reorderMenuItems = useMemo<MenuAction[]>(
-    () => [
-      ...(!props.agentRow && (props.pinningSupported || props.reorderSupported)
-        ? [{ id: "arrange", title: gt("Arrange threads…"), image: "line.3.horizontal" }]
-        : []),
-      ...(props.reorderSupported === true
+    () =>
+      props.reorderSupported === true
         ? [
+            { id: "arrange", title: gt("Arrange threads…"), image: "line.3.horizontal" },
             {
               id: "move-up",
               title: gt("Move up"),
@@ -1178,16 +1421,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
               attributes: { disabled: props.canMoveDown !== true },
             } satisfies MenuAction,
           ]
-        : []),
-    ],
-    [
-      gt,
-      props.agentRow,
-      props.canMoveDown,
-      props.canMoveUp,
-      props.pinningSupported,
-      props.reorderSupported,
-    ],
+        : [],
+    [gt, props.canMoveDown, props.canMoveUp, props.reorderSupported],
   );
   const pinMenuItems = useMemo<MenuAction[]>(
     () =>
@@ -1268,16 +1503,34 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       isRegeneratingTitle,
     ],
   );
+  const selectDetail = useSelectWorkspaceDetail();
+  const threshold = useAtomValue(
+    serverEnvironment.threadRetirementThresholdAtom(thread.environmentId),
+  );
+  const canStartFreshHere =
+    threshold !== null &&
+    canOperateThread &&
+    !props.hasQueuedMessages &&
+    canStartFresh(thread.source);
+  const startFresh = useAtomCommand(orchestrationEnvironment.startFresh, { reportFailure: false });
+  const handleStartFresh = useCallback(async () => {
+    const result = await startFresh({
+      environmentId: thread.environmentId,
+      input: { threadId: thread.id },
+    });
+    if (result._tag === "Success") {
+      selectDetail({
+        name: "Thread",
+        params: { environmentId: thread.environmentId, threadId: result.value.successorThreadId },
+      });
+    } else if (!isAtomCommandInterrupted(result)) {
+      Dialog.alert(gt("Could not start fresh"));
+    }
+  }, [gt, selectDetail, startFresh, thread.environmentId, thread.id]);
   const menuActions = useMemo<MenuAction[]>(() => {
     const nested = Platform.OS === "ios";
     const localized = (action: MenuAction): MenuAction => ({ ...action, title: m(action.title) });
     const direct: MenuAction[] = [
-      ...(successorThreadId === undefined
-        ? []
-        : [{ id: "open-successor", title: gt("Open successor"), image: "arrow.right.circle" }]),
-      ...(canStartFreshHere
-        ? [{ id: "start-fresh", title: gt("Start fresh"), image: "arrow.clockwise" }]
-        : []),
       ...(thread.branch
         ? [
             {
@@ -1291,6 +1544,20 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       { id: "copy-thread-id", title: gt("Copy thread ID"), image: "doc.on.doc" },
       ...(canShareWithGuest
         ? [{ id: "share-guest", title: gt("Share with guest"), image: "person.badge.plus" }]
+        : []),
+      ...(canStartFreshHere
+        ? [{ id: "start-fresh", title: gt("Start fresh"), image: "arrow.clockwise" }]
+        : []),
+      ...(canContinueElsewhere
+        ? [
+            {
+              id: "continue-elsewhere",
+              title: gt("Continue on another machine"),
+              image: "arrow.up.right",
+              // The server refuses a move while a turn runs.
+              attributes: { disabled: !threadCanArchive(thread.runtime) },
+            } satisfies MenuAction,
+          ]
         : []),
     ];
     if (snoozedRow) {
@@ -1373,6 +1640,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     autoSettleMenuItems,
     canShareWithGuest,
     canStartFreshHere,
+    canContinueElsewhere,
+    thread.runtime,
     canUnsettle,
     pinMenuItems,
     props.settlementSupported,
@@ -1382,19 +1651,13 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     gt,
     m,
     swipeActions.secondary,
-    successorThreadId,
     thread.branch,
     titleMenuItems,
   ]);
   const handleMenuAction = useCallback(
     ({ nativeEvent }: { readonly nativeEvent: { readonly event: string } }) => {
-      if (nativeEvent.event === "open-successor" && successorThreadId !== undefined)
-        selectDetail({
-          name: "Thread",
-          params: { environmentId: thread.environmentId, threadId: successorThreadId },
-        });
-      if (nativeEvent.event === "start-fresh" && canStartFreshHere) void handleStartFresh();
       if (nativeEvent.event === "new-thread-on-branch") onNewThreadOnBranch(thread);
+      if (nativeEvent.event === "start-fresh" && canStartFreshHere) void handleStartFresh();
       if (nativeEvent.event === "settle") handleSettle();
       if (nativeEvent.event === "unsettle") handleUnsettle();
       if (nativeEvent.event === "unsnooze") handleUnsnooze();
@@ -1435,6 +1698,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           threadId: thread.id,
         });
       }
+      if (nativeEvent.event === "continue-elsewhere") {
+        navigation.navigate("ThreadHandoff", {
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+        });
+      }
       if (nativeEvent.event === "delete") handleDelete();
       if (nativeEvent.event === "snooze:custom") {
         setCustomSnoozeOpen(true);
@@ -1456,15 +1725,13 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       }
     },
     [
+      canStartFreshHere,
+      handleStartFresh,
       gt,
       m,
       onNewThreadOnBranch,
       thread,
       navigation,
-      selectDetail,
-      successorThreadId,
-      canStartFreshHere,
-      handleStartFresh,
       handleArchive,
       handleDelete,
       handleRegenerateTitle,
@@ -1556,138 +1823,183 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       ? primaryAction.swipeHint
       : primaryAction.swipeSnoozeHint;
 
-  const rowVisible = visible && props.listVisible && appActive && (focused || sidebarPane);
-  const live = status === "working" || status === "waiting";
-  const completedAt = live ? null : (thread.latestRun?.completedAt ?? null);
-  const startedAt = live
-    ? resolveThreadWorkingStartedAt(thread)
-    : completedAt === null
-      ? null
-      : (thread.latestRun?.startedAt ?? null);
-  const muted = selected
-    ? selectedThreadRowColors.mutedForegroundClassName
-    : rowAppearance.mutedForegroundClassName;
-  const statusTint = selected
-    ? selectedThreadRowColors.iconTintClassName
-    : (statusLabel?.iconTintClassName ?? rowAppearance.mutedIconTintClassName);
-  const issue = dispatchEnabled ? thread.issues?.[0] : undefined;
-  const issueCount = thread.issues?.length ?? 0;
-
+  const dispatchEnabled = useAtomValue(
+    serverEnvironment.configValueAtom(thread.environmentId),
+    isDispatchEnabled,
+  );
+  const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
+  const provider = props.providers?.find((candidate) => candidate.instanceId === modelInstanceId);
+  const driver =
+    props.providerInstance?.driverKind ??
+    (isProviderDriverKind(modelInstanceId) ? modelInstanceId : null);
+  const defaultSpeed = useAtomValue(
+    serverEnvironment.settingsValueAtom(thread.environmentId),
+    (settings) => sidebarCodexDefaultSpeed(settings, thread.modelSelection, driver),
+  );
+  const { modelParts, effort, speed } = sidebarRowModel(
+    thread.modelSelection,
+    provider?.models?.find((model) => model.slug === thread.modelSelection.model),
+    driver,
+    defaultSpeed,
+  );
+  const role = thread.delegatedRole;
+  const rowTitle =
+    dispatchEnabled && !props.agentRow && isDelegationModelRole(role)
+      ? m(sidebarRoleLabels[role])
+      : thread.title;
   const lifeRing =
-    !dispatchEnabled || threshold === null ? null : threadLifeRing(thread.source, threshold);
+    dispatchEnabled && threshold !== null ? threadLifeRing(thread.source, threshold) : null;
   const lifeColor = lifeRing?.warning === true ? "#d97706" : "#787882";
-  const retiringLabel =
-    thread.source.retiringWorkerCount === undefined
-      ? null
-      : gt(
-          "{count, plural, one {Retiring · {count} agent running} other {Retiring · {count} agents running}}",
-          { count: thread.source.retiringWorkerCount ?? 0 },
-        );
-
-  const rowContent = (close: () => void) => (
-    <RowPressable
-      key={`${thread.environmentId}:${thread.id}`}
-      interactionClassName={rowAppearance.interactionClassName}
-      interactionOpacity={rowAppearance.interactionOpacity}
-      className={rowAppearance.className}
-      accessibilityHint={swipeAccessibilityHint}
-      accessibilityLabel={[rowAccessibilityLabel, agentCountLabel, retiringLabel, speedLabel]
-        .filter(Boolean)
-        .join(", ")}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      accessibilityActions={rowAccessibilityActions}
-      onAccessibilityAction={(event) => {
-        if (event.nativeEvent.actionName === "openPullRequests") handleOpenPullRequests();
-        if (event.nativeEvent.actionName === "dismissWoke") handleAcknowledgeWoke();
+  const agentCountLabel =
+    props.agentCount > 0
+      ? gt("{count, plural, one {# agent} other {# agents}}", { count: props.agentCount })
+      : null;
+  const familyToggle =
+    props.familyExpanded === undefined ? (
+      agentCountLabel ? (
+        <Text className="text-2xs text-foreground-muted">{agentCountLabel}</Text>
+      ) : null
+    ) : (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={agentCountLabel ?? undefined}
+        accessibilityState={{ expanded: props.familyExpanded }}
+        className="flex-row items-center gap-1"
+        onPress={(event) => {
+          event.stopPropagation();
+          props.onToggleFamily?.(
+            `${thread.environmentId}:${thread.id}`,
+            props.familyExpanded === true,
+          );
+        }}
+      >
+        <Text className="text-2xs text-foreground-muted">{agentCountLabel}</Text>
+        <SymbolView name={props.familyExpanded ? "chevron.down" : "chevron.right"} size={10} />
+      </Pressable>
+    );
+  const rowItemContent: ThreadRowItemContent = {
+    environmentId: thread.environmentId,
+    title: rowTitle,
+    titleClassName: cn(
+      "text-base",
+      !recede && "font-t3-medium",
+      selected ? selectedThreadRowColors.foregroundClassName : rowAppearance.foregroundClassName,
+      isRegeneratingTitle && "opacity-55",
+    ),
+    project: props.project,
+    branch: thread.branch,
+    issues: dispatchEnabled ? thread.issues : undefined,
+    pr,
+    pullRequestAction: prBadgeLabel
+      ? { label: prBadgeLabel, onPress: handleOpenPullRequests }
+      : null,
+    environmentLabel: props.environmentLabel,
+    environmentMachine: props.environmentMachine,
+    agents: providerInstance
+      ? {
+          instance: providerInstance,
+          iconUrl: providerIconUrl,
+          nameLabel: providerNameLabel,
+          earlier: providerStack.slice(0, -1),
+        }
+      : null,
+    subagents: thread.pendingBackgroundTasks.filter((task) => task.kind === "subagent").length,
+    timeLabel,
+    metrics,
+    tone: {
+      text: selected
+        ? selectedThreadRowColors.mutedForegroundClassName
+        : rowAppearance.tertiaryForegroundClassName,
+      icon: selected
+        ? selectedThreadRowColors.mutedIconTintClassName
+        : rowAppearance.tertiaryIconTintClassName,
+      mutedIcon: rowAppearance.mutedIconTintClassName,
+      time: selected
+        ? selectedThreadRowColors.foregroundClassName
+        : rowAppearance.tertiaryForegroundClassName,
+      providerSurfaceColor: rowAppearance.providerIconSurfaceColor,
+    },
+  };
+  const working = status === "working";
+  const waiting = status === "waiting";
+  const completedAt = working || waiting ? null : (thread.latestRun?.completedAt ?? null);
+  const startedAt = working
+    ? resolveThreadWorkingStartedAt(thread)
+    : waiting
+      ? (thread.latestRun?.completedAt ?? null)
+      : completedAt === null
+        ? null
+        : (thread.latestRun?.startedAt ?? null);
+  const runStatus = (
+    <ThreadRowStatus
+      environmentId={thread.environmentId}
+      selected={selected}
+      visible={rowVisible}
+      value={{
+        kind: "run",
+        label: statusEntry,
+        working,
+        timerStartedAt: startedAt,
+        timerCompletedAt: completedAt,
       }}
-      onPress={() => {
-        close();
-        selectThread();
-      }}
-      style={rowAppearance.style}
-    >
-      <View className="px-3">
-        <View
-          className="min-h-11 flex-row items-center gap-1"
-          style={{
-            opacity: recede || retiringLabel !== null ? 0.65 : 1,
-          }}
-        >
+    />
+  );
+  const showsError =
+    (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
+  const cardContent = (
+    <ThreadRowLines
+      content={rowItemContent}
+      layout={rowLayout}
+      error={
+        showsError
+          ? {
+              text: thread.runtime?.lastError ?? "",
+              className: selected
+                ? selectedThreadRowColors.mutedForegroundClassName
+                : status === "limited"
+                  ? "text-warning-foreground"
+                  : "text-danger-foreground",
+            }
+          : null
+      }
+      topTrailing={
+        <>
+          {familyToggle}
           {lifeRing ? (
             <View
-              className="shrink-0 flex-row items-center gap-0.5"
-              accessibilityLabel={gt(
-                "{count, plural, one {{count} compaction} other {{count} compactions}}",
-                { count: lifeRing.count },
-              )}
+              className="shrink-0 flex-row items-center gap-1"
+              accessibilityLabel={gt("{count, plural, one {# compaction} other {# compactions}}", {
+                count: lifeRing.count,
+              })}
             >
               <Svg width={12} height={12} viewBox="0 0 12 12">
+                <Circle cx={6} cy={6} r={4.5} fill="none" stroke={lifeColor} strokeOpacity={0.3} />
                 <Circle
                   cx={6}
                   cy={6}
                   r={4.5}
-                  stroke={lifeColor}
-                  strokeOpacity={0.3}
-                  strokeWidth={2}
                   fill="none"
-                />
-                <Circle
-                  cx={6}
-                  cy={6}
-                  r={4.5}
                   stroke={lifeColor}
-                  strokeWidth={2}
-                  fill="none"
                   strokeDasharray={2 * Math.PI * 4.5}
                   strokeDashoffset={2 * Math.PI * 4.5 * (1 - lifeRing.fill / 100)}
                   rotation={-90}
                   origin="6, 6"
                 />
               </Svg>
-              <Text className="text-2xs tabular-nums" style={{ color: lifeColor }}>
-                {lifeRing.count}
-              </Text>
+              {lifeRing.count > 0 ? (
+                <Text className="text-2xs" style={{ color: lifeColor }}>
+                  {lifeRing.count}
+                </Text>
+              ) : null}
             </View>
           ) : null}
-          {props.project ? (
-            <ProjectFavicon
-              environmentId={thread.environmentId}
-              faviconPath={props.project.faviconPath}
-              projectIcon={props.project.projectIcon}
-              size={15}
-              projectTitle={props.project.title}
-              workspaceRoot={props.project.workspaceRoot}
-            />
-          ) : null}
-          {driver ? (
-            <ProviderInstanceIcon
-              iconUrl={providerIconUrl}
-              provider={driver}
-              size={14}
-              displayName={
-                providerInstance?.displayName ?? thread.runtime?.providerName ?? modelInstanceId
-              }
-              accentColor={providerInstance?.accentColor}
-              showBadge={providerInstance?.showBadge ?? false}
-              surfaceColor={rowAppearance.providerIconSurfaceColor}
-            />
-          ) : (
-            <SymbolView
-              name="gearshape"
-              size={14}
-              tintColorClassName={rowAppearance.mutedIconTintClassName}
-            />
-          )}
-          <Text className={cn("max-w-16 shrink text-2xs", muted)} numberOfLines={1}>
-            {modelParts.name}
-          </Text>
-          {modelParts.version ? (
-            <Text className={cn("shrink-0 text-2xs tabular-nums", muted)} numberOfLines={1}>
-              {modelParts.version}
+          {dispatchEnabled ? (
+            <Text className="shrink text-2xs text-foreground-muted" numberOfLines={1}>
+              {modelParts.name}
+              {modelParts.version ? ` ${modelParts.version}` : ""}
             </Text>
           ) : null}
-          {effort ? (
+          {dispatchEnabled && effort ? (
             <View className="shrink-0 flex-row items-end gap-px" accessibilityLabel={effort.label}>
               {effortBarHeights(effort.count, 9).map((height, index) => (
                 <View
@@ -1705,157 +2017,192 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
               surface={rowAppearance.providerIconSurfaceColor}
             />
           ) : null}
-          <View className="min-w-0 flex-1 flex-row items-center gap-1">
-            <Text
-              className={cn(
-                "min-w-0 shrink text-sm font-t3-medium",
-                selected
-                  ? selectedThreadRowColors.foregroundClassName
-                  : rowAppearance.foregroundClassName,
-                isRegeneratingTitle && "opacity-55",
-              )}
-              numberOfLines={1}
-            >
-              {rowTitle}
-            </Text>
-            {pinnedRow ? (
-              <SymbolView
-                name="pin"
-                size={11}
-                tintColorClassName={rowAppearance.mutedIconTintClassName}
-              />
-            ) : null}
-          </View>
-          {retiringLabel === null ? null : (
-            <Text className={cn("max-w-28 shrink text-2xs", muted)} numberOfLines={1}>
-              {retiringLabel}
-            </Text>
-          )}
-          {props.familyExpanded === undefined ? (
-            agentCountLabel && (
-              <Text className={cn("shrink-0 text-2xs", muted)}>{agentCountLabel}</Text>
-            )
-          ) : (
-            <Pressable
-              className="min-h-11 shrink-0 flex-row items-center gap-1"
-              accessibilityRole="button"
-              accessibilityLabel={agentCountLabel ?? undefined}
-              accessibilityState={{ expanded: props.familyExpanded }}
-              onPress={(event) => {
-                event.stopPropagation();
-                props.onToggleFamily(
-                  `${thread.environmentId}:${thread.id}`,
-                  props.familyExpanded === true,
-                );
-              }}
-            >
-              <Text className={cn("text-2xs", muted)}>{agentCountLabel}</Text>
-              <SymbolView
-                name={props.familyExpanded ? "chevron.down" : "chevron.right"}
-                size={10}
-                tintColorClassName="foreground-muted"
-              />
-            </Pressable>
-          )}
           {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
-          {issue ? (
-            <View className="shrink-0 flex-row items-center gap-0.5">
-              <SymbolView
-                name="circle.dashed"
-                size={11}
-                tintColorClassName={rowAppearance.mutedIconTintClassName}
-              />
-              <Text className={cn("text-2xs tabular-nums", muted)}>
-                {issueCount > 1 ? issueCount : issue.displayKey.replace(/^#/, "")}
-              </Text>
-            </View>
-          ) : null}
-          {pr ? (
-            <Pressable
-              className="h-11 shrink-0 flex-row items-center gap-0.5"
-              accessibilityRole="button"
-              accessibilityLabel={prBadgeLabel ?? undefined}
-              onPress={handleOpenPullRequests}
-              onLongPress={() => undefined}
-            >
-              <SymbolView
-                name={
-                  pr.kind === "stack"
-                    ? PullRequestGlyph.stack
-                    : pr.state === null
-                      ? PullRequestGlyph.pullRequest
-                      : pullRequestStatus({ state: pr.state, isDraft: pr.isDraft }).icon
-                }
-                size={12}
-                tintColorClassName={rowAppearance.mutedIconTintClassName}
-              />
-              <Text className={cn("text-2xs tabular-nums", pr.textClassName)}>{pr.label}</Text>
-            </Pressable>
-          ) : null}
-          <Text className={cn("shrink-0 text-2xs tabular-nums", muted)} numberOfLines={1}>
-            {!pendingSync && snoozedRow && snoozeWakeLabelText !== undefined ? (
-              snoozeWakeLabelText
-            ) : !pendingSync && startedAt ? (
-              <ThreadListV2Duration
-                environmentId={thread.environmentId}
-                startedAt={startedAt}
-                completedAt={completedAt}
-                visible={rowVisible}
-              />
-            ) : (
-              timeLabel
-            )}
-          </Text>
-          {showsWoke ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt("Dismiss Woke notification")}
-              onPress={handleAcknowledgeWoke}
-              onLongPress={() => undefined}
-              hitSlop={6}
-            >
-              <SymbolView
-                name="bell.badge"
-                size={13}
-                tintColorClassName="accent-warning-foreground"
-              />
-            </Pressable>
-          ) : status === "working" ? (
-            <ThreadRowSpinner animate={rowVisible} tint={statusTint} />
-          ) : isUnread ? (
-            <View className="mx-0.5 size-2 shrink-0 rounded-full bg-adaptive-emerald-600-400" />
-          ) : (
+          {pinnedRow ? (
             <SymbolView
-              name={statusLabel?.icon ?? "circle"}
-              size={13}
-              tintColorClassName={statusTint}
+              name="pin"
+              size={11}
+              tintColorClassName={rowAppearance.mutedIconTintClassName}
+              type="monochrome"
             />
-          )}
-        </View>
-        {props.searchMatch ? (
+          ) : null}
+          {hostPressure ? (
+            <ThreadHostPressureIcon
+              note={hostPressure}
+              tintColorClassName={
+                selected ? selectedThreadRowColors.iconTintClassName : "accent-warning-foreground"
+              }
+            />
+          ) : null}
+        </>
+      }
+      status={
+        showsWoke ? (
+          <ThreadRowStatus
+            environmentId={thread.environmentId}
+            selected={selected}
+            value={{ kind: "woke", onDismiss: handleAcknowledgeWoke }}
+          />
+        ) : statusEntry || startedAt !== null ? (
+          runStatus
+        ) : undefined
+      }
+      belowTitle={
+        props.searchMatch ? (
           <ThreadSearchMatchExcerpt
             sidebar={sidebarPane}
             match={props.searchMatch}
             query={props.searchQuery ?? ""}
             selected={selected}
           />
-        ) : null}
-        {!sidebarPane && THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false ? (
-          <View className="ml-5 h-px bg-border-subtle" />
-        ) : null}
-      </View>
-    </RowPressable>
+        ) : null
+      }
+    />
   );
 
-  const inset = sectionIndent(props.depth ?? 0);
-  const indentation = inset > 0 ? { marginStart: inset } : undefined;
-  if (!canSwipe)
-    return (
-      <View style={[rowAppearance.swipeContainerStyle, indentation]}>{rowContent(() => {})}</View>
+  const fadedCardContent = recede ? (
+    <View style={{ opacity: 0.55 }}>{cardContent}</View>
+  ) : (
+    cardContent
+  );
+
+  const rowContent = (close: () => void) =>
+    variant === "card" ? (
+      <RowPressable
+        key={`${thread.environmentId}:${thread.id}`}
+        interactionClassName={rowAppearance.interactionClassName}
+        interactionOpacity={rowAppearance.interactionOpacity}
+        className={rowAppearance.className}
+        accessibilityHint={swipeAccessibilityHint}
+        accessibilityLabel={rowAccessibilityLabel}
+        accessibilityRole="button"
+        accessibilityState={{ selected }}
+        accessibilityActions={rowAccessibilityActions}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === "openPullRequests") handleOpenPullRequests();
+          if (event.nativeEvent.actionName === "dismissWoke") handleAcknowledgeWoke();
+          if (event.nativeEvent.actionName === "hostPressure" && hostPressure) {
+            showThreadHostPressureNote(hostPressure);
+          }
+        }}
+        onPress={() => {
+          close();
+          selectThread();
+        }}
+        style={rowAppearance.cardStyle}
+      >
+        {sidebarPane ? (
+          fadedCardContent
+        ) : (
+          <View>
+            <View className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}>{fadedCardContent}</View>
+            {THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false ? (
+              <View className="ml-5 h-px bg-border-subtle" />
+            ) : null}
+          </View>
+        )}
+      </RowPressable>
+    ) : (
+      <RowPressable
+        key={`${thread.environmentId}:${thread.id}`}
+        interactionClassName={rowAppearance.interactionClassName}
+        interactionOpacity={rowAppearance.interactionOpacity}
+        accessibilityHint={swipeAccessibilityHint}
+        accessibilityLabel={rowAccessibilityLabel}
+        accessibilityRole="button"
+        accessibilityState={{ selected }}
+        className={rowAppearance.className}
+        onPress={() => {
+          close();
+          selectThread();
+        }}
+        style={[rowAppearance.style, { marginStart: Math.min(props.depth ?? 0, 4) * 12 }]}
+      >
+        <View
+          className={cn(
+            THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME,
+            "min-h-[44px] flex-row items-center gap-2 py-2",
+            sidebarPane && "px-3",
+          )}
+        >
+          {props.project ? (
+            <View className="opacity-40">
+              <ProjectFavicon
+                environmentId={thread.environmentId}
+                faviconPath={props.project.faviconPath}
+                projectIcon={props.project.projectIcon}
+                size={metrics.projectIconSize}
+                projectTitle={props.project.title}
+                workspaceRoot={props.project.workspaceRoot}
+              />
+            </View>
+          ) : null}
+          <View className="min-w-0 flex-1">
+            <Text
+              className={cn(
+                "text-base",
+                selected
+                  ? selectedThreadRowColors.foregroundClassName
+                  : rowAppearance.mutedForegroundClassName,
+                isRegeneratingTitle && "opacity-55",
+              )}
+              numberOfLines={1}
+            >
+              {thread.title}
+            </Text>
+            {providerNameLabel ? (
+              <Text
+                className={cn(
+                  "text-xs",
+                  selected
+                    ? selectedThreadRowColors.mutedForegroundClassName
+                    : rowAppearance.tertiaryForegroundClassName,
+                )}
+                ellipsizeMode="middle"
+                numberOfLines={1}
+              >
+                {providerNameLabel}
+              </Text>
+            ) : null}
+            {props.searchMatch ? (
+              <ThreadSearchMatchExcerpt
+                sidebar={sidebarPane}
+                match={props.searchMatch}
+                query={props.searchQuery ?? ""}
+                selected={selected}
+              />
+            ) : null}
+          </View>
+          {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
+          {!pendingSync &&
+          (working || startedAt !== null) &&
+          !(snoozedRow && snoozeWakeLabelText !== undefined) ? (
+            runStatus
+          ) : (
+            <Text
+              className={cn(
+                "font-mono text-sm tabular-nums",
+                selected
+                  ? selectedThreadRowColors.mutedForegroundClassName
+                  : snoozedRow
+                    ? rowAppearance.mutedForegroundClassName
+                    : rowAppearance.tertiaryForegroundClassName,
+              )}
+            >
+              {!pendingSync && snoozedRow && snoozeWakeLabelText !== undefined
+                ? snoozeWakeLabelText
+                : timeLabel}
+            </Text>
+          )}
+        </View>
+      </RowPressable>
     );
 
+  if (!canSwipe)
+    return <View style={rowAppearance.swipeContainerStyle}>{rowContent(() => {})}</View>;
+
   return (
-    <View collapsable={false} style={indentation}>
+    <View collapsable={false}>
       {customSnoozeOpen && (
         <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
       )}
@@ -1867,7 +2214,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         containerStyle={rowAppearance.swipeContainerStyle}
         enableTrackpadSwipe
         fullSwipeAction="primary"
-        fullSwipeWidth={(props.fullSwipeWidth ?? windowWidth - 32) - inset}
+        fullSwipeWidth={props.fullSwipeWidth ?? windowWidth - 32}
         listAnimatesLayout
         onDelete={handleDelete}
         onSwipeableClose={props.onSwipeableClose}
@@ -1896,3 +2243,384 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     </View>
   );
 });
+
+export type ThreadRowMetrics = ReturnType<typeof useThreadRowMetrics>;
+
+export function useThreadRowMetrics() {
+  const { fontScale } = useWindowDimensions();
+  const titleTypography = useScaledTextRole("body");
+  const metadataTypography = useScaledTextRole("label");
+  // Android's nonlinear system text scaling can differ from the fontScale estimate.
+  const [androidTitleLineHeight, setTitleLineHeight] = useState(
+    titleTypography.lineHeight * fontScale,
+  );
+  const titleLineHeight =
+    Platform.OS === "android" ? androidTitleLineHeight : titleTypography.lineHeight * fontScale;
+  return {
+    titleLineHeight,
+    metadataLineHeight: metadataTypography.lineHeight * fontScale,
+    projectIconSize: titleTypography.fontSize * 1.25 * fontScale,
+    machineIconSize: metadataTypography.fontSize * fontScale,
+    onTitleTextLayout:
+      Platform.OS === "android"
+        ? ({ nativeEvent }: TextLayoutEvent) => {
+            const firstLine = nativeEvent.lines[0];
+            if (firstLine && Math.abs(firstLine.height - titleLineHeight) > 0.5) {
+              setTitleLineHeight(firstLine.height);
+            }
+          }
+        : undefined,
+  };
+}
+
+/** What a thread row shows for each layout item, so the list and the settings preview match. */
+export interface ThreadRowItemContent {
+  readonly environmentId: EnvironmentId;
+  readonly title: string;
+  readonly titleClassName: string;
+  readonly project:
+    | (Pick<
+        ComponentProps<typeof ProjectFavicon>,
+        "faviconPath" | "projectIcon" | "workspaceRoot"
+      > & {
+        readonly title: string;
+      })
+    | null;
+  readonly branch: string | null;
+  readonly issues: ReadonlyArray<{ readonly displayKey: string }> | undefined;
+  readonly pr: ThreadPrPresentation | null;
+  /** Makes the pull request badge a button; the settings preview leaves it inert. */
+  readonly pullRequestAction?: { readonly label: string; readonly onPress: () => void } | null;
+  readonly environmentLabel: string | null;
+  readonly environmentMachine?: EnvironmentMachineKind | undefined;
+  readonly agents: {
+    readonly instance: ThreadRowProviderInstance;
+    readonly iconUrl: string | null | undefined;
+    readonly nameLabel: string | null;
+    /** Providers the thread was handed off from, oldest first. */
+    readonly earlier?: ReadonlyArray<ThreadListProvider>;
+  } | null;
+  /** Subagents the thread is running. */
+  readonly subagents: number;
+  readonly timeLabel: string;
+  readonly metrics: ThreadRowMetrics;
+  readonly tone: {
+    readonly text: string;
+    readonly icon: string;
+    readonly mutedIcon: string;
+    readonly time: string;
+    readonly providerSurfaceColor: string | undefined;
+  };
+}
+
+/** Null when the thread has nothing to show for the item. */
+export function threadRowItemNode(
+  token: SidebarRowToken,
+  content: ThreadRowItemContent,
+): ReactNode {
+  const { metrics, tone, project, pr, agents } = content;
+  switch (token.id) {
+    case "title":
+      return (
+        <Text
+          className={content.titleClassName}
+          numberOfLines={token.form === "truncate" ? 1 : 2}
+          onTextLayout={metrics.onTitleTextLayout}
+        >
+          {content.title}
+        </Text>
+      );
+    case "projectIcon":
+      return project ? (
+        <View className="justify-center" style={{ height: metrics.titleLineHeight }}>
+          <ProjectFavicon
+            environmentId={content.environmentId}
+            faviconPath={project.faviconPath}
+            projectIcon={project.projectIcon}
+            size={metrics.projectIconSize}
+            projectTitle={project.title}
+            workspaceRoot={project.workspaceRoot}
+          />
+        </View>
+      ) : null;
+    case "projectName":
+      return project ? (
+        <Text className={cn("text-xs", tone.text)} numberOfLines={1}>
+          {project.title}
+        </Text>
+      ) : null;
+    case "environment":
+      return content.environmentLabel ? (
+        <View className="min-w-0 flex-row items-center gap-1">
+          {content.environmentMachine ? (
+            <EnvironmentMachineSymbol
+              kind={content.environmentMachine}
+              size={metrics.machineIconSize}
+              tintColorClassName={tone.icon}
+            />
+          ) : null}
+          {/* Icon only needs an icon: a machine of unknown kind shows its name instead. */}
+          {token.form === "compact" && content.environmentMachine ? null : (
+            <Text className={cn("shrink text-xs", tone.text)} numberOfLines={1}>
+              {content.environmentLabel}
+            </Text>
+          )}
+        </View>
+      ) : null;
+    case "branch":
+      return content.branch ? (
+        <View className="min-w-0 flex-row items-center gap-1">
+          <SymbolView
+            name="arrow.triangle.branch"
+            size={metrics.machineIconSize}
+            tintColorClassName={tone.icon}
+          />
+          {token.form === "compact" ? null : (
+            <Text
+              className={cn("shrink text-xs", tone.text)}
+              ellipsizeMode="middle"
+              numberOfLines={1}
+            >
+              {content.branch}
+            </Text>
+          )}
+        </View>
+      ) : null;
+    case "issues":
+      return content.issues?.[0] ? (
+        <View className="flex-row items-center gap-1">
+          <SymbolView name="git.issue" size={12} tintColorClassName={tone.icon} />
+          <Text className={cn("font-mono text-xs", tone.text)}>
+            {content.issues.length === 1
+              ? content.issues[0].displayKey.replace(/^#/, "")
+              : `+${content.issues.length}`}
+          </Text>
+        </View>
+      ) : null;
+    case "pullRequest": {
+      if (!pr) return null;
+      const badge = (
+        <>
+          <SymbolView
+            name={
+              pr.kind === "stack"
+                ? PullRequestGlyph.stack
+                : pr.state === null
+                  ? PullRequestGlyph.pullRequest
+                  : pullRequestStatus({ state: pr.state, isDraft: pr.isDraft }).icon
+            }
+            size={12}
+            tintColorClassName={
+              pr.state === null || pr.isDraft
+                ? tone.mutedIcon
+                : pr.state === "open"
+                  ? "accent-adaptive-emerald-600-400"
+                  : pr.state === "closed"
+                    ? "accent-adaptive-rose-600-400"
+                    : "accent-adaptive-violet-600-400"
+            }
+          />
+          <Text
+            accessibilityLabel={pr.accessibilityLabel}
+            className={cn("font-mono text-xs", pr.textClassName)}
+          >
+            {pr.label}
+          </Text>
+        </>
+      );
+      return content.pullRequestAction ? (
+        <Pressable
+          // Padding cancelled by negative margin grows the touch target into
+          // the row padding without moving the badge.
+          className="-m-2.5 flex-row items-center gap-1 p-2.5"
+          accessibilityRole="button"
+          accessibilityLabel={content.pullRequestAction.label}
+          onPress={content.pullRequestAction.onPress}
+          // Handle long-press so opening the iOS row menu cannot also open the PR on release.
+          onLongPress={() => undefined}
+          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+        >
+          {badge}
+        </Pressable>
+      ) : (
+        <View className="flex-row items-center gap-1">{badge}</View>
+      );
+    }
+    case "agents":
+      return agents ? (
+        <View className="flex-row items-center">
+          {agents.earlier?.map((provider) => (
+            // Clipped, not covered: the next logo starts 6px in, and a clip holds on any row
+            // background, including the hover one.
+            <View key={provider.instanceId} className="mr-px w-[5px] overflow-hidden opacity-30">
+              <ProviderIcon provider={provider.driver} iconUrl={provider.iconUrl} size={12} />
+            </View>
+          ))}
+          <ProviderInstanceIcon
+            iconUrl={agents.iconUrl}
+            provider={agents.instance.driverKind}
+            size={14}
+            displayName={agents.instance.displayName}
+            accentColor={agents.instance.accentColor}
+            showBadge={agents.instance.showBadge}
+            surfaceColor={tone.providerSurfaceColor}
+          />
+          {agents.nameLabel ? (
+            <Text
+              className={cn("ml-1.5 text-xs", tone.text)}
+              ellipsizeMode="middle"
+              numberOfLines={1}
+              style={{ maxWidth: 140 }}
+            >
+              {agents.nameLabel}
+            </Text>
+          ) : null}
+        </View>
+      ) : null;
+    case "subagents":
+      return content.subagents > 0 ? (
+        <View className="flex-row items-center gap-1">
+          <SymbolView name="person.2" size={12} tintColorClassName={tone.icon} />
+          <Text className={cn("font-mono text-xs", tone.text)}>{content.subagents}</Text>
+        </View>
+      ) : null;
+    case "time":
+      return content.timeLabel ? (
+        <Text className={cn("text-xs tabular-nums", tone.time)}>{content.timeLabel}</Text>
+      ) : null;
+    case "spacer":
+      return <View className="flex-1" />;
+    case "terminals":
+      return null;
+  }
+}
+
+const isTextItem = (token: SidebarRowToken) =>
+  token.id === "title" ||
+  token.id === "projectName" ||
+  ((token.id === "branch" || token.id === "environment") && token.form !== "compact");
+
+/** The lines of a thread card, laid out as `layout` says. */
+export function ThreadRowLines(props: {
+  readonly content: ThreadRowItemContent;
+  readonly layout: SidebarRowLayout;
+  /** A failed run's error, shown on the line under the title. */
+  readonly error?: { readonly text: string; readonly className: string } | null;
+  /** The run status. It takes the Time item's place, or ends the top line when Time is hidden. */
+  readonly status?: ReactNode;
+  readonly topTrailing?: ReactNode;
+  readonly belowTitle?: ReactNode;
+}) {
+  const { content, layout } = props;
+  const { metrics } = content;
+  const status = props.status ?? null;
+  const nodes = new Map<SidebarRowToken, ReactNode>();
+  const itemNode = (token: SidebarRowToken) => {
+    if (nodes.has(token)) return nodes.get(token);
+    const node =
+      token.id === "time" && status !== null ? status : threadRowItemNode(token, content);
+    nodes.set(token, node);
+    return node;
+  };
+  const titleLine =
+    (["top", "middle", "bottom"] as const).find((line) =>
+      layout[line].some((token) => token.id === "title"),
+    ) ?? "top";
+  // A failed run's error takes the line under the title, as it always has, even when that line
+  // would fold. It replaces the line's text items and keeps its badges.
+  const errorLine = props.error ? (titleLine === "bottom" ? "middle" : "bottom") : null;
+  const resolvedLines = resolveSidebarRowLines({
+    lines: layout,
+    titleLine,
+    keepLines: errorLine ? [...layout.keepLines, errorLine] : layout.keepLines,
+    hasContent: (token) => itemNode(token) !== null,
+  });
+  // A line with no items still folds, so the error gets an empty one.
+  const lines =
+    errorLine && resolvedLines[errorLine] === null
+      ? { ...resolvedLines, [errorLine]: [] }
+      : resolvedLines;
+  // A time that ends the top line sits in the trailing slot. Agents from a folded line join
+  // after it, so the slot reads the layout, not the resolved line.
+  const slotTime = layout.top.at(-1)?.id === "time" ? layout.top.at(-1) : undefined;
+  // A hidden time leaves the status in the trailing slot, so a status is never lost.
+  const timeShown = (["top", "middle", "bottom"] as const).some((line) =>
+    layout[line].some((token) => token.id === "time"),
+  );
+  const trailing = slotTime ? itemNode(slotTime) : timeShown ? null : status;
+  // Lines under the title start where the title text does.
+  const titleTextInset = layout[titleLine]
+    .slice(
+      0,
+      layout[titleLine].findIndex((token) => token.id === "title"),
+    )
+    .some((token) => token.id === "projectIcon" && content.project)
+    ? metrics.projectIconSize + 8
+    : 0;
+  const renderItems = (tokens: ReadonlyArray<SidebarRowToken>) =>
+    tokens.map((token) => {
+      const node = itemNode(token);
+      if (node === null) return null;
+      const grows =
+        token.id === "spacer" ||
+        (token.id === "title" && !tokens.some((other) => other.id === "spacer"));
+      return (
+        <View
+          key={token.key}
+          className={cn("min-w-0", grows ? "flex-1" : isTextItem(token) ? "shrink" : "shrink-0")}
+        >
+          {node}
+        </View>
+      );
+    });
+  return (
+    <>
+      {(["top", "middle", "bottom"] as const).map((line) => {
+        const tokens = lines[line];
+        if (tokens === null) return null;
+        const isTitleLine = line === titleLine;
+        const shown =
+          line === "top" && slotTime ? tokens.filter((token) => token !== slotTime) : tokens;
+        return (
+          <View key={line}>
+            <View
+              className={cn("flex-row gap-2", isTitleLine ? "items-start" : "mt-1 items-center")}
+              style={{
+                // A kept line holds one line of metadata even when it has nothing to show.
+                minHeight: isTitleLine ? metrics.titleLineHeight : metrics.metadataLineHeight,
+                paddingLeft: isTitleLine ? 0 : titleTextInset,
+              }}
+            >
+              {line === errorLine && props.error ? (
+                <>
+                  <Text className={cn("flex-1 text-xs", props.error.className)} numberOfLines={1}>
+                    {props.error.text}
+                  </Text>
+                  {renderItems(
+                    shown.filter((token) => !isTextItem(token) && token.id !== "spacer"),
+                  )}
+                </>
+              ) : (
+                renderItems(shown)
+              )}
+              {line === "top" ? (
+                <View
+                  className="ml-auto flex-row items-center gap-1.5"
+                  style={{ minHeight: metrics.titleLineHeight }}
+                >
+                  {props.topTrailing}
+                  {trailing}
+                </View>
+              ) : null}
+            </View>
+            {isTitleLine && props.belowTitle ? (
+              <View className="mt-1" style={{ paddingLeft: titleTextInset }}>
+                {props.belowTitle}
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
+    </>
+  );
+}
