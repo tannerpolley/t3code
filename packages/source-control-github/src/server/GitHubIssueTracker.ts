@@ -16,7 +16,7 @@ import {
   type IssueTrackerApi,
 } from "@t3tools/source-control-core/server/IssueTracker";
 
-import { make as makeProjects, boardError } from "./dispatch/GitHubProjects.ts";
+import { make as makeProjects } from "./dispatch/GitHubProjects.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import { readIssueTemplates } from "./gitHubIssueTemplates.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
@@ -416,22 +416,13 @@ export const make = Effect.gen(function* () {
       if (!asksStatuses(input.host) && hasMetadata)
         return yield* invalid("create", "Issue type, milestone and parent require github.com.");
       const { owner, name } = yield* repository(input.scope, "create");
-      const target =
-        asksStatuses(input.host) && input.useProject
-          ? yield* projects.optionalTarget(input.scope)
-          : null;
-      const project = target?.repository?.projectsV2.nodes?.find((node) => node !== null);
-      if (
-        project &&
-        (!project.field ||
-          !("options" in project.field) ||
-          !project.field.options.some((option) => option.name.toLowerCase() === "backlog"))
-      )
-        return yield* boardError(
-          "create",
-          "The linked Project needs a Backlog Status option before filing issues.",
-        );
-      if (hasMetadata || project) return yield* projects.fileIssue(input, { owner, name }, project);
+      if (asksStatuses(input.host) && input.useProject) {
+        const project = yield* projects.optionalTarget(input.scope);
+        if (project || hasMetadata)
+          return yield* projects.fileIssue(input, { owner, name }, project);
+      } else if (hasMetadata) {
+        return yield* projects.fileIssue(input, { owner, name }, undefined);
+      }
       return yield* api
         .rest({
           host: input.host,
@@ -479,11 +470,7 @@ export const make = Effect.gen(function* () {
               path: `${path}/comments`,
               body: { body: input.body },
             })
-            .pipe(
-              Effect.asVoid,
-              Effect.mapError(fail("comment")),
-              Effect.ensuring(projects.invalidate(input.scope)),
-            ),
+            .pipe(Effect.asVoid, Effect.mapError(fail("comment"))),
         ),
       ),
 
@@ -523,17 +510,22 @@ export const make = Effect.gen(function* () {
         "setState",
       );
       if (input.useProject && asksStatuses(input.host)) {
-        const target = yield* projects.optionalTarget(input.scope);
-        const project = target?.repository?.projectsV2.nodes?.find((node) => node !== null);
-        if (project) {
+        const project = yield* projects.optionalTarget(input.scope);
+        if (project && projects.hasStatus(project, input.state)) {
           return yield* projects
             .put(project, id, input.state)
             .pipe(Effect.ensuring(projects.invalidate(input.scope)));
         }
       }
-      const statuses = planningStatusesOf(
-        (yield* issueStatuses(input, owner, name, number, "setState"))?.planningStatuses,
-      );
+      const lifecycle =
+        input.useProject && (input.state === "open" || input.state === "closed")
+          ? input.state
+          : undefined;
+      const statuses = lifecycle
+        ? []
+        : planningStatusesOf(
+            (yield* issueStatuses(input, owner, name, number, "setState"))?.planningStatuses,
+          );
       const status = statuses.find((candidate) => candidate.name === input.state);
       // Closing as a duplicate through a status needs the original issue, which nothing here
       // names; closing it over REST leaves GitHub to pick the duplicate status.
@@ -550,9 +542,11 @@ export const make = Effect.gen(function* () {
         return yield* invalid("setState", `This repository has no "${input.state}" issue status.`);
       }
       const wanted =
-        status === undefined
-          ? ISSUE_STATES.find((candidate) => candidate.name === input.state)
-          : toPlanningState(status);
+        lifecycle !== undefined
+          ? { category: lifecycle, closeReason: undefined }
+          : status === undefined
+            ? ISSUE_STATES.find((candidate) => candidate.name === input.state)
+            : toPlanningState(status);
       if (wanted === undefined) {
         return yield* invalid("setState", `A GitHub issue has no "${input.state}" state.`);
       }

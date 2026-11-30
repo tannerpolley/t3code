@@ -297,6 +297,7 @@ export class WorkflowForge extends Context.Service<
       readonly setState: (
         issue: IssueAddress,
         state: string,
+        options?: { readonly projectStatus?: boolean },
       ) => Effect.Effect<void, WorkflowForgeError>;
       readonly create: (input: {
         readonly project: string;
@@ -481,10 +482,10 @@ export const layer = Layer.effect(
             .pipe(Effect.mapError(failed("Could not comment on the issue")));
           yield* issueTouched(ref, issue);
         }),
-        setState: Effect.fn("WorkflowForge.issues.setState")(function* (issue, state) {
+        setState: Effect.fn("WorkflowForge.issues.setState")(function* (issue, state, options) {
           const ref = yield* issueRef(issue);
           yield* issues
-            .setState({ ...ref, state, projectStatus: true })
+            .setState({ ...ref, state, projectStatus: options?.projectStatus ?? true })
             .pipe(Effect.mapError(failed("Could not change the issue's state")));
           yield* issueTouched(ref, issue);
         }),

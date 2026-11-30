@@ -175,7 +175,9 @@ Cancelling a run stops its active agent turns and cancels child runs it invoked.
 
 The fork ships [an issue pipeline](../../workflows/issue-pipeline.ts) for GitHub repositories.
 When a GitHub Project is linked to the repository, the pipeline uses its Status field.
-Repositories without a Project use GitHub’s repository-level issue statuses. Enable Dispatch and Workflows
+Repositories without a Project use GitHub’s repository-level issue statuses. If you sign
+in with the GitHub App, you can provide a classic GitHub token with the `project` scope in
+Source control settings for user-owned Projects. Enable Dispatch and Workflows
 and register each repository as a T3 project. On the server, set `T3CODE_WORKFLOWS` to the
 absolute path to the fork's `workflows` directory, and set `T3_ISSUE_PIPELINE_PROJECTS` to a
 JSON array of the registered projects' absolute checkout paths. Leave the list empty to

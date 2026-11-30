@@ -92,14 +92,8 @@ query($owner: String!, $name: String!, $endCursor: String) {
 const linkedBoard = Effect.fn(function* (project: string) {
   const result = yield* issues.projectBoard(project);
   if (result.status === "ready") return result.board;
-  if (result.status === "missing") return null;
-  return yield* Effect.fail(
-    new Error(
-      result.status === "grant-access"
-        ? "Grant Projects access to the GitHub credential used by T3 Code."
-        : result.detail,
-    ),
-  );
+  if (result.status === "missing" || result.status === "grant-access") return null;
+  return yield* Effect.fail(new Error(result.detail));
 });
 
 const reviewedPullRequestQuery = `
@@ -316,50 +310,53 @@ ${patch}`,
     const opened = yield* step.try(
       "open-pr",
       { returns: Schema.String },
-      Effect.gen(function* () {
-        const pr = yield* Effect.tryPromise(async (signal) => {
-          const { git, gh } = commands(project, signal);
-          if ((await repositoryOf(git)) !== repository)
-            throw new Error("Configured origin changed since admission");
-          const existing: Array<{ url: string; isCrossRepository: boolean }> = JSON.parse(
-            await gh(
-              "pr",
-              "list",
-              "-R",
-              repository,
-              "--state",
-              "all",
-              "--head",
-              branch,
-              "--json",
-              "url,isCrossRepository",
-            ),
-          );
-          const sameRepository = existing.find((pr) => !pr.isCrossRepository);
-          if (sameRepository) return sameRepository.url;
-          await git("push", "origin", `${head}:refs/heads/${branch}`);
-          return gh(
+      Effect.tryPromise(async (signal) => {
+        const { git, gh } = commands(project, signal);
+        if ((await repositoryOf(git)) !== repository)
+          throw new Error("Configured origin changed since admission");
+        const existing: Array<{ url: string; isCrossRepository: boolean }> = JSON.parse(
+          await gh(
             "pr",
-            "create",
+            "list",
             "-R",
             repository,
-            "--base",
-            base,
+            "--state",
+            "all",
             "--head",
             branch,
-            "--title",
-            detail.title,
-            "--body",
-            `Closes #${number}\n\nReviewed commit: \`${head}\`.`,
-          );
-        });
-        if (yield* linkedBoard(project)) yield* issues.setState(issue, "In review");
-        return pr;
+            "--json",
+            "url,isCrossRepository",
+          ),
+        );
+        const sameRepository = existing.find((pr) => !pr.isCrossRepository);
+        if (sameRepository) return sameRepository.url;
+        await git("push", "origin", `${head}:refs/heads/${branch}`);
+        return gh(
+          "pr",
+          "create",
+          "-R",
+          repository,
+          "--base",
+          base,
+          "--head",
+          branch,
+          "--title",
+          detail.title,
+          "--body",
+          `Closes #${number}\n\nReviewed commit: \`${head}\`.`,
+        );
       }),
     );
     if (opened.outcome === "failed")
       return yield* handoff("pr-blocked", "Could not open the reviewed PR", opened.reason);
     const pr = opened.value;
+    yield* step.try(
+      "move-issue-to-review",
+      { returns: Schema.Void },
+      Effect.gen(function* () {
+        if (yield* linkedBoard(project)) yield* issues.setState(issue, "In review");
+      }),
+    );
 
     const address = { project, url: pr };
     const target = { base, head };

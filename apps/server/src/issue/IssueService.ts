@@ -665,38 +665,53 @@ const make = Effect.gen(function* () {
   const projectBoardTarget = Effect.fn("IssueService.projectBoardTarget")(function* (
     projectId: ProjectId,
   ) {
-    if (!(yield* dispatchEnabled)) return yield* unsupported("projectBoard", "Dispatch Projects");
+    if (!(yield* dispatchEnabled)) return null;
     const { supported } = yield* listProjects({ projectId });
     const project = supported.find(
       (project) => project.host === "github.com" && project.api.projectBoard !== undefined,
     );
-    if (!project?.api.projectBoard) return yield* unsupported("projectBoard", "GitHub Projects");
-    return { scope: project.scope, api: project.api.projectBoard };
+    return project?.api.projectBoard
+      ? { scope: project.scope, api: project.api.projectBoard }
+      : null;
   });
+
+  const requireProjectBoardTarget = (projectId: ProjectId) =>
+    projectBoardTarget(projectId).pipe(
+      Effect.flatMap((target) =>
+        target
+          ? Effect.succeed(target)
+          : Effect.fail(unsupported("projectBoard", "GitHub Projects")),
+      ),
+    );
 
   const create: IssueService["Service"]["create"] = (input) =>
     requireWritable(input, "create").pipe(
-      Effect.flatMap((project) =>
-        Effect.flatMap(dispatchEnabled, (useProject) =>
-          project.api.create === undefined || !project.api.capabilities.create
-            ? Effect.fail(unsupported("create", "filing issues"))
-            : project.api
-                .create({
-                  cwd: project.project.workspaceRoot,
-                  host: project.host,
-                  scope: project.scope,
-                  title: input.title,
-                  body: input.body,
-                  labels: input.labels,
-                  assignees: input.assignees,
-                  ...(input.type === undefined ? {} : { type: input.type }),
-                  ...(input.milestone === undefined ? {} : { milestone: input.milestone }),
-                  ...(input.parent === undefined ? {} : { parent: input.parent }),
-                  ...(useProject && project.api.projectBoard ? { useProject } : {}),
-                })
-                .pipe(Effect.mapError(toIssueError("create"))),
-        ),
-      ),
+      Effect.flatMap((project) => {
+        if (project.api.create === undefined || !project.api.capabilities.create)
+          return Effect.fail(unsupported("create", "filing issues"));
+        const file = project.api.create;
+        const fields = {
+          cwd: project.project.workspaceRoot,
+          host: project.host,
+          scope: project.scope,
+          title: input.title,
+          body: input.body,
+          labels: input.labels,
+          assignees: input.assignees,
+          ...(input.type === undefined ? {} : { type: input.type }),
+          ...(input.milestone === undefined ? {} : { milestone: input.milestone }),
+          ...(input.parent === undefined ? {} : { parent: input.parent }),
+        };
+        if (project.api.projectBoard)
+          return dispatchEnabled.pipe(
+            Effect.flatMap((enabled) =>
+              file(enabled ? { ...fields, useProject: true } : fields).pipe(
+                Effect.mapError(toIssueError("create")),
+              ),
+            ),
+          );
+        return file(fields).pipe(Effect.mapError(toIssueError("create")));
+      }),
     );
 
   const comment: IssueService["Service"]["comment"] = (input) =>
@@ -955,14 +970,22 @@ const make = Effect.gen(function* () {
     comment: interactive(traced("comment", comment)),
     update: interactive(traced("update", update)),
     projectBoard: Effect.fn("IssueService.projectBoard")((projectId: ProjectId) =>
-      projectBoardTarget(projectId).pipe(Effect.flatMap(({ api, scope }) => api.get(scope))),
+      projectBoardTarget(projectId).pipe(
+        Effect.flatMap((target) =>
+          target
+            ? target.api.get(target.scope)
+            : Effect.succeed({ status: "missing", canCreate: false } as const),
+        ),
+      ),
     ),
     watchProjectBoard: (projectId) =>
       Stream.unwrap(
-        projectBoardTarget(projectId).pipe(Effect.map(({ api, scope }) => api.subscribe(scope))),
+        requireProjectBoardTarget(projectId).pipe(
+          Effect.map(({ api, scope }) => api.subscribe(scope)),
+        ),
       ),
     createProjectBoard: Effect.fn("IssueService.createProjectBoard")((projectId: ProjectId) =>
-      projectBoardTarget(projectId).pipe(
+      requireProjectBoardTarget(projectId).pipe(
         Effect.flatMap(({ api, scope }) =>
           api.create(scope).pipe(Effect.mapError(toIssueError("createProjectBoard"))),
         ),

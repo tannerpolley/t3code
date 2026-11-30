@@ -42,6 +42,8 @@ describe("issue pipeline admission", () => {
     expect(claimDecision("Todo", [], "later", applied)).toBe("skip");
     expect(claimDecision("Todo", [], "later", { ...applied, applied: false })).toBe("skip");
     expect(claimDecision("Todo", [], "later")).toBe("claim");
+    expect(claimDecision("READY", [], "first", undefined, true)).toBe("claim");
+    expect(claimDecision("In Progress", [], "first", applied, true)).toBe("resume");
   });
 
   it("rejects foreign issue URLs and multiple push destinations", () => {

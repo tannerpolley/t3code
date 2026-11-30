@@ -25,7 +25,7 @@ export const eligible = (
   status: string | undefined,
   labels: Parameters<typeof hasHold>[0],
   project = false,
-) => status === (project ? "Ready" : "Todo") && !hasHold(labels);
+) => (project ? status?.toLowerCase() === "ready" : status === "Todo") && !hasHold(labels);
 
 export const projectStatus = (board: ProjectBoard, item: ProjectBoardItem | undefined) => {
   const field = board.fields.find(
@@ -49,7 +49,11 @@ export const claimDecision = (
 ) => {
   if ((claim && claim.runId !== runId) || hasHold(labels)) return "skip";
   if (eligible(status, labels, project)) return "claim";
-  if (status !== "In progress" || claim?.runId !== runId) return "skip";
+  if (
+    (project ? status.toLowerCase() !== "in progress" : status !== "In progress") ||
+    claim?.runId !== runId
+  )
+    return "skip";
   return claim.applied ? "resume" : "uncertain";
 };
 
