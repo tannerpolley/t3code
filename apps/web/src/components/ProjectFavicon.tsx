@@ -39,7 +39,11 @@ export function ProjectFavicon(input: {
   sectionColor?: ProjectIconColor | undefined;
   open?: boolean;
   className?: string | undefined;
-  fallbackIcon?: ComponentType<{ className?: string }>;
+  fallbackIcon?: ComponentType<{ className?: string }> | undefined;
+  /** Projects whose icon to show, in order, when this project has none. */
+  fallbackProjects?: ReadonlyArray<ProjectFaviconProject>;
+  /** The monogram shown when none of them has an icon. Defaults to this project's title. */
+  monogramTitle?: string;
 }) {
   const dispatchEnabled = useAtomValue(
     serverEnvironment.configValueAtom(input.project.environmentId),
@@ -116,6 +120,18 @@ function AutomaticProjectFavicon(input: Parameters<typeof ProjectFavicon>[0]) {
   const FallbackIcon = input.fallbackIcon ?? (input.open ? FolderOpenIcon : FolderIcon);
 
   if (!src || isProjectFaviconFallbackUrl(src)) {
+    const [nextProject, ...laterProjects] = input.fallbackProjects ?? [];
+    if (nextProject) {
+      return (
+        <ProjectFavicon
+          project={nextProject}
+          className={input.className}
+          fallbackIcon={input.fallbackIcon}
+          fallbackProjects={laterProjects}
+          monogramTitle={input.monogramTitle ?? input.project.title}
+        />
+      );
+    }
     return <ProjectFaviconFallback className={input.className} icon={FallbackIcon} />;
   }
 

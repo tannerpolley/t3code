@@ -130,7 +130,9 @@ import Migration0116 from "./Migrations/116_ForkHistoryMembership.ts";
 import Migration0117 from "./Migrations/117_WorkflowMailSender.ts";
 import Migration0118 from "./Migrations/118_WorkflowPools.ts";
 import Migration0119 from "./Migrations/119_WorkflowRunSubject.ts";
-import Migration0120 from "./Migrations/120_LatestProviderTurnUsage.ts";
+import Migration0120 from "./Migrations/120_PeerLinkReachabilityErrors.ts";
+import Migration0121 from "./Migrations/121_AgentFeedbackErrorCode.ts";
+import Migration0122 from "./Migrations/122_LatestProviderTurnUsage.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -253,7 +255,9 @@ const migrationEntries = [
   [117, "WorkflowMailSender", Migration0117],
   [118, "WorkflowPools", Migration0118],
   [119, "WorkflowRunSubject", Migration0119],
-  [120, "LatestProviderTurnUsage", Migration0120],
+  [120, "PeerLinkReachabilityErrors", Migration0120],
+  [121, "AgentFeedbackErrorCode", Migration0121],
+  [122, "LatestProviderTurnUsage", Migration0122],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -300,8 +304,30 @@ const assertV2MigrationsCanRun = Effect.fn("assertV2MigrationsCanRun")(function*
     readonly migration_id: number;
     readonly name: string;
   }>`SELECT migration_id, name FROM effect_sql_migrations`;
+  if (
+    recorded.some(
+      ({ migration_id, name }) => migration_id === 120 && name === "LatestProviderTurnUsage",
+    )
+  ) {
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const legacy = yield* sql`SELECT 1 FROM effect_sql_migrations
+          WHERE migration_id = 120 AND name = 'LatestProviderTurnUsage'`;
+        if (legacy.length === 0) return;
+        yield* Migration0120;
+        yield* sql`UPDATE effect_sql_migrations SET name = 'PeerLinkReachabilityErrors'
+          WHERE migration_id = 120 AND name = 'LatestProviderTurnUsage'`;
+      }),
+    );
+  }
   const skipped = skippedV2Migrations(
-    recorded.map((row) => ({ id: row.migration_id, name: row.name })),
+    recorded.map((row) => ({
+      id: row.migration_id,
+      name:
+        row.migration_id === 120 && row.name === "LatestProviderTurnUsage"
+          ? "PeerLinkReachabilityErrors"
+          : row.name,
+    })),
     throughId,
   );
   const latestRecordedId = Math.max(0, ...recorded.map((row) => row.migration_id));
