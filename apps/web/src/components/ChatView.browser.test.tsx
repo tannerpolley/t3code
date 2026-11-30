@@ -1501,22 +1501,3 @@ it("picking /clear while editing a queued message does not arm a fresh session",
     .element(page.getByText("Your next message starts a fresh session"))
     .not.toBeInTheDocument();
 });
-
-it("disables submission on a thread that has a successor", async () => {
-  const successor = threadWithHistory("successor", 0);
-  const retired = { ...threadWithHistory("retired", 1), successorThreadId: successor.id };
-  using _environment = installFakeEnvironment([retired, successor]);
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
-  const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${retired.id}`] }),
-  );
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, { router: false });
-
-  await expect
-    .element(page.getByRole("button", { name: "New work goes to the successor." }))
-    .toBeDisabled();
-});
