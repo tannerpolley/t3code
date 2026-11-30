@@ -556,7 +556,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
-  it.effect("names the Electron window class in the Linux desktop entry", () =>
+  it.effect("labels the Linux desktop entry Dispatch and keeps its window class", () =>
     Effect.gen(function* () {
       const linux = yield* createBuildConfig(
         "linux",
@@ -568,6 +568,8 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         undefined,
       );
 
+      assert.propertyVal(linux, "productName", "Dispatch");
+      assert.nestedPropertyVal(linux, "linux.desktop.entry.Name", "Dispatch");
       assert.nestedPropertyVal(linux, "linux.desktop.entry.StartupWMClass", "com.t3tools.T3Code");
     }),
   );

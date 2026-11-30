@@ -5729,5 +5729,6 @@
   "54d9df5245fa49a7": "Impossible d’enregistrer la disposition de la barre latérale. Réessayez.",
   "ee71ac7e8e9b000c": "Mode Ultrafast activé",
   "e649c08fbd9a1a30": "Mode Fast activé",
-  "99d122b4ef1f6aa4": "Agents"
+  "99d122b4ef1f6aa4": "Agents",
+  "6f903ef462fe0cb1": "Affiche les fonctionnalités de Dispatch et exécute ses automatisations. Les dispositions et les liens enregistrés sont conservés à la désactivation."
 }

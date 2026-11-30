@@ -5735,5 +5735,6 @@
   "54d9df5245fa49a7": "Det gick inte att spara sidopanelens layout. Försök igen.",
   "ee71ac7e8e9b000c": "Ultrasnabbt läge på",
   "e649c08fbd9a1a30": "Snabbläge på",
-  "99d122b4ef1f6aa4": "Agenter"
+  "99d122b4ef1f6aa4": "Agenter",
+  "6f903ef462fe0cb1": "Visa Dispatch-funktioner och kör dess automatiseringar. Sparade layouter och länkar behålls när det stängs av."
 }

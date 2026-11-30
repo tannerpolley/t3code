@@ -390,6 +390,7 @@ export const make = Effect.gen(function* () {
     // A thread that is not a candidate now (still running) must not keep a merged PR's quiet entry.
     if (mergedPullRequest !== null) yield* pauseQuietReads();
     const settings = yield* settingsService.getSettings;
+    const dispatchEnabled = settings.dispatchEnabled !== false;
     const automaticSettlementEnabled = autoSettlementConfigured(settings);
     yield* Effect.forEach(
       yield* projections.listRetiringThreadIds(threadId),
@@ -414,7 +415,7 @@ export const make = Effect.gen(function* () {
           (thread.settledOverride === "settled" &&
             thread.lineage.relationshipToParent === "subagent"),
       ),
-      (thread) => archiveSettledChild(thread.id),
+      (thread) => (dispatchEnabled ? archiveSettledChild(thread.id) : Effect.void),
       { concurrency: 8, discard: true },
     );
     const projectShells = yield* projectStore.listShells();
@@ -427,14 +428,14 @@ export const make = Effect.gen(function* () {
     const candidates = threads.filter(
       (thread) =>
         thread.retirement === undefined &&
-        (automaticSettlementEnabled || isDelegatedAppThread(thread)) &&
+        (automaticSettlementEnabled || (dispatchEnabled && isDelegatedAppThread(thread))) &&
         isAutoSettlementCandidate(thread, nowMs),
     );
 
     // Runs per candidate thread, thousands per sweep on busy servers; the sweep owns the span.
     const settleThread = Effect.fnUntraced(
       function* (thread: (typeof candidates)[number], pullRequest: SettlementPullRequest | null) {
-        if (isDelegatedAppThread(thread)) {
+        if (dispatchEnabled && isDelegatedAppThread(thread)) {
           const hasActiveTerminal = terminals.hasActiveSubprocess({ threadId: thread.id });
           const local = thread.lineage.relationshipToParent === "subagent";
           if (!local && (yield* hasActiveTerminal)) return null;

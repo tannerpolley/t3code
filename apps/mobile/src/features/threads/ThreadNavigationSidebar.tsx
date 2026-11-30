@@ -1,7 +1,7 @@
 import { projectSidebarLayoutsAtom } from "../../state/server";
 import { steadyThreadShells } from "../../state/threads";
-import { useSidebarVisibility } from "../../state/sidebarVisibility";
-import { SidebarVisibilityControls } from "./SidebarVisibilityControls";
+import { useSidebarVisibility } from "../../dispatch/state/sidebarVisibility";
+import { SidebarVisibilityControls } from "../../dispatch/features/threads/SidebarVisibilityControls";
 import { useGT, useMessages } from "gt-react-native";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { ThreadUndoNotice } from "../home/ThreadUndoNotice";

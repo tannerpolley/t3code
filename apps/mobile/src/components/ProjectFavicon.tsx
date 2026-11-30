@@ -1,3 +1,5 @@
+import { serverEnvironment } from "../state/server";
+import { isDispatchEnabled } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { SymbolView } from "./ui/AppSymbol";
 import { AppText } from "./ui/AppText";
@@ -30,7 +32,7 @@ import {
   markProjectFaviconLoaded,
 } from "../lib/projectFaviconRequests";
 
-const ProjectLucideIcon = lazy(() => import("./ProjectLucideIcon"));
+const ProjectLucideIcon = lazy(() => import("../dispatch/components/ProjectLucideIcon"));
 
 const EMPTY_FAVICON_URL = Atom.make<string | null>(null);
 
@@ -44,10 +46,19 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
   readonly projectIcon?: ProjectIconOverride | null;
   readonly sectionColor?: ProjectIconColor | undefined;
 }) {
+  const dispatchEnabled = useAtomValue(
+    serverEnvironment.configValueAtom(props.environmentId),
+    isDispatchEnabled,
+  );
   const size = props.size ?? 42;
-  const glyph = resolveProjectIconGlyph(props.projectIcon, props.projectTitle);
+  const glyph = resolveProjectIconGlyph(
+    dispatchEnabled ? props.projectIcon : null,
+    props.projectTitle,
+  );
   const faviconUrl = useAtomValue(
-    props.sectionColor !== undefined || props.workspaceRoot == null || glyph !== null
+    (dispatchEnabled && props.sectionColor !== undefined) ||
+      props.workspaceRoot == null ||
+      glyph !== null
       ? EMPTY_FAVICON_URL
       : projectFaviconUrlAtom({
           environmentId: props.environmentId,
@@ -55,7 +66,7 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
           faviconPath: props.faviconPath,
         }),
   );
-  if (props.sectionColor !== undefined) {
+  if (dispatchEnabled && props.sectionColor !== undefined) {
     return (
       <SymbolView
         name={props.open ? "folder.open" : "folder.fill"}
@@ -74,7 +85,7 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
         : getProjectFaviconCacheKey(props.environmentId, props.workspaceRoot, renderableFaviconUrl)
       : null;
 
-  if (props.projectIcon?.kind === "lucide" && glyph !== null) {
+  if (dispatchEnabled && props.projectIcon?.kind === "lucide" && glyph !== null) {
     const fallback = <ProjectIconGlyphView glyph={glyph} size={size} />;
     return (
       <Suspense fallback={fallback}>

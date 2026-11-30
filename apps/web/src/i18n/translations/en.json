@@ -13104,5 +13104,7 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide"
+  "9e91e9a77b664e4e": "Could not start a review guide",
+  "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
+  "4b0e16b78b991a86": "Dispatch"
 }

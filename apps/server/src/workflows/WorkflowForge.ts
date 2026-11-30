@@ -34,7 +34,7 @@ import {
 } from "../sourceControl/threadPullRequests.ts";
 import { issueReference, noteReference, pullRequestReference } from "./runReferences.ts";
 import { isProjectPath } from "./WorkflowAgents.ts";
-import * as WorkflowThreads from "./WorkflowThreads.ts";
+import * as WorkflowThreads from "../dispatch/workflows/WorkflowThreads.ts";
 import type { ReferenceInput } from "./WorkflowStore.ts";
 
 export class WorkflowForgeError extends Schema.TaggedError<WorkflowForgeError>()(

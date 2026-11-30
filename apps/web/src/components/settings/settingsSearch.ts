@@ -530,6 +530,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title,
     to: "/settings/general" as const,
   })),
+  { id: "dispatch", title: msg("Dispatch"), to: "/settings/labs" },
   {
     id: "boring-sidebar",
     title: msg("Boring sidebar (group by project)"),

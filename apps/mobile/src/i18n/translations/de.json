@@ -5735,5 +5735,6 @@
   "54d9df5245fa49a7": "Das Seitenleistenlayout konnte nicht gespeichert werden. Versuche es erneut.",
   "ee71ac7e8e9b000c": "Ultrafast-Modus an",
   "e649c08fbd9a1a30": "Fast-Modus an",
-  "99d122b4ef1f6aa4": "Agenten"
+  "99d122b4ef1f6aa4": "Agenten",
+  "6f903ef462fe0cb1": "Dispatch-Funktionen anzeigen und ihre Automatisierungen ausführen. Gespeicherte Layouts und Verknüpfungen bleiben beim Deaktivieren erhalten."
 }

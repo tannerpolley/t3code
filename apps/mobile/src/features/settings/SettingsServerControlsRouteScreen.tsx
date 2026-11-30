@@ -324,6 +324,19 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
             ) : null}
             {props.page === "threads" ? (
               <>
+                {!projectSelected ? (
+                  <SettingsSection footer={managed("dispatchEnabled")}>
+                    <SettingsSwitchRow
+                      label="Dispatch"
+                      subtitle={gt(
+                        "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
+                      )}
+                      value={uniform("dispatchEnabled")}
+                      disabled={disabledFor("dispatchEnabled")}
+                      onValueChange={(dispatchEnabled) => write({ dispatchEnabled })}
+                    />
+                  </SettingsSection>
+                ) : null}
                 <SettingsSection
                   title={gt("Default workspace")}
                   footer={managed("defaultThreadEnvMode")}

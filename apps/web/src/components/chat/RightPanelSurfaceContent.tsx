@@ -23,7 +23,7 @@ import {
   type PersistentThreadTerminalPanelProps,
 } from "../PersistentThreadTerminals";
 import { IssueDetailPanel } from "../issue/IssueDetailPanel";
-import { RepoIssuesPanel } from "../issue/RepoIssueBoard";
+import { RepoIssuesPanel } from "../../dispatch/components/issue/RepoIssueBoard";
 import { pullRequestPanelContext } from "../pullRequest/pullRequestDetail.logic";
 import { PullRequestDetailPanel } from "../pullRequest/PullRequestDetailPanel";
 import { PullRequestDetailGhost } from "../pullRequest/PullRequestGhosts";
@@ -38,7 +38,7 @@ const DevicePanel = lazy(() =>
   import("../device/DevicePanel").then((module) => ({ default: module.DevicePanel })),
 );
 const ProjectArtifactsPanel = lazy(() =>
-  import("../files/ProjectArtifactsPanel").then((module) => ({
+  import("../../dispatch/components/files/ProjectArtifactsPanel").then((module) => ({
     default: module.ProjectArtifactsPanel,
   })),
 );

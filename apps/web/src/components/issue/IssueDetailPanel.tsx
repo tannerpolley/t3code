@@ -75,7 +75,7 @@ import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
 import { ReactionBar } from "../pullRequest/PullRequestReactions";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
 import { issueTrackerPresentation, issueStatePresentation } from "./issuePresentation";
-import { useSetIssueState } from "./useSetIssueState";
+import { useSetIssueState } from "../../dispatch/components/issue/useSetIssueState";
 
 function IssueReactionBar({
   reactions,

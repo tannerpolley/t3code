@@ -1,3 +1,4 @@
+import { isDispatchEnabled } from "@t3tools/contracts";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import Svg, { Circle, Path } from "react-native-svg";
 import { IconButton } from "../../components/ui/IconButton";
@@ -18,7 +19,7 @@ import {
 } from "@t3tools/client-runtime/sidebar-row-model";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { isDelegationModelRole, isProviderDriverKind } from "@t3tools/contracts";
-import { ThreadRowSpinner } from "./ThreadRowSpinner";
+import { ThreadRowSpinner } from "../../dispatch/features/threads/ThreadRowSpinner";
 import { useAppActive } from "../../lib/appState";
 import { useIsFocused } from "@react-navigation/native";
 import { AsyncResult } from "effect/reactivity";
@@ -965,7 +966,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         showBadge: providerInstance.showBadge,
       })
     : null;
-  const pr = useThreadPr(thread);
+  const dispatchEnabled = useAtomValue(
+    serverEnvironment.configValueAtom(thread.environmentId),
+    isDispatchEnabled,
+  );
+  const pullRequest = useThreadPr(thread);
+  const pr = dispatchEnabled ? pullRequest : null;
   const prBadgeLabel = pr ? resolveThreadPrBadgeAction(pr, m).accessibilityLabel : null;
   const handleOpenPullRequests = useCallback(() => {
     if (pr) onOpenThreadPullRequests(thread, pr);
@@ -1564,10 +1570,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const statusTint = selected
     ? selectedThreadRowColors.iconTintClassName
     : (statusLabel?.iconTintClassName ?? rowAppearance.mutedIconTintClassName);
-  const issue = thread.issues?.[0];
+  const issue = dispatchEnabled ? thread.issues?.[0] : undefined;
   const issueCount = thread.issues?.length ?? 0;
 
-  const lifeRing = threshold === null ? null : threadLifeRing(thread.source, threshold);
+  const lifeRing =
+    !dispatchEnabled || threshold === null ? null : threadLifeRing(thread.source, threshold);
   const lifeColor = lifeRing?.warning === true ? "#d97706" : "#787882";
   const retiringLabel =
     thread.source.retiringWorkerCount === undefined

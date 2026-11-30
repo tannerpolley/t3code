@@ -17204,6 +17204,8 @@ ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
     )
       return result;
 
+    if ((yield* serverSettings.getSettings.pipe(Effect.orDie)).dispatchEnabled === false)
+      return result;
     const after = decision.payload;
     const issueLinks = (after.issues ?? []).filter(
       (link) => !before.issues?.some((previous) => threadIssueKeysEqual(previous, link)),

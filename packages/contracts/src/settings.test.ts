@@ -43,6 +43,15 @@ const encodeServerSettings = Schema.encodeSync(ServerSettings);
 const encodeServerSettingsPatch = Schema.encodeSync(ServerSettingsPatch);
 const decodeClaudeSettings = Schema.decodeUnknownSync(ClaudeSettings);
 
+it("defaults Dispatch on and keeps an explicit off setting through a save", () => {
+  expect(decodeServerSettings({}).dispatchEnabled).toBe(true);
+  expect(decodeClientServerSettingsPatch({ dispatchEnabled: false })).toEqual({
+    dispatchEnabled: false,
+  });
+  const saved = encodeServerSettings(decodeServerSettings({ dispatchEnabled: false }));
+  expect(decodeServerSettings(saved).dispatchEnabled).toBe(false);
+});
+
 it("drops theme defaults from a client's settings patch", () => {
   expect(
     decodeClientServerSettingsPatch({

@@ -1,3 +1,4 @@
+import { isDispatchEnabled } from "@t3tools/contracts";
 import { canStartFresh } from "@t3tools/client-runtime/sidebar-row-model";
 import { orchestrationEnvironment } from "../state/orchestration";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -166,9 +167,9 @@ import {
 import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { useRunningTerminalsByThreadKey } from "../state/terminalSessions";
-import { useSidebarWorkflowRuns } from "../state/sidebarWorkflowRuns";
+import { useSidebarWorkflowRuns } from "../dispatch/state/sidebarWorkflowRuns";
 import { projectTasks } from "@t3tools/client-runtime/state/project-tasks";
-import { SidebarProjectTasks } from "./sidebar/SidebarProjectTasks";
+import { SidebarProjectTasks } from "../dispatch/components/sidebar/SidebarProjectTasks";
 import { environmentProjects } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
@@ -275,19 +276,19 @@ import {
   sidebarVisibility,
   sidebarVisibilityMutation,
 } from "@t3tools/client-runtime/state/sidebar-visibility";
-import { HiddenSidebarItems } from "./sidebar/SidebarVisibilityMenu";
-import { useSidebarLayout } from "../state/sidebarLayout";
+import { HiddenSidebarItems } from "../dispatch/components/sidebar/SidebarVisibilityMenu";
+import { useSidebarLayout } from "../dispatch/state/sidebarLayout";
 import {
   projectThreadPlacement,
   sectionProjectIds,
   sortProjectThreads,
   type Layouts,
-} from "./sidebar/projectPlacement";
+} from "../dispatch/components/sidebar/projectPlacement";
 import {
   SidebarProjectSectionHeader,
   SidebarProjectSectionNameDialog,
   SidebarAgentSectionHeader,
-} from "./sidebar/SidebarProjectSections";
+} from "../dispatch/components/sidebar/SidebarProjectSections";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
 import {
@@ -317,8 +318,11 @@ import {
   expandSidebarSectionsLabel,
   setAllSidebarSectionsExpanded,
   useSidebarSectionExpansion,
-} from "./sidebar/sidebarSectionExpansion";
-import { setSidebarFamilyExpanded, sidebarFamilyExpansion } from "./sidebar/sidebarFamilies";
+} from "../dispatch/components/sidebar/sidebarSectionExpansion";
+import {
+  setSidebarFamilyExpanded,
+  sidebarFamilyExpansion,
+} from "../dispatch/components/sidebar/sidebarFamilies";
 import {
   draftTerminalLabel,
   SidebarDraftBlock,
@@ -605,9 +609,12 @@ function useSidebarThreads(input: {
     ? workingThreads
     : routeThreadOnly(workingThreads, routeRowThreadKey);
   const pinnedThreadKeys = new Set(pinnedThreads.map(threadShellKey));
-  const childrenByParent = indexSidebarChildren(threads, delegatedUnderParent);
+  const dispatchThreads = threads.filter((thread) =>
+    isDispatchEnabled(serverConfigs.get(thread.environmentId)),
+  );
+  const childrenByParent = indexSidebarChildren(dispatchThreads, delegatedUnderParent);
   const orphanAgents =
-    folderGroups === null ? EMPTY_THREADS : sidebarOrphanAgents(threads, childrenByParent);
+    folderGroups === null ? EMPTY_THREADS : sidebarOrphanAgents(dispatchThreads, childrenByParent);
   const orphanKeys = new Set(orphanAgents.map(threadShellKey));
   const folderRouteKey =
     routeThreadKey !== null && orphanKeys.has(routeThreadKey) ? routeThreadKey : routeRowThreadKey;
@@ -1199,7 +1206,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     "--sidebar-thread-text-size": sidebarTextSize(settings.sidebarThreadTextSize),
     "--sidebar-agent-text-size": sidebarTextSize(settings.sidebarAgentTextSize),
   }));
-  const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
+  const dispatchEnabled =
+    serverConfigs.size === 0 || [...serverConfigs.values()].some(isDispatchEnabled);
+  const boringSidebarEnabled =
+    useClientSettings((settings) => settings.boringSidebarEnabled) && dispatchEnabled;
   const newThreadContext = useHandleNewThread();
   // Row callbacks capture only the handler; the rest of the context changes with the route.
   const { handleNewThread } = newThreadContext;
@@ -1239,7 +1249,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
   const { byEnvironment: layoutStates, change: changeLayout } = useSidebarLayout(
     [...serverConfigs].flatMap(([id, config]) =>
-      config.sidebarVisibility || (boringSidebarEnabled && config.sidebarProjectPlacement)
+      isDispatchEnabled(config) &&
+      (config.sidebarVisibility || (boringSidebarEnabled && config.sidebarProjectPlacement))
         ? [id]
         : [],
     ),
@@ -1540,6 +1551,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (position: { x: number; y: number }, source: ContextMenuSource) => {
       const api = readLocalApi();
       if (!api) return;
+      if (!dispatchEnabled) return;
       const canShowHidden = visibility.hiddenItems.some((item) =>
         canChangeVisibility(item.environmentId),
       );
@@ -1604,6 +1616,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           routeDraftThread?.projectId ?? newThreadContext.activeThread?.projectId;
         const issueProjects = group.memberProjects.filter(
           (project) =>
+            isDispatchEnabled(serverConfigs.get(project.environmentId)) &&
             serverConfigs.get(project.environmentId)?.environment.capabilities.issues === true &&
             repoIssueBoardBinding(project.repositoryIdentity) !== undefined,
         );
@@ -4350,8 +4363,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             ),
                           );
                           const tasks = projectTasks(
-                            threads.filter((thread) =>
-                              memberKeys.has(`${thread.environmentId}:${thread.projectId}`),
+                            threads.filter(
+                              (thread) =>
+                                isDispatchEnabled(serverConfigs.get(thread.environmentId)) &&
+                                memberKeys.has(`${thread.environmentId}:${thread.projectId}`),
                             ),
                             runningTerminals,
                             workflowRuns,

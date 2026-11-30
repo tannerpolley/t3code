@@ -38,6 +38,7 @@ export function LabsSettingsPanel() {
   return (
     <SettingsPageContainer>
       <SettingsSection id="beta" title={gt("Beta")}>
+        <DispatchRow />
         <BoringSidebarRow />
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
@@ -50,6 +51,33 @@ export function LabsSettingsPanel() {
         <AgentFeedbackRow />
       </SettingsSection>
     </SettingsPageContainer>
+  );
+}
+
+function DispatchRow() {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const { scope } = useSettingsScope();
+  if (scope.kind === "project" || scope.kind === "checkout") return null;
+  return (
+    <SettingsRow
+      {...searchableSetting("dispatch")}
+      serverScoped
+      settingKeys={["dispatchEnabled"]}
+      description={gt(
+        "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
+      )}
+      control={
+        <ScopedSwitch
+          settingKeys={["dispatchEnabled"]}
+          checked={settings.dispatchEnabled}
+          onCheckedChange={(checked) => updateSettings({ dispatchEnabled: Boolean(checked) })}
+          aria-label="Dispatch"
+        />
+      }
+    />
   );
 }
 

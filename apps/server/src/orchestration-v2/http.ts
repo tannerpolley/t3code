@@ -1,3 +1,5 @@
+import * as Option from "effect/Option";
+import * as ServerSettings from "../serverSettings.ts";
 import {
   AuthOrchestrationReadScope,
   EnvironmentHttpApi,
@@ -23,7 +25,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { traceLocalHandlerWork } from "../cloud/traceRelayRequest.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
-import * as SidebarLayout from "../sidebarLayout.ts";
+import * as SidebarLayout from "../dispatch/sidebarLayout.ts";
 import {
   buildBoundedThreadProjection,
   decodeThreadHistoryCursor,
@@ -68,6 +70,9 @@ export const layer = HttpApiBuilder.group(
     const projectStore = yield* ProjectStore.ProjectStoreV2;
     const projectEnrichment = yield* ProjectEnrichmentService.ProjectEnrichmentService;
     const sidebarLayout = yield* SidebarLayout.SidebarLayoutService;
+    const settings = Option.getOrUndefined(
+      yield* Effect.serviceOption(ServerSettings.ServerSettingsService),
+    );
 
     const enrichProjectShells = Effect.fn("http.orchestration.enrichProjectShells")(
       (projects: ReadonlyArray<OrchestrationProjectShell>) =>
@@ -100,7 +105,15 @@ export const layer = HttpApiBuilder.group(
             }),
           listProjects: projectStore.listShells(),
           latestSequence: applicationEvents.latestApplicationSequence,
-          readSidebarLayout: sidebarLayout.get,
+          readSidebarLayout:
+            settings === undefined
+              ? sidebarLayout.get
+              : settings.getSettings.pipe(
+                  Effect.orDie,
+                  Effect.flatMap(({ dispatchEnabled }) =>
+                    dispatchEnabled === false ? Effect.succeed(null) : sidebarLayout.get,
+                  ),
+                ),
           options,
         });
         const projects = yield* enrichProjectShells(snapshot.projects);

@@ -13095,5 +13095,7 @@
   "27d76249d09eb69f": "Guide de revue prêt",
   "faa3bb26abb39c93": "Échec du guide de revue",
   "b7df38b7d8792d78": "Ouvrir le guide",
-  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue"
+  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue",
+  "6f903ef462fe0cb1": "Affiche les fonctionnalités de Dispatch et exécute ses automatisations. Les dispositions et les liens enregistrés sont conservés à la désactivation.",
+  "4b0e16b78b991a86": "Dispatch"
 }

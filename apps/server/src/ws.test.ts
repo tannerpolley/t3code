@@ -72,7 +72,7 @@ import * as Ws from "./ws.ts";
 import { RpcGroup, RpcMessage, RpcServer } from "effect/rpc";
 import * as RpcTest from "effect/rpc/RpcTest";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as SidebarLayout from "./sidebarLayout.ts";
+import * as SidebarLayout from "./dispatch/sidebarLayout.ts";
 import * as Statement from "effect/sql/Statement";
 import { vi } from "vite-plus/test";
 
@@ -162,7 +162,7 @@ import * as UsageService from "./usage/UsageService.ts";
 import * as VcsProvisioningService from "./vcs/VcsProvisioningService.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
-import { ProjectArtifacts } from "./project/ProjectArtifacts.ts";
+import { ProjectArtifacts } from "./dispatch/project/ProjectArtifacts.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
 import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
 import * as TaskFolders from "./workspace/TaskFolders.ts";

@@ -1,3 +1,4 @@
+import { isDispatchEnabled } from "@t3tools/contracts";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
@@ -1186,12 +1187,25 @@ export default function ChatView(props: ChatViewProps) {
   const rightPanelOpen = rightPanelState.isOpen;
   const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
     usePanelAnimationSettings();
+  const dispatchEnabled = isDispatchEnabled(
+    activeThreadRef === null
+      ? null
+      : environmentById.get(activeThreadRef.environmentId)?.serverConfig,
+  );
+  const shownSurfaces = dispatchEnabled
+    ? rightPanelState.surfaces
+    : rightPanelState.surfaces.filter(
+        ({ kind }) => kind !== "issue" && kind !== "issues" && kind !== "artifacts",
+      );
   const rightPanelPresenceValue = {
-    activeSurface: activeRightPanelSurface,
-    surfaces: rightPanelState.surfaces,
+    activeSurface:
+      dispatchEnabled || shownSurfaces.some((surface) => surface === activeRightPanelSurface)
+        ? activeRightPanelSurface
+        : (shownSurfaces[0] ?? null),
+    surfaces: shownSurfaces,
   };
   const rightPanelPresence = usePanelPresence(
-    rightPanelOpen && activeThreadRef !== null,
+    rightPanelOpen && activeThreadRef !== null && (dispatchEnabled || shownSurfaces.length > 0),
     rightPanelPresenceValue,
     panelAnimationsActive,
     activeThreadKey,
@@ -2132,8 +2146,9 @@ export default function ChatView(props: ChatViewProps) {
     isServerThread && supportsThreadPullRequests && visiblePullRequestCount > 0;
   const linkedItemsSurfaceAvailable =
     pullRequestsSurfaceAvailable ||
-    (isServerThread && (activeThreadShell?.issues?.length ?? 0) > 0);
+    (dispatchEnabled && isServerThread && (activeThreadShell?.issues?.length ?? 0) > 0);
   const issuesSurfaceAvailable =
+    dispatchEnabled &&
     serverConfig?.environment.capabilities.issues === true &&
     repoIssueBoardBinding(activeProject?.repositoryIdentity) !== undefined;
   const { state: deviceState, loaded: deviceStateLoaded } = useDeviceState(
@@ -3492,7 +3507,7 @@ export default function ChatView(props: ChatViewProps) {
             ? addPullRequestsSurfaceStable
             : undefined,
       }}
-      issuesSupported={serverConfig?.environment.capabilities.issues === true}
+      issuesSupported={dispatchEnabled && serverConfig?.environment.capabilities.issues === true}
       files={{
         projectId: activeProject?.id,
         projectName: activeProject?.title ?? null,
@@ -4303,7 +4318,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddTerminal={addTerminalSurfaceStable}
           onAddDiff={addDiffSurfaceStable}
           onAddFiles={addFilesSurfaceStable}
-          onAddArtifacts={activeProject ? addArtifactsSurfaceStable : undefined}
+          onAddArtifacts={dispatchEnabled && activeProject ? addArtifactsSurfaceStable : undefined}
           onAddPullRequest={addPullRequestSurfaceStable}
           onAddPullRequests={addPullRequestsSurfaceStable}
           onAddIssues={issuesSurfaceAvailable ? addIssuesSurfaceStable : undefined}

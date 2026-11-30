@@ -10,7 +10,7 @@ import {
   issueNumber,
   submitReviewed,
   verifyReviewedMerge,
-} from "./lib/issue-pipeline.ts";
+} from "./dispatch/lib/issue-pipeline.ts";
 
 declare const T3: typeof import("../apps/server/src/workflows/api.ts");
 declare const Effect: typeof T3.Effect;

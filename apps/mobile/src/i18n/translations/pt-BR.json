@@ -5729,5 +5729,6 @@
   "54d9df5245fa49a7": "Não foi possível salvar o layout da barra lateral. Tente novamente.",
   "ee71ac7e8e9b000c": "Modo Ultrafast ativado",
   "e649c08fbd9a1a30": "Modo Fast ativado",
-  "99d122b4ef1f6aa4": "Agentes"
+  "99d122b4ef1f6aa4": "Agentes",
+  "6f903ef462fe0cb1": "Mostra os recursos do Dispatch e executa suas automações. Os layouts e links salvos são mantidos ao desativá-lo."
 }

@@ -1,4 +1,4 @@
-import { BackgroundQuestionPopup } from "./features/threads/BackgroundQuestionPopup";
+import { BackgroundQuestionPopup } from "./dispatch/features/threads/BackgroundQuestionPopup";
 import { parseActiveThreadPath } from "./features/keyboard/hardwareKeyboardCommands";
 import { isDraftThreadRoute } from "./features/threads/thread-route-state";
 import { ComponentCatalogScreen } from "./features/development/ComponentCatalogScreen";
@@ -53,7 +53,7 @@ import {
 import { ArchivedThreadsRouteScreen } from "./features/archive/ArchivedThreadsRouteScreen";
 import { ConnectOnboardingRouteScreen } from "./features/cloud/ConnectOnboardingRouteScreen";
 import { AttachmentFileScreen } from "./features/files/AttachmentFileScreen";
-import { ProjectArtifactsScreen } from "./features/files/ProjectArtifactsScreen";
+import { ProjectArtifactsScreen } from "./dispatch/features/files/ProjectArtifactsScreen";
 import { ThreadFilesTreeScreen, ThreadFileScreen } from "./features/files/ThreadFilesRouteScreen";
 import { AdaptiveWorkspaceLayout } from "./features/layout/AdaptiveWorkspaceLayout";
 import {

@@ -13102,5 +13102,7 @@
   "27d76249d09eb69f": "Granskningsguiden är klar",
   "faa3bb26abb39c93": "Granskningsguiden misslyckades",
   "b7df38b7d8792d78": "Öppna guiden",
-  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide"
+  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
+  "6f903ef462fe0cb1": "Visa Dispatch-funktioner och kör dess automatiseringar. Sparade layouter och länkar behålls när det stängs av.",
+  "4b0e16b78b991a86": "Dispatch"
 }

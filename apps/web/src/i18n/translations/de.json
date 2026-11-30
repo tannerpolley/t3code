@@ -13095,5 +13095,7 @@
   "27d76249d09eb69f": "Review-Leitfaden bereit",
   "faa3bb26abb39c93": "Review-Leitfaden fehlgeschlagen",
   "b7df38b7d8792d78": "Leitfaden öffnen",
-  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden"
+  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden",
+  "6f903ef462fe0cb1": "Dispatch-Funktionen anzeigen und ihre Automatisierungen ausführen. Gespeicherte Layouts und Verknüpfungen bleiben beim Deaktivieren erhalten.",
+  "4b0e16b78b991a86": "Dispatch"
 }
