@@ -4,7 +4,7 @@ import { AppText } from "./ui/AppText";
 import { Image } from "expo-image";
 import { lazy, Suspense, memo, useLayoutEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import type { EnvironmentId, ProjectIconOverride } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectIconColor, ProjectIconOverride } from "@t3tools/contracts";
 import {
   getProjectFaviconCacheKey,
   getProjectFaviconResourceKey,
@@ -42,11 +42,12 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
   readonly workspaceRoot?: string | null;
   readonly faviconPath?: string | null;
   readonly projectIcon?: ProjectIconOverride | null;
+  readonly sectionColor?: ProjectIconColor | undefined;
 }) {
   const size = props.size ?? 42;
   const glyph = resolveProjectIconGlyph(props.projectIcon, props.projectTitle);
   const faviconUrl = useAtomValue(
-    props.workspaceRoot == null || glyph !== null
+    props.sectionColor !== undefined || props.workspaceRoot == null || glyph !== null
       ? EMPTY_FAVICON_URL
       : projectFaviconUrlAtom({
           environmentId: props.environmentId,
@@ -54,6 +55,16 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
           faviconPath: props.faviconPath,
         }),
   );
+  if (props.sectionColor !== undefined) {
+    return (
+      <SymbolView
+        name={props.open ? "folder.open" : "folder.fill"}
+        size={size}
+        tintColorClassName={projectIconColorClassNames(props.sectionColor).text}
+        type="monochrome"
+      />
+    );
+  }
   const renderableFaviconUrl = isProjectFaviconFallbackUrl(faviconUrl) ? null : faviconUrl;
   // Key remote images by revision so token rotation reuses the cache while changed icons reload.
   const cacheKey =

@@ -163,3 +163,32 @@ it.effect("publishes project and section hide changes and restores the saved lay
     Effect.provide(SidebarLayout.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory))),
   ),
 );
+
+it.effect("sets, replaces and clears the saved section color", () =>
+  Effect.gen(function* () {
+    const service = yield* SidebarLayout.SidebarLayoutService;
+    const sectionId = "research";
+    const original = yield* service.update({
+      revision: 0,
+      mutation: { type: "add", sectionId, name: "Research" },
+    });
+    const colored = yield* service.update({
+      revision: original.revision,
+      mutation: { type: "color", sectionId, color: "blue" },
+    });
+    assert.deepStrictEqual((yield* service.get).layout.sidebarProjectSections[0], {
+      ...original.layout.sidebarProjectSections[0]!,
+      color: "blue",
+    });
+    const recolored = yield* service.update({
+      revision: colored.revision,
+      mutation: { type: "color", sectionId, color: "violet" },
+    });
+    assert.equal((yield* service.get).layout.sidebarProjectSections[0]?.color, "violet");
+    yield* service.update({
+      revision: recolored.revision,
+      mutation: { type: "color", sectionId, color: null },
+    });
+    assert.deepStrictEqual((yield* service.get).layout, original.layout);
+  }).pipe(Effect.provide(SidebarLayout.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)))),
+);

@@ -74,6 +74,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
+import { projectIconColorClassNames } from "../../lib/projectIcon";
 import { ProviderInstanceIcon, providerInstanceNameLabel } from "../../components/ProviderIcon";
 import { useNowAfter } from "../../lib/clock";
 import { cn } from "../../lib/cn";
@@ -682,7 +683,9 @@ export function ThreadListV2ProjectSectionHeader({
       <SymbolView
         name={item.expanded ? "folder.open" : "folder.fill"}
         size={18}
-        tintColorClassName="foreground-muted"
+        tintColorClassName={
+          item.sectionColor ? projectIconColorClassNames(item.sectionColor).text : "foreground-muted"
+        }
       />
       <Text className="min-w-0 flex-1 text-sm font-t3-medium" numberOfLines={1}>
         {item.title}
@@ -725,6 +728,7 @@ export function ThreadListV2ProjectFolderHeader({
           environmentId={project.environmentId}
           faviconPath={project.faviconPath}
           projectIcon={project.projectIcon}
+          sectionColor={item.sectionColor}
           projectTitle={item.title}
           workspaceRoot={project.workspaceRoot}
           open={item.expanded}

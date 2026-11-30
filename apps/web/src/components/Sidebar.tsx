@@ -4,6 +4,7 @@ import { useAtomCommand } from "../state/use-atom-command";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { m } from "../i18n/messages";
+import { PROJECT_ICON_COLORS } from "../projectIconColors";
 import { attachSidebarTree } from "../lib/sidebarTree";
 import { type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
@@ -64,6 +65,7 @@ import {
   type ContextMenuSource,
   ProjectId,
   type ScopedThreadRef,
+  type SidebarProjectSection,
   type ThreadId,
 } from "@t3tools/contracts";
 import {
@@ -1857,17 +1859,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const openSectionMenu = async (
     environmentId: EnvironmentId,
-    sectionId: string,
-    name: string,
+    section: SidebarProjectSection,
     position: { x: number; y: number },
     source: ContextMenuSource,
   ) => {
     const api = readLocalApi();
     if (!api || !canWriteLayout(environmentId)) return;
+    const { id: sectionId, name, color } = section;
     const clicked = await settlePromise(() =>
       api.contextMenu.show(
         [
           { id: "rename", label: gt("Rename section") },
+          {
+            id: "color",
+            label: gt("Section color"),
+            children: [
+              { id: "no-color", label: gt("No color"), checked: color === undefined },
+              ...PROJECT_ICON_COLORS.map((option) => ({
+                id: option.value,
+                label: messages(option.label),
+                checked: color === option.value,
+              })),
+            ],
+          },
           ...(canChangeVisibility(environmentId) ? [{ id: "hide", label: gt("Hide") }] : []),
           { id: "delete", label: gt("Delete section"), destructive: true },
         ],
@@ -1880,6 +1894,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       void changeLayout(environmentId, { type: "hideSection", sectionId, hidden: true });
     if (clicked.value === "rename") setSectionNameDialog({ environmentId, sectionId, name });
     if (clicked.value === "delete") void changeLayout(environmentId, { type: "delete", sectionId });
+    const selectedColor = PROJECT_ICON_COLORS.find((option) => option.value === clicked.value);
+    if (clicked.value === "no-color" || selectedColor) {
+      void changeLayout(environmentId, {
+        type: "color",
+        sectionId,
+        color: selectedColor?.value ?? null,
+      });
+    }
   };
   const createSectionEnvironment =
     writableLayouts.find(({ environmentId }) => environmentId === primaryEnvironmentId) ??
@@ -4279,14 +4301,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 key={row.id}
                                 id={row.id}
                                 name={row.section.name}
+                                color={row.section.color}
                                 parent={row.parent}
                                 depth={row.depth}
                                 collapsed={row.collapsed}
                                 onContextMenu={(position, source) =>
                                   void openSectionMenu(
                                     row.environmentId,
-                                    row.section.id,
-                                    row.section.name,
+                                    row.section,
                                     position,
                                     source,
                                   )
@@ -4328,6 +4350,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarProjectFolderHeader
                               key={folderRow}
                               group={folder.group}
+                              sectionColor={row.sectionColor}
                               parent={row.parent}
                               depth={row.depth}
                               collapsed={folder.collapsed}

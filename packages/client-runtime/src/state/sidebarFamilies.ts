@@ -1,6 +1,7 @@
 import {
   isDelegationModelRole,
   type EnvironmentId,
+  type ProjectIconColor,
   type ScopedProjectRef,
   type SidebarProjectSection,
 } from "@t3tools/contracts";
@@ -358,6 +359,7 @@ export type ProjectSectionRow<F> =
       readonly folder: F;
       readonly parent?: string;
       readonly depth: number;
+      readonly sectionColor?: ProjectIconColor;
     };
 
 export function projectSectionRows<
@@ -443,7 +445,13 @@ export function projectSectionRows<
           if (!folder || claimed.has(folder)) continue;
           claimed.add(folder);
           if (!hidden && !collapsed)
-            rows.push({ kind: "folder", folder, parent: id, depth: depth + 1 });
+            rows.push({
+              kind: "folder",
+              folder,
+              parent: id,
+              depth: depth + 1,
+              ...(section.color === undefined ? {} : { sectionColor: section.color }),
+            });
         }
       }
     };

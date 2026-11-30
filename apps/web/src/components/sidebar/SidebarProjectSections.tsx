@@ -7,13 +7,14 @@ import {
   sidebarAgentsSectionLabel,
   type SidebarAgentRole,
 } from "@t3tools/client-runtime/state/sidebar-families";
-import type { ContextMenuSource } from "@t3tools/contracts";
+import type { ContextMenuSource, ProjectIconColor } from "@t3tools/contracts";
 import { ChevronDownIcon, FolderIcon, FolderOpenIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 import { memo, useRef, useState } from "react";
 
 import { cn } from "../../lib/utils";
 import { contextMenuSourceOf } from "../../contextMenuSource";
+import { projectIconColorClassName } from "../../projectIconColors";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveSidebarAgentState, resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { Button } from "../ui/button";
@@ -32,6 +33,7 @@ import { TopStatusIcon } from "./SidebarThreadRow";
 export function SidebarProjectSectionHeader(props: {
   id: string;
   name: string;
+  color?: ProjectIconColor | undefined;
   parent?: string | undefined;
   depth: number;
   collapsed: boolean;
@@ -57,7 +59,13 @@ export function SidebarProjectSectionHeader(props: {
         }}
         className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <SectionIcon aria-hidden className="size-4 shrink-0 text-sidebar-muted-foreground" />
+        <SectionIcon
+          aria-hidden
+          className={cn(
+            "size-4 shrink-0",
+            props.color ? projectIconColorClassName(props.color) : "text-sidebar-muted-foreground",
+          )}
+        />
         <span className="min-w-0 flex-1 truncate text-(length:--sidebar-section-text-size,var(--text-sm)) leading-tight font-semibold">
           {props.name}
         </span>
