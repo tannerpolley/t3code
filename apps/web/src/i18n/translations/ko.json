@@ -12445,7 +12445,6 @@
   "656384ad7e5f1857": "{percent}% of context used",
   "dd4983a9c4a27e3e": "{count, plural, one {{count} compaction} other {{count} compactions}}",
   "ade06f6723949b39": "오류가 발생했습니다",
-  "021fe65858278fe9": "스레드 다시 알림",
   "e7c18f33bc1326f7": "설정 중",
   "26375cafb52d0503": "목표",
   "ad78fae7d373cf21": "작업 중",
@@ -12480,7 +12479,6 @@
     },
     "에서 넘겨받음"
   ],
-  "4b53176b7af3d87a": "스레드 다시 알림",
   "9f20632581a1de90": "고정",
   "fcd14f3717170dae": "고정 해제",
   "8e800a9dfe7f9487": "정리",
@@ -12493,7 +12491,6 @@
   "4fca00950ff1db87": "제목 다시 생성 중",
   "6bf3499c98fc67f2": "깨어남",
   "467c8192b9726ba6": "스레드 정리 취소",
-  "9e8470dfcf1004d6": "스레드 정리",
   "a75fb28f41e65d1d": "{count, plural, =1 {정리됨,} other {{count}개 정리됨,}}",
   "0186f474fc350897": "{count, plural, =1 {다시 알림 설정됨,} other {{count}개 다시 알림 설정됨,}}",
   "1bc189242bfa159d": "{count, plural, =1 {고정 해제됨,} other {{count}개 고정 해제됨,}}",

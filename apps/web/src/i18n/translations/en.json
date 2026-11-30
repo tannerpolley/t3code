@@ -12508,7 +12508,6 @@
   "656384ad7e5f1857": "{percent}% of context used",
   "dd4983a9c4a27e3e": "{count, plural, one {{count} compaction} other {{count} compactions}}",
   "ade06f6723949b39": "Error occurred",
-  "021fe65858278fe9": "Snooze thread",
   "e7c18f33bc1326f7": "Setting up",
   "26375cafb52d0503": "Goal",
   "ad78fae7d373cf21": "Working",
@@ -12543,7 +12542,6 @@
       "v": "v"
     }
   ],
-  "4b53176b7af3d87a": "Snooze thread",
   "9f20632581a1de90": "Pin",
   "fcd14f3717170dae": "Unpin",
   "8e800a9dfe7f9487": "Settle",
@@ -12556,7 +12554,6 @@
   "4fca00950ff1db87": "Regenerating title",
   "6bf3499c98fc67f2": "Woke",
   "467c8192b9726ba6": "Un-settle thread",
-  "9e8470dfcf1004d6": "Settle thread",
   "a75fb28f41e65d1d": "{count, plural, =1 {Settled,} other {Settled {count},}}",
   "0186f474fc350897": "{count, plural, =1 {Snoozed,} other {Snoozed {count},}}",
   "1bc189242bfa159d": "{count, plural, =1 {Unpinned,} other {Unpinned {count},}}",

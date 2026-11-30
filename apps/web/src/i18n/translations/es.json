@@ -12494,7 +12494,6 @@
   "656384ad7e5f1857": "{percent}% of context used",
   "dd4983a9c4a27e3e": "{count, plural, one {{count} compaction} other {{count} compactions}}",
   "ade06f6723949b39": "Se produjo un error",
-  "021fe65858278fe9": "Posponer hilo",
   "e7c18f33bc1326f7": "Preparando",
   "26375cafb52d0503": "Objetivo",
   "ad78fae7d373cf21": "Trabajando",
@@ -12529,7 +12528,6 @@
       "v": "v"
     }
   ],
-  "4b53176b7af3d87a": "Posponer hilo",
   "9f20632581a1de90": "Fijar",
   "fcd14f3717170dae": "Desfijar",
   "8e800a9dfe7f9487": "Resolver",
@@ -12542,7 +12540,6 @@
   "4fca00950ff1db87": "Regenerando título",
   "6bf3499c98fc67f2": "Reactivado",
   "467c8192b9726ba6": "Quitar hilo de resueltos",
-  "9e8470dfcf1004d6": "Resolver hilo",
   "a75fb28f41e65d1d": "{count, plural, =1 {Resuelto,} other {Resueltos {count},}}",
   "0186f474fc350897": "{count, plural, =1 {Pospuesto,} other {Pospuestos {count},}}",
   "1bc189242bfa159d": "{count, plural, =1 {Desfijado,} other {Desfijados {count},}}",

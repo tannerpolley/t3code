@@ -12501,7 +12501,6 @@
   "656384ad7e5f1857": "{percent}% of context used",
   "dd4983a9c4a27e3e": "{count, plural, one {{count} compaction} other {{count} compactions}}",
   "ade06f6723949b39": "Fehler aufgetreten",
-  "021fe65858278fe9": "Thread zurückstellen",
   "e7c18f33bc1326f7": "Wird eingerichtet",
   "26375cafb52d0503": "Ziel",
   "ad78fae7d373cf21": "Arbeitet",
@@ -12536,7 +12535,6 @@
       "v": "v"
     }
   ],
-  "4b53176b7af3d87a": "Thread zurückstellen",
   "9f20632581a1de90": "Anheften",
   "fcd14f3717170dae": "Loslösen",
   "8e800a9dfe7f9487": "Erledigen",
@@ -12549,7 +12547,6 @@
   "4fca00950ff1db87": "Titel wird neu generiert",
   "6bf3499c98fc67f2": "Aufgeweckt",
   "467c8192b9726ba6": "Erledigt aufheben",
-  "9e8470dfcf1004d6": "Thread erledigen",
   "a75fb28f41e65d1d": "{count, plural, =1 {Erledigt,} other {{count} erledigt,}}",
   "0186f474fc350897": "{count, plural, =1 {Zurückgestellt,} other {{count} zurückgestellt,}}",
   "1bc189242bfa159d": "{count, plural, =1 {Losgelöst,} other {{count} losgelöst,}}",

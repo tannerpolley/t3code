@@ -12523,7 +12523,6 @@
   "656384ad7e5f1857": "{percent}% of context used",
   "dd4983a9c4a27e3e": "{count, plural, one {{count} compaction} other {{count} compactions}}",
   "ade06f6723949b39": "发生错误",
-  "021fe65858278fe9": "暂缓会话",
   "e7c18f33bc1326f7": "正在设置",
   "26375cafb52d0503": "目标",
   "ad78fae7d373cf21": "运行中",
@@ -12559,7 +12558,6 @@
     },
     " 移交而来"
   ],
-  "4b53176b7af3d87a": "暂缓会话",
   "9f20632581a1de90": "置顶",
   "fcd14f3717170dae": "取消置顶",
   "8e800a9dfe7f9487": "收尾",
@@ -12572,7 +12570,6 @@
   "4fca00950ff1db87": "正在重新生成标题",
   "6bf3499c98fc67f2": "已唤醒",
   "467c8192b9726ba6": "取消会话收尾",
-  "9e8470dfcf1004d6": "收尾会话",
   "a75fb28f41e65d1d": "{count, plural, =1 {已收尾，} other {已收尾 {count} 个，}}",
   "0186f474fc350897": "{count, plural, =1 {已暂缓，} other {已暂缓 {count} 个，}}",
   "1bc189242bfa159d": "{count, plural, =1 {已取消置顶，} other {已取消置顶 {count} 个，}}",
