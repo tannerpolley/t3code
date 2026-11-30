@@ -3,10 +3,7 @@ import {
   type SidebarAgentState,
 } from "@t3tools/client-runtime/state/sidebar-families";
 import type { SidebarThreadStatus } from "@t3tools/client-runtime/sidebar-row-model";
-export {
-  shouldRecedeSidebarThread,
-  type SidebarThreadStatus,
-} from "@t3tools/client-runtime/sidebar-row-model";
+export type { SidebarThreadStatus } from "@t3tools/client-runtime/sidebar-row-model";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { threadKey as threadEntityKey } from "@t3tools/client-runtime/state/entities";

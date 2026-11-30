@@ -1997,7 +1997,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {pinIndicator}
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
-            {multiline || !shows("issues") ? null : issueBadge}
+            {multiline
+              ? null
+              : ((shows("issues") ? issueBadge : null) ??
+                (inFolder && shows("pullRequest") ? prBadge : null))}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
