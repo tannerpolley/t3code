@@ -742,12 +742,88 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await screen.rerender(tree("dispatch-off"));
   await expect.element(section).not.toBeInTheDocument();
   await expect.element(orchestratorAgents).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByText("0 running agents", { exact: true }))
+    .not.toBeInTheDocument();
   await expect.element(parentRow).toBeVisible();
 
   _config.mockReturnValue(onConfig);
   await screen.rerender(tree("dispatch-on"));
   await expect.element(section).toBeVisible();
   await expect.element(folder).toHaveAttribute("aria-expanded", "false");
+
+  const expandedProject = project("Expanded project");
+  const hiddenProject = project("Hidden project");
+  const hiddenSectionProject = project("Project in hidden section");
+  vi.mocked(useProjects).mockReturnValue([
+    { ...rest, environmentId, id: projectId },
+    expandedProject,
+    hiddenProject,
+    hiddenSectionProject,
+  ]);
+  const runningThreads = [expandedProject, hiddenProject, hiddenSectionProject].map(
+    (entry, index) => ({
+      ...threadShell(entry.id, 10 + index),
+      runtime: child.runtime,
+    }),
+  );
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    root,
+    child,
+    { ...archived, runtime: child.runtime },
+    ...runningThreads,
+  ]);
+  _layout.mockReturnValue({
+    byEnvironment: new Map([
+      [
+        environmentId,
+        {
+          environmentId,
+          writable: true,
+          record: {
+            revision: 3,
+            layout: {
+              ...EMPTY_SIDEBAR_LAYOUT,
+              hiddenProjectIds: [hiddenProject.id],
+              sidebarProjectSections: [
+                { id: "work", name: "In progress", projectKeys: [projectId], collapsed: true },
+                {
+                  id: "current",
+                  name: "Current",
+                  projectKeys: [expandedProject.id],
+                  collapsed: false,
+                },
+                {
+                  id: "hidden",
+                  name: "Hidden section",
+                  projectKeys: [hiddenSectionProject.id],
+                  collapsed: true,
+                  hidden: true,
+                },
+              ],
+            },
+          },
+        },
+      ],
+    ]),
+    change: vi.fn(),
+  });
+  await screen.rerender(tree("running-total"));
+  const runningTotal = screen.getByRole("status").filter({ hasText: "4 running agents" });
+  const runningCount = runningTotal.getByText("4", { exact: true });
+  await expect.element(runningCount).toBeVisible();
+  const sectionCount = screen
+    .getByRole("button", { name: "In progress 1 working" })
+    .getByText("1", { exact: true });
+  expect(runningCount.element().getBoundingClientRect().right).toBeCloseTo(
+    sectionCount.element().getBoundingClientRect().right,
+  );
+
+  vi.mocked(useQuietThreadShells).mockReturnValue([root, finished]);
+  await screen.rerender(tree("running-total"));
+  const idleTotal = screen.getByRole("status").filter({ hasText: "0 running agents" });
+  await expect.element(idleTotal.getByText("0", { exact: true })).toBeVisible();
+  expect(idleTotal.element().querySelector(".lucide-loader-circle")).toBeNull();
 });
 
 // regression: #38623 unsent drafts are listed above threads but mod+1..9 skipped them
