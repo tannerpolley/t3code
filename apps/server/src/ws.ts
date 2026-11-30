@@ -1,5 +1,4 @@
 import {
-  IssueOperationError,
   ProjectArtifactError,
   SidebarLayoutError,
   type SidebarLayoutRecord,
@@ -1614,12 +1613,6 @@ export const layerWsRpc = (
       );
       const requireDispatch = <E>(error: E) =>
         Effect.flatMap(dispatchEnabled, (enabled) => (enabled ? Effect.void : Effect.fail(error)));
-      const issueDispatch = requireDispatch(
-        new IssueOperationError({
-          operation: "Dispatch",
-          detail: "Dispatch is disabled on this environment.",
-        }),
-      );
       const artifactDispatch = requireDispatch(
         new ProjectArtifactError({ reason: "dispatch-disabled" }),
       );
@@ -2082,27 +2075,17 @@ export const layerWsRpc = (
           requireDispatch(new SidebarLayoutError({ reason: "dispatch-disabled" })).pipe(
             Effect.andThen(sidebarLayout.update(input)),
           ),
-        [WS_METHODS.issuesList]: (input) => issueDispatch.pipe(Effect.andThen(issues.list(input))),
-        [WS_METHODS.issuesDetail]: (input) =>
-          issueDispatch.pipe(Effect.andThen(issues.detail(input))),
-        [WS_METHODS.issuesComments]: (input) =>
-          issueDispatch.pipe(Effect.andThen(issues.comments(input))),
-        [WS_METHODS.issuesTemplates]: (input) =>
-          issueDispatch.pipe(Effect.andThen(issues.templates(input))),
-        [WS_METHODS.issuesCandidates]: (input) =>
-          issueDispatch.pipe(Effect.andThen(issues.candidates(input))),
-        [WS_METHODS.issuesLinkedThreads]: (input) =>
-          issueDispatch.pipe(Effect.andThen(threadIssues.linkedThreads(input))),
-        [WS_METHODS.issuesCreate]: (input) =>
-          issueDispatch.pipe(Effect.andThen(issues.create(input))),
-        [WS_METHODS.issuesComment]: (input) =>
-          issueDispatch.pipe(Effect.andThen(issues.comment(input))),
-        [WS_METHODS.issuesUpdate]: (input) =>
-          issueDispatch.pipe(Effect.andThen(issues.update(input))),
-        [WS_METHODS.issuesSetState]: (input) =>
-          issueDispatch.pipe(Effect.andThen(issues.setState(input))),
-        [WS_METHODS.issuesReact]: (input) =>
-          issueDispatch.pipe(Effect.andThen(issues.react(input))),
+        [WS_METHODS.issuesList]: (input) => issues.list(input),
+        [WS_METHODS.issuesDetail]: (input) => issues.detail(input),
+        [WS_METHODS.issuesComments]: (input) => issues.comments(input),
+        [WS_METHODS.issuesTemplates]: (input) => issues.templates(input),
+        [WS_METHODS.issuesCandidates]: (input) => issues.candidates(input),
+        [WS_METHODS.issuesLinkedThreads]: (input) => threadIssues.linkedThreads(input),
+        [WS_METHODS.issuesCreate]: (input) => issues.create(input),
+        [WS_METHODS.issuesComment]: (input) => issues.comment(input),
+        [WS_METHODS.issuesUpdate]: (input) => issues.update(input),
+        [WS_METHODS.issuesSetState]: (input) => issues.setState(input),
+        [WS_METHODS.issuesReact]: (input) => issues.react(input),
         [WS_METHODS.issueTrackersList]: () => issueTrackers.list,
         [WS_METHODS.issueTrackersConnect]: (input) => issueTrackers.connect(input),
         [WS_METHODS.issueTrackersBindProject]: (input) => issueTrackers.bindProject(input),

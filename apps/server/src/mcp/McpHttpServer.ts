@@ -391,9 +391,6 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
         : yield* Cache.get(forgeOfThread, limited.thread.threadId);
     return {
       ...limited,
-      capabilities: dispatchEnabled
-        ? limited.capabilities
-        : new Set([...limited.capabilities].filter((capability) => capability !== "issues")),
       dispatchEnabled,
       linkedEnvironments,
       agentFeedback,
