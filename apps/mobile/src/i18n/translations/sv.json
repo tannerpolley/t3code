@@ -4988,6 +4988,7 @@
   "6ada35bfeaf4a4c7": "Öppnar tråden",
   "bf70c8d94654f855": "{count, plural, one {Avvecklas · {count} agent arbetar} other {Avvecklas · {count} agenter arbetar}}",
   "dd4983a9c4a27e3e": "{count, plural, one {{count} komprimering} other {{count} komprimeringar}}",
+  "c5c6cf7f218be3bf": "Retiring",
   "a94f4f487f873c7c": "Utkast",
   "79e1c2414afe8ab5": "Skickas vid återanslutning",
   "182ddc0acf67e55e": "Ny tråd på {branch}",

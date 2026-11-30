@@ -2679,6 +2679,7 @@
   "3260b22f72f7effb": "{tooltipLead}: {title}",
   "feac8e54b30c5a03": "Proceso de terminal en ejecución",
   "fc2c9a91f498ad6b": "{count, plural, one {{count} proceso de terminal en ejecución. Abrir terminal} other {{count} procesos de terminal en ejecución. Abrir terminal}}",
+  "4e18c52d87681416": "Open terminal",
   "56f37ff8ca568059": "pila",
   "6831e9a46cbd8939": "cadena",
   "9aa9e74a3b7eee91": "Añadir al chat",
@@ -12231,6 +12232,7 @@
   "e9ced65134f2f36c": "Reactivar hilo ahora",
   "be451f475c514b37": "Descartar notificación de reactivación",
   "538a08613f07568c": "{count, plural, one {{count} agente hijo} other {{count} agentes hijos}}",
+  "c5c6cf7f218be3bf": "Retiring",
   "a8f30f631e2b010e": "Esperando para sincronizar con su entorno",
   "aca5896600bf173e": "Ahora mismo tienes otra rama en el checkout.",
   "f665b5be60d8c144": [

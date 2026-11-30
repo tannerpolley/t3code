@@ -1576,12 +1576,13 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const lifeRing =
     !dispatchEnabled || threshold === null ? null : threadLifeRing(thread.source, threshold);
   const lifeColor = lifeRing?.warning === true ? "#d97706" : "#787882";
+  const retiringWorkerCount = thread.source.retiringWorkerCount;
   const retiringLabel =
-    thread.source.retiringWorkerCount === undefined
+    retiringWorkerCount === undefined
       ? null
       : gt(
           "{count, plural, one {Retiring · {count} agent running} other {Retiring · {count} agents running}}",
-          { count: thread.source.retiringWorkerCount ?? 0 },
+          { count: retiringWorkerCount },
         );
 
   const rowContent = (close: () => void) => (
@@ -1726,10 +1727,20 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
               />
             ) : null}
           </View>
-          {retiringLabel === null ? null : (
-            <Text className={cn("max-w-28 shrink text-2xs", muted)} numberOfLines={1}>
-              {retiringLabel}
-            </Text>
+          {retiringWorkerCount === undefined ? null : (
+            <View className="max-w-28 shrink flex-row items-center gap-1">
+              <Text className={cn("shrink text-2xs", muted)} numberOfLines={1}>
+                {gt("Retiring")}
+              </Text>
+              {retiringWorkerCount > 0 && (
+                <>
+                  <ThreadRowSpinner animate={rowVisible} tint={WORKING_STATUS_TINT} />
+                  <Text className={cn("shrink-0 text-2xs tabular-nums", muted)}>
+                    {retiringWorkerCount}
+                  </Text>
+                </>
+              )}
+            </View>
           )}
           {props.familyExpanded === undefined ? (
             agentCountLabel && (

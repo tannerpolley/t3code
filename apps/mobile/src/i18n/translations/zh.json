@@ -4970,6 +4970,7 @@
   "6ada35bfeaf4a4c7": "打开会话",
   "bf70c8d94654f855": "{count, plural, other {正在交接 · {count} 个代理在运行}}",
   "dd4983a9c4a27e3e": "{count, plural, other {已压缩 {count} 次}}",
+  "c5c6cf7f218be3bf": "Retiring",
   "a94f4f487f873c7c": "草稿",
   "79e1c2414afe8ab5": "重新连接后发送",
   "182ddc0acf67e55e": "在 {branch} 分支新建会话",

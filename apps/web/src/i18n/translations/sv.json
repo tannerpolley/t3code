@@ -2679,6 +2679,7 @@
   "3260b22f72f7effb": "{tooltipLead}: {title}",
   "feac8e54b30c5a03": "Terminalprocess körs",
   "fc2c9a91f498ad6b": "{count, plural, one {{count} terminalprocess körs. Öppna terminalen} other {{count} terminalprocesser körs. Öppna terminalen}}",
+  "4e18c52d87681416": "Open terminal",
   "56f37ff8ca568059": "stack",
   "6831e9a46cbd8939": "kedja",
   "9aa9e74a3b7eee91": "Lägg till i chatten",
@@ -12244,6 +12245,7 @@
   "e9ced65134f2f36c": "Väck tråden nu",
   "be451f475c514b37": "Stäng aviseringen Väckt",
   "538a08613f07568c": "{count, plural, one {{count} underagent} other {{count} underagenter}}",
+  "c5c6cf7f218be3bf": "Retiring",
   "a8f30f631e2b010e": "Väntar på synkronisering med sin miljö",
   "aca5896600bf173e": "Du har en annan gren utcheckad just nu.",
   "f665b5be60d8c144": [

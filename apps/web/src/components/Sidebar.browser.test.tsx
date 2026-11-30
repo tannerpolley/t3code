@@ -491,7 +491,7 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
         ],
       ]),
     );
-  using _layout = vi.spyOn(sidebarLayout, "useSidebarLayout").mockReturnValue({
+  const openProjectLayout = {
     byEnvironment: new Map([
       [
         environmentId,
@@ -511,7 +511,8 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
       ],
     ]),
     change: vi.fn(),
-  });
+  } satisfies ReturnType<typeof sidebarLayout.useSidebarLayout>;
+  using _layout = vi.spyOn(sidebarLayout, "useSidebarLayout").mockReturnValue(openProjectLayout);
 
   const container = document.createElement("div");
   container.className = "bg-sidebar text-sidebar-foreground";
@@ -527,7 +528,6 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
     </SidebarProvider>
   );
 
-  const openProjectLayout = _layout.getMockImplementation()!();
   vi.mocked(useQuietThreadShells).mockReturnValue([child, reviewer, root, owner, archived, orphan]);
   await using screen = await render(tree(), { container });
   const parentRow = screen.getByRole("button", { name: /^Compact sidebar threads,/ });
@@ -548,6 +548,11 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   const tasks = screen.getByRole("button", { name: /^Tasks/ });
   expect(agents).toBe(orchestratorAgents.element().closest("li"));
   expect(orchestratorAgents.element().querySelector(".lucide-loader-circle")).toBeVisible();
+  await expect.element(tasks).toHaveAccessibleName("Tasks 1 running");
+  expect(tasks.getByText("1 running", { exact: true }).element()).toHaveClass("sr-only");
+  expect(tasks.element().querySelector(".lucide-loader-circle")).toHaveClass(
+    "text-sidebar-muted-foreground",
+  );
   expect(implementors.element().querySelector(".lucide-loader-circle")).toBeVisible();
   await expect.element(orphanWorker).toBeVisible();
   expect(projectAgents.element().getAttribute("data-sidebar-parent")).toBe(
@@ -593,6 +598,12 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await expect.element(orphanWorker).not.toBeInTheDocument();
   await altClick(tasks);
   await expect.element(tasks).toHaveAttribute("aria-expanded", "true");
+  const commands = screen.getByRole("button", { name: "Commands 1 running" });
+  await expect.element(commands).toBeVisible();
+  expect(commands.getByText("1 running", { exact: true }).element()).toHaveClass("sr-only");
+  expect(commands.element().querySelector(".lucide-loader-circle")).toHaveClass(
+    "text-sidebar-muted-foreground",
+  );
   await expect.element(screen.getByText("Compile project")).toBeVisible();
   await expect.element(implementor).toBeVisible();
   await expect.element(orphanWorker).toBeVisible();

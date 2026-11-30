@@ -4961,6 +4961,7 @@
   "6ada35bfeaf4a4c7": "スレッドを開きます",
   "bf70c8d94654f855": "{count, plural, other {引き継ぎ中 · {count} エージェントが実行中}}",
   "dd4983a9c4a27e3e": "{count, plural, other {圧縮 {count} 回}}",
+  "c5c6cf7f218be3bf": "Retiring",
   "a94f4f487f873c7c": "下書き",
   "79e1c2414afe8ab5": "再接続時に送信",
   "182ddc0acf67e55e": "{branch} で新しいスレッド",

@@ -1,6 +1,7 @@
 import type { ProjectTask, ProjectTaskKind } from "@t3tools/client-runtime/state/project-tasks";
 import { MonitorIcon, TerminalIcon, WorkflowIcon } from "lucide-react";
 import { msg, useGT, useMessages } from "gt-react";
+import { SidebarRunningCount } from "../../../components/sidebar/SidebarRunningCount";
 import { SidebarCollapsibleSection } from "./SidebarCollapsibleSection";
 
 const sections: readonly { kind: ProjectTaskKind; label: string }[] = [
@@ -36,9 +37,12 @@ export function SidebarProjectTasks(props: {
         onToggle={props.onToggle}
         label={gt("Tasks", { $context: "project sidebar section" })}
       >
-        <span className="tabular-nums">
-          · {gt("{count} running", { count: props.tasks.length })}
-        </span>
+        <SidebarRunningCount
+          kind="task"
+          count={props.tasks.length}
+          label={gt("{count} running", { count: props.tasks.length })}
+          className="ms-auto"
+        />
       </SidebarCollapsibleSection>
       {!props.collapsed &&
         sections.map((section) => {
@@ -64,7 +68,12 @@ export function SidebarProjectTasks(props: {
                 onToggle={props.onToggle}
                 label={messages(section.label)}
               >
-                <span className="tabular-nums">· {tasks.length}</span>
+                <SidebarRunningCount
+                  kind="task"
+                  count={tasks.length}
+                  label={gt("{count} running", { count: tasks.length })}
+                  className="ms-auto"
+                />
               </SidebarCollapsibleSection>
               {!collapsed &&
                 tasks.map((task) => (

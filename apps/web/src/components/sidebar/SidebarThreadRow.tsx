@@ -59,7 +59,6 @@ import {
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
-  LoaderCircleIcon,
   MessageCircleQuestionIcon,
   PinIcon,
   PinOffIcon,
@@ -145,6 +144,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
+import { SidebarRunningCount, SidebarWorkingSpinner } from "./SidebarRunningCount";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { ThreadDetailsIssueRows } from "../chat/ThreadDetailsIssueRows";
 import { IssueGlyph, issueStatePresentation } from "../issue/issuePresentation";
@@ -367,9 +367,11 @@ function SidebarThreadTooltip({
               aria-hidden
               className={cn("size-3 shrink-0", terminalStatus.colorClass)}
             />
-            <div className="min-w-0 truncate text-foreground/75">
-              {terminalProcessLabel(terminalProcessCount, m)}
-            </div>
+            <SidebarRunningCount
+              kind="task"
+              count={terminalProcessCount}
+              label={terminalProcessLabel(terminalProcessCount, m)}
+            />
           </div>
         ) : null}
         {thread.runtime?.lastError ? (
@@ -571,16 +573,7 @@ export function TopStatusIcon(props: {
   className: string;
 }) {
   if (props.icon === "working") {
-    return (
-      <LoaderCircleIcon
-        aria-hidden
-        ref={observeVisibleAnimation}
-        className={cn(
-          "motion-safe:visible-animate-spin shrink-0 [--animate-spin:spin_1s_steps(8)_infinite]",
-          props.className,
-        )}
-      />
-    );
+    return <SidebarWorkingSpinner className={props.className} />;
   }
   if (props.icon === "done") {
     return <span aria-hidden className="size-2 shrink-0 rounded-full bg-success" />;
@@ -938,12 +931,13 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const lifeRing =
     !dispatchEnabled || threshold === null ? null : threadLifeRing(thread.source, threshold);
   const successorThreadId = thread.source.successorThreadId;
+  const retiringWorkerCount = thread.source.retiringWorkerCount;
   const retiringLabel =
-    thread.source.retiringWorkerCount === undefined
+    retiringWorkerCount === undefined
       ? null
       : gt(
           "{count, plural, one {Retiring · {count} agent running} other {Retiring · {count} agents running}}",
-          { count: thread.source.retiringWorkerCount ?? 0 },
+          { count: retiringWorkerCount },
         );
   const openSuccessor =
     successorThreadId === undefined
@@ -1508,17 +1502,21 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
           {draftIndicator}
           {title}
-          {retiringLabel === null ? null : (
+          {retiringWorkerCount === undefined ? null : (
             <button
               type="button"
-              className="min-w-0 truncate text-2xs text-muted-foreground hover:underline"
+              aria-label={retiringLabel ?? undefined}
+              className="flex min-w-0 items-center gap-1 text-2xs text-muted-foreground hover:underline"
               onPointerDown={(event) => event.stopPropagation()}
               onClick={(event) => {
                 event.stopPropagation();
                 openSuccessor?.();
               }}
             >
-              {retiringLabel}
+              <span className="truncate">{gt("Retiring")}</span>
+              {retiringWorkerCount > 0 && (
+                <SidebarRunningCount kind="agent" count={retiringWorkerCount} />
+              )}
             </button>
           )}
           {pinIndicator}

@@ -4982,6 +4982,7 @@
   "6ada35bfeaf4a4c7": "Abre a thread",
   "bf70c8d94654f855": "{count, plural, one {Encerrando · {count} agente em execução} other {Encerrando · {count} agentes em execução}}",
   "dd4983a9c4a27e3e": "{count, plural, one {{count} compactação} other {{count} compactações}}",
+  "c5c6cf7f218be3bf": "Retiring",
   "a94f4f487f873c7c": "Rascunho",
   "79e1c2414afe8ab5": "Envia ao reconectar",
   "182ddc0acf67e55e": "Nova thread em {branch}",

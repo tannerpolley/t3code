@@ -4981,6 +4981,7 @@
   "6ada35bfeaf4a4c7": "Abre el hilo",
   "bf70c8d94654f855": "{count, plural, one {En retiro · {count} agente en ejecución} other {En retiro · {count} agentes en ejecución}}",
   "dd4983a9c4a27e3e": "{count, plural, one {{count} compactación} other {{count} compactaciones}}",
+  "c5c6cf7f218be3bf": "Retiring",
   "a94f4f487f873c7c": "Borrador",
   "79e1c2414afe8ab5": "Se envía al reconectar",
   "182ddc0acf67e55e": "Nuevo hilo en {branch}",

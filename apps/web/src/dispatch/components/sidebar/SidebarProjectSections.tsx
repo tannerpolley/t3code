@@ -31,7 +31,7 @@ import {
 } from "../../../components/ui/dialog";
 import { Input } from "../../../components/ui/input";
 import { SidebarCollapsibleSection } from "./SidebarCollapsibleSection";
-import { TopStatusIcon } from "../../../components/sidebar/SidebarThreadRow";
+import { SidebarRunningCount } from "../../../components/sidebar/SidebarRunningCount";
 
 export function SidebarProjectSectionHeader(props: {
   id: string;
@@ -102,13 +102,7 @@ export function SidebarStateSummary(props: {
   if (!working && !details) return null;
   return (
     <span className={cn("flex min-w-0 items-center gap-1 tabular-nums", props.className)}>
-      {working && (
-        <span className="flex shrink-0 items-center gap-1">
-          <span className="sr-only">{working.label}</span>
-          <TopStatusIcon icon="working" className="size-3.5 text-info-foreground" />
-          <span aria-hidden>{working.count}</span>
-        </span>
-      )}
+      {working && <SidebarRunningCount kind="agent" count={working.count} label={working.label} />}
       {working && details && <span aria-hidden>·</span>}
       {details && <span className="truncate">{details}</span>}
     </span>

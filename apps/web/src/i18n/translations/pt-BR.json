@@ -2679,6 +2679,7 @@
   "3260b22f72f7effb": "{tooltipLead}: {title}",
   "feac8e54b30c5a03": "Processo do terminal em execução",
   "fc2c9a91f498ad6b": "{count, plural, one {{count} processo do terminal em execução. Abrir terminal} other {{count} processos do terminal em execução. Abrir terminal}}",
+  "4e18c52d87681416": "Open terminal",
   "56f37ff8ca568059": "pilha",
   "6831e9a46cbd8939": "cadeia",
   "9aa9e74a3b7eee91": "Adicionar ao chat",
@@ -12236,6 +12237,7 @@
   "e9ced65134f2f36c": "Despertar thread agora",
   "be451f475c514b37": "Dispensar notificação de despertar",
   "538a08613f07568c": "{count, plural, one {{count} agente filho} other {{count} agentes filhos}}",
+  "c5c6cf7f218be3bf": "Retiring",
   "a8f30f631e2b010e": "Aguardando sincronização com o ambiente",
   "aca5896600bf173e": "Você está com outro branch em checkout no momento.",
   "f665b5be60d8c144": [

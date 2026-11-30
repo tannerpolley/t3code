@@ -2680,6 +2680,7 @@
   "3260b22f72f7effb": "{tooltipLead}: {title}",
   "feac8e54b30c5a03": "Terminal-Prozess läuft",
   "fc2c9a91f498ad6b": "{count, plural, one {{count} Terminal-Prozess läuft. Terminal öffnen} other {{count} Terminal-Prozesse laufen. Terminal öffnen}}",
+  "4e18c52d87681416": "Open terminal",
   "56f37ff8ca568059": "Stack",
   "6831e9a46cbd8939": "Kette",
   "9aa9e74a3b7eee91": "Zum Chat hinzufügen",
@@ -12238,6 +12239,7 @@
   "e9ced65134f2f36c": "Thread jetzt aufwecken",
   "be451f475c514b37": "Aufgeweckt-Hinweis schließen",
   "538a08613f07568c": "{count, plural, one {{count} Kind-Agent} other {{count} Kind-Agenten}}",
+  "c5c6cf7f218be3bf": "Retiring",
   "a8f30f631e2b010e": "Wartet auf die Synchronisierung mit seiner Umgebung",
   "aca5896600bf173e": "Du hast gerade einen anderen Branch ausgecheckt.",
   "f665b5be60d8c144": [
