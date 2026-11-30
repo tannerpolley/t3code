@@ -4,25 +4,16 @@ import {
   type EnvironmentId,
   type SidebarLayoutMutation,
 } from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { createSidebarLayoutStates } from "@t3tools/client-runtime/state/sidebar-visibility";
 import { useGT } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
-import { environmentAtomList, environmentIdsKey } from "./environmentAtomList";
+import { environmentIdsKey } from "./environmentAtomList";
 import { serverEnvironment } from "./server";
 import { useEnvironmentsWithScope } from "./session";
 import { useAtomCommand } from "./use-atom-command";
 
-const layoutStates = environmentAtomList("sidebar-layout", (environmentId) =>
-  Atom.make((get) => ({
-    environmentId,
-    record: AsyncResult.getOrElse(
-      get(serverEnvironment.sidebarLayout({ environmentId, input: {} })),
-      () => null,
-    ),
-    writable: get(serverEnvironment.updateSidebarLayout.permissionAtom(environmentId)),
-  })),
-);
+const layoutStates = createSidebarLayoutStates(serverEnvironment);
 
 export function useSidebarLayout(environments: readonly EnvironmentId[]) {
   const readable = useEnvironmentsWithScope(

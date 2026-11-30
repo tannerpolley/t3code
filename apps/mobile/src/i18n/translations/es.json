@@ -1,4 +1,10 @@
 {
+  "7f16718015b8ca52": "Ocultar el proyecto {name}",
+  "f1c3053bb04a034c": "Mostrar {name}",
+  "bc3c0012c667bb14": "Mostrar ocultos",
+  "bfa07604bcb1eb3d": "Ocultos ({count})",
+  "55556e217edef043": "Opciones de la barra lateral",
+  "8606270b82d0c05a": "{name} en {environment}",
   "4bcfa3b976a421cf": "Chat lateral",
   "23be753133ae6950": "Hilo",
   "0001ae5846061bb6": "Hilo en {machine}",

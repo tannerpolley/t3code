@@ -1,7 +1,23 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { HiddenSidebarItems } from "./SidebarVisibilityMenu";
 import { projectSectionRows } from "@t3tools/client-runtime/state/sidebar-families";
-import { EMPTY_SIDEBAR_LAYOUT, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
-import { expect, it } from "vite-plus/test";
+import { sidebarVisibility } from "@t3tools/client-runtime/state/sidebar-visibility";
+import {
+  EMPTY_SIDEBAR_LAYOUT,
+  EnvironmentId,
+  ProjectId,
+  ThreadId,
+  type SidebarLayout,
+} from "@t3tools/contracts";
+import { expect, it, vi } from "vite-plus/test";
 import { projectThreadPlacement, sortProjectThreads, type Layouts } from "./projectPlacement";
+
+vi.mock("gt-react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("gt-react")>()),
+  useGT: () => (text: string, values: Record<string, string | number>) =>
+    text.replace(/\{(\w+)\}/g, (match, key: string) => String(values[key] ?? match)),
+}));
 
 const local = EnvironmentId.make("local");
 const remote = EnvironmentId.make("remote");
@@ -120,6 +136,59 @@ it("preserves saved nested membership, order, and collapse without duplicating g
     "project-section:remote:root",
     "other",
   ]);
+});
+
+it("removes hidden folders and whole sections and restores their original positions", () => {
+  const projects = ["inside", "outside", "visible"].map((title) => ({
+    title,
+    id: ProjectId.make(title),
+    environmentId: local,
+  }));
+  const [inside, outside] = projects;
+  const folders = projects.map(({ id, environmentId }) => ({
+    group: { projectKey: id, memberProjectRefs: [{ environmentId, projectId: id }] },
+  }));
+  const sections = [
+    { id: "parent", name: "Research", collapsed: false, projectKeys: [] },
+    { id: "child", name: "Notes", collapsed: false, parentId: "parent", projectKeys: [inside!.id] },
+  ];
+  const read = (layout: SidebarLayout) => {
+    const layouts: Layouts = new Map([[local, layout]]);
+    const visibility = sidebarVisibility(layouts, projects);
+    const rows = projectSectionRows(folders, layouts, new Map(), false, visibility).map((row) =>
+      row.kind === "section" ? row.section.name : row.folder.group.projectKey,
+    );
+    const recovery = renderToStaticMarkup(
+      createElement(HiddenSidebarItems, {
+        items: visibility.hiddenItems.map((item) => ({
+          ...item,
+          disabled: false,
+          unhide: () => {},
+        })),
+      }),
+    );
+    return { rows, hidden: visibility.hiddenItems.map((item) => item.label), recovery };
+  };
+  const base = { ...EMPTY_SIDEBAR_LAYOUT, sidebarProjectSections: sections };
+  const hidden = {
+    ...base,
+    hiddenProjectIds: [outside!.id],
+    sidebarProjectSections: [{ ...sections[0]!, hidden: true as const }, sections[1]!],
+  };
+  const both = read(hidden);
+  expect(both.rows).toEqual(["visible"]);
+  expect(both.hidden).toEqual(["Research", "outside"]);
+  expect(both.recovery).toContain("Hidden (2)");
+
+  const one = read({ ...base, hiddenProjectIds: hidden.hiddenProjectIds });
+  expect(one.rows).toEqual(["Research", "Notes", "inside", "visible"]);
+  expect(one.hidden).toEqual(["outside"]);
+  expect(one.recovery).toContain("Hidden (1)");
+
+  const none = read(base);
+  expect(none.rows).toEqual(["Research", "Notes", "inside", "outside", "visible"]);
+  expect(none.hidden).toEqual([]);
+  expect(none.recovery).toBe("");
 });
 
 it("writes the moved thread's rank when its displayed neighbor is on another environment", () => {

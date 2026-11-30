@@ -11,6 +11,7 @@ import { scopeThreadRef, scopedThreadKey } from "../environment/index.ts";
 import { threadRuntimeIsActive } from "./models.ts";
 import type { ProjectThreadLayouts } from "./threadSort.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
+import type { sidebarVisibility } from "./sidebarVisibility.ts";
 
 export function indexSidebarChildren(
   threads: readonly EnvironmentThreadShell[],
@@ -366,12 +367,14 @@ export function projectSectionRows<
   layouts: ProjectThreadLayouts,
   collapsedById: ReadonlyMap<string, boolean>,
   scoped = false,
+  visibility?: ReturnType<typeof sidebarVisibility>,
 ): ProjectSectionRow<F>[] {
   const rows: ProjectSectionRow<F>[] = [];
   const claimed = new Set<F>();
   const foldersByProject = new Map<string, F>();
   for (const folder of folders) {
     for (const member of folder.group.memberProjectRefs) {
+      if (visibility?.isProjectHidden(member)) continue;
       foldersByProject.set(`${member.environmentId}:${member.projectId}`, folder);
     }
   }
@@ -405,7 +408,12 @@ export function projectSectionRows<
       depth: number,
       hidden: boolean,
     ) => {
-      if (visited.has(section.id) || (scoped && !matchingSections.has(section.id))) return;
+      if (
+        visited.has(section.id) ||
+        visibility?.isSectionHidden(environmentId, section.id) ||
+        (scoped && !matchingSections.has(section.id))
+      )
+        return;
       visited.add(section.id);
       const id = `project-section:${environmentId}:${section.id}`;
       const collapsed = collapsedById.get(id) ?? section.collapsed;
@@ -458,7 +466,11 @@ export function projectSectionRows<
       ),
     );
   for (const folder of folders
-    .filter((folder) => !claimed.has(folder))
+    .filter(
+      (folder) =>
+        !claimed.has(folder) &&
+        !folder.group.memberProjectRefs.every((ref) => visibility?.isProjectHidden(ref)),
+    )
     .sort((a, b) => order(a) - order(b))) {
     rows.push({ kind: "folder", folder, depth: 0 });
   }

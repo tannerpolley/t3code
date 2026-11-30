@@ -1,3 +1,4 @@
+import { useSidebarVisibility } from "../../state/sidebarVisibility";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
@@ -233,6 +234,7 @@ export function CommandPalette(props: {
   const selectDetail = useSelectWorkspaceDetail();
   const runCommand = props.onCommand;
   const projects = useProjects();
+  const { hideableItems, hiddenItems, showHidden } = useSidebarVisibility(projects);
   const threads = useVisibleThreadShells();
   const delegatedUnderParent = useDelegatedUnderParent();
   const activeThreadRef = parseActiveThreadPath(props.pathname);
@@ -241,6 +243,7 @@ export function CommandPalette(props: {
   const environments = useWorkspaceEnvironments();
   const { savedConnectionsById } = useSavedRemoteConnections();
   const [query, setQuery] = useState("");
+  const searchingActions = query.trim().length > 0;
   // Ranking is relative to when the palette opened, so rows do not reorder as time passes.
   const [now] = useState(() => Date.now());
   const [selection, setSelection] = useState<string | null>(null);
@@ -423,6 +426,37 @@ export function CommandPalette(props: {
         });
       }
     }
+    if (searchingActions) {
+      const recoverable = hiddenItems.filter((item) => item.writable);
+      actions.push(
+        ...hideableItems
+          .filter((item) => item.kind === "project")
+          .map((item): CommandPaletteItem => ({
+            key: `sidebar-hide:${item.id}`,
+            kind: "action",
+            title: gt("Hide project {name}", { name: item.label }),
+            ...(item.environmentLabel ? { detail: item.environmentLabel } : {}),
+            searchTerms: [item.label],
+            run: item.run,
+          })),
+        ...recoverable.map((item): CommandPaletteItem => ({
+          key: `sidebar-unhide:${item.id}`,
+          kind: "action",
+          title: gt("Unhide {name}", { name: item.label }),
+          ...(item.environmentLabel ? { detail: item.environmentLabel } : {}),
+          searchTerms: [item.label],
+          run: item.run,
+        })),
+      );
+      if (recoverable.length > 0)
+        actions.push({
+          key: "sidebar-show-hidden",
+          kind: "action",
+          title: gt("Show hidden"),
+          searchTerms: [],
+          run: showHidden,
+        });
+    }
     const openProjects = projects.filter((project) => project.archivedAt == null);
     const projectItems: CommandPaletteItem[] = [
       ...openProjects.filter((project) => project.pinnedAt != null),
@@ -509,6 +543,10 @@ export function CommandPalette(props: {
     threads,
     delegatedUnderParent,
     triageEnvironmentId,
+    searchingActions,
+    hideableItems,
+    hiddenItems,
+    showHidden,
     gt,
   ]);
   const rankedMessageKeys = useMemo(() => {

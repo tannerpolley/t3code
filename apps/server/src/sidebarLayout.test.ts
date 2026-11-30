@@ -1,5 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { ProjectId, ThreadId } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -92,4 +94,72 @@ it.effect(
       }>`SELECT legacy_import_id FROM sidebar_layout`;
       assert.equal(row?.legacy_import_id, "preserve-id");
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("publishes project and section hide changes and restores the saved layout", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const service = yield* SidebarLayout.SidebarLayoutService;
+    const projectId = ProjectId.make("project");
+    yield* sql`
+      INSERT INTO projection_projects (project_id, title, workspace_root, scripts_json, created_at, updated_at)
+      VALUES ('project', 'Project', '/project', '[]', '2026-01-01', '2026-01-01')
+    `;
+    const sectionId = "research";
+    const original = yield* service.update({
+      revision: 0,
+      mutation: { type: "add", sectionId, name: "Research", projectIds: [projectId] },
+    });
+    const subscribed = yield* Deferred.make<void>();
+    const subscriber = yield* service.stream.pipe(
+      Stream.tap(() => Deferred.succeed(subscribed, undefined)),
+      Stream.take(2),
+      Stream.runCollect,
+      Effect.forkScoped,
+    );
+    yield* Deferred.await(subscribed);
+    const hideProject = yield* service.update({
+      revision: original.revision,
+      mutation: { type: "hideProjects", projectIds: [projectId], hidden: true },
+    });
+    const records = yield* Fiber.join(subscriber);
+    assert.deepStrictEqual(records, [original, hideProject]);
+    assert.deepStrictEqual(hideProject.layout.hiddenProjectIds, [projectId]);
+    const hideSection = yield* service.update({
+      revision: hideProject.revision,
+      mutation: { type: "hideSection", sectionId, hidden: true },
+    });
+    assert.equal(hideSection.layout.sidebarProjectSections[0]?.hidden, true);
+    assert.deepStrictEqual(yield* service.get, hideSection);
+    const unhideSection = yield* service.update({
+      revision: hideSection.revision,
+      mutation: { type: "hideSection", sectionId, hidden: false },
+    });
+    assert.deepStrictEqual(
+      unhideSection.layout.sidebarProjectSections,
+      original.layout.sidebarProjectSections,
+    );
+    assert.deepStrictEqual(unhideSection.layout.hiddenProjectIds, [projectId]);
+    const unhideProject = yield* service.update({
+      revision: unhideSection.revision,
+      mutation: { type: "hideProjects", projectIds: [projectId], hidden: false },
+    });
+    assert.deepStrictEqual(unhideProject.layout, original.layout);
+    const hiddenAgain = yield* service.update({
+      revision: unhideProject.revision,
+      mutation: { type: "hideSection", sectionId, hidden: true },
+    });
+    const both = yield* service.update({
+      revision: hiddenAgain.revision,
+      mutation: { type: "hideProjects", projectIds: [projectId], hidden: true },
+    });
+    const showHidden = yield* service.update({
+      revision: both.revision,
+      mutation: { type: "showHidden" },
+    });
+    assert.deepStrictEqual(showHidden.layout, original.layout);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(SidebarLayout.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory))),
+  ),
 );
