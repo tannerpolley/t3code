@@ -1,3 +1,4 @@
+import * as NodeURL from "node:url";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -71,7 +72,7 @@ async function loadWorkflows() {
     "../../../../workflows/issue-pipeline.ts",
     "../../../../workflows/merge-cleanup.ts",
   ];
-  for (const file of files) await import(file);
+  for (const file of files) await import(NodeURL.fileURLToPath(new URL(file, import.meta.url)));
   const run = (name: string, payload: unknown) =>
     definitions.get(name)!.body(payload as never, { id: "run" }) as Effect.Effect<unknown>;
   return { run, ask, start, setState, projectBoard, recorded };
