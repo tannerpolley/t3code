@@ -310,7 +310,12 @@ import {
   type SidebarFamilyItem,
   type SidebarFamilyRow,
 } from "@t3tools/client-runtime/state/sidebar-families";
-import { useSidebarSectionExpansion } from "./sidebar/sidebarSectionExpansion";
+import {
+  collapseSidebarSectionsLabel,
+  expandSidebarSectionsLabel,
+  setAllSidebarSectionsExpanded,
+  useSidebarSectionExpansion,
+} from "./sidebar/sidebarSectionExpansion";
 import { setSidebarFamilyExpanded, sidebarFamilyExpansion } from "./sidebar/sidebarFamilies";
 import {
   draftTerminalLabel,
@@ -1524,6 +1529,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }
     }
   });
+  const handleSidebarBackgroundContextMenu = useStableCallback(
+    (position: { x: number; y: number }, source: ContextMenuSource) => {
+      const api = readLocalApi();
+      if (!api) return;
+      const canShowHidden = visibility.hiddenItems.some((item) =>
+        canChangeVisibility(item.environmentId),
+      );
+      void (async () => {
+        const clicked = await settlePromise(() =>
+          api.contextMenu.show(
+            [
+              { id: "add-project", label: gt("Add project") },
+              ...(canShowHidden ? [{ id: "show-hidden", label: gt("Show hidden") }] : []),
+              { id: "collapse-all", label: messages(collapseSidebarSectionsLabel) },
+              { id: "expand-all", label: messages(expandSidebarSectionsLabel) },
+            ],
+            position,
+            source,
+          ),
+        );
+        if (clicked._tag === "Failure") return;
+        if (clicked.value === "add-project") openAddProjectCommandPalette();
+        if (clicked.value === "show-hidden") showHidden();
+        if (clicked.value === "collapse-all") setAllSidebarSectionsExpanded(false);
+        if (clicked.value === "expand-all") setAllSidebarSectionsExpanded(true);
+      })();
+    },
+  );
   const hiddenItems = visibility.hiddenItems.map((item) => ({
     id: item.id,
     label: item.label,
@@ -3866,19 +3899,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               searchResultCount={threadSearchResults.length}
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
-              {...(writableLayouts.some(({ environmentId }) => canChangeVisibility(environmentId))
-                ? {
-                    showHidden: {
-                      enabled: hiddenItems.some((item) => !item.disabled),
-                      run: showHidden,
-                    },
-                  }
-                : {})}
             />
           </SidebarGroup>
         }
       >
-        <SidebarGroup className="flex-1" role="presentation">
+        <SidebarGroup
+          className="flex-1"
+          role="presentation"
+          onContextMenu={(event) => {
+            // Rows and controls own their menus; only empty space opens the sidebar menu.
+            if (
+              event.defaultPrevented ||
+              !(event.target instanceof Element) ||
+              event.target.closest("button, a, input, [role=option], [data-sidebar-row]")
+            )
+              return;
+            event.preventDefault();
+            handleSidebarBackgroundContextMenu(
+              { x: event.clientX, y: event.clientY },
+              event.detail === 0 ? "keyboard" : "mouse",
+            );
+          }}
+        >
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <DndContext
