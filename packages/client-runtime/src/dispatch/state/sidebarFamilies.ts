@@ -264,7 +264,7 @@ export const sidebarRoleSectionLabels: Record<SidebarAgentRole, string> = {
   writer: msg("Writers"),
   research: msg("Researchers"),
   test: msg("Testers"),
-  other: msg("Other agents"),
+  other: msg("Subagents"),
 };
 
 export function sidebarAgentState(
