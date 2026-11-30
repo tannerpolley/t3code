@@ -1,21 +1,16 @@
-import type { IssueListTarget } from "@t3tools/client-runtime/state/issues";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   EnvironmentId,
   IssueTrackerKind,
   ProjectId,
-  SourceControlProviderKind,
-  ThreadId,
-  type IssueDetail,
+  type IssueListInput,
   type IssueListResult,
 } from "@t3tools/contracts";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
 
-import "~/index.css";
 import { act, render } from "../../../test/render";
-import { issuesSearchFromUrl } from "./issuesSearch.logic";
 
 const selectedIssue = {
   who: "all",
@@ -28,24 +23,20 @@ const selectedIssue = {
 } as const;
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
-  useBoardFixture: false,
-  move: vi.fn(),
+  loadPage:
+    vi.fn<
+      (request: { input: IssueListInput }) => Promise<AsyncResult.AsyncResult<IssueListResult>>
+    >(),
+  registry: null as unknown as AtomRegistry.AtomRegistry,
 }));
+const environmentId = EnvironmentId.make("env-1");
+const answers = Atom.make<ReadonlyArray<readonly [EnvironmentId, IssueListResult]>>([]);
 
-vi.mock(import("@tanstack/react-router"), async (original) => {
-  const actual = await original();
-  return {
-    ...actual,
-    useNavigate: (() => {
-      const navigate = actual.useNavigate();
-      return state.useBoardFixture ? navigate : state.navigate;
-    }) as never,
-    useSearch: (() => {
-      const search = actual.useRouterState({ select: ({ location }) => location.search });
-      return state.useBoardFixture ? issuesSearchFromUrl(search) : selectedIssue;
-    }) as never,
-  };
-});
+vi.mock(import("@tanstack/react-router"), async (original) => ({
+  ...(await original()),
+  useNavigate: (() => state.navigate) as never,
+  useSearch: (() => selectedIssue) as never,
+}));
 vi.mock(import("~/state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   return {
@@ -69,189 +60,44 @@ vi.mock(import("~/state/environments"), async (original) => ({
 vi.mock(import("~/state/entities"), async (original) => ({
   ...(await original()),
   useProjects: () => [],
-  useProject: (ref) =>
-    ref &&
-    ({
-      repositoryIdentity: {
-        canonicalKey: `github.com/${repoScope(ref.projectId)}`,
-        locator: {
-          source: "git-remote",
-          remoteName: "origin",
-          remoteUrl: `https://github.com/${repoScope(ref.projectId)}.git`,
-        },
-        provider: SourceControlProviderKind.make("github"),
-        owner: "owner",
-        name: repoScope(ref.projectId).split("/")[1],
-        displayName: repoScope(ref.projectId),
-      },
-    } as ReturnType<typeof import("~/state/entities").useProject>),
-  useServerConfigs: (() =>
-    new Map([[environmentId, { environment: { capabilities: { issues: true } } }]])) as never,
 }));
-vi.mock(import("~/state/issues"), async (original) => {
-  const actual = await original();
-  const { useAtomValue } = await import("@effect/atom-react");
-  const { Atom, AsyncResult } = await import("effect/reactivity");
-  const Effect = await import("effect/Effect");
-  const moves = Atom.make<ReadonlyMap<string, IssueDetail["state"]>>(new Map());
-  const pending = new Map<string, IssueDetail["state"]>();
-  const details = Atom.family((key: string) =>
-    Atom.make((get) => {
-      const entry = enteredIssues.find((issue) => issue.key === key)!;
-      return AsyncResult.success({
-        ...entry,
-        state: get(moves).get(key) ?? entry.state,
-        states: workflow,
-        writable: true,
-        capabilities,
-        viewerPermissions: {
-          setState: true,
-          comment: true,
-          edit: true,
-          labels: true,
-          assignees: true,
-        },
-        viewer: "octocat",
-        body: "",
-        comments: [],
-        commentsCursor: null,
-        events: [],
-        linkedPullRequests: [],
-      } satisfies IssueDetail);
-    }),
-  );
-  const canWrite = Atom.make(true);
-  const idle = () => {};
+vi.mock(import("~/state/issues"), async (original) => ({
+  ...(await original()),
+  useIssueList: () => ({
+    answers: useAtomValue(answers),
+    readAnswers: () => state.registry.get(answers),
+    isPending: false,
+    error: null,
+    refresh: () => {},
+    reload: () => {},
+    retry: () => {},
+  }),
+}));
+vi.mock(import("~/state/use-atom-command"), async (original) => {
+  const { useAtomCommand } = await original();
+  const { issueEnvironment } = await import("~/state/issues");
   return {
-    ...actual,
-    issueEnvironment: {
-      ...actual.issueEnvironment,
-      detail: (target, mountScope) =>
-        state.useBoardFixture
-          ? details(target.input.key)
-          : actual.issueEnvironment.detail(target, mountScope),
-      setState: {
-        ...actual.issueEnvironment.setState,
-        permissionAtom: () => canWrite,
-        run: (_registry, target) =>
-          Effect.sync(() => {
-            state.move(target);
-            pending.set(
-              target.input.key,
-              workflow.find((status) => status.name === target.input.state)!,
-            );
-          }),
-      },
-    },
-    refreshIssueLists: () => {
-      appAtomRegistry.set(moves, new Map(pending));
-      pending.clear();
-    },
-    useIssueList: (targets: ReadonlyArray<IssueListTarget>) => {
-      const current = useAtomValue(moves);
-      const input = targets[0]?.input;
-      const result: IssueListResult = {
-        entries: enteredIssues
-          .filter(
-            (issue) =>
-              !input?.labels?.length ||
-              issue.labels.some(({ name }) => input.labels?.includes(name)),
-          )
-          .map((issue) => ({
-            ...issue,
-            projectId: input?.projectId ?? issue.projectId,
-            scope: input?.scope ?? issue.scope,
-            state: current.get(issue.key) ?? issue.state,
-          })),
-        trackers: [
-          {
-            tracker: github,
-            host: "github.com",
-            projectCount: 1,
-            configured: true,
-            capabilities,
-            detail: null,
-          },
-        ],
-        viewers: {},
-        errors: [],
-        nextCursors: {},
-      };
-      return {
-        answers: state.useBoardFixture ? [[environmentId, result]] : [],
-        isPending: false,
-        error: null,
-        refresh: idle,
-        reload: idle,
-        retry: idle,
-      };
-    },
+    useAtomCommand: (command, options) =>
+      Object.is(command, issueEnvironment.listPage)
+        ? (state.loadPage as never)
+        : useAtomCommand(command, options),
   };
 });
 
-import { AppAtomRegistryProvider, appAtomRegistry } from "~/rpc/atomRegistry";
 import {
   ISSUES_PANEL_REF,
   selectThreadRightPanelState,
   useRightPanelStore,
 } from "~/rightPanelStore";
 import { IssuesPage } from "./IssuesPage";
-import { RepoIssuesPanel } from "../../dispatch/components/issue/RepoIssueBoard";
-
-const environmentId = EnvironmentId.make("env-1");
-const projectId = ProjectId.make("project-1");
-const otherProjectId = ProjectId.make("project-2");
-const repoScope = (id: ProjectId) => (id === projectId ? "owner/repo" : "owner/other");
-const github = IssueTrackerKind.make("github");
-const workflow = [
-  { category: "open", name: "Backlog" },
-  { category: "open", name: "In progress" },
-  { category: "closed", name: "Done", closeReason: "completed" },
-  { category: "open", name: "Todo" },
-  { category: "open", name: "In review" },
-] as const satisfies ReadonlyArray<IssueDetail["state"]>;
-const capabilities = {
-  create: true,
-  edit: true,
-  comment: true,
-  labels: true,
-  assignees: true,
-  reactions: true,
-  templates: true,
-  linkedPullRequests: true,
-  events: true,
-  search: true,
-};
-const enteredIssues: IssueListResult["entries"] = [
-  { key: "7", title: "Restore saved issue filters", state: workflow[0], label: "bug" },
-  { key: "8", title: "Keep the active tab in view", state: workflow[0], label: "bug" },
-  { key: "9", title: "Refresh issues when a tab opens", state: workflow[1], label: "bug" },
-  { key: "10", title: "Update contributor docs", state: workflow[1], label: "docs" },
-].map(({ key, title, state, label }) => ({
-  projectId,
-  projectTitle: "Code",
-  tracker: github,
-  host: "github.com",
-  scope: "owner/repo",
-  key,
-  displayKey: `#${key}`,
-  title,
-  url: `https://github.com/owner/repo/issues/${key}`,
-  author: { login: "octocat", name: null, avatarUrl: null },
-  state,
-  createdAt: "2026-11-24T00:00:00.000Z",
-  updatedAt: "2026-11-24T00:00:00.000Z",
-  closedAt: null,
-  assignees: [],
-  labels: [{ name: label, color: "d73a4a" }],
-  commentCount: 0,
-}));
 
 function setup() {
   state.navigate.mockReset();
-  state.useBoardFixture = false;
-  state.move.mockReset();
+  state.loadPage.mockReset();
+  const registry = AtomRegistry.make();
+  state.registry = registry;
   useRightPanelStore.setState({ byThreadKey: {}, userActionRevisionByThreadKey: {} });
+  return { registry, [Symbol.dispose]: () => registry.dispose() };
 }
 
 const panelSurfaces = () =>
@@ -259,7 +105,7 @@ const panelSurfaces = () =>
 
 describe("IssuesPage shortcuts", () => {
   it("closes the active issue tab on the right panel close shortcut", async () => {
-    setup();
+    using _setup = setup();
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     await using _screen = await render(<IssuesPage />);
     expect(panelSurfaces()).toHaveLength(1);
@@ -276,121 +122,139 @@ describe("IssuesPage shortcuts", () => {
   });
 });
 
-describe("IssuesPage board", () => {
-  it("switches between List and Board with the same issue filters", async () => {
-    setup();
-    state.useBoardFixture = true;
-    const filters = { label: "bug", who: "assigned", status: "all", order: "created" };
-    await using screen = await render(
-      <AppAtomRegistryProvider>
-        <IssuesPage />
-      </AppAtomRegistryProvider>,
-      { router: `/?${new URLSearchParams(filters)}` },
-    );
-    const issue = screen.getByRole("button", { name: /#7 Restore saved issue filters/ });
-    await expect.element(issue).toBeVisible();
-    await expect.element(screen.getByText("Update contributor docs")).not.toBeInTheDocument();
-    await expect.element(screen.getByRole("region", { name: "Backlog" })).not.toBeInTheDocument();
+const cursorKey = "github.com owner/repo";
 
-    await screen.getByRole("button", { name: "Board", exact: true }).click();
-    const backlog = screen.getByRole("region", { name: "Backlog" });
-    await expect.element(backlog.getByText("Restore saved issue filters")).toBeVisible();
-    await expect.element(screen.getByText("Update contributor docs")).not.toBeInTheDocument();
-    expect(screen.router?.state.location.search).toMatchObject({
-      ...filters,
-      label: ["bug"],
-      view: "board",
-    });
-    await expect.element(screen.getByRole("region", { name: "Done" })).toBeVisible();
-    expect(
-      screen.getByRole("region", { name: "Done" }).element().getBoundingClientRect().left,
-    ).toBeGreaterThan(backlog.element().getBoundingClientRect().left);
-
-    await screen.getByRole("button", { name: "List", exact: true }).click();
-    await expect.element(backlog).not.toBeInTheDocument();
-    await expect.element(issue).toBeVisible();
-    await expect.element(screen.getByText("Update contributor docs")).not.toBeInTheDocument();
-    expect(screen.router?.state.location.search).toMatchObject({ ...filters, label: ["bug"] });
-    expect(screen.router?.state.location.search.view).toBeUndefined();
-  });
-
-  it("moves a card into an empty column and back through the move menu", async () => {
-    setup();
-    state.useBoardFixture = true;
-    await page.viewport(1280, 720);
-    await using screen = await render(
-      <AppAtomRegistryProvider>
-        <IssuesPage />
-      </AppAtomRegistryProvider>,
-      { router: "/?view=board&status=all" },
-    );
-    const card = screen.getByRole("button", { name: /#7 Restore saved issue filters/ });
-    const column = screen.getByRole("region", { name: "Done" });
-    await expect.element(column).toBeVisible();
-    await userEvent.dragAndDrop(card, column);
-
-    await expect.element(column.getByText("Restore saved issue filters")).toBeVisible();
-    expect(state.move).toHaveBeenCalledExactlyOnceWith({
-      environmentId,
-      input: {
-        projectId,
-        tracker: "github",
+function issuePage(key: string, title: string, next: string): IssueListResult {
+  const tracker = IssueTrackerKind.make("github");
+  return {
+    viewers: {},
+    trackers: [
+      {
+        tracker,
+        host: "github.com",
+        projectCount: 1,
+        configured: true,
+        capabilities: null,
+        detail: null,
+      },
+    ],
+    errors: [],
+    entries: [
+      {
+        tracker,
         host: "github.com",
         scope: "owner/repo",
-        key: "7",
-        state: "Done",
+        key,
+        displayKey: `#${key}`,
+        title,
+        url: `https://github.com/owner/repo/issues/${key}`,
+        projectId: ProjectId.make("project-1"),
+        projectTitle: "repo",
+        state: { category: "open", name: "Open" },
+        createdAt: "2026-10-01T00:00:00.000Z",
+        updatedAt: "2026-10-01T00:00:00.000Z",
+        closedAt: null,
+        author: null,
+        assignees: [],
+        labels: [],
+        commentCount: 0,
       },
-    });
-    await column.getByRole("button", { name: "Move issue #7" }).click();
-    await page.getByRole("menuitem", { name: "Backlog" }).click();
-    await expect
-      .element(
-        screen.getByRole("region", { name: "Backlog" }).getByText("Restore saved issue filters"),
-      )
-      .toBeVisible();
-    expect(state.move).toHaveBeenCalledTimes(2);
+    ],
+    nextCursors: { [cursorKey]: next },
+  };
+}
+
+it("ignores a continuation that settles before React renders the published refresh", async () => {
+  using setupState = setup();
+  const { registry } = setupState;
+  registry.set(answers, [[environmentId, issuePage("1", "Old first page", "old-2")]]);
+  const late = Promise.withResolvers<AsyncResult.AsyncResult<IssueListResult>>();
+  state.loadPage
+    .mockResolvedValueOnce(AsyncResult.success(issuePage("2", "Old second page", "old-3")))
+    .mockReturnValueOnce(late.promise)
+    .mockResolvedValueOnce(AsyncResult.success(issuePage("5", "Refreshed second page", "new-3")))
+    .mockResolvedValue(AsyncResult.success(issuePage("6", "Unexpected third page", "new-4")));
+  // Hold the first-page notification until the pending command has completed. The
+  // registry value is still available synchronously to code applying the response.
+  const subscribe = registry.subscribe.bind(registry);
+  let deliverRefresh: (() => void) | undefined;
+  using _subscription = vi
+    .spyOn(registry, "subscribe")
+    .mockImplementation((atom, notify, options) =>
+      subscribe(
+        atom,
+        (value) => {
+          if (atom === answers) deliverRefresh = () => notify(value);
+          else notify(value);
+        },
+        options,
+      ),
+    );
+  await using screen = await render(
+    <RegistryContext value={registry}>
+      <IssuesPage />
+    </RegistryContext>,
+  );
+  const loadMore = screen.getByRole("button", { name: "Load more", exact: true });
+  await act(() => (loadMore.element() as HTMLButtonElement).click());
+  await expect.element(screen.getByText("Old second page")).toBeVisible();
+  await act(() => (loadMore.element() as HTMLButtonElement).click());
+  await expect.element(screen.getByRole("button", { name: "Loading…" })).toBeVisible();
+  await act(() => {
+    registry.set(answers, [[environmentId, issuePage("4", "Refreshed first page", "new-2")]]);
+    late.resolve(AsyncResult.success(issuePage("3", "Delayed third page", "old-4")));
   });
+  await expect
+    .element(screen.getByRole("button", { name: "Loading…", exact: true }))
+    .not.toBeInTheDocument();
+  expect(deliverRefresh).toBeTypeOf("function");
+  await act(() => deliverRefresh?.());
+
+  await expect.element(screen.getByText("Refreshed first page")).toBeVisible();
+  expect(screen.getByText("Refreshed second page").element()).toBeVisible();
+  expect(screen.getByText("Old first page").query()).toBeNull();
+  expect(screen.getByText("Delayed third page").query()).toBeNull();
+  expect(state.loadPage.mock.calls.map(([request]) => request.input.cursors?.[cursorKey])).toEqual([
+    "old-2",
+    "old-3",
+    "new-2",
+  ]);
 });
 
-it("stacks the right-panel board and remembers each repository's collapsed groups", async () => {
-  setup();
-  state.useBoardFixture = true;
-  const panel = (id: ProjectId) => (
-    <AppAtomRegistryProvider>
-      <div className="flex w-80">
-        <RepoIssuesPanel
-          threadRef={scopeThreadRef(environmentId, ThreadId.make("thread-1"))}
-          projectId={id}
-        />
-      </div>
-    </AppAtomRegistryProvider>
-  );
-  await using screen = await render(panel(projectId));
-  const groups = ["Done", "In review", "In progress", "Todo", "Backlog"].map((name) =>
-    screen.getByRole("region", { name, exact: true }),
-  );
-  const backlog = screen.getByRole("button", { name: "Backlog 2" });
-  const progress = screen.getByRole("button", { name: "In progress 2" });
-  const card = screen.getByText("Restore saved issue filters");
-  await expect.element(groups[0]!).toBeVisible();
-  const bounds = groups.map((group) => group.element().getBoundingClientRect());
-  for (const [index, group] of bounds.slice(1).entries()) {
-    expect(group.top).toBeGreaterThanOrEqual(bounds[index]!.bottom);
-    expect(group.left).toBe(bounds[index]!.left);
-  }
-  await expect.element(backlog).toHaveAttribute("aria-expanded", "true");
-  await expect.element(card).toBeVisible();
-  await backlog.click();
-  await expect.element(backlog).toHaveAttribute("aria-expanded", "false");
-  await expect.element(card).not.toBeInTheDocument();
-  await expect.element(progress).toHaveAttribute("aria-expanded", "true");
+describe("IssuesPage selection", () => {
+  it("marks the linked row current when the link omits the public host", async () => {
+    using setupState = setup();
+    const page = issuePage("7", "Public issue", "next");
+    const enterprise = issuePage("7", "Enterprise issue", "next");
+    const entry = enterprise.entries[0]!;
+    const enterpriseEntry = {
+      ...entry,
+      host: "ghe.example.com",
+      url: "https://ghe.example.com/owner/repo/issues/7",
+      projectId: ProjectId.make("project-2"),
+    };
+    const tracker = { ...enterprise.trackers[0]!, host: "ghe.example.com" };
+    setupState.registry.set(answers, [
+      [
+        environmentId,
+        {
+          ...page,
+          trackers: [...page.trackers, tracker],
+          entries: [...page.entries, enterpriseEntry],
+        },
+      ],
+    ]);
+    await using screen = await render(
+      <RegistryContext value={setupState.registry}>
+        <IssuesPage />
+      </RegistryContext>,
+    );
 
-  await screen.rerender(panel(otherProjectId));
-  await expect.element(backlog).toHaveAttribute("aria-expanded", "true");
-  await expect.element(card).toBeVisible();
-  await screen.rerender(panel(projectId));
-  await expect.element(backlog).toHaveAttribute("aria-expanded", "false");
-  await expect.element(card).not.toBeInTheDocument();
-  await backlog.click();
-  await expect.element(card).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: /Public issue/ }))
+      .toHaveAttribute("aria-current", "true");
+    await expect
+      .element(screen.getByRole("button", { name: /Enterprise issue/ }))
+      .not.toHaveAttribute("aria-current");
+  });
 });

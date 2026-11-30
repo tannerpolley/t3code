@@ -9,10 +9,6 @@ const GLYPH_HEIGHT_XS = 12;
 // Bars stop this far above the box's bottom, which puts their flat base on the text baseline.
 const BASELINE_INSET = 2;
 
-/**
- * Rising bars on whole pixels so they stay sharp on 1x displays. Color follows the text.
- * The box is centered like the icons beside it; the bars sit on the text baseline inside it.
- */
 export function EffortGlyph(props: { count: number; filled: number; size?: ComposerControlSize }) {
   const height = props.size === "xs" ? GLYPH_HEIGHT_XS : GLYPH_HEIGHT_SM;
   const step = 4;

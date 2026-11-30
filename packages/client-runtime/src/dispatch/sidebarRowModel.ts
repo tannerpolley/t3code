@@ -141,6 +141,9 @@ export function sidebarRowBranchPullRequest(
 }
 
 export type SidebarThreadStatus =
+  | "connecting"
+  | "reconnecting"
+  | "offline"
   | "approval"
   | "input"
   | "request"

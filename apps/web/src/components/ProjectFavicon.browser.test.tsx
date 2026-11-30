@@ -8,10 +8,13 @@ import { ProjectFavicon, type ProjectFaviconProject } from "./ProjectFavicon";
 
 const state = vi.hoisted(() => ({
   favicon: undefined as Atom.Atom<string | null> | undefined,
+  faviconByCwd: new Map<string, Atom.Atom<string | null>>(),
   refresh: (() => {}) as () => void,
 }));
 vi.mock(import("../state/assets"), () => ({
-  projectFaviconUrlAtom: () => {
+  projectFaviconUrlAtom: (target: { readonly cwd: string }) => {
+    const byCwd = state.faviconByCwd.get(target.cwd);
+    if (byCwd) return byCwd;
     if (!state.favicon) throw new Error("Favicon resource not configured");
     return state.favicon;
   },
