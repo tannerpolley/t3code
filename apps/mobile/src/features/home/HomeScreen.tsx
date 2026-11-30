@@ -540,6 +540,7 @@ export function HomeScreen(props: HomeScreenProps) {
       rowPermissionsByEnvironmentId.get(thread.environmentId) ?? DEFAULT_THREAD_ROW_PERMISSIONS;
     return (
       <ThreadListV2Row
+        listVisible={props.visible}
         rowLayout={rowLayout}
         pane={sidebarSurface ? "sidebar" : "screen"}
         selected={scopedThreadKey(thread.environmentId, thread.id) === selectedRowKey}

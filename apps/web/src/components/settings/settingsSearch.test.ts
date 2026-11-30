@@ -320,6 +320,14 @@ describe("searchSettings", () => {
     }
   });
 
+  it("finds two-line folder rows and lands on the parent setting", () => {
+    expect(searchSettings("Two-line folder rows")[0]).toMatchObject({
+      id: "boring-sidebar-multiline",
+      targetId: "boring-sidebar",
+      to: "/settings/labs",
+    });
+  });
+
   it("keeps catalog result ids unique", () => {
     const ids = SETTINGS_SEARCH_ITEMS.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);

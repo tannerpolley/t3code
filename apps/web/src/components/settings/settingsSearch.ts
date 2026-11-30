@@ -553,6 +553,14 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta folders project tree classic sidebar")],
   },
   {
+    id: "boring-sidebar-multiline",
+    title: msg("Two-line folder rows"),
+    to: "/settings/labs",
+    // The nested row is available only when enabled, so search lands on its parent.
+    targetId: "boring-sidebar",
+    searchTerms: [msg("beta boring sidebar folder rows multiline branch pull request details")],
+  },
+  {
     id: "tool-call-visibility",
     title: msg("Tool calls in chat"),
     to: "/settings/chat",

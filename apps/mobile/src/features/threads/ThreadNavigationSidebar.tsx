@@ -450,7 +450,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         return (
           <ThreadListV2AgentSectionHeader
             item={item}
-            listVisible={true}
+            listVisible={props.visible}
             onToggle={toggleSidebarRow}
             sidebarPane
           />
@@ -462,6 +462,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           rowPermissionsByEnvironmentId.get(thread.environmentId) ?? DEFAULT_THREAD_ROW_PERMISSIONS;
         return (
           <ThreadListV2Row
+            listVisible={props.visible}
             rowLayout={rowLayout}
             onNewThreadOnBranch={props.onNewThreadOnBranch}
             thread={thread}

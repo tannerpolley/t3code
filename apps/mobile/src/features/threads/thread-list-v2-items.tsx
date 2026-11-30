@@ -220,19 +220,24 @@ function ThreadListV2Duration(props: {
   readonly environmentId: EnvironmentId;
   readonly startedAt: string | null;
   readonly leadingSpace: boolean;
+  readonly completedAt?: string | null;
+  readonly visible: boolean;
 }) {
   const messages = useMessages();
   const startedAtMs = Date.parse(props.startedAt ?? "");
-  const nowMs = useVisibleSecondClock(Number.isFinite(startedAtMs));
-  if (!Number.isFinite(startedAtMs)) return null;
+  const nowMs = useVisibleSecondClock(
+    props.visible && props.completedAt == null && Number.isFinite(startedAtMs),
+  );
+  const endMs =
+    props.completedAt == null
+      ? toServerClock(props.environmentId, nowMs)
+      : Date.parse(props.completedAt);
+  if (!Number.isFinite(startedAtMs) || !Number.isFinite(endMs)) return null;
   return (
     <>
       {props.leadingSpace ? " " : null}
       <RNText style={TABULAR_DURATION_STYLE}>
-        {formatWorkingDurationLabel(
-          toServerClock(props.environmentId, nowMs) - startedAtMs,
-          messages,
-        )}
+        {formatWorkingDurationLabel(endMs - startedAtMs, messages)}
       </RNText>
     </>
   );
@@ -254,7 +259,9 @@ export type ThreadRowStatusValue =
   | { readonly kind: "woke"; readonly onDismiss: () => void }
   | {
       readonly kind: "run";
-      readonly label: StatusLabel;
+      readonly label: StatusLabel | undefined;
+      readonly working?: boolean;
+      readonly timerCompletedAt?: string | null;
       /** When the timer after the label started, or null for no timer. */
       readonly timerStartedAt: string | null;
     };
@@ -264,6 +271,7 @@ export function ThreadRowStatus(props: {
   readonly environmentId: EnvironmentId;
   readonly selected: boolean;
   readonly value: ThreadRowStatusValue;
+  readonly visible?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -299,29 +307,38 @@ export function ThreadRowStatus(props: {
     );
   }
   const { label } = value;
+  const tint = selected
+    ? selectedThreadRowColors.iconTintClassName
+    : (label?.iconTintClassName ?? "accent-foreground-muted");
   return (
     <View className="flex-row items-center gap-1">
-      <SymbolView
-        name={label.icon}
-        size={13}
-        tintColorClassName={
-          selected ? selectedThreadRowColors.iconTintClassName : label.iconTintClassName
-        }
-        type="monochrome"
-        weight="semibold"
-      />
+      {value.working ? (
+        <ThreadRowSpinner animate={props.visible ?? true} tint={tint} />
+      ) : label ? (
+        <SymbolView
+          name={label.icon}
+          size={13}
+          tintColorClassName={tint}
+          type="monochrome"
+          weight="semibold"
+        />
+      ) : null}
       <Text
         className={cn(
           "text-xs font-t3-bold",
-          selected ? selectedThreadRowColors.foregroundClassName : label.className,
+          selected
+            ? selectedThreadRowColors.foregroundClassName
+            : (label?.className ?? "text-foreground-muted"),
         )}
       >
-        {label.label === null ? null : m(label.label)}
+        {label?.label == null ? null : m(label.label)}
         {value.timerStartedAt === null ? null : (
           <ThreadListV2Duration
             environmentId={props.environmentId}
             startedAt={value.timerStartedAt}
-            leadingSpace={label.label !== null}
+            leadingSpace={label?.label != null}
+            visible={props.visible ?? true}
+            completedAt={value.timerCompletedAt ?? null}
           />
         )}
       </Text>
@@ -1029,6 +1046,14 @@ export function ThreadListV2ProjectFolderHeader({
   );
 }
 
+function useThreadListRowVisible(listVisible: boolean, sidebarPane: boolean) {
+  const [visible, setVisible] = useState(false);
+  useViewability(useCallback((token) => setVisible(token.isViewable), []));
+  const appActive = useAppActive();
+  const focused = useIsFocused();
+  return visible && listVisible && appActive && (focused || sidebarPane);
+}
+
 export function ThreadListV2AgentSectionHeader({
   item,
   onToggle,
@@ -1042,11 +1067,7 @@ export function ThreadListV2AgentSectionHeader({
 }) {
   const m = useMessages();
   const { working, details } = formatSidebarAgentStates(item.counts, m);
-  const [visible, setVisible] = useState(false);
-  useViewability(useCallback((token) => setVisible(token.isViewable), []));
-  const appActive = useAppActive();
-  const focused = useIsFocused();
-  const animate = visible && listVisible && appActive && (focused || sidebarPane);
+  const animate = useThreadListRowVisible(listVisible, sidebarPane);
 
   return (
     <RowPressable
@@ -1129,6 +1150,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind;
   readonly rowLayout: SidebarRowLayout;
+  readonly listVisible: boolean;
   readonly agentCount: number;
   readonly familyExpanded?: boolean | undefined;
   readonly onToggleFamily?: ((key: string, expanded: boolean) => void) | undefined;
@@ -1237,6 +1259,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
 
   const theme = useUniwindTheme();
   const sidebarPane = props.pane === "sidebar";
+  const rowVisible = useThreadListRowVisible(props.listVisible, sidebarPane);
   const selected = props.selected === true;
   const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected);
 
@@ -1897,6 +1920,30 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       providerSurfaceColor: rowAppearance.providerIconSurfaceColor,
     },
   };
+  const working = status === "working";
+  const waiting = status === "waiting";
+  const completedAt = working || waiting ? null : (thread.latestRun?.completedAt ?? null);
+  const startedAt = working
+    ? resolveThreadWorkingStartedAt(thread)
+    : waiting
+      ? (thread.latestRun?.completedAt ?? null)
+      : completedAt === null
+        ? null
+        : (thread.latestRun?.startedAt ?? null);
+  const runStatus = (
+    <ThreadRowStatus
+      environmentId={thread.environmentId}
+      selected={selected}
+      visible={rowVisible}
+      value={{
+        kind: "run",
+        label: statusEntry,
+        working,
+        timerStartedAt: startedAt,
+        timerCompletedAt: completedAt,
+      }}
+    />
+  );
   const showsError =
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
   const cardContent = (
@@ -1996,21 +2043,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             selected={selected}
             value={{ kind: "woke", onDismiss: handleAcknowledgeWoke }}
           />
-        ) : statusEntry ? (
-          <ThreadRowStatus
-            environmentId={thread.environmentId}
-            selected={selected}
-            value={{
-              kind: "run",
-              label: statusEntry,
-              timerStartedAt:
-                status === "working"
-                  ? resolveThreadWorkingStartedAt(thread)
-                  : status === "waiting"
-                    ? (thread.latestRun?.completedAt ?? null)
-                    : null,
-            }}
-          />
+        ) : statusEntry || startedAt !== null ? (
+          runStatus
         ) : undefined
       }
       belowTitle={
@@ -2140,20 +2174,26 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             ) : null}
           </View>
           {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
-          <Text
-            className={cn(
-              "font-mono text-sm tabular-nums",
-              selected
-                ? selectedThreadRowColors.mutedForegroundClassName
-                : snoozedRow
-                  ? rowAppearance.mutedForegroundClassName
-                  : rowAppearance.tertiaryForegroundClassName,
-            )}
-          >
-            {!pendingSync && snoozedRow && snoozeWakeLabelText !== undefined
-              ? snoozeWakeLabelText
-              : timeLabel}
-          </Text>
+          {!pendingSync &&
+          (working || startedAt !== null) &&
+          !(snoozedRow && snoozeWakeLabelText !== undefined) ? (
+            runStatus
+          ) : (
+            <Text
+              className={cn(
+                "font-mono text-sm tabular-nums",
+                selected
+                  ? selectedThreadRowColors.mutedForegroundClassName
+                  : snoozedRow
+                    ? rowAppearance.mutedForegroundClassName
+                    : rowAppearance.tertiaryForegroundClassName,
+              )}
+            >
+              {!pendingSync && snoozedRow && snoozeWakeLabelText !== undefined
+                ? snoozeWakeLabelText
+                : timeLabel}
+            </Text>
+          )}
         </View>
       </RowPressable>
     );

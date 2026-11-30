@@ -111,13 +111,14 @@ function BoringSidebarRow() {
 }
 
 function BoringSidebarMultilineRow() {
+  const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const gt = useGT();
   return (
     <SettingsRow
+      {...searchableSetting("boring-sidebar-multiline")}
       devicePreference
-      title={gt("Two-line folder rows")}
       className="px-0 py-2 sm:px-0"
       description={gt(
         "Show folder threads on two lines: the title, then the items you place on the sidebar thread card in Appearance.",
