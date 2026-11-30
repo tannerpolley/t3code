@@ -9,7 +9,7 @@ import { IssueDetail, type ProjectBoardResult } from "@t3tools/contracts";
 type WorkflowBody = (
   payload: unknown,
   run: { readonly id: string },
-) => Effect.Effect<unknown, unknown>;
+) => Effect.Effect<unknown, string>;
 
 const execFile = vi.hoisted(() => vi.fn());
 vi.mock("node:child_process", async () => {
@@ -63,9 +63,9 @@ async function loadWorkflows() {
     ask,
     every: vi.fn(),
     runs: () => Effect.succeed([]),
-    skip: (reason: string) => Effect.fail(new Error(reason)),
+    skip: (reason: string) => Effect.fail(reason),
     start,
-    stop: (reason: string) => Effect.fail(new Error(reason)),
+    stop: (reason: string) => Effect.fail(reason),
     store: { entry: () => ({ get: Effect.succeedNone }) },
     subject: () => Effect.void,
     title: () => Effect.void,
