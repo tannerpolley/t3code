@@ -26,6 +26,7 @@ const observeEndpointUrl = repoEnv.T3CODE_RELAY_URL?.trim()
   : "https://observe.invalid";
 
 const fromRepoRoot = (relativePath: string) => `../../${relativePath}`;
+const dispatchAndroid = process.env.T3CODE_MOBILE_DISPATCH === "1";
 const androidAdaptiveForeground = "./assets/android-icon-foreground.png";
 
 if (
@@ -233,7 +234,7 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 // Match iOS PostScript names on Android so RN and the native composer share fonts before runtime loading.
 
 const config: ExpoConfig = {
-  name: variant.appName,
+  name: dispatchAndroid ? "Dispatch" : variant.appName,
   slug: "t3-code",
   platforms: ["ios", "android"],
   scheme: variant.scheme,
@@ -297,18 +298,22 @@ const config: ExpoConfig = {
     },
   },
   android: {
-    icon: variant.assets.appIcon,
+    icon: dispatchAndroid ? "./assets/dispatch-icon.png" : variant.assets.appIcon,
     package: variant.androidPackage,
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),
     adaptiveIcon: {
-      backgroundColor: variant.assets.androidAdaptiveBackgroundColor,
-      ...(variant.assets.androidAdaptiveBackgroundImage
+      backgroundColor: dispatchAndroid ? "#132A2E" : variant.assets.androidAdaptiveBackgroundColor,
+      ...(!dispatchAndroid && variant.assets.androidAdaptiveBackgroundImage
         ? { backgroundImage: variant.assets.androidAdaptiveBackgroundImage }
         : {}),
-      foregroundImage: variant.assets.androidAdaptiveForeground,
-      monochromeImage: variant.assets.androidMonochromeIcon,
+      foregroundImage: dispatchAndroid
+        ? "./assets/dispatch-adaptive-icon.png"
+        : variant.assets.androidAdaptiveForeground,
+      monochromeImage: dispatchAndroid
+        ? "./assets/dispatch-monochrome-icon.png"
+        : variant.assets.androidMonochromeIcon,
     },
     // JS back dispatch needs RN's Android 16 shim and withAndroidPredictiveBackCompat on Android 13-15.
     predictiveBackGestureEnabled: true,
@@ -426,9 +431,17 @@ const config: ExpoConfig = {
         },
         android: {
           // Android 12+ masks the central two thirds of the 288dp canvas; adaptive layers avoid clipped corners.
-          image: variant.assets.androidSplashIcon,
+          image: dispatchAndroid
+            ? "./assets/dispatch-adaptive-icon.png"
+            : variant.assets.androidSplashIcon,
+          ...(dispatchAndroid ? { backgroundColor: "#132A2E" } : {}),
           imageWidth: 288,
-          dark: { image: variant.assets.androidSplashIcon },
+          dark: {
+            image: dispatchAndroid
+              ? "./assets/dispatch-adaptive-icon.png"
+              : variant.assets.androidSplashIcon,
+            ...(dispatchAndroid ? { backgroundColor: "#132A2E" } : {}),
+          },
         },
       },
     ],

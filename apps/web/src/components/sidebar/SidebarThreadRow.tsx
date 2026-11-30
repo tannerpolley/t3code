@@ -1,3 +1,4 @@
+import { isDispatchEnabled } from "@t3tools/contracts";
 import { serverEnvironment } from "../../state/server";
 import { Button } from "../ui/button";
 import {
@@ -930,7 +931,12 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const threshold = useAtomValue(
     serverEnvironment.threadRetirementThresholdAtom(thread.environmentId),
   );
-  const lifeRing = threshold === null ? null : threadLifeRing(thread.source, threshold);
+  const dispatchEnabled = useAtomValue(
+    serverEnvironment.configValueAtom(thread.environmentId),
+    isDispatchEnabled,
+  );
+  const lifeRing =
+    !dispatchEnabled || threshold === null ? null : threadLifeRing(thread.source, threshold);
   const successorThreadId = thread.source.successorThreadId;
   const retiringLabel =
     thread.source.retiringWorkerCount === undefined
@@ -1191,11 +1197,11 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         onOpenPullRequest={handlePrClick}
       />
     ) : null;
-  const firstIssue = thread.issues?.[0];
+  const firstIssue = dispatchEnabled ? thread.issues?.[0] : undefined;
   const issueCount = thread.issues?.length ?? 0;
   const issueState = useSidebarLinkedIssueState(
     thread.environmentId,
-    leaseLiveStatus ? thread.issues : undefined,
+    dispatchEnabled && leaseLiveStatus ? thread.issues : undefined,
   );
   const issueStatus = issueState === null ? null : issueStatePresentation(issueState);
   const issueLabel =
@@ -1574,7 +1580,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
             {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
           </span>
         )}
-        {issueBadge ?? prBadge}
+        {dispatchEnabled ? (issueBadge ?? prBadge) : null}
         <span className="min-w-8 shrink-0 text-end text-xs text-muted-foreground tabular-nums">
           {props.snoozeWakeLabelText !== null ? (
             <span className="text-info-foreground">{props.snoozeWakeLabelText}</span>

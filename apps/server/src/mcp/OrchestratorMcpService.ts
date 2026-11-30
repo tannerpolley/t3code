@@ -1409,6 +1409,7 @@ const make = Effect.gen(function* () {
       childThreadId: ThreadId,
       issue: string,
     ) {
+      if (scope.dispatchEnabled === false) return;
       if (!scope.capabilities.has("issues")) {
         return yield* failure(
           "capability_denied",
@@ -3108,8 +3109,9 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
-      const role = isDelegationModelRole(input.role) ? input.role : undefined;
-      const delegatedRole = delegatedTaskRole(input);
+      const dispatchEnabled = scope.dispatchEnabled !== false;
+      const role = dispatchEnabled && isDelegationModelRole(input.role) ? input.role : undefined;
+      const delegatedRole = dispatchEnabled ? delegatedTaskRole(input) : undefined;
       // An accepted task keeps its model even if its role pick changes before a retry.
       if (role !== undefined && isRetryOfAcceptedDelegation) {
         const taskId = derive.delegatedTaskNode({ commandId });

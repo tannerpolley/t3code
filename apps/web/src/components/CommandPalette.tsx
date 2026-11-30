@@ -1,3 +1,4 @@
+import { isDispatchEnabled } from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -96,7 +97,7 @@ import {
   collapseSidebarSectionsLabel,
   expandSidebarSectionsLabel,
   setAllSidebarSectionsExpanded,
-} from "./sidebar/sidebarSectionExpansion";
+} from "../dispatch/components/sidebar/sidebarSectionExpansion";
 import { openThreadFind } from "./chat/threadFindStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
@@ -142,7 +143,7 @@ import {
   sidebarVisibility,
   sidebarVisibilityMutation,
 } from "@t3tools/client-runtime/state/sidebar-visibility";
-import { useSidebarLayout } from "../state/sidebarLayout";
+import { useSidebarLayout } from "../dispatch/state/sidebarLayout";
 import { serverEnvironment } from "../state/server";
 import { threadEnvironment } from "../state/threads";
 import {
@@ -541,7 +542,7 @@ function OpenCommandPaletteDialog(props: {
   const projects = useProjects();
   const { byEnvironment: sidebarLayouts, change: changeSidebarLayout } = useSidebarLayout(
     environments.flatMap(({ environmentId, serverConfig }) =>
-      serverConfig?.sidebarVisibility ? [environmentId] : [],
+      isDispatchEnabled(serverConfig) && serverConfig?.sidebarVisibility ? [environmentId] : [],
     ),
   );
   const visibility = sidebarVisibility(
@@ -1854,7 +1855,9 @@ function OpenCommandPaletteDialog(props: {
 
   if (
     environments.some(
-      (environment) => environment.serverConfig?.environment.capabilities.issues === true,
+      (environment) =>
+        isDispatchEnabled(environment.serverConfig) &&
+        environment.serverConfig?.environment.capabilities.issues === true,
     )
   ) {
     actionItems.push({
@@ -1873,6 +1876,13 @@ function OpenCommandPaletteDialog(props: {
     panelThreadRef !== null &&
     environments.find((environment) => environment.environmentId === panelThreadRef.environmentId)
       ?.serverConfig?.environment.capabilities.issues === true &&
+    isDispatchEnabled(
+      currentProject
+        ? environments.find(
+            (environment) => environment.environmentId === currentProject.environmentId,
+          )?.serverConfig
+        : undefined,
+    ) &&
     repoIssueBoardBinding(currentProject?.repositoryIdentity) !== undefined
   ) {
     actionItems.push({
@@ -2049,7 +2059,10 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  for (const expanded of [false, true]) {
+  for (const expanded of environments.length === 0 ||
+  environments.some(({ serverConfig }) => isDispatchEnabled(serverConfig))
+    ? [false, true]
+    : []) {
     const Icon = expanded ? ChevronsUpDownIcon : ChevronsDownUpIcon;
     actionItems.push({
       kind: "action",

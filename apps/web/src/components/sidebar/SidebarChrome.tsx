@@ -54,7 +54,7 @@ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUp
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { RoleModelsPopover } from "../settings/RoleModelsPopover";
+import { RoleModelsPopover } from "../../dispatch/components/settings/RoleModelsPopover";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,

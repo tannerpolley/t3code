@@ -1,5 +1,6 @@
 import type { MarkedText } from "../errors/translatable.ts";
 import {
+  isDispatchEnabled,
   resolveEnvironmentMachineKind,
   type EnvironmentMachineKind,
   type EnvironmentId,
@@ -335,11 +336,10 @@ export function createEnvironmentSummaryAtoms(input: {
     ),
   );
   const issuesSupportedAtom = Atom.make((get) =>
-    get(environmentIdsAtom).some(
-      (environmentId) =>
-        get(input.presentationAtom(environmentId))?.serverConfig?.environment.capabilities
-          .issues === true,
-    ),
+    get(environmentIdsAtom).some((environmentId) => {
+      const config = get(input.presentationAtom(environmentId))?.serverConfig;
+      return isDispatchEnabled(config) && config?.environment.capabilities.issues === true;
+    }),
   );
   return {
     environmentIdsAtom,

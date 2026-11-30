@@ -1,4 +1,4 @@
-import { useSidebarVisibility } from "../../state/sidebarVisibility";
+import { useSidebarVisibility } from "../../dispatch/state/sidebarVisibility";
 import { uuidv4 } from "../../lib/uuid";
 import { ThreadUndoNotice } from "./ThreadUndoNotice";
 import { use } from "react";

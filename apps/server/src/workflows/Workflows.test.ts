@@ -1045,8 +1045,8 @@ const harness = Effect.fnUntraced(function* (store?: typeof WorkflowStore.layer)
     about,
     aboutFinder,
   ];
-  const engineOf = (registered: typeof all) =>
-    WorkflowEngine.layer(registered, store).pipe(
+  const engineOf = (registered: typeof all, isPaused?: (name: string) => boolean) =>
+    WorkflowEngine.layer(registered, store, isPaused).pipe(
       Layer.provide(Layer.succeed(WorkflowAgents, agents.service)),
       Layer.provide(Layer.succeed(WorkflowForge, forge.service)),
       Layer.provide(database),
@@ -1057,9 +1057,13 @@ const harness = Effect.fnUntraced(function* (store?: typeof WorkflowStore.layer)
   // `clock` to hold time still until it has seen what it waits for.
   const clock = yield* Latch.make(true);
   /** With `registered`, a server whose files define only those. */
-  const boot = <A, E>(use: Effect.Effect<A, E, Workflows.Workflows>, registered = all) =>
+  const boot = <A, E>(
+    use: Effect.Effect<A, E, Workflows.Workflows>,
+    registered = all,
+    isPaused?: (name: string) => boolean,
+  ) =>
     Effect.raceFirst(
-      Effect.scoped(Effect.provide(use, engineOf(registered))),
+      Effect.scoped(Effect.provide(use, engineOf(registered, isPaused))),
       Effect.forever(Effect.andThen(clock.await, TestClock.adjust("1 second"))),
     );
   return { counts, failures, latch, boot, agents, forge, clock, database };
@@ -2243,6 +2247,23 @@ it.effect(
         }),
       );
       yield* TestClock.adjust("3 hours");
+      yield* boot(
+        Effect.gen(function* () {
+          const workflows = yield* Workflows.Workflows;
+          yield* workflows.sweep;
+          assert.equal((yield* nightly(workflows)).length, 1);
+          const refused = yield* Effect.flip(
+            workflows.start(
+              "nightly",
+              { scheduledAt: "1970-01-01T04:00:00Z" },
+              { idempotencyKey: "disabled" },
+            ),
+          );
+          assert.equal(refused._tag, "WorkflowNotRegisteredError");
+        }),
+        undefined,
+        (name) => name === "nightly",
+      );
       yield* boot(
         Effect.gen(function* () {
           const workflows = yield* Workflows.Workflows;

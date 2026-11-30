@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { useSaveProjectArtifact } from "~/state/projectArtifacts";
+import { useSaveProjectArtifact } from "~/dispatch/state/projectArtifacts";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { m } from "~/i18n/messages";
 import { RefreshIcon } from "~/components/ui/refresh-icon";

@@ -34,7 +34,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as SidebarLayout from "../sidebarLayout.ts";
+import * as SidebarLayout from "../dispatch/sidebarLayout.ts";
 
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import { ProjectEnrichmentService } from "../project/ProjectEnrichmentService.ts";
@@ -135,14 +135,15 @@ const serveOrchestrationHttp = (
       Layer.mergeAll(
         runtime,
         ThreadManagementService.layer.pipe(
-          Layer.provide(
-            Layer.mergeAll(runtime, CommandReceiptStore.layer, ServerSettings.layerTest({})),
-          ),
+          Layer.provide(Layer.mergeAll(runtime, CommandReceiptStore.layer)),
         ),
         OrchestrationEventStore.layer,
         ProjectStore.layer,
         SidebarLayout.layer,
-      ).pipe(Layer.provideMerge(SqlitePersistence.layerMemory)),
+      ).pipe(
+        Layer.provideMerge(ServerSettings.layerTest({})),
+        Layer.provideMerge(SqlitePersistence.layerMemory),
+      ),
     );
     const eventSink = Context.get(services, EventSinkV2);
     yield* eventSink.write({
@@ -495,5 +496,13 @@ it.effect("leaves older settled threads out of the HTTP shell only when asked", 
       [...cut.threads.map((row) => row.id), placed].toSorted(),
     );
     expect(reloaded.olderSettled?.counts).toEqual(cut.olderSettled?.counts);
+
+    const settings = Context.get(services, ServerSettings.ServerSettingsService);
+    yield* settings.updateSettings({ dispatchEnabled: false });
+    expect((yield* shell("?omitOlderSettled=1")).threads.map((row) => row.id)).not.toContain(
+      placed,
+    );
+    yield* settings.updateSettings({ dispatchEnabled: true });
+    expect((yield* shell("?omitOlderSettled=1")).threads.map((row) => row.id)).toContain(placed);
   }),
 );

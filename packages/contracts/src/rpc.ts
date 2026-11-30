@@ -42,7 +42,11 @@ import {
   ChatGptHandoffState,
 } from "./providerSetup.ts";
 import * as Schema from "effect/Schema";
-import { SidebarLayoutError, SidebarLayoutRecord, SidebarLayoutUpdate } from "./sidebarLayout.ts";
+import {
+  SidebarLayoutError,
+  SidebarLayoutRecord,
+  SidebarLayoutUpdate,
+} from "./dispatch/sidebarLayout.ts";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
@@ -498,7 +502,7 @@ import {
   ProjectArtifactRemoveInput,
   ProjectArtifactUpdateInput,
   ProjectArtifactsScope,
-} from "./projectArtifacts.ts";
+} from "./dispatch/projectArtifacts.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",

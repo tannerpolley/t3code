@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
+import { RegistryContext } from "@effect/atom-react";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { act, Profiler } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
 const harness = vi.hoisted(() => ({
+  dispatchEnabled: undefined as Atom.Writable<boolean> | undefined,
   Passthrough: ({ children }: { children?: unknown }) => children,
 }));
 
@@ -22,6 +25,14 @@ vi.mock("../state/assets", async () => {
   const { Atom } = await import("effect/reactivity");
   const url = Atom.make<string | null>("https://example.test/favicon.png");
   return { projectFaviconUrlAtom: () => url };
+});
+
+vi.mock("../state/server", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const enabled = Atom.make(true);
+  harness.dispatchEnabled = enabled;
+  const config = Atom.make((get) => ({ settings: { dispatchEnabled: get(enabled) } }));
+  return { serverEnvironment: { configValueAtom: () => config } };
 });
 
 import { EnvironmentId } from "@t3tools/contracts";
@@ -70,5 +81,32 @@ it("swaps the fallback folder symbol with the open state", async () => {
     expect(container.textContent).toBe("folder.open");
   } finally {
     await act(async () => root.unmount());
+  }
+});
+
+it("hides a saved project icon while Dispatch is off and restores it when enabled", async () => {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const registry = AtomRegistry.make();
+  try {
+    await act(async () =>
+      root.render(
+        <RegistryContext value={registry}>
+          <ProjectFavicon
+            environmentId={EnvironmentId.make("env-1")}
+            projectTitle="Project"
+            projectIcon={{ kind: "emoji", emoji: "🪴" }}
+          />
+        </RegistryContext>,
+      ),
+    );
+    expect(container.textContent).toBe("🪴");
+    await act(async () => registry.set(harness.dispatchEnabled!, false));
+    expect(container.textContent).toBe("folder.fill");
+    await act(async () => registry.set(harness.dispatchEnabled!, true));
+    expect(container.textContent).toBe("🪴");
+  } finally {
+    await act(async () => root.unmount());
+    registry.dispose();
   }
 });

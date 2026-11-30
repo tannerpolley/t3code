@@ -9,7 +9,7 @@ OUT="$HOME/.local/opt/t3-code/android"
 KEYSTORE="$HOME/.local/share/t3-android/fork-release.p12"
 # Own applicationId: installs beside upstream's com.t3tools.t3code instead of replacing it.
 PACKAGE=com.tannerpolley.t3code
-APP_NAME="T3 Code Fork"
+APP_NAME="Dispatch"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 export PATH="$HOME/.local/share/vite-plus/fallback-bin:$PATH"
 build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
@@ -32,11 +32,10 @@ CI=true T3CODE_PROJECT_ROOT="$REPO" nice -n 10 node scripts/setup-worktree.ts
 echo "# Generating the native project"
 cd apps/mobile
 # Updates off: upstream's EAS update channel would otherwise swap in upstream's JS bundle.
-export APP_VARIANT=production T3CODE_MOBILE_UPDATES_ENABLED=0 EXPO_NO_GIT_STATUS=1 NODE_OPTIONS=--max-old-space-size=3072
+export T3CODE_MOBILE_DISPATCH=1 APP_VARIANT=production T3CODE_MOBILE_UPDATES_ENABLED=0 EXPO_NO_GIT_STATUS=1 NODE_OPTIONS=--max-old-space-size=3072
 pnpm exec expo prebuild --clean --platform android --no-install
 gradle_file=android/app/build.gradle strings=android/app/src/main/res/values/strings.xml
 sed -i -E "s/applicationId '[^']+'/applicationId '$PACKAGE'/; s/versionCode [0-9]+/versionCode $(git rev-list --count "$sha")/" "$gradle_file"
-sed -i -E "s|<string name=\"app_name\">[^<]*</string>|<string name=\"app_name\">$APP_NAME</string>|" "$strings"
 grep -q "applicationId '$PACKAGE'" "$gradle_file" && grep -q ">$APP_NAME<" "$strings" || { echo "Prebuild output changed; the applicationId or app name patch did not apply."; exit 1; }
 
 echo "# Building (capped at 8 cores and 12 GB)"

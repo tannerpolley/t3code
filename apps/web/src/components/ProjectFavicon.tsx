@@ -1,3 +1,5 @@
+import { serverEnvironment } from "../state/server";
+import { isDispatchEnabled } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ProjectIconColor } from "@t3tools/contracts";
 import {
@@ -39,7 +41,19 @@ export function ProjectFavicon(input: {
   className?: string | undefined;
   fallbackIcon?: ComponentType<{ className?: string }>;
 }) {
+  const dispatchEnabled = useAtomValue(
+    serverEnvironment.configValueAtom(input.project.environmentId),
+    isDispatchEnabled,
+  );
   const { project } = input;
+  if (!dispatchEnabled)
+    return (
+      <AutomaticProjectFavicon
+        {...input}
+        open={false}
+        fallbackIcon={input.fallbackIcon ?? FolderCodeIcon}
+      />
+    );
   if (input.sectionColor !== undefined) {
     return (
       <ProjectFaviconFallback

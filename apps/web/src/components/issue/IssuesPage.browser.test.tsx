@@ -196,7 +196,7 @@ import {
   useRightPanelStore,
 } from "~/rightPanelStore";
 import { IssuesPage } from "./IssuesPage";
-import { RepoIssuesPanel } from "./RepoIssueBoard";
+import { RepoIssuesPanel } from "../../dispatch/components/issue/RepoIssueBoard";
 
 const environmentId = EnvironmentId.make("env-1");
 const projectId = ProjectId.make("project-1");

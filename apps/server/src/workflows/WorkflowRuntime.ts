@@ -1,3 +1,4 @@
+import { isDispatchWorkflow } from "../dispatch/features.ts";
 // Workflows in the running server: every file in one folder defines some, and the folder can
 // change while the server runs. A file that loads replaces what it defined before; one that does
 // not keeps its last good version running. With no definitions there is no engine, unless runs
@@ -826,8 +827,8 @@ export const gate = Effect.fn("WorkflowRuntime.gate")(function* <E, R>(
   const turns = yield* SubscriptionRef.make(0);
 
   const turn = Effect.fn("WorkflowRuntime.turn")(
-    function* (on: boolean) {
-      if (on === (scope !== undefined)) return;
+    function* (on: boolean, refresh = false) {
+      if (on === (scope !== undefined) && !(on && refresh)) return;
       const next =
         Deferred.makeUnsafe<Context.Context<Workflows.Workflows | WorkflowDefinitions>>();
       ready = next;
@@ -962,30 +963,39 @@ export const layer = Layer.effectContext(
     const where = Option.getOrElse(override, () => config.workflowsDir);
     const changes = yield* settings.subscribeChanges;
     const gated = yield* gate(
-      make(
-        Effect.map(
-          Effect.promise((): Promise<typeof WorkflowEngine> => import("./WorkflowEngine.ts")),
-          (engine) => (definitions) =>
-            engine
-              .layer(definitions)
-              .pipe(Layer.provide(WorkflowAgentThreads.layer), Layer.provide(forge)),
-        ),
-        where,
-        sql`SELECT 1 FROM workflow_runs LIMIT 1`.pipe(
-          Effect.map((rows) => rows.length > 0),
-          Effect.orElseSucceed(() => true),
+      Effect.flatMap(settings.getSettings.pipe(Effect.orDie), ({ dispatchEnabled }) =>
+        make(
+          Effect.map(
+            Effect.promise((): Promise<typeof WorkflowEngine> => import("./WorkflowEngine.ts")),
+            (engine) => (definitions) =>
+              engine
+                .layer(
+                  definitions,
+                  undefined,
+                  (name) => dispatchEnabled === false && isDispatchWorkflow(name),
+                )
+                .pipe(Layer.provide(WorkflowAgentThreads.layer), Layer.provide(forge)),
+          ),
+          where,
+          sql`SELECT 1 FROM workflow_runs LIMIT 1`.pipe(
+            Effect.map((rows) => rows.length > 0),
+            Effect.orElseSucceed(() => true),
+          ),
         ),
       ),
       where,
     );
-    const enabled = yield* settings.getSettings.pipe(
-      Effect.map((current) => current.workflowsEnabled),
-      Effect.orElseSucceed(() => false),
+    const initial = yield* settings.getSettings.pipe(
+      Effect.orElseSucceed(() => ({ workflowsEnabled: false, dispatchEnabled: true })),
     );
-    yield* gated.turn(enabled);
+    let dispatchEnabled = initial.dispatchEnabled;
+    yield* gated.turn(initial.workflowsEnabled);
     yield* changes.pipe(
-      Stream.map((current) => current.workflowsEnabled),
-      Stream.runForEach(gated.turn),
+      Stream.runForEach((current) => {
+        const refresh = dispatchEnabled !== current.dispatchEnabled;
+        dispatchEnabled = current.dispatchEnabled;
+        return gated.turn(current.workflowsEnabled, refresh);
+      }),
       Effect.forkScoped,
     );
     return gated.context;

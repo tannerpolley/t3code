@@ -112,6 +112,7 @@ const localNow = DateTime.withCurrentZoneLocal(DateTime.nowInCurrentZone);
 
 const make = Effect.fn("WorkflowEngine.make")(function* (
   registered: ReadonlyArray<readonly [WorkflowDefinition, EngineWorkflow]>,
+  pausedDefinitions: ReadonlyArray<WorkflowDefinition>,
 ) {
   const store = yield* WorkflowStore.WorkflowStore;
   const keyValues = yield* KeyValues;
@@ -366,9 +367,9 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
   const latestDefinitions = [...new Set(registered.map(([definition]) => definition.name))].map(
     (name) => latest(name)![0],
   );
-  // A schedule taken out and put back is new again: its first run is one interval away.
+  // A removed trigger starts with a new cursor. Paused definitions still own theirs.
   yield* store.triggersKeep(
-    latestDefinitions.flatMap((definition) =>
+    [...latestDefinitions, ...pausedDefinitions].flatMap((definition) =>
       definition.triggers.flatMap((trigger) =>
         trigger.kind === "webhook" ? [] : [`${definition.name}/${trigger.id}`],
       ),
@@ -1361,15 +1362,17 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
 export const layer = (
   definitions: ReadonlyArray<WorkflowDefinition>,
   store: typeof WorkflowStore.layer = WorkflowStore.layer,
+  isPaused: (name: string) => boolean = () => false,
 ) => {
-  const registered = definitions.map(
-    (definition) => [definition, engineWorkflow(definition)] as const,
-  );
+  const paused = definitions.filter(({ name }) => isPaused(name));
+  const registered = definitions
+    .filter(({ name }) => !isPaused(name))
+    .map((definition) => [definition, engineWorkflow(definition)] as const);
   const layerDefinitions = Layer.mergeAll(
     Layer.empty,
     ...registered.map(([definition, engine]) => layerDefinition(definition, engine)),
   );
-  return Layer.effect(Workflows, make(registered)).pipe(
+  return Layer.effect(Workflows, make(registered, paused)).pipe(
     Layer.provide(layerDefinitions),
     Layer.provide(store),
     Layer.provide(Layer.merge(layerKeyValues, layerEngineLink)),

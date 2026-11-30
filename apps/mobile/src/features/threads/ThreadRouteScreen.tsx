@@ -1,3 +1,4 @@
+import { isDispatchEnabled } from "@t3tools/contracts";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useRememberThreadProject } from "./useRememberThreadProject";
@@ -1059,7 +1060,7 @@ function ThreadRouteContent(
               inspectorMode={inspectorMode}
               onOpenFilesInspector={handleOpenFilesInspector}
               onOpenArtifacts={
-                selectedThreadProject === null
+                !isDispatchEnabled(serverConfig) || selectedThreadProject === null
                   ? undefined
                   : () =>
                       navigation.dispatch(

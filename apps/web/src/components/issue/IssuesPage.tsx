@@ -1,3 +1,4 @@
+import { isDispatchEnabled } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import {
   continueIssuePage,
@@ -41,7 +42,7 @@ import { Fragment, useEffect, useEffectEvent, useState, type ReactNode } from "r
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { IssueDetailPanel } from "~/components/issue/IssueDetailPanel";
 import { IssueRow, type IssueRowTarget } from "~/components/issue/IssueRow";
-import { IssueBoard } from "~/components/issue/IssueBoard";
+import { IssueBoard } from "~/dispatch/components/issue/IssueBoard";
 import {
   issueListPreferences,
   writeIssueListPreferences,
@@ -205,7 +206,9 @@ export function IssuesPage() {
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
 
   const capableEnvironments = environments.filter(
-    (environment) => environment.serverConfig?.environment.capabilities.issues === true,
+    (environment) =>
+      isDispatchEnabled(environment.serverConfig) &&
+      environment.serverConfig?.environment.capabilities.issues === true,
   );
   const environmentLabels = new Map(environments.map((e) => [e.environmentId, e.label] as const));
   const filterProjects = issueFilterProjects(

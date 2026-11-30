@@ -1,3 +1,5 @@
+import { useServerConfigs } from "../../state/entities";
+import { isDispatchEnabled } from "@t3tools/contracts";
 import { useAtom } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import {
@@ -73,6 +75,16 @@ export function useThreadListV2(input: {
   readonly selectedThreadKey: string | null;
 }) {
   const { threads } = input;
+  const configs = useServerConfigs();
+  const dispatchEnabled =
+    input.environmentId === null
+      ? configs.size === 0 || [...configs.values()].some(isDispatchEnabled)
+      : isDispatchEnabled(configs.get(input.environmentId));
+  const dispatchAgentThreads = useMemo(
+    () =>
+      input.agentThreads.filter((thread) => isDispatchEnabled(configs.get(thread.environmentId))),
+    [input.agentThreads, configs],
+  );
   const [expanded, setExpanded] = useAtom(expandedSidebarRowsAtom);
   const isProjectHidden = input.sidebarVisibility?.isProjectHidden;
   const reorderableThreads = useMemo(
@@ -82,9 +94,9 @@ export function useThreadListV2(input: {
   const visibleAgentThreads = useMemo(
     () =>
       isProjectHidden
-        ? input.agentThreads.filter((thread) => !isProjectHidden(thread))
-        : input.agentThreads,
-    [input.agentThreads, isProjectHidden],
+        ? dispatchAgentThreads.filter((thread) => !isProjectHidden(thread))
+        : dispatchAgentThreads,
+    [dispatchAgentThreads, isProjectHidden],
   );
   const children = useMemo(() => indexSidebarChildren(visibleAgentThreads), [visibleAgentThreads]);
   const orphanAgents = useMemo(
@@ -175,7 +187,7 @@ export function useThreadListV2(input: {
       buildThreadListV2Items({
         pendingOrder: input.pendingOrder,
         threads,
-        agentThreads: input.agentThreads,
+        agentThreads: dispatchAgentThreads,
         environmentId: input.environmentId,
         projectRefs: input.projectRefs,
         sidebarProjectHidden: isProjectHidden,
@@ -205,7 +217,7 @@ export function useThreadListV2(input: {
     [
       input.pendingOrder,
       threads,
-      input.agentThreads,
+      dispatchAgentThreads,
       input.environmentId,
       input.projectRefs,
       isProjectHidden,
@@ -246,7 +258,7 @@ export function useThreadListV2(input: {
     () =>
       buildThreadListV2ListItems({
         items: layout.items,
-        ...(input.searchQuery.trim() === ""
+        ...(dispatchEnabled && input.searchQuery.trim() === ""
           ? {
               folders: {
                 children,
@@ -271,6 +283,7 @@ export function useThreadListV2(input: {
       }),
     [
       layout,
+      dispatchEnabled,
       children,
       orphanAgents,
       projects,

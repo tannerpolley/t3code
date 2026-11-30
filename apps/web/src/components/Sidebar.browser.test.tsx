@@ -1,3 +1,4 @@
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
 import appCss from "../index.css?inline";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import {
@@ -6,7 +7,7 @@ import {
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
 import * as shelfHooks from "../state/olderSettledShelf";
-import * as sidebarLayout from "../state/sidebarLayout";
+import * as sidebarLayout from "../dispatch/state/sidebarLayout";
 import { createWorkspaceFocusController, workspaceAreaProps } from "../lib/workspaceFocus";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -53,7 +54,7 @@ vi.mock(import("../state/olderSettledShelf"), async (original) => {
   return { ...actual, useOlderSettledShelf: vi.fn(actual.useOlderSettledShelf) };
 });
 vi.mock("../state/entities", { spy: true });
-vi.mock("../state/sidebarLayout", { spy: true });
+vi.mock("../dispatch/state/sidebarLayout", { spy: true });
 vi.mock("../state/environments", { spy: true });
 vi.mock("../hooks/useHandleNewThread", { spy: true });
 vi.mock("../hooks/useNowMinute", { spy: true });
@@ -716,6 +717,28 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await expect.element(folder).toHaveAttribute("aria-expanded", "false");
   expect(folder.element().querySelector(".lucide-folder")).toBeVisible();
   await expect.element(folder.getByText("1 waiting", { exact: true })).toBeVisible();
+
+  const onConfig = _config.getMockImplementation()!();
+  _config.mockReturnValue(
+    new Map([
+      [
+        environmentId,
+        {
+          ...onConfig.get(environmentId)!,
+          settings: { ...DEFAULT_SERVER_SETTINGS, dispatchEnabled: false },
+        },
+      ],
+    ]),
+  );
+  await screen.rerender(tree("dispatch-off"));
+  await expect.element(section).not.toBeInTheDocument();
+  await expect.element(orchestratorAgents).not.toBeInTheDocument();
+  await expect.element(parentRow).toBeVisible();
+
+  _config.mockReturnValue(onConfig);
+  await screen.rerender(tree("dispatch-on"));
+  await expect.element(section).toBeVisible();
+  await expect.element(folder).toHaveAttribute("aria-expanded", "false");
 });
 
 // regression: #38623 unsent drafts are listed above threads but mod+1..9 skipped them

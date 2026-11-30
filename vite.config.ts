@@ -173,9 +173,7 @@ export default defineConfig({
   staged: {
     // In order, so lint reads the formatted file. CI lint failures cost a full round trip.
     "*": ["vp fmt --no-error-on-unmatched-pattern", "vp lint --no-error-on-unmatched-pattern"],
-    // knip checks the whole repo, so it takes no file list. Any code or manifest change can leave
-    // a file, export, or dependency unused.
-    "{*.{js,jsx,ts,tsx,mjs,cjs,mts,cts},package.json,knip.jsonc}": () => "vp run knip:check",
+    // Fork: no repo-wide knip here; it made agents skip the hook. CI's Lint job runs knip:check.
   },
   fmt: {
     ignorePatterns: [
@@ -336,7 +334,7 @@ export default defineConfig({
       {
         files: ["apps/web/src/**", "apps/mobile/src/**", "apps/desktop/src/**"],
         // Users still pick their own project icon from the full Lucide set.
-        excludeFiles: ["apps/web/src/projectIconOptions.ts"],
+        excludeFiles: ["apps/web/src/dispatch/projectIconOptions.ts"],
         rules: { "t3code/no-sparkles-icon": "error" },
       },
       {

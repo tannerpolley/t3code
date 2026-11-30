@@ -174,7 +174,7 @@ Cancelling a run stops its active agent turns and cancels child runs it invoked.
 ## Run the fork's GitHub issue pipeline
 
 The fork ships [an issue pipeline](../../workflows/issue-pipeline.ts) for repositories that
-use GitHub's repository-level Todo, In progress, and Done issue statuses. Enable Workflows
+use GitHub's repository-level Todo, In progress, and Done issue statuses. Enable Dispatch and Workflows
 and register each repository as a T3 project. On the server, set `T3CODE_WORKFLOWS` to the
 absolute path to the fork's `workflows` directory, and set `T3_ISSUE_PIPELINE_PROJECTS` to a
 JSON array of the registered projects' absolute checkout paths. Leave the list empty to
@@ -205,7 +205,7 @@ return it to Todo and start a new `issue-pipeline` run with a new key and an inp
 
 ## Clean up after a delegated pull request merges
 
-Enable Workflows, point `T3CODE_WORKFLOWS` at the fork's `workflows` directory, and set
+Enable Dispatch and Workflows, point `T3CODE_WORKFLOWS` at the fork's `workflows` directory, and set
 `T3_MERGE_CLEANUP_PROJECTS` to a JSON array of absolute repository roots registered as
 T3 projects. When a project tracks several repositories, register each repository
 separately and run its implementation children in that project.

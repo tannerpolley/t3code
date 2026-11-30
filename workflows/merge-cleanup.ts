@@ -1,6 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Trigger paths are validated while the workflow definition loads.
 import * as NodePath from "node:path";
-import { completionState, namedIssues } from "./lib/merge-cleanup.ts";
+import { completionState, namedIssues } from "./dispatch/lib/merge-cleanup.ts";
 
 declare const T3: typeof import("../apps/server/src/workflows/api.ts");
 declare const Effect: typeof T3.Effect;

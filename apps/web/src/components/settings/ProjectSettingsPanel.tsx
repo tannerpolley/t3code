@@ -1,3 +1,4 @@
+import { isDispatchEnabled } from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useComposerMenuState } from "../chat/useComposerMenuState";
 import { m as resolveMessage } from "../../i18n/messages";
@@ -68,7 +69,7 @@ import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const ProjectIconPickerDialog = lazy(() =>
-  import("./ProjectIconPickerDialog").then((module) => ({
+  import("../../dispatch/components/settings/ProjectIconPickerDialog").then((module) => ({
     default: module.ProjectIconPickerDialog,
   })),
 );
@@ -292,6 +293,9 @@ function ProjectDetail({
   const projectNameEditedRef = useRef(false);
 
   const faviconPath = group.faviconPath ?? null;
+  const dispatchEnabled = group.memberProjects.every((member) =>
+    isDispatchEnabled(environmentById.get(member.environmentId)?.serverConfig),
+  );
   const projectIcon = group.projectIcon ?? null;
   const pickProjectFavicon =
     typeof window !== "undefined" &&
@@ -596,52 +600,54 @@ function ProjectDetail({
               />
             }
           />
-          <SettingsRow
-            title={gt("Project icon")}
-            description={
-              projectIcon?.kind === "lucide"
-                ? `${projectIcon.name} · ${projectIcon.color}`
-                : projectIcon?.kind === "monogram"
-                  ? `${projectIcon.text} · ${projectIcon.color}`
-                  : projectIcon?.kind === "emoji"
-                    ? projectIcon.emoji
-                    : (faviconPath ?? gt("Automatic"))
-            }
-            resetAction={
-              group.memberProjects.some((member) => !hasDefaultProjectIcon(member)) ? (
-                <SettingResetButton
-                  ariaLabel={gt("Reset project icon to default")}
-                  disabled={isSavingFavicon || !canEditGroup}
-                  onClick={() => void setProjectIcon(defaultProjectIcon)}
-                />
-              ) : null
-            }
-            control={
-              <div className="flex items-center gap-2">
-                <ProjectFavicon project={group} className="size-6" />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  type="button"
-                  aria-label={gt("Choose a project icon")}
-                  disabled={isSavingFavicon || !canEditGroup}
-                  onClick={() => setIconPickerOpen(true)}
-                >
-                  <T>Choose icon</T>
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  type="button"
-                  aria-label={gt("Choose a project icon file")}
-                  disabled={isSavingFavicon || !canEditGroup}
-                  onClick={() => setFaviconPickerOpen(true)}
-                >
-                  <T>Choose file</T>
-                </Button>
-              </div>
-            }
-          />
+          {dispatchEnabled ? (
+            <SettingsRow
+              title={gt("Project icon")}
+              description={
+                projectIcon?.kind === "lucide"
+                  ? `${projectIcon.name} · ${projectIcon.color}`
+                  : projectIcon?.kind === "monogram"
+                    ? `${projectIcon.text} · ${projectIcon.color}`
+                    : projectIcon?.kind === "emoji"
+                      ? projectIcon.emoji
+                      : (faviconPath ?? gt("Automatic"))
+              }
+              resetAction={
+                group.memberProjects.some((member) => !hasDefaultProjectIcon(member)) ? (
+                  <SettingResetButton
+                    ariaLabel={gt("Reset project icon to default")}
+                    disabled={isSavingFavicon || !canEditGroup}
+                    onClick={() => void setProjectIcon(defaultProjectIcon)}
+                  />
+                ) : null
+              }
+              control={
+                <div className="flex items-center gap-2">
+                  <ProjectFavicon project={group} className="size-6" />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    type="button"
+                    aria-label={gt("Choose a project icon")}
+                    disabled={isSavingFavicon || !canEditGroup}
+                    onClick={() => setIconPickerOpen(true)}
+                  >
+                    <T>Choose icon</T>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    type="button"
+                    aria-label={gt("Choose a project icon file")}
+                    disabled={isSavingFavicon || !canEditGroup}
+                    onClick={() => setFaviconPickerOpen(true)}
+                  >
+                    <T>Choose file</T>
+                  </Button>
+                </div>
+              }
+            />
+          ) : null}
           {canOrganize ? (
             <>
               <SettingsRow
@@ -745,10 +751,10 @@ function ProjectDetail({
           ? { onPickExternal: () => pickProjectFavicon(filePickerProject.workspaceRoot) }
           : {})}
         onSelect={(path) => void setProjectIcon({ faviconPath: path, projectIcon: null })}
-        open={faviconPickerOpen && canEditGroup}
+        open={dispatchEnabled && faviconPickerOpen && canEditGroup}
         projectName={group.displayName}
       />
-      {iconPickerOpen && canEditGroup ? (
+      {dispatchEnabled && iconPickerOpen && canEditGroup ? (
         <Suspense fallback={null}>
           <ProjectIconPickerDialog
             current={projectIcon}

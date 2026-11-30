@@ -1,7 +1,11 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { DelegationComplexity, OrchestratorMcpTaskRole, RoleModels } from "./delegatedRole.ts";
+import {
+  DelegationComplexity,
+  OrchestratorMcpTaskRole,
+  RoleModels,
+} from "./dispatch/delegatedRole.ts";
 
 import { AuthMcpClientAccess } from "./auth.ts";
 import {
@@ -145,7 +149,7 @@ export {
   DelegationModelRole,
   OrchestratorMcpTaskRole,
   RoleModel,
-} from "./delegatedRole.ts";
+} from "./dispatch/delegatedRole.ts";
 
 export const OrchestratorMcpDelegatedTaskStatus = Schema.Literals([
   "queued",

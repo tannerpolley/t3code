@@ -1,3 +1,8 @@
+import {
+  ProjectArtifactError,
+  SidebarLayoutError,
+  type SidebarLayoutRecord,
+} from "@t3tools/contracts";
 import { GitCommandError, OrchestrationDispatchCommandError } from "@t3tools/contracts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- A synchronous digest inside the pure provider mapping.
 import * as NodeCrypto from "node:crypto";
@@ -184,7 +189,7 @@ import {
   threadStreamEventItem,
 } from "./orchestration-v2/WireProjection.ts";
 import { dedupeSnapshotBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
-import * as SidebarLayout from "./sidebarLayout.ts";
+import * as SidebarLayout from "./dispatch/sidebarLayout.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
@@ -242,7 +247,7 @@ import { refreshPushedPullRequests } from "./git/refreshPushedPullRequests.ts";
 import { linkCreatedPullRequest } from "./git/linkCreatedPullRequest.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
-import * as ProjectArtifacts from "./project/ProjectArtifacts.ts";
+import * as ProjectArtifacts from "./dispatch/project/ProjectArtifacts.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
@@ -1177,7 +1182,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
       readonly omitIdleSubagents?: boolean;
       readonly omitOlderSettled?: boolean;
     },
-    sidebarLayout?: Pick<SidebarLayout.SidebarLayoutService["Service"], "get">,
+    sidebarLayout?: { readonly get: Effect.Effect<SidebarLayoutRecord | null, SidebarLayoutError> },
   ) {
     const sql = yield* SqlClient.SqlClient;
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
@@ -1602,6 +1607,15 @@ export const layerWsRpc = (
       const storageCleanup = yield* StorageCleanup.StorageCleanup;
       const databaseStorage = yield* DatabaseStorage.DatabaseStorage;
       const serverSettings = yield* ServerSettings.ServerSettingsService;
+      const dispatchEnabled = serverSettings.getSettings.pipe(
+        Effect.map((settings) => settings.dispatchEnabled !== false),
+        Effect.orDie,
+      );
+      const requireDispatch = <E>(error: E) =>
+        Effect.flatMap(dispatchEnabled, (enabled) => (enabled ? Effect.void : Effect.fail(error)));
+      const artifactDispatch = requireDispatch(
+        new ProjectArtifactError({ reason: "dispatch-disabled" }),
+      );
       const hostEnvironment = yield* HostProcess.Environment;
       const secretResolver = yield* SecretResolver.SecretResolver;
       const peerLinks = yield* PeerLinks.PeerLinks;
@@ -2057,7 +2071,10 @@ export const layerWsRpc = (
 
       const handlers = ServerWsRpcGroup.of({
         [WS_METHODS.subscribeSidebarLayout]: () => sidebarLayout.stream,
-        [WS_METHODS.sidebarLayoutUpdate]: (input) => sidebarLayout.update(input),
+        [WS_METHODS.sidebarLayoutUpdate]: (input) =>
+          requireDispatch(new SidebarLayoutError({ reason: "dispatch-disabled" })).pipe(
+            Effect.andThen(sidebarLayout.update(input)),
+          ),
         [WS_METHODS.issuesList]: (input) => issues.list(input),
         [WS_METHODS.issuesDetail]: (input) => issues.detail(input),
         [WS_METHODS.issuesComments]: (input) => issues.comments(input),
@@ -2420,7 +2437,13 @@ export const layerWsRpc = (
             ),
           ),
         [ORCHESTRATION_V2_WS_METHODS.subscribeShell]: (input) =>
-          Stream.unwrap(subscribeOrchestrationV2Shell(input, sidebarLayout)),
+          Stream.unwrap(
+            subscribeOrchestrationV2Shell(input, {
+              get: Effect.flatMap(dispatchEnabled, (enabled) =>
+                enabled ? sidebarLayout.get : Effect.succeed(null),
+              ),
+            }),
+          ),
         [ORCHESTRATION_V2_WS_METHODS.subscribeThread]: (input) =>
           Stream.unwrap(
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
@@ -3229,10 +3252,13 @@ export const layerWsRpc = (
             ),
           ),
         [WS_METHODS.projectArtifactsSubscribe]: ({ projectId }) =>
-          projectArtifacts.subscribe(projectId),
-        [WS_METHODS.projectArtifactsAdd]: (input) => projectArtifacts.add(input, "user"),
-        [WS_METHODS.projectArtifactsUpdate]: (input) => projectArtifacts.update(input),
-        [WS_METHODS.projectArtifactsRemove]: (input) => projectArtifacts.remove(input),
+          Stream.unwrap(artifactDispatch.pipe(Effect.as(projectArtifacts.subscribe(projectId)))),
+        [WS_METHODS.projectArtifactsAdd]: (input) =>
+          artifactDispatch.pipe(Effect.andThen(projectArtifacts.add(input, "user"))),
+        [WS_METHODS.projectArtifactsUpdate]: (input) =>
+          artifactDispatch.pipe(Effect.andThen(projectArtifacts.update(input))),
+        [WS_METHODS.projectArtifactsRemove]: (input) =>
+          artifactDispatch.pipe(Effect.andThen(projectArtifacts.remove(input))),
         [WS_METHODS.workspaceListFolders]: (input) => workspaceFolders.list(input),
         [WS_METHODS.workspaceScanFolders]: (input) => workspaceFolders.scan(input),
         [WS_METHODS.workspaceTaskFolder]: (input) =>

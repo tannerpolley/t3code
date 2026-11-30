@@ -12,7 +12,10 @@ import { useUiStateStore } from "../../uiStateStore";
 import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
-import { SidebarStateSummary, useSidebarAgentStateSummary } from "./SidebarProjectSections";
+import {
+  SidebarStateSummary,
+  useSidebarAgentStateSummary,
+} from "../../dispatch/components/sidebar/SidebarProjectSections";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const FOLDER_DOT_CLASS_NAME = {

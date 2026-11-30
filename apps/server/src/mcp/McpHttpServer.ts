@@ -1,3 +1,4 @@
+import { isDispatchTool } from "../dispatch/features.ts";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -73,8 +74,8 @@ import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
-import { ProjectArtifactsToolkit } from "./toolkits/projectArtifacts/tools.ts";
-import * as ProjectArtifactsHandlers from "./toolkits/projectArtifacts/handlers.ts";
+import { ProjectArtifactsToolkit } from "../dispatch/mcp/toolkits/projectArtifacts/tools.ts";
+import * as ProjectArtifactsHandlers from "../dispatch/mcp/toolkits/projectArtifacts/handlers.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import * as ProjectHandlers from "./toolkits/project/handlers.ts";
 import { AttachmentToolkit } from "./toolkits/attachment/tools.ts";
@@ -300,11 +301,13 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       linkedEnvironments: settings.linkedEnvironmentsEnabled,
       agentFeedback: settings.agentFeedback.mode,
       workflows: settings.workflowsEnabled,
+      dispatchEnabled: settings.dispatchEnabled,
     })),
     Effect.orElseSucceed(() => ({
       linkedEnvironments: false,
       agentFeedback: "off" as const,
       workflows: false,
+      dispatchEnabled: true,
     })),
   );
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
@@ -379,7 +382,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const asked = withModeLimit(withSenderThread(invocation, request), request);
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
-    const { linkedEnvironments, agentFeedback, workflows } = yield* settingsFlags;
+    const { linkedEnvironments, agentFeedback, workflows, dispatchEnabled } = yield* settingsFlags;
     if (limited.client?.linked === true && !linkedEnvironments) return linkedEnvironmentsOff;
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
     const forge =
@@ -388,6 +391,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
         : yield* Cache.get(forgeOfThread, limited.thread.threadId);
     return {
       ...limited,
+      dispatchEnabled,
       linkedEnvironments,
       agentFeedback,
       workflows,
@@ -1538,11 +1542,13 @@ export const layerInProcessMcpServer = McpServer.middleware<{
 const layerDelegatedToolVisibility = McpServer.visibility(
   ({ target }) =>
     Effect.serviceOption(McpInvocationContext.McpInvocationContext).pipe(
-      Effect.map((scope) =>
-        McpInvocationContext.visibleToDelegatedRole(
-          target,
-          Option.getOrUndefined(scope)?.thread?.leafWorker,
-        ),
+      Effect.map(
+        (scope) =>
+          McpInvocationContext.visibleToDelegatedRole(
+            target,
+            Option.getOrUndefined(scope)?.thread?.leafWorker,
+          ) &&
+          (Option.getOrUndefined(scope)?.dispatchEnabled !== false || !isDispatchTool(target)),
       ),
     ),
   { global: true },
@@ -1586,14 +1592,14 @@ const layerToolExposure = Layer.effect(
     return McpToolExposure.make(
       () => {
         const fiber = Fiber.getCurrent();
-        const leafWorker =
-          fiber &&
-          Context.getOrUndefined(fiber.context, McpInvocationContext.McpInvocationContext)?.thread
-            ?.leafWorker;
+        const scope =
+          fiber && Context.getOrUndefined(fiber.context, McpInvocationContext.McpInvocationContext);
         return (
           server.tools
-            .filter(({ tool }) =>
-              McpInvocationContext.visibleToDelegatedRole(tool.name, leafWorker),
+            .filter(
+              ({ tool }) =>
+                McpInvocationContext.visibleToDelegatedRole(tool.name, scope?.thread?.leafWorker) &&
+                (scope?.dispatchEnabled !== false || !isDispatchTool(tool.name)),
             )
             // Search finds only what this caller could list; these predicates read the request's scope.
             .filter(({ annotations }) => {

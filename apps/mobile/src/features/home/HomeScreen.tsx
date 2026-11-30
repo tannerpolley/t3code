@@ -1,7 +1,7 @@
 import { projectSidebarLayoutsAtom } from "../../state/server";
 import { steadyThreadShells } from "../../state/threads";
-import type { useSidebarVisibility } from "../../state/sidebarVisibility";
-import { SidebarVisibilityControls } from "../threads/SidebarVisibilityControls";
+import type { useSidebarVisibility } from "../../dispatch/state/sidebarVisibility";
+import { SidebarVisibilityControls } from "../../dispatch/features/threads/SidebarVisibilityControls";
 import { useGT, useMessages } from "gt-react-native";
 
 import { useContentTopInset } from "../../components/ui/useBarInset";

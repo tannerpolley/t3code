@@ -4,20 +4,20 @@
   "type": "module",
   "exports": {
     "./state/project-tasks": {
-      "types": "./src/state/project-tasks.ts",
-      "default": "./src/state/project-tasks.ts"
+      "types": "./src/dispatch/state/project-tasks.ts",
+      "default": "./src/dispatch/state/project-tasks.ts"
     },
     "./state/sidebar-families": {
-      "types": "./src/state/sidebarFamilies.ts",
-      "default": "./src/state/sidebarFamilies.ts"
+      "types": "./src/dispatch/state/sidebarFamilies.ts",
+      "default": "./src/dispatch/state/sidebarFamilies.ts"
     },
     "./state/question-queue": {
-      "types": "./src/state/questionQueue.ts",
-      "default": "./src/state/questionQueue.ts"
+      "types": "./src/dispatch/state/questionQueue.ts",
+      "default": "./src/dispatch/state/questionQueue.ts"
     },
     "./sidebar-row-model": {
-      "types": "./src/sidebarRowModel.ts",
-      "default": "./src/sidebarRowModel.ts"
+      "types": "./src/dispatch/sidebarRowModel.ts",
+      "default": "./src/dispatch/sidebarRowModel.ts"
     },
     "./provider-model-display": {
       "types": "./src/providerModelDisplay.ts",
@@ -392,8 +392,8 @@
       "default": "./src/state/usageProgress.ts"
     },
     "./state/sidebar-visibility": {
-      "types": "./src/state/sidebarVisibility.ts",
-      "default": "./src/state/sidebarVisibility.ts"
+      "types": "./src/dispatch/state/sidebarVisibility.ts",
+      "default": "./src/dispatch/state/sidebarVisibility.ts"
     },
     "./state/server": {
       "types": "./src/state/server.ts",

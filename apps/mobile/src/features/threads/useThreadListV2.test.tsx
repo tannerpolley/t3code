@@ -13,6 +13,11 @@ import { makeProjectFixture, makeRawThreadShell } from "../../test-fixtures";
 import { buildHomeProjectScopes } from "../home/homeThreadList";
 import { useThreadListV2 } from "./useThreadListV2";
 
+vi.mock("../../state/entities", () => {
+  const configs = new Map();
+  return { useServerConfigs: () => configs };
+});
+
 vi.mock("../../state/threads", () => ({
   olderSettledThreads: { shelfAtom: vi.fn() },
   threadFamilies: { mountRows: () => () => {} },

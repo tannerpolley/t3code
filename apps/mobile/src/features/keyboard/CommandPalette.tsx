@@ -1,4 +1,4 @@
-import { useSidebarVisibility } from "../../state/sidebarVisibility";
+import { useSidebarVisibility } from "../../dispatch/state/sidebarVisibility";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
