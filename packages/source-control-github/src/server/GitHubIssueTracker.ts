@@ -417,7 +417,9 @@ export const make = Effect.gen(function* () {
         return yield* invalid("create", "Issue type, milestone and parent require github.com.");
       const { owner, name } = yield* repository(input.scope, "create");
       const target =
-        asksStatuses(input.host) && input.useProject ? yield* projects.target(input.scope) : null;
+        asksStatuses(input.host) && input.useProject
+          ? yield* projects.optionalTarget(input.scope)
+          : null;
       const project = target?.repository?.projectsV2.nodes?.find((node) => node !== null);
       if (
         project &&
@@ -521,8 +523,8 @@ export const make = Effect.gen(function* () {
         "setState",
       );
       if (input.useProject && asksStatuses(input.host)) {
-        const target = yield* projects.target(input.scope);
-        const project = target.repository?.projectsV2.nodes?.find((node) => node !== null);
+        const target = yield* projects.optionalTarget(input.scope);
+        const project = target?.repository?.projectsV2.nodes?.find((node) => node !== null);
         if (project) {
           return yield* projects
             .put(project, id, input.state)

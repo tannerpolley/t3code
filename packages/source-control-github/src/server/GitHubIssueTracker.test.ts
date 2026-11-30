@@ -1075,7 +1075,7 @@ describe("Dispatch Projects", () => {
     "distinguishes missing scopes from a missing Project and preserves repo-status fallback",
     () =>
       Effect.gen(function* () {
-        const denied = dispatchFixture(() => ({
+        const scopeError = {
           errors: [
             {
               type: "INSUFFICIENT_SCOPES",
@@ -1083,17 +1083,49 @@ describe("Dispatch Projects", () => {
                 "The 'projectsV2' field requires one of the following scopes: ['read:project'].",
             },
           ],
-        }));
+        };
+        const repoStatusReply = {
+          data: {
+            repository: {
+              planningStatuses: {
+                nodes: [
+                  {
+                    id: "IS_2",
+                    name: "In progress",
+                    category: { key: "started", state: "OPEN", stateReason: null },
+                  },
+                ],
+              },
+              issue: { viewerCanSetStatus: true, status: null },
+            },
+          },
+        };
+        const denied = dispatchFixture((operation) => {
+          switch (operation) {
+            case "DispatchBoard":
+            case "DispatchProjectTarget":
+              return scopeError;
+            case "IssueNodeId":
+              return verifiedIssueReply;
+            case "IssueStatuses":
+              return repoStatusReply;
+            case "SetIssueStatus":
+              return { data: { setIssueStatus: { clientMutationId: null } } };
+            default:
+              throw new Error(`Unexpected GraphQL operation: ${operation}`);
+          }
+        });
         const unauthorised = yield* denied.tracker;
         expect(yield* unauthorised.projectBoard.get("acme/web")).toEqual({
           status: "grant-access",
           credential: "gh",
         });
-        expect(
-          yield* Effect.flip(
-            unauthorised.setState({ ...dispatchTarget, useProject: true, state: "In progress" }),
-          ),
-        ).toMatchObject({ reason: "failed" });
+        // Agents keep working without Projects access: the move lands on the repo status.
+        yield* unauthorised.setState({ ...dispatchTarget, useProject: true, state: "In progress" });
+        expect(denied.requests.at(-1)).toEqual([
+          "SetIssueStatus",
+          { issueId: "I_42", statusId: "IS_2" },
+        ]);
 
         const absent = dispatchFixture((operation) => {
           switch (operation) {

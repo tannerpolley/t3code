@@ -254,6 +254,13 @@ export const make = Effect.gen(function* () {
     client
       .DispatchProjectTarget(repo(scope))
       .pipe(call("projectTarget"), Effect.mapError(mutationError("projectTarget")));
+  // Filing and status moves fall back to the repo path when the credential can't read Projects.
+  const optionalTarget = (scope: string) =>
+    client.DispatchProjectTarget(repo(scope)).pipe(
+      call("projectTarget"),
+      Effect.catchIf(grantsRequired, () => Effect.succeed(null)),
+      Effect.mapError(mutationError("projectTarget")),
+    );
 
   const put = Effect.fn("GitHubProjects.put")(function* (
     project: DispatchStatus,
@@ -447,6 +454,7 @@ export const make = Effect.gen(function* () {
       ),
     invalidate,
     target,
+    optionalTarget,
     put,
     create: (scope: string) =>
       createLock
