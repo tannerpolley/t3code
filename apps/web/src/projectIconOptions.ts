@@ -7,6 +7,7 @@ export { PROJECT_ICON_COLORS, projectIconColorClassName } from "./projectIconCol
 const isProjectMonogramText = Schema.is(ProjectMonogramText);
 
 const POPULAR_PROJECT_ICONS: ReadonlyArray<string> = [
+  "folder",
   "folder-code",
   "code-2",
   "terminal",
