@@ -677,10 +677,9 @@ const make = Effect.gen(function* () {
 
   const requireProjectBoardTarget = (projectId: ProjectId) =>
     projectBoardTarget(projectId).pipe(
-      Effect.flatMap((target) =>
-        target
-          ? Effect.succeed(target)
-          : Effect.fail(unsupported("projectBoard", "GitHub Projects")),
+      Effect.filterOrFail(
+        (target) => target !== null,
+        () => unsupported("projectBoard", "GitHub Projects"),
       ),
     );
 

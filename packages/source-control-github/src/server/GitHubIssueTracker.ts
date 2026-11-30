@@ -411,52 +411,52 @@ export const make = Effect.gen(function* () {
       ),
 
     create: Effect.fn("GitHubIssueTracker.create")(function* (input) {
+      const fileInRepository = repository(input.scope, "create").pipe(
+        Effect.flatMap(({ owner, name }) =>
+          api
+            .rest({
+              host: input.host,
+              operation: "create",
+              method: "POST",
+              path: `repos/${owner}/${name}/issues`,
+              body: {
+                title: input.title,
+                body: input.body,
+                labels: input.labels,
+                assignees: input.assignees,
+              },
+            })
+            .pipe(Effect.mapError(fail("create"))),
+        ),
+        Effect.flatMap((response) => {
+          const decoded = decodeCreatedIssueJson(response.body);
+          return Result.isSuccess(decoded)
+            ? Effect.succeed({
+                key: String(decoded.success.number),
+                displayKey: `#${decoded.success.number}`,
+                url: decoded.success.url,
+              })
+            : Effect.fail(
+                new IssueTrackerError({
+                  tracker: KIND,
+                  operation: "create",
+                  reason: "failed",
+                  detail: "GitHub returned an unreadable create response.",
+                  cause: decoded.failure,
+                }),
+              );
+        }),
+      );
       const hasMetadata =
         input.type !== undefined || input.milestone !== undefined || input.parent !== undefined;
       if (!asksStatuses(input.host) && hasMetadata)
         return yield* invalid("create", "Issue type, milestone and parent require github.com.");
-      const { owner, name } = yield* repository(input.scope, "create");
-      if (asksStatuses(input.host) && input.useProject) {
-        const project = yield* projects.optionalTarget(input.scope);
-        if (project || hasMetadata)
-          return yield* projects.fileIssue(input, { owner, name }, project);
-      } else if (hasMetadata) {
-        return yield* projects.fileIssue(input, { owner, name }, undefined);
+      if (asksStatuses(input.host) && (input.useProject || hasMetadata)) {
+        const repo = yield* repository(input.scope, "create");
+        const project = input.useProject ? yield* projects.optionalTarget(input.scope) : undefined;
+        if (project || hasMetadata) return yield* projects.fileIssue(input, repo, project);
       }
-      return yield* api
-        .rest({
-          host: input.host,
-          operation: "create",
-          method: "POST",
-          path: `repos/${owner}/${name}/issues`,
-          body: {
-            title: input.title,
-            body: input.body,
-            labels: input.labels,
-            assignees: input.assignees,
-          },
-        })
-        .pipe(
-          Effect.mapError(fail("create")),
-          Effect.flatMap((response) => {
-            const decoded = decodeCreatedIssueJson(response.body);
-            return Result.isSuccess(decoded)
-              ? Effect.succeed({
-                  key: String(decoded.success.number),
-                  displayKey: `#${decoded.success.number}`,
-                  url: decoded.success.url,
-                })
-              : Effect.fail(
-                  new IssueTrackerError({
-                    tracker: KIND,
-                    operation: "create",
-                    reason: "failed",
-                    detail: "GitHub returned an unreadable create response.",
-                    cause: decoded.failure,
-                  }),
-                );
-          }),
-        );
+      return yield* fileInRepository;
     }),
 
     comment: (input) =>
@@ -509,18 +509,18 @@ export const make = Effect.gen(function* () {
         input,
         "setState",
       );
+      let lifecycle: "open" | "closed" | undefined;
       if (input.useProject && asksStatuses(input.host)) {
         const project = yield* projects.optionalTarget(input.scope);
-        if (project && projects.hasStatus(project, input.state)) {
-          return yield* projects
-            .put(project, id, input.state)
-            .pipe(Effect.ensuring(projects.invalidate(input.scope)));
+        if (project) {
+          if (projects.hasStatus(project, input.state))
+            return yield* projects
+              .put(project, id, input.state)
+              .pipe(Effect.ensuring(projects.invalidate(input.scope)));
+          const state = input.state.toLowerCase();
+          if (state === "open" || state === "closed") lifecycle = state;
         }
       }
-      const lifecycle =
-        input.useProject && (input.state === "open" || input.state === "closed")
-          ? input.state
-          : undefined;
       const statuses = lifecycle
         ? []
         : planningStatusesOf(

@@ -930,7 +930,7 @@ describe("Dispatch Projects", () => {
       });
       const api = yield* tracker;
       yield* api.setState({ ...dispatchTarget, useProject: true, state: "closed" });
-      yield* api.setState({ ...dispatchTarget, useProject: true, state: "open" });
+      yield* api.setState({ ...dispatchTarget, useProject: true, state: "Open" });
       expect(requests.filter(([operation]) => operation === "PATCH")).toEqual([
         ["PATCH", { state: "closed" }],
         ["PATCH", { state: "open" }],

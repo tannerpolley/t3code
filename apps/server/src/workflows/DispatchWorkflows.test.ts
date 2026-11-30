@@ -67,8 +67,11 @@ async function loadWorkflows() {
     title: () => Effect.void,
     within: (_key: string, _options: unknown, effect: unknown) => effect,
   });
-  await import("../../../../workflows/issue-pipeline.ts");
-  await import("../../../../workflows/merge-cleanup.ts");
+  const files = [
+    "../../../../workflows/issue-pipeline.ts",
+    "../../../../workflows/merge-cleanup.ts",
+  ];
+  for (const file of files) await import(file);
   const run = (name: string, payload: unknown) =>
     definitions.get(name)!.body(payload as never, { id: "run" }) as Effect.Effect<unknown>;
   return { run, ask, start, setState, projectBoard, recorded };
