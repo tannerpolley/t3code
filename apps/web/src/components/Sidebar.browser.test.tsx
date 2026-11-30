@@ -527,6 +527,7 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
     </SidebarProvider>
   );
 
+  const openProjectLayout = _layout.getMockImplementation()!();
   vi.mocked(useQuietThreadShells).mockReturnValue([child, reviewer, root, owner, archived, orphan]);
   await using screen = await render(tree(), { container });
   const parentRow = screen.getByRole("button", { name: /^Compact sidebar threads,/ });
@@ -573,8 +574,10 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   const familyToggle = parentRow.getByRole("button", { name: "2 child agents" });
   await familyToggle.click();
   await expect.element(implementors).not.toBeInTheDocument();
+  await expect.element(tasks).not.toBeInTheDocument();
   await familyToggle.click();
   await expect.element(implementors).toBeVisible();
+  await expect.element(tasks).toBeVisible();
 
   const altClick = (locator: { element: () => Element }) =>
     act(() =>
@@ -739,6 +742,11 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await screen.rerender(tree("dispatch-on"));
   await expect.element(section).toBeVisible();
   await expect.element(folder).toHaveAttribute("aria-expanded", "false");
+
+  _layout.mockReturnValue(openProjectLayout);
+  vi.mocked(useQuietThreadShells).mockReturnValue([owner]);
+  await screen.rerender(tree("agentless"));
+  await expect.element(tasks).toBeVisible();
 });
 
 // regression: #38623 unsent drafts are listed above threads but mod+1..9 skipped them
