@@ -17,6 +17,7 @@ Mobile runs the fork through its own Android app; see [Android app](#android-app
 
 - `main` is the only long-lived branch. Work on short-lived branches from `origin/main`; use a worktree next to the checkout only for parallel work.
 - Heavy checks run on GitHub, not this shared machine. Workers run only the test files they changed or that sit beside changed files (`vp test run <files>`). For fork work this replaces AGENTS.md's `vp run check:changed` before push.
+- Commit with the pre-commit hook on; never `--no-verify`. The hook formats and lints only the staged files, so CI's Lint job doesn't fail on formatting. The fork removed upstream's repo-wide `knip:check` from the hook; CI still runs it.
 - Group ready branches into one batch branch and open one PR. GitHub CI runs `check:changed`'s fast checks and the full suites once for the whole group. When CI fails, the failing job's files point to the branch responsible.
 - Give a batch with UI changes one live dev-client check, not one per branch.
 - Merge only after CI is green, at the head CI checked.
