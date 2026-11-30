@@ -593,14 +593,20 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await expect.element(implementor).toBeVisible();
   await expect.element(orphanWorker).toBeVisible();
 
-  const menu = screen.getByRole("button", { name: "Sidebar options" });
-  await menu.click();
-  await screen.getByRole("menuitem", { name: "Collapse all agent and task sections" }).click();
+  const show = vi.fn();
+  vi.mocked(readLocalApi).mockReturnValue({ contextMenu: { show } } as unknown as LocalApi);
+  const rightClickSidebar = (choice: string) => {
+    show.mockResolvedValueOnce(choice);
+    const group = orchestratorAgents.element().closest('[data-slot="sidebar-group"]')!;
+    return act(async () => {
+      group.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+  };
+  await rightClickSidebar("collapse-all");
   await screen.rerender(tree("collapsed"));
   await expect.element(orchestratorAgents).toHaveAttribute("aria-expanded", "false");
   await expect.element(tasks).toHaveAttribute("aria-expanded", "false");
-  await menu.click();
-  await screen.getByRole("menuitem", { name: "Expand all agent and task sections" }).click();
+  await rightClickSidebar("expand-all");
   await expect.element(implementor).toBeVisible();
   await expect.element(screen.getByText("Compile project")).toBeVisible();
 

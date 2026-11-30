@@ -1,5 +1,5 @@
-import { useGT, useMessages } from "gt-react";
-import { EllipsisIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { useGT } from "gt-react";
+import { SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -11,18 +11,11 @@ import {
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import {
-  collapseSidebarSectionsLabel,
-  expandSidebarSectionsLabel,
-  setAllSidebarSectionsExpanded,
-} from "./sidebarSectionExpansion";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
   projectScope: ReactNode;
-  showHidden?: { readonly enabled: boolean; readonly run: () => void };
   onNewThread: (event: ReactMouseEvent) => void;
   newThreadDisabled: boolean;
   newThreadShortcutLabel: string | null | undefined;
@@ -41,7 +34,6 @@ export interface SidebarThreadHeaderProps {
 export function SidebarThreadHeader({
   hasProjects,
   projectScope,
-  showHidden,
   onNewThread,
   newThreadDisabled,
   newThreadShortcutLabel,
@@ -57,7 +49,6 @@ export function SidebarThreadHeader({
   onClearSearch,
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
-  const messages = useMessages();
   const resultsVisible = isSearching && searchResultCount > 0;
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
@@ -107,26 +98,6 @@ export function SidebarThreadHeader({
       </div>
       <div className="flex shrink-0 items-center">
         {hasProjects ? projectScope : null}
-        {hasProjects || showHidden ? (
-          <Menu>
-            <MenuTrigger render={<SidebarHeaderIconButton label={gt("Sidebar options")} />}>
-              <EllipsisIcon />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              {showHidden ? (
-                <MenuItem disabled={!showHidden.enabled} onClick={showHidden.run}>
-                  {gt("Show hidden")}
-                </MenuItem>
-              ) : null}
-              <MenuItem onClick={() => setAllSidebarSectionsExpanded(false)}>
-                {messages(collapseSidebarSectionsLabel)}
-              </MenuItem>
-              <MenuItem onClick={() => setAllSidebarSectionsExpanded(true)}>
-                {messages(expandSidebarSectionsLabel)}
-              </MenuItem>
-            </MenuPopup>
-          </Menu>
-        ) : null}
         <SidebarHeaderIconButton
           label={gt("New thread")}
           tooltip={
