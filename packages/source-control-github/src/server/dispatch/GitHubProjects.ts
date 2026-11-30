@@ -127,7 +127,7 @@ function toItem(item: NodesProjectV2Item, scope: string, projectUrl: string): Pr
   ];
 }
 
-export function boardError(operation: string, detail: string, cause?: unknown) {
+function boardError(operation: string, detail: string, cause?: unknown) {
   return new IssueTrackerError({
     tracker: IssueTrackerKind.make("github"),
     operation,
