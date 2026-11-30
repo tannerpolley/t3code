@@ -578,8 +578,9 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   expect(implementor.element().getAttribute("data-sidebar-parent")).toBe(
     implementors.element().getAttribute("data-sidebar-row"),
   );
-  await expect.element(parentRow.getByText("2 agents", { exact: true })).toBeVisible();
   const familyToggle = parentRow.getByRole("button", { name: "2 child agents" });
+  await expect.element(familyToggle).toHaveTextContent("2");
+  await expect.element(familyToggle).not.toHaveTextContent("agent");
   await familyToggle.click();
   await expect.element(implementors).not.toBeInTheDocument();
   await familyToggle.click();

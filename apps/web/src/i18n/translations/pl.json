@@ -12527,7 +12527,6 @@
   "f31a95961de19433": "Zgłoszenie {key}: {title}, {state}",
   "2dd9d295c882ef65": "{count, plural, one {{count} powiązane zgłoszenie} few {{count} powiązane zgłoszenia} many {{count} powiązanych zgłoszeń} other {{count} powiązanych zgłoszeń}}",
   "8cf699ae75fd8067": "Przypięty",
-  "df1309a7a0bba600": "{count, plural, one {# agent} other {# agents}}",
   "538a08613f07568c": "{count, plural, one {{count} child agent} other {{count} child agents}}",
   "6a9f6e062d32e334": "{count, plural, one {# podagent działa} few {# podagenty działają} many {# podagentów działa} other {# podagenta działa}}",
   "be451f475c514b37": "Ukryj powiadomienie o obudzeniu",

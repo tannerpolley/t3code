@@ -1396,7 +1396,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     )
   ) : null;
   const familyIndent = Math.min(props.familyDepth, 4) * 12;
-  const folderIndent = 16 + Math.min(props.folderDepth ?? 0, 3) * 10 + familyIndent;
+  const folderIndent = 8 + Math.min(props.folderDepth ?? 0, 3) * 10 + familyIndent;
   const startedAt =
     status === "working" || status === "waiting" || status === "preparing"
       ? resolveWorkingStartedAt(thread)
@@ -1416,15 +1416,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       {speed !== "standard" ? <FastBolt ultra={speed === "ultrafast"} /> : null}
     </span>
   ) : null;
-  const familyLabel = gt("{count, plural, one {# agent} other {# agents}}", {
-    count: props.childCount || props.agentCount,
-  });
+  const familyLabel = props.childCount || props.agentCount;
   const FamilyChevron = props.familyExpanded ? ChevronDownIcon : ChevronRightIcon;
   const familyToggle =
     props.childCount > 0 ? (
       <button
         type="button"
-        className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
+        className="inline-flex shrink-0 items-center gap-0.5 text-xs tabular-nums text-muted-foreground"
         aria-label={gt("{count, plural, one {{count} child agent} other {{count} child agents}}", {
           count: props.childCount,
         })}
@@ -1438,7 +1436,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         <FamilyChevron aria-hidden className="size-3" />
       </button>
     ) : props.agentCount > 0 ? (
-      <span className="shrink-0 text-xs text-muted-foreground">{familyLabel}</span>
+      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{familyLabel}</span>
     ) : null;
   const lifeIndicator = lifeRing ? (
     <span
@@ -1449,12 +1447,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     >
       <span
         aria-hidden
-        className="me-1 inline-block size-2.5 rounded-full [mask:radial-gradient(transparent_45%,black_55%)]"
+        className="inline-block size-2.5 rounded-full [mask:radial-gradient(transparent_45%,black_55%)]"
         style={{
           background: `conic-gradient(currentColor ${lifeRing.fill}%, color-mix(in srgb, currentColor 25%, transparent) 0)`,
         }}
       />
-      {lifeRing.count || null}
     </span>
   ) : null;
   const pinButton =
