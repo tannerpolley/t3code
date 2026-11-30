@@ -1,4 +1,5 @@
 import * as NodeSqlite from "node:sqlite";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 
 import { assert, it } from "@effect/vitest";
 import {
@@ -21,6 +22,7 @@ import {
   RunAttemptId,
   RunId,
   RuntimeRequestId,
+  SourceControlProviderKind,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
@@ -32,6 +34,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -43,6 +46,8 @@ import {
   orchestrationCommandsTotal,
 } from "../observability/Metrics.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as GitManager from "../git/GitManager.ts";
+import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as DelegatedTaskQuestionReactor from "./DelegatedTaskQuestionReactor.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -50,6 +55,7 @@ import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import * as PullRequestSyncReactor from "./PullRequestSyncReactor.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
@@ -1211,7 +1217,7 @@ it.effect("settles only the stopped run's background work, once", () =>
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("keeps delegated child issue and pull-request links independent of the parent", () =>
+it.effect("rolls delegated child links up without changing existing parent links", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -1341,14 +1347,93 @@ it.effect("keeps delegated child issue and pull-request links independent of the
     );
     const parentAfterChildLink = yield* projections.getThreadProjection(parentThreadId);
     assert.deepEqual(parentAfterChildLink.thread.linkedPullRequest, parentPullRequest);
-    assert.deepEqual(parentAfterChildLink.thread.pullRequests, parent.thread.pullRequests);
+    assert.deepEqual(
+      parentAfterChildLink.thread.pullRequests?.map(({ number }) => number),
+      [123, 456],
+    );
     assert.deepEqual(
       (yield* orchestrator.getThreadShell(childThreadId))?.issues?.map(({ key }) => key),
       ["43"],
     );
     assert.deepEqual(
       (yield* orchestrator.getThreadShell(parentThreadId))?.issues?.map(({ key }) => key),
-      ["42"],
+      ["42", "43"],
+    );
+    const opened = {
+      type: "thread.pull-request.link",
+      threadId: childThreadId,
+      host: "github.com",
+      repository: childPullRequest.repository,
+      number: 789,
+      url: "https://github.com/pingdotgg/t3code/pull/789",
+      source: "created",
+    } as const;
+    yield* orchestrator.dispatch({ ...opened, commandId: CommandId.make("open-child-pr") });
+    const duplicate = yield* orchestrator.dispatch({
+      ...opened,
+      commandId: CommandId.make("relink-child-pr"),
+    });
+    assert.deepEqual(duplicate.storedEvents, []);
+    const prState = yield* Ref.make<"open" | "merged">("open");
+    const reactor = yield* PullRequestSyncReactor.make.pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          NodeCrypto.layer,
+          Layer.mock(GitManager.GitManager)({}),
+          Layer.mock(PullRequestService.PullRequestService)({
+            withSharedProjectReads: (effect) => effect,
+            invalidate: () => Effect.void,
+            batchesReads: () => Effect.succeed(false),
+            summary: (ref) =>
+              Ref.get(prState).pipe(
+                Effect.map((state) => ({
+                  ...ref,
+                  provider: SourceControlProviderKind.make("github"),
+                  url: opened.url,
+                  state,
+                  title: "Child PR",
+                  headBranch: "feature/child",
+                  baseBranch: "main",
+                  stack: null,
+                  updatedAt: "2026-11-30T00:00:00.000Z",
+                  mergedAt: state === "merged" ? "2026-11-30T00:00:00.000Z" : null,
+                })),
+              ),
+          }),
+        ),
+      ),
+    );
+    const readParentPr = orchestrator
+      .getThreadShell(parentThreadId)
+      .pipe(Effect.map((shell) => shell?.pullRequests?.find(({ number }) => number === 789)));
+    yield* reactor.requestSync(opened);
+    yield* reactor.drain;
+    assert.equal((yield* readParentPr)?.snapshot?.state, "open");
+    yield* orchestrator.dispatch({
+      type: "thread.pull-request.unlink",
+      commandId: CommandId.make("unlink-child-pr"),
+      threadId: childThreadId,
+      host: opened.host,
+      repository: opened.repository,
+      number: opened.number,
+    });
+    yield* orchestrator.dispatch({
+      type: "thread.issue.unlink",
+      commandId: CommandId.make("unlink-child-issue"),
+      threadId: childThreadId,
+      tracker: issueLink.tracker,
+      host: issueLink.host,
+      scope: issueLink.scope,
+      key: "43",
+    });
+    yield* Ref.set(prState, "merged");
+    yield* reactor.requestSync(opened);
+    yield* reactor.drain;
+    assert.equal((yield* readParentPr)?.snapshot?.state, "merged");
+    const parentShell = yield* orchestrator.getThreadShell(parentThreadId);
+    assert.deepEqual(
+      parentShell?.issues?.map(({ key }) => key),
+      ["42", "43"],
     );
   }).pipe(Effect.provide(layerTest)),
 );

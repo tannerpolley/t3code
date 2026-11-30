@@ -170,6 +170,9 @@ export type OrchestratorMcpTerminalDelegatedTaskStatus =
 
 export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   task: OrchestratorMcpPrompt,
+  issue: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(2_000))).annotate({
+    description: "Local issue URL or key.",
+  }),
   // Some providers send the whole target object as JSON text.
   target: Schema.optional(
     Schema.Union([OrchestratorMcpTarget, Schema.fromJsonString(OrchestratorMcpTarget)]),

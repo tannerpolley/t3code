@@ -6,6 +6,8 @@ import {
   ContextTransferId,
   EnvironmentId,
   GitCommandError,
+  IssueOperationError,
+  IssueTrackerKind,
   isLiveSubagentShell,
   MessageId,
   NodeId,
@@ -78,7 +80,13 @@ import { derive } from "@t3tools/provider-core/server/IdAllocator";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
-import { idleThreadProjection, liveThreadShell } from "./McpToolAccess.testkit.ts";
+import {
+  layerUnusedIssueServices,
+  idleThreadProjection,
+  liveThreadShell,
+} from "./McpToolAccess.testkit.ts";
+import * as IssueService from "../issue/IssueService.ts";
+import * as ThreadIssueService from "../orchestration-v2/ThreadIssueService.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import { resolveRuntimeMode } from "./delegatedTaskModes.ts";
 import type { ProjectionRecordFilter } from "../orchestration-v2/ProjectionStore.ts";
@@ -87,6 +95,7 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 const decodeTarget = Schema.decodeUnknownEffect(OrchestratorMcpTarget);
 
 const layerOrchestratorService = OrchestratorMcpService.layer.pipe(
+  Layer.provide(layerUnusedIssueServices),
   Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
   Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
 );
@@ -1588,6 +1597,144 @@ describe("OrchestratorMcpService provider resolution", () => {
     issuedAt: 1,
   };
 
+  it.effect.each(["key", "url", "lookup failure", "state failure"] as const)(
+    "links the delegated issue and keeps the child running with %s",
+    (scenario) =>
+      Effect.gen(function* () {
+        const driver = ProviderDriverKind.make("codex");
+        const layerRegistry = ProviderAdapterRegistry.layerFromAdapters([
+          {
+            instanceId: codexInstanceId,
+            driver,
+            getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+            planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
+            openSession: () => Effect.die("The effect worker is off."),
+          },
+        ]);
+        const layerDatabase = SqlitePersistence.layerMemory;
+        const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
+          { name: "mcp-delegated-issue" },
+          layerRegistry,
+          { databaseLayer: layerDatabase, runEffectWorker: false },
+        );
+        const layerSettings = ServerSettings.layerTest({
+          providerInstances: { [codexInstanceId]: { driver: "codex", enabled: true } },
+        });
+        const layerThreads = ThreadManagementService.layer.pipe(
+          Layer.provideMerge(layerOrchestrator),
+          Layer.provide(
+            LegacyV1ThreadImporter.layer.pipe(
+              Layer.provide(layerOrchestrator),
+              Layer.provide(layerDatabase),
+            ),
+          ),
+          Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
+          Layer.provide(layerSettings),
+        );
+        const ref = {
+          projectId,
+          tracker: IssueTrackerKind.make("github"),
+          host: "github.com",
+          scope: "owner/repo",
+          key: "42",
+        };
+        const metadata = {
+          url: "https://github.com/owner/repo/issues/42",
+          displayKey: "#42",
+          title: "Delegated issue",
+        };
+        const states: Array<string> = [];
+        const unavailable = new IssueOperationError({ operation: "tracker", detail: "offline" });
+        const layerTest = OrchestratorMcpService.layer.pipe(
+          Layer.provideMerge(layerThreads),
+          Layer.provide(
+            ThreadIssueService.layer.pipe(
+              Layer.provide(layerOrchestrator),
+              Layer.provide(layerDatabase),
+            ),
+          ),
+          Layer.provide(
+            Layer.mergeAll(
+              NodeServices.layer,
+              NodeCrypto.layer,
+              layerRegistry,
+              layerSettings,
+              providerRegistryLayer([
+                providerSnapshot({ instanceId: codexInstanceId, driver, model: "gpt-5.4" }),
+              ]),
+              Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
+              Layer.mock(SecretRequests.SecretRequests)({}),
+              Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+              Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+              Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
+              Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+              Layer.mock(IssueService.IssueService)({
+                projectScope: () => Effect.succeed(ref),
+                resolveUrl: () => Effect.succeed({ ...ref, writable: true }),
+                linkMetadata: () =>
+                  scenario === "lookup failure"
+                    ? Effect.fail(unavailable)
+                    : Effect.succeed(metadata),
+                setState: (input) =>
+                  scenario === "state failure"
+                    ? Effect.fail(unavailable)
+                    : Effect.sync(() => {
+                        assert.deepEqual(input, { ...ref, state: "In progress" });
+                        states.push(input.state);
+                      }),
+              }),
+            ),
+          ),
+        );
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make("issue-parent:create"),
+            threadId: parentThreadId,
+            projectId,
+            title: "MCP parent",
+            modelSelection: { instanceId: codexInstanceId, model: "gpt-5.4" },
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+          });
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make("issue-parent:start"),
+            threadId: parentThreadId,
+            messageId: MessageId.make("issue-parent:message"),
+            text: "Delegate this issue.",
+            attachments: [],
+            dispatchMode: { type: "start_immediately" },
+          });
+          const result = yield* service.delegateTask(
+            { ...scope, capabilities: new Set(["orchestration", "issues"]) },
+            {
+              task: "Implement the issue.",
+              issue: scenario === "url" ? metadata.url : metadata.displayKey,
+            },
+          );
+          assert.isNotNull(result.childThreadId);
+          assert.equal(result.status, "starting");
+          for (const threadId of [parentThreadId, result.childThreadId!]) {
+            const shell = yield* orchestrator.getThreadShell(threadId);
+            assert.deepEqual(
+              shell?.issues?.map(({ url }) => url) ?? [],
+              scenario === "lookup failure" ? [] : [metadata.url],
+            );
+          }
+          assert.deepEqual(states, scenario.endsWith("failure") ? [] : ["In progress"]);
+        }).pipe(Effect.provide(layerTest));
+      }),
+  );
+
   const providerSnapshot = (input: {
     readonly instanceId: ProviderInstanceId;
     readonly driver: ProviderDriverKind;
@@ -2785,6 +2932,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           detail: "fatal: not a git repository (or any of the parent directories): .git",
         });
       const layerService = OrchestratorMcpService.layer.pipe(
+        Layer.provide(layerUnusedIssueServices),
         Layer.provide(
           Layer.mock(ThreadLaunchService.ThreadLaunchService)({
             isNonGitProject: () => Effect.succeed(true),
@@ -2911,7 +3059,14 @@ describe("OrchestratorMcpService provider resolution", () => {
             "release",
             "the child's workspace names only the parent's commit, so other repositories fall back to their default branch",
           );
-        }).pipe(Effect.provide(OrchestratorMcpService.layer.pipe(Layer.provide(dependencies))));
+        }).pipe(
+          Effect.provide(
+            OrchestratorMcpService.layer.pipe(
+              Layer.provide(layerUnusedIssueServices),
+              Layer.provide(dependencies),
+            ),
+          ),
+        );
       }).pipe(
         Effect.provide(
           Layer.mergeAll(
@@ -3361,6 +3516,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           ServerSettings.layerTest(),
         );
         const layerService = OrchestratorMcpService.layer.pipe(
+          Layer.provide(layerUnusedIssueServices),
           Layer.provide(
             Layer.mock(ThreadLaunchService.ThreadLaunchService)({
               prepareRun: (input) =>
@@ -4168,6 +4324,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       created?: Ref.Ref<ReadonlyArray<ScheduledTask>>,
     ) =>
       OrchestratorMcpService.layer.pipe(
+        Layer.provide(layerUnusedIssueServices),
         Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
         Layer.provide(
           Layer.mock(GitVcsDriver.GitVcsDriver)({
@@ -4451,6 +4608,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       } = { project: existing.modelSelection },
     ) =>
       OrchestratorMcpService.layer.pipe(
+        Layer.provide(layerUnusedIssueServices),
         Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
         Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)(git)),
         Layer.provide(
