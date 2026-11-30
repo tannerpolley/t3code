@@ -14,10 +14,20 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import {
+  BotIcon,
+  CalendarCheckIcon,
+  CalendarClockIcon,
+  CalendarDaysIcon,
+  CalendarPlusIcon,
   ChevronDownIcon,
+  CircleCheckIcon,
+  CircleHelpIcon,
   CircleMinusIcon,
+  CircleXIcon,
+  ClockIcon,
   EllipsisIcon,
   ExternalLinkIcon,
   LoaderCircleIcon,
@@ -36,8 +46,11 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/
 import { Input } from "~/components/ui/input";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "~/components/ui/preview-card";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useLocalStorage, writeLocalStorageValue } from "~/hooks/useLocalStorage";
+import { useNowMinute } from "~/hooks/useNowMinute";
+import { useClientSettings } from "~/hooks/useSettings";
 import { useProject, useServerConfigs, useVisibleThreadShells } from "~/state/entities";
 import { repoIssueBoardBinding } from "~/state/issues";
 import { useEnvironmentQuery } from "~/state/query";
@@ -53,6 +66,8 @@ import {
   linkedPullRequests,
 } from "./projectBoardFilter";
 import {
+  cardFieldAbsoluteDate,
+  cardFieldRelativeDate,
   projectBoardColor,
   projectBoardItemPresentation,
   projectBoardPullRequestPresentation,
@@ -259,6 +274,7 @@ function Board({
 }) {
   const gt = useGT();
   const locale = useLocale();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const threads = useVisibleThreadShells();
   const [filter, setFilter] = useState("");
   const [activeView, setActiveView] = useState<string | null>(null);
@@ -295,6 +311,10 @@ function Board({
     groupable: ["SINGLE_SELECT", "MULTI_SELECT", "ITERATION"].includes(field.type),
   }));
   const fieldsById = boardFieldIndex(board.fields).byId;
+  const firstRepository = board.items[0]?.repository.toLowerCase();
+  const showRepository = board.items.some(
+    ({ repository }) => repository.toLowerCase() !== firstRepository,
+  );
   const names = new Map([...builtInFields, ...customFields].map(({ id, name }) => [id, name]));
   const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
   const numberFormat = new Intl.NumberFormat(locale, { maximumSignificantDigits: 15 });
@@ -530,8 +550,10 @@ function Board({
                         ])}
                         names={names}
                         dateFormat={dateFormat}
+                        timestampFormat={timestampFormat}
                         numberFormat={numberFormat}
                         fieldsById={fieldsById}
+                        showRepository={showRepository}
                         threads={target ? (overlays.get(target.key) ?? []) : []}
                         onOpenIssue={target ? () => onOpenIssue(target) : undefined}
                         onFilter={chip}
@@ -681,13 +703,57 @@ function ProjectItemStateIcon({ item }: { item: ProjectBoardItem }) {
   );
 }
 
+const dateIcons: Readonly<Record<string, typeof CalendarDaysIcon>> = {
+  created: CalendarPlusIcon,
+  updated: CalendarClockIcon,
+  closed: CalendarCheckIcon,
+};
+
+const cardPillClass =
+  "inline-flex shrink-0 items-center gap-1 rounded-full border bg-muted/35 px-1 text-xs leading-4 text-muted-foreground";
+
+function ProjectCardDatePill({
+  field,
+  name,
+  value,
+  absolute,
+}: {
+  field: string;
+  name: string;
+  value: string;
+  absolute: string;
+}) {
+  const gt = useGT();
+  const resolve = useMessages();
+  const nowMinute = useNowMinute();
+  const relative = cardFieldRelativeDate(
+    value,
+    absolute,
+    Date.parse(`${nowMinute}:00.000Z`),
+    resolve,
+  );
+  const label = gt("{field}: {value}", { field: name, value: absolute });
+  const Icon = dateIcons[field] ?? CalendarDaysIcon;
+  return (
+    <SharedTooltipTrigger
+      label={label}
+      render={<span className={cardPillClass} role="img" aria-label={label} />}
+    >
+      <Icon className="size-3" aria-hidden />
+      {relative}
+    </SharedTooltipTrigger>
+  );
+}
+
 function ProjectItem({
   item,
   fields,
   names,
   dateFormat,
+  timestampFormat,
   numberFormat,
   fieldsById,
+  showRepository,
   threads,
   onOpenIssue,
   onFilter,
@@ -696,8 +762,10 @@ function ProjectItem({
   fields: ReturnType<typeof cardFieldValues>;
   names: ReadonlyMap<string, string>;
   dateFormat: Intl.DateTimeFormat;
+  timestampFormat: TimestampFormat;
   numberFormat: Intl.NumberFormat;
   fieldsById: ReadonlyMap<string, ProjectBoard["fields"][number]>;
+  showRepository: boolean;
   threads: readonly EnvironmentThreadShell[];
   onOpenIssue?: (() => void) | undefined;
   onFilter: (key: string, value: string) => void;
@@ -708,10 +776,7 @@ function ProjectItem({
     if (field === "parent-issue") return `#${value}`;
     if (field === "sub-issues-progress" && item.subIssues)
       return gt("{completed} of {total} sub-issues", item.subIssues);
-    if (isDate) {
-      const time = Date.parse(String(value));
-      return Number.isNaN(time) ? String(value) : dateFormat.format(time);
-    }
+    if (isDate) return cardFieldAbsoluteDate(String(value), dateFormat, timestampFormat);
     return typeof value === "number" ? numberFormat.format(value) : value;
   };
   const colorFor = (field: string, value: string | number) =>
@@ -721,6 +786,18 @@ function ProjectItem({
   const linked = linkedPullRequests(item);
   const pr = item.pullRequest ?? linked[0];
   const checks = pr && pullRequestChecks(pr, threads);
+  const pills = fields.flatMap(({ field, values, isDate }) => {
+    const type = fieldsById.get(field)?.type;
+    const isTag = field === "label" || type === "SINGLE_SELECT" || type === "MULTI_SELECT";
+    return values.map((value) => ({ field, value, isDate, isTag }));
+  });
+  const hiddenTags = pills.filter(({ isTag }) => isTag).slice(2);
+  const hiddenTagSet = new Set(hiddenTags);
+  const hiddenTagNames = hiddenTags
+    .map(({ field, value }) =>
+      gt("{field}: {value}", { field: names.get(field) ?? field, value: String(value) }),
+    )
+    .join("\n");
   const details = (
     <ProjectItemDetails
       item={item}
@@ -728,6 +805,7 @@ function ProjectItem({
       names={names}
       fieldsById={fieldsById}
       threads={threads}
+      checks={checks ?? null}
       chipText={chipText}
       colorFor={colorFor}
       onFilter={onFilter}
@@ -749,50 +827,81 @@ function ProjectItem({
           closeDelay={120}
         >
           <span className="grid min-w-0 flex-1 gap-0.5">
-            <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+            <span className="flex min-w-0 items-baseline gap-1.5">
               <ProjectItemStateIcon item={item} />
-              <span className="truncate">{item.repository.split("/").at(-1)}</span>
-              {item.number !== null && (
-                <span className="shrink-0 tabular-nums">#{item.number}</span>
+              {(showRepository || item.number !== null) && (
+                <SharedTooltipTrigger
+                  label={item.repository}
+                  render={
+                    <span className="flex min-w-0 items-baseline gap-1 text-xs tabular-nums text-muted-foreground" />
+                  }
+                >
+                  {showRepository && <span className="max-w-28 truncate">{item.repository}</span>}
+                  {item.number !== null && <span className="shrink-0">#{item.number}</span>}
+                </SharedTooltipTrigger>
               )}
+              <span className="line-clamp-2 min-w-0 text-sm font-medium wrap-anywhere">
+                {item.title}
+              </span>
             </span>
-            <span className="line-clamp-2 text-sm font-medium wrap-anywhere">{item.title}</span>
-            {fields.length > 0 && (
-              <span aria-hidden className="flex min-w-0 flex-wrap items-center gap-1">
-                {fields.flatMap(({ field, values, isDate }) =>
-                  values.map((value) => {
-                    const color = colorFor(field, value);
-                    const linkedPr =
-                      field === "linked-pull-requests"
-                        ? linked.find(({ number }) => number === value)
-                        : undefined;
-                    const presentation =
-                      linkedPr &&
-                      projectBoardPullRequestPresentation(linkedPr.state, linkedPr.isDraft);
-                    const text = linkedPr ? `#${linkedPr.number}` : chipText(field, value, isDate);
-                    return (
-                      <span
+            {pills.length > 0 && (
+              <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+                {pills.map((pill) => {
+                  const { field, value, isDate, isTag } = pill;
+                  if (hiddenTagSet.has(pill)) {
+                    return pill === hiddenTags[0] ? (
+                      <SharedTooltipTrigger
                         key={`${field}:${value}`}
-                        className="inline-flex max-w-full items-center gap-1 rounded-full border bg-muted/35 px-1.5 text-xs text-muted-foreground"
+                        label={hiddenTagNames}
+                        className="whitespace-pre-line"
+                        render={
+                          <span className={cardPillClass} role="img" aria-label={hiddenTagNames} />
+                        }
                       >
-                        {presentation && (
-                          <presentation.Icon
-                            className={`size-3 shrink-0 ${presentation.toneClassName}`}
-                          />
-                        )}
-                        {color && <FieldColor color={color} />}
-                        <span className="truncate">
-                          {isDate
-                            ? gt("{field}: {value}", {
-                                field: names.get(field) ?? field,
-                                value: text,
-                              })
-                            : text}
-                        </span>
-                      </span>
+                        +{numberFormat.format(hiddenTags.length)}
+                      </SharedTooltipTrigger>
+                    ) : null;
+                  }
+                  const name = names.get(field) ?? field;
+                  if (isDate) {
+                    return (
+                      <ProjectCardDatePill
+                        key={`${field}:${value}`}
+                        field={field}
+                        name={name}
+                        value={String(value)}
+                        absolute={chipText(field, value, true)}
+                      />
                     );
-                  }),
-                )}
+                  }
+                  const color = colorFor(field, value);
+                  const linkedPr =
+                    field === "linked-pull-requests"
+                      ? linked.find(({ number }) => number === value)
+                      : undefined;
+                  const presentation =
+                    linkedPr &&
+                    projectBoardPullRequestPresentation(linkedPr.state, linkedPr.isDraft);
+                  const text = linkedPr ? `#${linkedPr.number}` : chipText(field, value, false);
+                  return (
+                    <SharedTooltipTrigger
+                      key={`${field}:${value}`}
+                      label={gt("{field}: {value}", { field: name, value: text })}
+                      render={<span className={cardPillClass} />}
+                    >
+                      {presentation && (
+                        <presentation.Icon
+                          className={`size-3 shrink-0 ${presentation.toneClassName}`}
+                          aria-hidden
+                        />
+                      )}
+                      {color && <FieldColor color={color} />}
+                      <span className={isTag ? "max-w-16 truncate" : "max-w-28 truncate"}>
+                        {text}
+                      </span>
+                    </SharedTooltipTrigger>
+                  );
+                })}
               </span>
             )}
           </span>
@@ -803,9 +912,7 @@ function ProjectItem({
       </PreviewCard>
       {(checks || threads.length > 0) && (
         <div className="flex max-w-1/3 shrink-0 flex-wrap items-center justify-end gap-1">
-          {checks && (
-            <span className="text-xs text-muted-foreground">{checksLabel(checks, gt)}</span>
-          )}
+          {checks && <ProjectChecksIcon checks={checks} />}
           {threads.map((thread) => (
             <AgentChip key={thread.id} thread={thread} boardPrUrl={pr?.url} compact />
           ))}
@@ -832,6 +939,7 @@ function ProjectItemDetails({
   names,
   fieldsById,
   threads,
+  checks,
   chipText,
   colorFor,
   onFilter,
@@ -841,17 +949,23 @@ function ProjectItemDetails({
   names: ReadonlyMap<string, string>;
   fieldsById: ReadonlyMap<string, ProjectBoard["fields"][number]>;
   threads: readonly EnvironmentThreadShell[];
+  checks: string | null;
   chipText: (field: string, value: string | number, isDate: boolean) => string;
   colorFor: (field: string, value: string | number) => string | null | undefined;
   onFilter: (key: string, value: string) => void;
 }) {
   const gt = useGT();
   const linked = linkedPullRequests(item);
-  const ownChecks =
-    item.kind === "pr" && item.pullRequest ? pullRequestChecks(item.pullRequest, threads) : null;
   return (
     <div className="grid min-w-0 gap-2 p-3 text-sm">
-      <p className="break-words font-medium">{item.title}</p>
+      <div>
+        <p className="flex items-center gap-1.5 break-all text-xs text-muted-foreground">
+          <ProjectItemStateIcon item={item} />
+          {item.repository}
+          {item.number !== null && ` #${item.number}`}
+        </p>
+        <p className="break-words font-medium">{item.title}</p>
+      </div>
       {fields.map(({ field, values, isDate }) => (
         <div key={field} className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
           <span className="text-muted-foreground">{names.get(field) ?? field}</span>
@@ -893,7 +1007,10 @@ function ProjectItemDetails({
           })}
         </div>
       ))}
-      {ownChecks && <p>{checksLabel(ownChecks, gt)}</p>}
+      {checks &&
+        (item.kind === "pr" || !fields.some(({ field }) => field === "linked-pull-requests")) && (
+          <p>{checksLabel(checks, gt)}</p>
+        )}
       {threads.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {threads.map((thread) => (
@@ -928,21 +1045,37 @@ function pullRequestChecks(
   return pr.checks;
 }
 
-function checksLabel(checks: string, gt: ReturnType<typeof useGT>) {
+function checksPresentation(checks: string, gt: ReturnType<typeof useGT>) {
   switch (checks.toLowerCase()) {
     case "success":
     case "passing":
-      return gt("Checks passed");
+      return { label: gt("Checks passed"), Icon: CircleCheckIcon, color: "GREEN" };
     case "failure":
     case "error":
     case "failing":
-      return gt("Checks failed");
+      return { label: gt("Checks failed"), Icon: CircleXIcon, color: "RED" };
     case "pending":
     case "expected":
-      return gt("Checks pending");
+      return { label: gt("Checks pending"), Icon: ClockIcon, color: "YELLOW" };
     default:
-      return checks;
+      return { label: checks, Icon: CircleHelpIcon, color: "GRAY" };
   }
+}
+
+const checksLabel = (checks: string, gt: ReturnType<typeof useGT>) =>
+  checksPresentation(checks, gt).label;
+
+function ProjectChecksIcon({ checks }: { checks: string }) {
+  const gt = useGT();
+  const { label, Icon, color } = checksPresentation(checks, gt);
+  return (
+    <SharedTooltipTrigger
+      label={label}
+      render={<span className="inline-flex shrink-0" role="img" aria-label={label} />}
+    >
+      <Icon className="size-3.5" aria-hidden style={{ color: projectBoardColor(color) }} />
+    </SharedTooltipTrigger>
+  );
 }
 
 function AgentChip({
@@ -962,7 +1095,33 @@ function AgentChip({
     thread.pendingSubagentRequest != null;
   const failed = thread.runtime?.status === "failed" || thread.latestRun?.status === "failed";
   const working = !waiting && !failed && threadRuntimeIsActive(thread.runtime);
-  const caption = waiting ? gt("Waiting") : failed ? gt("Failed") : working ? gt("Working") : null;
+  const caption = waiting
+    ? gt("Waiting")
+    : failed
+      ? gt("Failed")
+      : working
+        ? gt("Working")
+        : gt("Idle");
+  const title = gt("{field}: {value}", { field: thread.title, value: caption });
+  const linkToThread = (
+    <Link
+      to="/$environmentId/$threadId"
+      params={{ environmentId: thread.environmentId, threadId: thread.id }}
+    />
+  );
+  if (compact) {
+    const Icon = waiting ? ClockIcon : failed ? CircleXIcon : working ? LoaderCircleIcon : BotIcon;
+    return (
+      <SharedTooltipTrigger
+        label={title}
+        render={
+          <Button size="icon-xs" variant="ghost-muted" aria-label={title} render={linkToThread} />
+        }
+      >
+        <Icon aria-hidden />
+      </SharedTooltipTrigger>
+    );
+  }
   const pr =
     thread.pullRequests.find((pr) => pr.url === thread.linkedPullRequest?.url) ??
     thread.pullRequests.find((pr) => pr.url === boardPrUrl) ??
@@ -970,24 +1129,13 @@ function AgentChip({
   const link = pr ?? thread.linkedPullRequest ?? thread.branchPullRequest;
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-1">
-      <Button
-        size="xs"
-        variant="secondary"
-        title={thread.title}
-        render={
-          <Link
-            to="/$environmentId/$threadId"
-            params={{ environmentId: thread.environmentId, threadId: thread.id }}
-          />
-        }
+      <SharedTooltipTrigger
+        label={title}
+        render={<Button size="xs" variant="secondary" render={linkToThread} />}
       >
         {working && <LoaderCircleIcon className="size-3 animate-spin" aria-hidden />}
-        {compact
-          ? (caption ?? thread.delegatedRole ?? thread.modelSelection.model)
-          : [thread.delegatedRole, thread.modelSelection.model, caption]
-              .filter(Boolean)
-              .join(" · ")}
-      </Button>
+        {[thread.delegatedRole, thread.modelSelection.model, caption].filter(Boolean).join(" · ")}
+      </SharedTooltipTrigger>
       {link && link.url !== boardPrUrl && (
         <a
           href={link.url}

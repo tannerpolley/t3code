@@ -1,9 +1,38 @@
 import type { ProjectBoardItem } from "@t3tools/contracts";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { msg } from "gt-react";
 import { CircleDashedIcon } from "lucide-react";
 
 import { issueStatePresentation } from "~/components/issue/issuePresentation";
 import { PULL_REQUEST_STATE_PRESENTATION } from "~/components/pullRequest/pullRequestIcons";
+import { m, type MessageResolver } from "~/i18n/messages";
+import { formatFullTimestamp, formatRelativeTime, parseTimestampDate } from "~/timestampFormat";
+
+const calendarDate = /^\d{4}-\d{2}-\d{2}$/;
+
+export function cardFieldAbsoluteDate(
+  value: string,
+  dateFormat: Intl.DateTimeFormat,
+  timestampFormat: TimestampFormat,
+) {
+  const date = parseTimestampDate(value);
+  if (!date) return value;
+  return calendarDate.test(value)
+    ? dateFormat.format(date)
+    : formatFullTimestamp(value, timestampFormat);
+}
+
+export function cardFieldRelativeDate(
+  value: string,
+  absolute: string,
+  nowMs: number,
+  resolve: MessageResolver = m,
+) {
+  if (calendarDate.test(value)) return absolute;
+  const parts = formatRelativeTime(value, nowMs, resolve);
+  if (!parts) return absolute;
+  return parts.suffix === null ? resolve(msg("now", { $context: "relative time" })) : parts.value;
+}
 
 // Primer foreground tokens for the light and dark themes.
 const projectColors: Readonly<Record<string, string>> = {

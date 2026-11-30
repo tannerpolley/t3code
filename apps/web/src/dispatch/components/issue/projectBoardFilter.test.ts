@@ -11,6 +11,8 @@ import {
   sortBoardItems,
 } from "./projectBoardFilter";
 import {
+  cardFieldAbsoluteDate,
+  cardFieldRelativeDate,
   projectBoardColor,
   projectBoardItemPresentation,
   projectBoardPullRequestPresentation,
@@ -194,26 +196,50 @@ describe("Project board views", () => {
     });
   });
 
-  it("omits values shown in group headings and marks the selected date fields", () => {
+  it("omits values shown in group headings and formats selected dates for compact cards", () => {
     const headings = [
       { field: "status", value: "Ready" },
       { field: "assignee", value: "octocat" },
     ];
-    expect(
-      cardFieldValues(
-        board,
-        { ...issue, closedAt: "2026-11-20" },
-        ["title", "status", "assignee", "estimate", "created", "updated", "closed", "target"],
-        headings,
-      ),
-    ).toEqual([
+    const fields = cardFieldValues(
+      board,
+      {
+        ...issue,
+        createdAt: "2026-11-27T12:00:00Z",
+        updatedAt: "2026-11-30T10:00:00Z",
+        closedAt: "2026-11-29T12:00:00Z",
+        fields: issue.fields.map((field) =>
+          field.fieldId === "target"
+            ? { ...field, values: ["2026-11-30T11:53:00Z", "2026-12-03"] }
+            : field,
+        ),
+      },
+      ["title", "status", "assignee", "estimate", "created", "updated", "closed", "target"],
+      headings,
+    );
+    expect(fields).toEqual([
       { field: "assignee", values: ["vader"], isDate: false },
       { field: "estimate", values: [12], isDate: false },
-      { field: "created", values: ["2026-10-23"], isDate: true },
-      { field: "updated", values: ["2026-11-20"], isDate: true },
-      { field: "closed", values: ["2026-11-20"], isDate: true },
-      { field: "target", values: ["2026-11-30"], isDate: true },
+      { field: "created", values: ["2026-11-27T12:00:00Z"], isDate: true },
+      { field: "updated", values: ["2026-11-30T10:00:00Z"], isDate: true },
+      { field: "closed", values: ["2026-11-29T12:00:00Z"], isDate: true },
+      { field: "target", values: ["2026-11-30T11:53:00Z", "2026-12-03"], isDate: true },
     ]);
+    const now = Date.parse("2026-11-30T12:00:00Z");
+    const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+    const datePills = fields
+      .filter(({ isDate }) => isDate)
+      .flatMap(({ values }) =>
+        values.map((value) => {
+          const timestamp = String(value);
+          return cardFieldRelativeDate(
+            timestamp,
+            cardFieldAbsoluteDate(timestamp, dateFormat, "locale"),
+            now,
+          );
+        }),
+      );
+    expect(datePills).toEqual(["3d", "2h", "1d", "7m", "Dec 3, 2026"]);
     expect(cardFieldValues(board, issue, ["label"], headings)).toEqual([
       { field: "label", values: ["bug"], isDate: false },
     ]);
