@@ -17,13 +17,14 @@ export function SidebarProjectTasks(props: {
   readonly tasks: readonly ProjectTask[];
   readonly now: number;
   readonly collapsed: boolean;
+  readonly isExpanded: (id: string) => boolean;
   readonly onToggle: (id: string, all: boolean) => void;
   readonly onOpen: (task: ProjectTask) => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
   if (props.tasks.length === 0) return null;
-  const inset = `calc(var(--sidebar-row-content-inset) + 16px + ${Math.min(props.depth, 3) * 10}px)`;
+  const inset = `calc(var(--sidebar-row-content-inset) + 32px + ${Math.min(props.depth + 1, 3) * 10}px)`;
   return (
     <li className="list-none">
       <SidebarCollapsibleSection
@@ -48,38 +49,46 @@ export function SidebarProjectTasks(props: {
               : section.kind === "workflows"
                 ? WorkflowIcon
                 : TerminalIcon;
+          // "task-kind:" ids default to expanded; "tasks:" ids default to collapsed.
+          const id = `task-kind:${props.id}:${section.kind}`;
+          const collapsed = !props.isExpanded(id);
           return (
             <div key={section.kind}>
-              <div
-                className="py-1 text-xs font-medium text-sidebar-muted-foreground"
-                style={{ paddingInlineStart: inset }}
+              <SidebarCollapsibleSection
+                id={id}
+                parent={props.id}
+                depth={props.depth + 1}
+                collapsed={collapsed}
+                onToggle={props.onToggle}
+                label={messages(section.label)}
               >
-                {messages(section.label)}
-              </div>
-              {tasks.map((task) => (
-                <button
-                  key={`${task.thread.environmentId}:${task.thread.id}:${task.id}`}
-                  type="button"
-                  data-sidebar-parent={props.id}
-                  onClick={() => props.onOpen(task)}
-                  style={{ paddingInlineStart: inset }}
-                  className="flex w-full items-center gap-2 rounded-(--control-radius) py-1 pe-2 text-left text-xs hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                >
-                  <Icon aria-hidden className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
-                  <span className="min-w-0 flex-1 truncate">{task.description}</span>
-                  <span className="max-w-20 truncate text-sidebar-muted-foreground">
-                    {task.thread.title}
-                  </span>
-                  {task.startedAt && (
-                    <time
-                      className="shrink-0 tabular-nums text-sidebar-muted-foreground"
-                      dateTime={task.startedAt}
-                    >
-                      {Math.max(0, Math.floor((props.now - Date.parse(task.startedAt)) / 60000))}m
-                    </time>
-                  )}
-                </button>
-              ))}
+                <span className="tabular-nums">· {tasks.length}</span>
+              </SidebarCollapsibleSection>
+              {!collapsed &&
+                tasks.map((task) => (
+                  <button
+                    key={`${task.thread.environmentId}:${task.thread.id}:${task.id}`}
+                    type="button"
+                    data-sidebar-parent={id}
+                    onClick={() => props.onOpen(task)}
+                    style={{ paddingInlineStart: inset }}
+                    className="flex w-full items-center gap-2 rounded-(--control-radius) py-1 pe-2 text-left text-xs hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  >
+                    <Icon aria-hidden className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate">{task.description}</span>
+                    <span className="max-w-20 truncate text-sidebar-muted-foreground">
+                      {task.thread.title}
+                    </span>
+                    {task.startedAt && (
+                      <time
+                        className="shrink-0 tabular-nums text-sidebar-muted-foreground"
+                        dateTime={task.startedAt}
+                      >
+                        {Math.max(0, Math.floor((props.now - Date.parse(task.startedAt)) / 60000))}m
+                      </time>
+                    )}
+                  </button>
+                ))}
             </div>
           );
         })}

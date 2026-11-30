@@ -4319,6 +4319,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                     tasks={tasks}
                                     now={Date.parse(snoozeNow)}
                                     collapsed={!sectionExpanded(`tasks:${folderRow}`)}
+                                    isExpanded={sectionExpanded}
                                     onToggle={toggleSection}
                                     onOpen={(task) => {
                                       const ref = scopeThreadRef(
