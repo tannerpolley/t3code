@@ -774,6 +774,7 @@ export const ServerConfig = Schema.Struct({
    */
   shellOlderSettled: Schema.optionalKey(Schema.Boolean),
   sidebarProjectPlacement: Schema.optionalKey(Schema.Boolean),
+  sidebarFolderProjects: Schema.optionalKey(Schema.Boolean),
   sidebarVisibility: Schema.optionalKey(Schema.Boolean),
   shellRevealInFileManager: Schema.optionalKey(Schema.Boolean),
   shellRevealInFileManagerKind: Schema.optionalKey(FileManagerRevealKind),

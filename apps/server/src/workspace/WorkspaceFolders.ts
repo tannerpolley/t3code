@@ -2,6 +2,9 @@ import {
   PROJECT_TRACKED_FOLDERS_MAX,
   type ProjectId,
   type ProjectTrackedFolder,
+  type SidebarFolderProjects,
+  type SidebarFolderProjectsInput,
+  SidebarLayoutError,
   type TaskFolder,
   type WorkspaceFolder,
   WorkspaceFoldersError,
@@ -13,6 +16,7 @@ import {
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { isWslSharePath } from "@t3tools/shared/path";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
 import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts";
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
@@ -25,6 +29,10 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
+import * as ProcessRunner from "../processRunner.ts";
+import { makeIsWorktreeContainer } from "../project/worktreeContainer.ts";
+import { explicitBareRepositoryEnv, unsetInheritedRepositoryEnv } from "../vcs/VcsProcess.ts";
+import { workspacePathIdentity } from "./WorkspacePaths.ts";
 import { isWithinRoot } from "./KnownWorkspaces.ts";
 import * as TaskFolderStore from "./TaskFolderStore.ts";
 
@@ -74,6 +82,13 @@ export class WorkspaceFolders extends Context.Service<
     readonly scan: (
       input: WorkspaceScanFoldersInput,
     ) => Effect.Effect<WorkspaceScanFoldersResult, WorkspaceFoldersError>;
+    readonly scanSidebarProjects: (
+      input: SidebarFolderProjectsInput,
+    ) => Effect.Effect<SidebarFolderProjects, SidebarLayoutError>;
+    readonly selectedSidebarProjects: (input: {
+      readonly workspaceRoot: string;
+      readonly paths: ReadonlyArray<string>;
+    }) => Effect.Effect<ReadonlyArray<Pick<SidebarFolderProjects[number], "path" | "name">>>;
   }
 >()("t3/workspace/WorkspaceFolders") {}
 
@@ -624,7 +639,124 @@ const make = Effect.gen(function* () {
       Effect.provideService(Path.Path, path),
     );
 
-  return WorkspaceFolders.of({ forThread, submodules, list, scan });
+  const processRunner = yield* ProcessRunner.ProcessRunner;
+  const isWorktreeContainer = yield* makeIsWorktreeContainer;
+  const platform = yield* HostProcess.Platform;
+  const env = {
+    ...unsetInheritedRepositoryEnv(process.env, platform),
+    ...explicitBareRepositoryEnv(process.env, platform),
+  };
+  const resolveRoot = (workspaceRoot: string) =>
+    HostProcess.HomeDirectory.pipe(
+      Effect.map((home) => path.resolve(expandHomePath(workspaceRoot.trim(), home))),
+    );
+
+  const inspectSidebarProjects = Effect.fn("WorkspaceFolders.inspectSidebarProjects")(function* (
+    root: string,
+    paths: ReadonlyArray<string>,
+  ) {
+    if (platform === "win32" && isWslSharePath(root)) return [];
+    const realRoot = yield* realPath(root);
+    const inspect = Effect.fnUntraced(function* (child: string) {
+      const name = path.basename(child).trim();
+      if (
+        child === root ||
+        path.resolve(child) !== child ||
+        path.dirname(child) !== root ||
+        child.trim() !== child ||
+        name === ""
+      )
+        return null;
+      const resolved = yield* realPath(child);
+      if (path.dirname(resolved) !== realRoot) return null;
+      const git = yield* fileSystem.lstat(path.join(child, ".git")).pipe(
+        Effect.as(true),
+        Effect.catchIf(
+          (cause) => cause.reason._tag === "NotFound",
+          () => Effect.succeed(false),
+        ),
+        Effect.option,
+      );
+      if (Option.isNone(git)) return null;
+      if (git.value) {
+        const workingTree = yield* processRunner
+          .run({
+            command: "git",
+            args: ["-C", child, "rev-parse", "--is-inside-work-tree", "--show-prefix"],
+            env,
+            timeout: "5 seconds",
+          })
+          .pipe(
+            Effect.map(({ code, stdout }) => code === 0 && /^true\r?\n\r?\n$/.test(stdout)),
+            Effect.orElseSucceed(() => false),
+          );
+        if (!workingTree || (yield* isWorktreeContainer(child))) return null;
+      } else if (
+        !(yield* fileSystem.stat(path.join(child, T3_PROJECT_FILE_NAME)).pipe(
+          Effect.map((info) => info.type === "File"),
+          Effect.orElseSucceed(() => false),
+        ))
+      ) {
+        return null;
+      }
+      return { path: child, name };
+    });
+    const candidates = yield* Effect.forEach(paths, inspect, {
+      concurrency: DETECTION_CONCURRENCY,
+    });
+    return candidates.filter((candidate) => candidate !== null);
+  });
+
+  const pathIdentity = (workspaceRoot: string) =>
+    workspacePathIdentity(fileSystem, path, workspaceRoot);
+
+  const scanSidebarProjects = Effect.fn("WorkspaceFolders.scanSidebarProjects")(
+    function* ({ workspaceRoot }: SidebarFolderProjectsInput) {
+      const root = yield* resolveRoot(workspaceRoot);
+      const names = (yield* fileSystem.readDirectory(root)).toSorted();
+      const candidates = yield* inspectSidebarProjects(
+        root,
+        names.map((name) => path.join(root, name)),
+      );
+      if (candidates.length === 0) return [];
+      const existing = new Set(
+        yield* Effect.forEach(
+          yield* projects.list(),
+          (project) => pathIdentity(project.workspaceRoot),
+          { concurrency: DETECTION_CONCURRENCY },
+        ),
+      );
+      return yield* Effect.forEach(
+        candidates,
+        (candidate) =>
+          pathIdentity(candidate.path).pipe(
+            Effect.map((identity) => ({ ...candidate, alreadyAdded: existing.has(identity) })),
+          ),
+        { concurrency: DETECTION_CONCURRENCY },
+      );
+    },
+    Effect.mapError((cause) => new SidebarLayoutError({ reason: "scan-folder", cause })),
+  );
+
+  const selectedSidebarProjects = Effect.fn("WorkspaceFolders.selectedSidebarProjects")(function* ({
+    workspaceRoot,
+    paths,
+  }: {
+    workspaceRoot: string;
+    paths: readonly string[];
+  }) {
+    const root = yield* resolveRoot(workspaceRoot);
+    return yield* inspectSidebarProjects(root, paths);
+  });
+
+  return WorkspaceFolders.of({
+    forThread,
+    submodules,
+    list,
+    scan,
+    scanSidebarProjects,
+    selectedSidebarProjects,
+  });
 });
 
-export const layer = Layer.effect(WorkspaceFolders, make);
+export const layer = Layer.effect(WorkspaceFolders, make).pipe(Layer.provide(ProcessRunner.layer));

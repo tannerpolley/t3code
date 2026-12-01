@@ -66,6 +66,7 @@ import {
   type ContextMenuSource,
   ProjectId,
   type ScopedThreadRef,
+  type SidebarFolderProjects,
   type SidebarProjectSection,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -166,7 +167,7 @@ import {
   useQuietThreadShells,
 } from "../state/entities";
 import { environmentPresentations } from "../state/presentation";
-import { primaryServerKeybindingsAtom } from "../state/server";
+import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
 import { useRunningTerminalsByThreadKey } from "../state/terminalSessions";
 import { useSidebarWorkflowRuns } from "../dispatch/state/sidebarWorkflowRuns";
 import { projectTasks } from "@t3tools/client-runtime/state/project-tasks";
@@ -298,6 +299,7 @@ import {
   SidebarAgentSectionHeader,
   SidebarRunningTotal,
 } from "../dispatch/components/sidebar/SidebarProjectSections";
+import { SidebarFolderProjectsDialog } from "./sidebar/SidebarFolderProjectsDialog";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
 import {
@@ -1622,6 +1624,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     name?: string;
     projectIds?: readonly ProjectId[];
   } | null>(null);
+  const [folderProjectsDialog, setFolderProjectsDialog] = useState<{
+    environmentId: EnvironmentId;
+    sectionId: string;
+    folderPath: string;
+    projects: SidebarFolderProjects | "loading" | "error";
+  } | null>(null);
+  const scanFolderProjects = useAtomCommand(serverEnvironment.scanSidebarFolderProjects, {
+    reportFailure: false,
+  });
   const writableLayouts = [...layoutStates.values()].filter(
     (state) =>
       state.record && state.writable && connectedEnvironmentIds.includes(state.environmentId),
@@ -1979,6 +1990,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const api = readLocalApi();
     if (!api || !canWriteLayout(environmentId)) return;
     const { id: sectionId, name, color } = section;
+    const canAddFolderProjects =
+      serverConfigs.get(environmentId)?.sidebarFolderProjects === true &&
+      appAtomRegistry.get(serverEnvironment.addSidebarFolderProjects.permissionAtom(environmentId));
     const folder = sectionProjectFolder(
       serverConfigs.get(environmentId)?.settings?.addProjectBaseDirectory,
       section,
@@ -1989,6 +2003,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         [
           { id: "add-project", label: gt("Add project"), disabled: folder === null },
           { id: "new-project", label: gt("New project…"), disabled: folder === null },
+          ...(canAddFolderProjects
+            ? [
+                {
+                  id: "add-folder-projects",
+                  label: gt("Add projects from folder…"),
+                  disabled: folder === null,
+                },
+              ]
+            : []),
           { id: "rename", label: gt("Rename section"), separatorBefore: true },
           {
             id: "color",
@@ -2018,6 +2041,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           section: { environmentId, sectionId, folder },
         });
       }
+      return;
+    }
+    if (clicked.value === "add-folder-projects" && canAddFolderProjects && folder !== null) {
+      const dialog = { environmentId, sectionId, folderPath: folder, projects: "loading" as const };
+      setFolderProjectsDialog(dialog);
+      const result = await scanFolderProjects({ environmentId, input: { workspaceRoot: folder } });
+      setFolderProjectsDialog((current) =>
+        current === dialog
+          ? { ...dialog, projects: result._tag === "Success" ? result.value : "error" }
+          : current,
+      );
       return;
     }
     if (clicked.value === "hide")
@@ -4249,6 +4283,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 <T>No threads yet</T>
               )}
             </div>
+          ) : null}
+          {folderProjectsDialog ? (
+            <SidebarFolderProjectsDialog
+              {...folderProjectsDialog}
+              onClose={() => setFolderProjectsDialog(null)}
+            />
           ) : null}
           {sectionNameDialog ? (
             <SidebarProjectSectionNameDialog

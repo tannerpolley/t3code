@@ -93,6 +93,33 @@ export const SidebarLayoutUpdate = Schema.Struct({
 });
 export type SidebarLayoutUpdate = typeof SidebarLayoutUpdate.Type;
 
+export const SidebarFolderProjectsInput = Schema.Struct({
+  workspaceRoot: TrimmedNonEmptyString,
+});
+export type SidebarFolderProjectsInput = typeof SidebarFolderProjectsInput.Type;
+
+export const SidebarFolderProjects = Schema.Array(
+  Schema.Struct({
+    path: TrimmedNonEmptyString,
+    name: TrimmedNonEmptyString,
+    alreadyAdded: Schema.Boolean,
+  }),
+);
+export type SidebarFolderProjects = typeof SidebarFolderProjects.Type;
+
+export const AddSidebarFolderProjectsInput = Schema.Struct({
+  sectionId,
+  folderPath: TrimmedNonEmptyString,
+  paths: Schema.Array(TrimmedNonEmptyString).check(Schema.isMinLength(1)),
+});
+export type AddSidebarFolderProjectsInput = typeof AddSidebarFolderProjectsInput.Type;
+
+export const AddSidebarFolderProjectsResult = Schema.Struct({
+  added: Schema.Int,
+  skipped: Schema.Int,
+});
+export type AddSidebarFolderProjectsResult = typeof AddSidebarFolderProjectsResult.Type;
+
 export class SidebarLayoutError extends Schema.TaggedError<SidebarLayoutError>()(
   "SidebarLayoutError",
   {
@@ -104,6 +131,7 @@ export class SidebarLayoutError extends Schema.TaggedError<SidebarLayoutError>()
       "missing-section",
       "missing-project",
       "missing-thread",
+      "scan-folder",
     ]),
     cause: Schema.optionalKey(Schema.Defect()),
   },
@@ -120,6 +148,8 @@ export class SidebarLayoutError extends Schema.TaggedError<SidebarLayoutError>()
         return "A project in this sidebar change no longer exists.";
       case "missing-thread":
         return "A thread in this sidebar change no longer exists.";
+      case "scan-folder":
+        return "Could not scan the section folder.";
       case "read":
         return "Could not read the sidebar layout.";
       case "write":

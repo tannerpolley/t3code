@@ -203,6 +203,57 @@ it.effect(
     }),
 );
 
+it.effect(
+  "requires filesystem read to scan for projects and operate plus settings write to add them",
+  () =>
+    Effect.gen(function* () {
+      const tested = [
+        WS_METHODS.sidebarFolderProjects,
+        WS_METHODS.sidebarAddFolderProjects,
+      ] as const;
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof tested)[number]> =>
+            !(tested as ReadonlyArray<string>).includes(tag),
+        ),
+      );
+      const handlers = Layer.merge(
+        group.toLayerHandler(WS_METHODS.sidebarFolderProjects, () => Effect.succeed([])),
+        group.toLayerHandler(WS_METHODS.sidebarAddFolderProjects, () =>
+          Effect.succeed({ added: 1, skipped: 0 }),
+        ),
+      );
+      const clientWith = (scopes: Parameters<typeof RpcAuthorization.layer>[0]) =>
+        RpcTest.makeClient(group).pipe(
+          Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
+        );
+      const folderPath = "/workspace";
+      const add = { folderPath, sectionId: "work", paths: ["/workspace/project"] };
+      const noRead = yield* clientWith([AuthSettingsWriteScope, AuthOrchestrationOperateScope]);
+      expect(
+        yield* noRead[WS_METHODS.sidebarFolderProjects]({ workspaceRoot: folderPath }).pipe(
+          Effect.flip,
+        ),
+      ).toMatchObject({ requiredPermission: AuthFilesystemReadScope });
+      expect(
+        yield* noRead[WS_METHODS.sidebarAddFolderProjects](add).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: AuthFilesystemReadScope });
+
+      const reader = yield* clientWith([AuthFilesystemReadScope, AuthSettingsWriteScope]);
+      expect(
+        yield* reader[WS_METHODS.sidebarFolderProjects]({ workspaceRoot: folderPath }),
+      ).toEqual([]);
+      expect(
+        yield* reader[WS_METHODS.sidebarAddFolderProjects](add).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
+
+      const operator = yield* clientWith([AuthFilesystemReadScope, AuthOrchestrationOperateScope]);
+      expect(
+        yield* operator[WS_METHODS.sidebarAddFolderProjects](add).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: AuthSettingsWriteScope });
+    }),
+);
+
 it.effect("allows issue reads but requires a source-control grant before commenting", () =>
   Effect.gen(function* () {
     const tested = [WS_METHODS.issuesList, WS_METHODS.issuesComment] as const;

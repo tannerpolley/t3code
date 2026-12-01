@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -28,6 +29,9 @@ import { TestClock } from "effect/testing";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
+import * as SidebarLayout from "../dispatch/sidebarLayout.ts";
+import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
+import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import {
   orchestrationCommandDuration,
   orchestrationCommandsTotal,
@@ -121,6 +125,130 @@ const layerTestFor = (
   );
 
 const layerTest = layerTestFor(layerMetadata);
+
+it.effect("scans usable folders by workspace identity and commits their placement once", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const sql = yield* SqlClient.SqlClient;
+    const runner = yield* ProcessRunner.ProcessRunner;
+    const tmp = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+    const root = path.join(tmp, "section");
+    const child = (name: string) => path.join(root, name);
+    const git = (cwd: string, ...args: string[]) =>
+      runner.run({
+        command: "git",
+        args: ["-C", cwd, "-c", "user.email=test@example.com", "-c", "user.name=Test", ...args],
+      });
+
+    for (const name of ["repo", "config", "broken", "invalid-dir", "plain", "container"]) {
+      yield* fs.makeDirectory(child(name), { recursive: true });
+    }
+    yield* git(child("repo"), "init", "-b", "main");
+    yield* git(child("repo"), "commit", "--allow-empty", "-m", "init");
+    yield* git(child("repo"), "worktree", "add", "-b", "linked", child("linked"));
+    yield* fs.writeFileString(path.join(child("config"), "t3.json"), "{}");
+    yield* fs.writeFileString(path.join(child("broken"), ".git"), "gitdir: missing\n");
+    yield* fs.writeFileString(path.join(child("broken"), "t3.json"), "{}");
+    yield* fs.makeDirectory(path.join(child("invalid-dir"), ".git"));
+    yield* fs.makeDirectory(path.join(child("plain"), "t3.json"));
+    yield* fs.makeDirectory(path.join(child("plain"), "nested"));
+    yield* fs.writeFileString(path.join(child("plain"), "nested", "t3.json"), "{}");
+    yield* git(root, "clone", "--bare", child("repo"), path.join(child("container"), ".bare"));
+    yield* fs.writeFileString(path.join(child("container"), ".git"), "gitdir: ./.bare\n");
+    yield* git(child("container"), "worktree", "add", "main", "main");
+    yield* git(child("container"), "config", "core.bare", "false");
+
+    const alias = path.join(tmp, "section-alias");
+    const scanRoot = symlinksSupported ? alias : root;
+    if (scanRoot === alias) yield* fs.symlink(root, alias);
+    const offerPath = (name: string) => path.join(scanRoot, name);
+    const workspace = yield* WorkspaceFolders.WorkspaceFolders;
+    const layout = yield* SidebarLayout.SidebarLayoutService;
+    const projects = yield* ProjectService.ProjectService;
+    const existing = yield* projects.create({
+      commandId: CommandId.make("command:existing"),
+      projectId: ProjectId.make("existing"),
+      title: "Linked",
+      workspaceRoot: child("linked"),
+    });
+    const sectionId = "folder";
+    const section = yield* layout.update({
+      revision: 0,
+      mutation: { type: "add", sectionId, name: "Folder" },
+    });
+    assert.deepStrictEqual(yield* workspace.scanSidebarProjects({ workspaceRoot: scanRoot }), [
+      { path: offerPath("config"), name: "config", alreadyAdded: false },
+      { path: offerPath("linked"), name: "linked", alreadyAdded: true },
+      { path: offerPath("repo"), name: "repo", alreadyAdded: false },
+    ]);
+    const request = {
+      sectionId,
+      folderPath: scanRoot,
+      paths: ["config", "repo", "linked", "broken"].map(offerPath),
+    };
+    yield* sql`CREATE TRIGGER reject_placement BEFORE UPDATE ON sidebar_layout
+      BEGIN SELECT RAISE(ABORT, 'placement failure'); END`;
+    const failure = yield* layout.addFolderProjects(request).pipe(Effect.flip);
+    assert.equal(failure.reason, "write");
+    assert.deepStrictEqual(yield* layout.get, section);
+    assert.isTrue(Option.isNone(yield* projects.getByWorkspaceRoot(child("config"))));
+    assert.isTrue(Option.isNone(yield* projects.getByWorkspaceRoot(child("repo"))));
+    yield* sql`DROP TRIGGER reject_placement`;
+
+    yield* sql`CREATE TABLE placement_writes (revision INTEGER NOT NULL)`;
+    yield* sql`CREATE TRIGGER record_placement AFTER UPDATE ON sidebar_layout
+      BEGIN INSERT INTO placement_writes VALUES (NEW.revision); END`;
+    const subscribed = yield* Deferred.make<void>();
+    const subscriber = yield* layout.stream.pipe(
+      Stream.tap(() => Deferred.succeed(subscribed, undefined)),
+      Stream.take(2),
+      Stream.runCollect,
+      Effect.forkScoped,
+    );
+    yield* Deferred.await(subscribed);
+    assert.deepStrictEqual(yield* layout.addFolderProjects(request), { added: 2, skipped: 2 });
+    const config = Option.getOrThrow(yield* projects.getByWorkspaceRoot(child("config")));
+    const repo = Option.getOrThrow(yield* projects.getByWorkspaceRoot(child("repo")));
+    const placed = yield* layout.get;
+    assert.equal(placed.revision, section.revision + 1);
+    assert.deepStrictEqual(placed.layout.sidebarProjectSections[0]?.projectKeys, [
+      config.id,
+      repo.id,
+    ]);
+    assert.deepStrictEqual(yield* Fiber.join(subscriber), [section, placed]);
+    assert.deepStrictEqual(yield* layout.addFolderProjects(request), { added: 0, skipped: 4 });
+    assert.deepStrictEqual(yield* sql`SELECT revision FROM placement_writes`, [
+      { revision: placed.revision },
+    ]);
+    assert.equal(
+      Option.getOrThrow(yield* projects.getByWorkspaceRoot(offerPath("linked"))).id,
+      existing.id,
+    );
+    const duplicate = yield* projects
+      .create({
+        commandId: CommandId.make("command:duplicate"),
+        projectId: ProjectId.make("duplicate"),
+        title: "Config",
+        workspaceRoot: child("config"),
+      })
+      .pipe(Effect.flip);
+    assert.equal(duplicate._tag, "ProjectConflictError");
+  }).pipe(
+    Effect.provide(
+      Layer.merge(
+        SidebarLayout.layer,
+        WorkspaceFolders.layer.pipe(
+          Layer.provide(Layer.merge(ProjectStore.layer, TaskFolderStore.layer)),
+        ),
+      ).pipe(
+        Layer.provideMerge(layerTest),
+        Layer.provideMerge(ProcessRunner.layer),
+        Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+      ),
+    ),
+  ),
+);
 
 it.effect("resolves only the requested active project page in creation order", () =>
   Effect.gen(function* () {
