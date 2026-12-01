@@ -175,6 +175,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.issuesList]: "issues",
   [WS_METHODS.projectBoardSubscribe]: "issues",
   [WS_METHODS.projectBoardCreate]: "issues",
+  [WS_METHODS.projectBoardMove]: "issues",
   [WS_METHODS.issuesDetail]: "issues",
   [WS_METHODS.issuesComments]: "issues",
   [WS_METHODS.issuesTemplates]: "issues",

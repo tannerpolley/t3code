@@ -3390,6 +3390,9 @@ export const layerWsRpc = (
         [WS_METHODS.projectBoardCreate]: ({ projectId }) =>
           issues.createProjectBoard?.(projectId) ??
           Effect.fail(new IssueUnavailableError({ reason: "tracker-unsupported" })),
+        [WS_METHODS.projectBoardMove]: (input) =>
+          issues.moveProjectBoardItem?.(input) ??
+          Effect.fail(new IssueUnavailableError({ reason: "tracker-unsupported" })),
         [WS_METHODS.projectArtifactsSubscribe]: ({ projectId }) =>
           Stream.unwrap(artifactDispatch.pipe(Effect.as(projectArtifacts.subscribe(projectId)))),
         [WS_METHODS.projectArtifactsAdd]: (input) =>

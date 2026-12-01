@@ -1041,6 +1041,7 @@ describe("Dispatch Projects", () => {
     () =>
       Effect.gen(function* () {
         let optionId = "backlog";
+        let writeAllowed = true;
         const { tracker, requests } = dispatchFixture((operation, variables) => {
           switch (operation) {
             case "IssueNodeId":
@@ -1049,9 +1050,20 @@ describe("Dispatch Projects", () => {
               return apiTarget([dispatchStatus]);
             case "DispatchAddIssue":
               return addProjectIssueReply;
-            case "DispatchMoveIssue":
-              optionId = "progress";
+            case "DispatchMoveIssue": {
+              if (!writeAllowed)
+                return {
+                  errors: [
+                    {
+                      type: "INSUFFICIENT_SCOPES",
+                      message: "This mutation requires the project scope.",
+                    },
+                  ],
+                };
+              const { input } = variables as { input: { value: { singleSelectOptionId: string } } };
+              optionId = input.value.singleSelectOptionId;
               return movedProjectIssueReply;
+            }
             case "DispatchBoard": {
               const issue = {
                 id: "CARD_42",
@@ -1282,6 +1294,40 @@ describe("Dispatch Projects", () => {
         ]);
         expect(yield* api.projectBoard.get("acme/web")).toMatchObject({
           board: { items: [{ fields: [{ values: ["progress"] }] }, { id: "CARD_43" }] },
+        });
+        const move = { boardId: "PV_1", itemId: "CARD_42", optionId: "backlog" };
+        const foreign = yield* Effect.result(
+          api.projectBoard.move("acme/web", { ...move, itemId: "outside" }),
+        );
+        expect(foreign._tag).toBe("Failure");
+
+        writeAllowed = false;
+        expect(yield* api.projectBoard.move("acme/web", move)).toEqual({
+          status: "grant-access",
+          credential: "gh",
+        });
+        expect(yield* api.projectBoard.get("acme/web")).toMatchObject({
+          board: { items: [{ fields: [{ values: ["progress"] }] }, { id: "CARD_43" }] },
+        });
+
+        writeAllowed = true;
+        const before = requests.length;
+        expect(yield* api.projectBoard.move("acme/web", move)).toEqual({ status: "moved" });
+        expect(requests.slice(before)).toEqual([
+          [
+            "DispatchMoveIssue",
+            {
+              input: {
+                projectId: "PV_1",
+                itemId: "CARD_42",
+                fieldId: "FIELD_1",
+                value: { singleSelectOptionId: "backlog" },
+              },
+            },
+          ],
+        ]);
+        expect(yield* api.projectBoard.get("acme/web")).toMatchObject({
+          board: { items: [{ fields: [{ values: ["backlog"] }] }, { id: "CARD_43" }] },
         });
       }),
   );

@@ -1,5 +1,6 @@
 import {
   IssueTrackerKind,
+  projectBoardStatusField,
   type EnvironmentId,
   type ProjectBoard,
   type ProjectBoardItem,
@@ -7,7 +8,7 @@ import {
 } from "@t3tools/contracts";
 import { Schema } from "effect";
 
-import { boardFieldIndex, boardFieldKey, fieldValues, statusField } from "./projectBoardFilter";
+import { boardFieldIndex, boardFieldKey, fieldValues } from "./projectBoardFilter";
 
 const customFieldTypes = ["SINGLE_SELECT", "MULTI_SELECT", "ITERATION", "DATE", "NUMBER", "TEXT"];
 
@@ -16,6 +17,7 @@ export const projectFields = (board: ProjectBoard) =>
 
 export const viewOverrides = Schema.NullOr(
   Schema.Struct({
+    layout: Schema.optionalKey(Schema.Literals(["vertical", "horizontal"])),
     fields: Schema.optionalKey(Schema.Array(Schema.String)),
     columnBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
     swimlanes: Schema.optionalKey(Schema.NullOr(Schema.String)),
@@ -40,6 +42,7 @@ export function resolveBoardView(
   const keyOf = (id: string) => keys.get(id) ?? id;
   const fields = projectFields(board);
   const defaults = {
+    layout: "vertical" as const,
     fields: native?.fields?.map(keyOf) ?? [
       "assignee",
       "label",
@@ -49,7 +52,9 @@ export function resolveBoardView(
       "sub-issues-progress",
       ...fields.map(({ id }) => id),
     ],
-    columnBy: native ? native.columnBy && keyOf(native.columnBy) : (statusField(board)?.id ?? null),
+    columnBy: native
+      ? native.columnBy && keyOf(native.columnBy)
+      : (projectBoardStatusField(board)?.id ?? null),
     swimlanes: native?.swimlanes ? keyOf(native.swimlanes) : null,
     sortBy:
       native?.sortBy.map(({ field, descending }) => ({ field: keyOf(field), descending })) ?? [],

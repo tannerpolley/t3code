@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/state/models";
 import {
   isDispatchEnabled,
+  projectBoardStatusField,
   type EnvironmentId,
   type ProjectBoard,
   type ProjectBoardItem,
@@ -13,6 +14,7 @@ import {
   type ProjectId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { T, useGT, useLocale, useMessages } from "gt-react";
@@ -39,11 +41,13 @@ import {
 import { Schema } from "effect";
 import { useState, useSyncExternalStore } from "react";
 
+import { readableFailure } from "~/components/pullRequest/pullRequestDetail.logic";
 import { PullRequestListGhost } from "~/components/pullRequest/PullRequestGhosts";
 import { PullRequestsUnavailableState } from "~/components/pullRequest/PullRequestsUnavailableState";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Input } from "~/components/ui/input";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "~/components/ui/preview-card";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
@@ -174,16 +178,7 @@ export function GitHubProjectBoard({
           <T>Grant Projects access</T>
         </h2>
         <p className="text-sm text-muted-foreground">
-          {data.credential === "gh" ? (
-            <T>Run gh auth refresh -h github.com -s project on the T3 host.</T>
-          ) : data.credential === "env" ? (
-            <T>Update the GitHub token in the T3 host's environment with the project scope.</T>
-          ) : (
-            <T>
-              In Source control settings, provide a GitHub token with Projects access. Classic
-              tokens need the project scope.
-            </T>
-          )}
+          <ProjectAccessInstructions grant={data} />
         </p>
         <div className="flex flex-wrap gap-2">
           {(data.credential === "settings" ||
@@ -250,6 +245,24 @@ export function GitHubProjectBoard({
   );
 }
 
+function ProjectAccessInstructions({ grant }: { grant: ProjectBoardGrant }) {
+  if (grant.credential === "gh")
+    return <T>Run gh auth refresh -h github.com -s project on the T3 host.</T>;
+  if (grant.credential === "env")
+    return <T>Update the GitHub token in the T3 host's environment with the project scope.</T>;
+  return (
+    <T>
+      In Source control settings, provide a GitHub token with Projects access. Classic tokens need
+      the project scope.
+    </T>
+  );
+}
+
+const boardCardDragType = "application/x-t3-project-board-card";
+
+type CardMove = { optionId: string; pending: boolean };
+type MoveError = { detail: string } | ProjectBoardGrant;
+
 const viewStorageKey = (viewer: string, boardId: string, viewId: string | null) =>
   `dispatch.board.view.${JSON.stringify([viewer.toLowerCase(), boardId, viewId])}`;
 
@@ -260,7 +273,7 @@ function useBoardView(board: ProjectBoard, viewId: string | null, storageKey: st
 }
 
 function Board({
-  board,
+  board: snapshot,
   environmentId,
   projectId,
   scope,
@@ -276,6 +289,40 @@ function Board({
   const locale = useLocale();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const threads = useVisibleThreadShells();
+  const canMove = useAtomValue(projectBoard.move.permissionAtom(environmentId));
+  const move = useAtomCommand(projectBoard.move, { reportFailure: false });
+  const [moves, setMoves] = useState(new Map<string, CardMove>());
+  const [lastSnapshot, setLastSnapshot] = useState(snapshot);
+  const [moveError, setMoveError] = useState<MoveError | null>(null);
+  const status = projectBoardStatusField(snapshot);
+  if (snapshot !== lastSnapshot || [...moves.values()].some(({ pending }) => !pending)) {
+    const next = new Map(moves);
+    for (const [itemId, move] of moves) {
+      if (move.pending) continue;
+      const item = snapshot.items.find(({ id }) => id === itemId);
+      const value = item?.fields.find(({ fieldId }) => fieldId === status?.id);
+      if (snapshot !== lastSnapshot || value?.values.includes(move.optionId)) next.delete(itemId);
+    }
+    if (next.size !== moves.size) setMoves(next);
+    if (snapshot !== lastSnapshot) setLastSnapshot(snapshot);
+  }
+  const board =
+    status && moves.size > 0
+      ? {
+          ...snapshot,
+          items: snapshot.items.map((item) => {
+            const optimistic = moves.get(item.id);
+            if (!optimistic) return item;
+            return {
+              ...item,
+              fields: [
+                ...item.fields.filter(({ fieldId }) => fieldId !== status.id),
+                { fieldId: status.id, values: [optimistic.optionId] },
+              ],
+            };
+          }),
+        }
+      : snapshot;
   const [filter, setFilter] = useState("");
   const [activeView, setActiveView] = useState<string | null>(null);
   const [sliceValue, setSliceValue] = useState<{ name: string | null } | null>(null);
@@ -291,6 +338,52 @@ function Board({
     activeView,
     viewStorageKey(board.viewer, board.id, activeView),
   );
+  const horizontal = view.layout === "horizontal";
+  const statusOptions =
+    horizontal && canMove && status && view.columnBy === status.id ? status.options : [];
+  const detailFields = horizontal
+    ? [...new Set([...view.fields, "created", "updated", "closed"])]
+    : view.fields;
+
+  async function moveItem(itemId: string, optionId: string) {
+    const item = board.items.find(({ id }) => id === itemId);
+    const option = statusOptions.find(({ id }) => id === optionId);
+    if (
+      !item ||
+      !status ||
+      !option ||
+      moves.has(itemId) ||
+      fieldValues(item, status.id, board).includes(option.name)
+    )
+      return;
+    setMoveError(null);
+    setMoves((current) => new Map(current).set(itemId, { optionId, pending: true }));
+    const result = await move({
+      environmentId,
+      input: { projectId, boardId: board.id, itemId, optionId },
+    });
+    if (result._tag === "Success") {
+      const { value } = result;
+      if (value.status === "moved") {
+        setMoves((current) => new Map(current).set(itemId, { optionId, pending: false }));
+        return;
+      }
+      setMoveError(value);
+    } else {
+      setMoveError({
+        detail: readableFailure(
+          squashAtomCommandFailure(result),
+          gt("GitHub refused the Status change."),
+        ),
+      });
+    }
+    setMoves((current) => {
+      const next = new Map(current);
+      next.delete(itemId);
+      return next;
+    });
+  }
+
   const builtInFields = [
     { id: "title", name: gt("Title") },
     { id: "assignee", name: gt("Assignees"), groupable: true },
@@ -489,6 +582,30 @@ function Board({
           </Button>
         </form>
       )}
+      {moveError && (
+        <div role="alert" className="flex items-start gap-2 rounded-lg border p-2 text-sm">
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">
+              <T>Could not change the Project Status.</T>
+            </p>
+            <p className="text-muted-foreground">
+              {"detail" in moveError ? (
+                moveError.detail
+              ) : (
+                <ProjectAccessInstructions grant={moveError} />
+              )}
+            </p>
+          </div>
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-label={gt("Dismiss")}
+            onClick={() => setMoveError(null)}
+          >
+            <XIcon aria-hidden />
+          </Button>
+        </div>
+      )}
       <div className="flex min-w-0 items-start gap-3">
         {view.sliceBy !== null && (
           <aside
@@ -520,8 +637,14 @@ function Board({
             ))}
           </aside>
         )}
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          {visibleItems.length === 0 && (
+        <div
+          className={
+            horizontal
+              ? "flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1"
+              : "flex min-w-0 flex-1 flex-col gap-2"
+          }
+        >
+          {visibleItems.length === 0 && (!horizontal || groups.length === 0) && (
             <p className="text-sm text-muted-foreground">
               <T>No items match this view.</T>
             </p>
@@ -529,6 +652,7 @@ function Board({
           {groups.map((group) => {
             const key = JSON.stringify([view.columnBy ?? "", group.name]);
             const lanes = groupBoardItems(board, group.items, view.swimlanes);
+            const destinations = statusOptions.filter(({ name }) => name !== group.name);
             const rows = lanes.map((lane) => {
               const laneKey = JSON.stringify([
                 view.columnBy,
@@ -544,10 +668,26 @@ function Board({
                       <ProjectItem
                         key={item.id}
                         item={item}
-                        fields={cardFieldValues(board, item, view.fields, [
-                          { field: view.columnBy, value: group.name },
-                          { field: view.swimlanes, value: lane.name },
-                        ])}
+                        fields={cardFieldValues(
+                          board,
+                          item,
+                          detailFields,
+                          horizontal
+                            ? []
+                            : [
+                                { field: view.columnBy, value: group.name },
+                                { field: view.swimlanes, value: lane.name },
+                              ],
+                        )}
+                        compact={horizontal}
+                        moveCard={
+                          destinations.length > 0 && !moves.has(item.id)
+                            ? {
+                                destinations,
+                                onMove: (optionId) => moveItem(item.id, optionId),
+                              }
+                            : undefined
+                        }
                         names={names}
                         dateFormat={dateFormat}
                         timestampFormat={timestampFormat}
@@ -577,12 +717,67 @@ function Board({
                       open ? current.filter((value) => value !== laneKey) : [...current, laneKey],
                     )
                   }
-                  summaries={summaries(lane.items)}
+                  summaries={horizontal ? [] : summaries(lane.items)}
                 >
                   {items}
                 </BoardGroup>
               );
             });
+            if (horizontal) {
+              const optionId = statusOptions.find(({ name }) => name === group.name)?.id;
+              const name = group.name ?? gt("No value");
+              const tooltip = [
+                name,
+                group.description,
+                ...summaries(group.items).map(({ label }) => label),
+              ]
+                .filter(Boolean)
+                .join("\n");
+              return (
+                <section
+                  key={key}
+                  aria-label={name}
+                  className="w-31 shrink-0 overflow-hidden rounded-lg border"
+                  onDragOver={
+                    optionId === undefined
+                      ? undefined
+                      : (event) => {
+                          if (!event.dataTransfer.types.includes(boardCardDragType)) return;
+                          event.preventDefault();
+                          event.dataTransfer.dropEffect = "move";
+                        }
+                  }
+                  onDrop={
+                    optionId === undefined
+                      ? undefined
+                      : (event) => {
+                          const itemId = event.dataTransfer.getData(boardCardDragType);
+                          if (!itemId) return;
+                          event.preventDefault();
+                          void moveItem(itemId, optionId);
+                        }
+                  }
+                >
+                  {view.columnBy !== null && (
+                    <SharedTooltipTrigger
+                      label={tooltip}
+                      className="whitespace-pre-line"
+                      render={
+                        <h3
+                          tabIndex={0}
+                          className="flex items-center gap-1.5 bg-muted/35 px-1.5 py-1 text-xs font-semibold"
+                        />
+                      }
+                    >
+                      {group.color && <StatusRing color={group.color} />}
+                      <span className="min-w-0 flex-1 truncate">{name}</span>
+                      <BoardGroupCount count={numberFormat.format(group.items.length)} />
+                    </SharedTooltipTrigger>
+                  )}
+                  {rows}
+                </section>
+              );
+            }
             return view.columnBy === null ? (
               <div key={key} className="divide-y rounded-lg border">
                 {rows}
@@ -623,6 +818,24 @@ function FieldColor({ color }: { color: string }) {
   );
 }
 
+function StatusRing({ color }: { color: string }) {
+  return (
+    <span
+      aria-hidden
+      className="size-3.5 shrink-0 rounded-full border-2"
+      style={{ borderColor: projectBoardColor(color) }}
+    />
+  );
+}
+
+function BoardGroupCount({ count }: { count: string }) {
+  return (
+    <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
+      {count}
+    </span>
+  );
+}
+
 function BoardGroup({
   name,
   color,
@@ -652,19 +865,11 @@ function BoardGroup({
         />
         <span className="min-w-0">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            {color && (
-              <span
-                aria-hidden
-                className="size-3.5 shrink-0 rounded-full border-2"
-                style={{ borderColor: projectBoardColor(color) }}
-              />
-            )}
+            {color && <StatusRing color={color} />}
             <span className="min-w-0 break-words text-sm font-semibold">
               {name ?? gt("No value")}
             </span>
-            <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
-              {count}
-            </span>
+            <BoardGroupCount count={count} />
             {summaries.map(({ field, label }) => (
               <span
                 key={field}
@@ -754,6 +959,8 @@ function ProjectItem({
   numberFormat,
   fieldsById,
   showRepository,
+  compact,
+  moveCard,
   threads,
   onOpenIssue,
   onFilter,
@@ -766,6 +973,13 @@ function ProjectItem({
   numberFormat: Intl.NumberFormat;
   fieldsById: ReadonlyMap<string, ProjectBoard["fields"][number]>;
   showRepository: boolean;
+  compact: boolean;
+  moveCard?:
+    | {
+        destinations: ProjectBoard["fields"][number]["options"];
+        onMove: (optionId: string) => Promise<void>;
+      }
+    | undefined;
   threads: readonly EnvironmentThreadShell[];
   onOpenIssue?: (() => void) | undefined;
   onFilter: (key: string, value: string) => void;
@@ -801,6 +1015,7 @@ function ProjectItem({
   const details = (
     <ProjectItemDetails
       item={item}
+      relativeDates={compact}
       fields={fields}
       names={names}
       fieldsById={fieldsById}
@@ -811,8 +1026,22 @@ function ProjectItem({
       onFilter={onFilter}
     />
   );
+  const detailsTrigger = (
+    <PopoverTrigger
+      render={<Button size="icon-xs" variant="ghost-muted" />}
+      aria-label={gt("Show details for {title}", { title: item.title })}
+    >
+      <EllipsisIcon aria-hidden />
+    </PopoverTrigger>
+  );
   return (
-    <li className="flex min-w-0 items-start gap-1 px-2 py-1.5">
+    <li
+      className={
+        compact
+          ? "group flex min-w-0 items-center gap-0.5 px-1.5 py-0.5"
+          : "flex min-w-0 items-start gap-1 px-2 py-1.5"
+      }
+    >
       <PreviewCard>
         <PreviewCardTrigger
           render={
@@ -822,95 +1051,120 @@ function ProjectItem({
               <a href={item.url} target="_blank" rel="noreferrer" />
             )
           }
-          className="flex min-w-0 flex-1 cursor-pointer text-start"
+          className={
+            compact
+              ? "flex min-w-0 flex-1 cursor-pointer text-start [&[draggable=true]]:cursor-grab"
+              : "flex min-w-0 flex-1 cursor-pointer text-start"
+          }
+          aria-label={compact ? item.title : undefined}
+          draggable={compact ? moveCard !== undefined : undefined}
+          onDragStart={
+            moveCard
+              ? (event) => {
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData(boardCardDragType, item.id);
+                }
+              : undefined
+          }
           delay={350}
           closeDelay={120}
         >
-          <span className="grid min-w-0 flex-1 gap-0.5">
-            <span className="flex min-w-0 items-baseline gap-1.5">
+          {compact ? (
+            <span className="flex min-w-0 items-center gap-1.5 text-xs tabular-nums">
               <ProjectItemStateIcon item={item} />
-              {(showRepository || item.number !== null) && (
-                <SharedTooltipTrigger
-                  label={item.repository}
-                  render={
-                    <span className="flex min-w-0 items-baseline gap-1 text-xs tabular-nums text-muted-foreground" />
-                  }
-                >
-                  {showRepository && <span className="max-w-28 truncate">{item.repository}</span>}
-                  {item.number !== null && <span className="shrink-0">#{item.number}</span>}
-                </SharedTooltipTrigger>
-              )}
-              <span className="line-clamp-2 min-w-0 text-sm font-medium wrap-anywhere">
-                {item.title}
-              </span>
+              {item.number !== null && <span>#{item.number}</span>}
             </span>
-            {pills.length > 0 && (
-              <span className="flex min-w-0 items-center gap-1 overflow-hidden">
-                {pills.map((pill) => {
-                  const { field, value, isDate, isTag } = pill;
-                  if (hiddenTagSet.has(pill)) {
-                    return pill === hiddenTags[0] ? (
+          ) : (
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="flex min-w-0 items-baseline gap-1.5">
+                <ProjectItemStateIcon item={item} />
+                {(showRepository || item.number !== null) && (
+                  <SharedTooltipTrigger
+                    label={item.repository}
+                    render={
+                      <span className="flex min-w-0 items-baseline gap-1 text-xs tabular-nums text-muted-foreground" />
+                    }
+                  >
+                    {showRepository && <span className="max-w-28 truncate">{item.repository}</span>}
+                    {item.number !== null && <span className="shrink-0">#{item.number}</span>}
+                  </SharedTooltipTrigger>
+                )}
+                <span className="line-clamp-2 min-w-0 text-sm font-medium wrap-anywhere">
+                  {item.title}
+                </span>
+              </span>
+              {pills.length > 0 && (
+                <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+                  {pills.map((pill) => {
+                    const { field, value, isDate, isTag } = pill;
+                    if (hiddenTagSet.has(pill)) {
+                      return pill === hiddenTags[0] ? (
+                        <SharedTooltipTrigger
+                          key={`${field}:${value}`}
+                          label={hiddenTagNames}
+                          className="whitespace-pre-line"
+                          render={
+                            <span
+                              className={cardPillClass}
+                              role="img"
+                              aria-label={hiddenTagNames}
+                            />
+                          }
+                        >
+                          +{numberFormat.format(hiddenTags.length)}
+                        </SharedTooltipTrigger>
+                      ) : null;
+                    }
+                    const name = names.get(field) ?? field;
+                    if (isDate) {
+                      return (
+                        <ProjectCardDatePill
+                          key={`${field}:${value}`}
+                          field={field}
+                          name={name}
+                          value={String(value)}
+                          absolute={chipText(field, value, true)}
+                        />
+                      );
+                    }
+                    const color = colorFor(field, value);
+                    const linkedPr =
+                      field === "linked-pull-requests"
+                        ? linked.find(({ number }) => number === value)
+                        : undefined;
+                    const presentation =
+                      linkedPr &&
+                      projectBoardPullRequestPresentation(linkedPr.state, linkedPr.isDraft);
+                    const text = linkedPr ? `#${linkedPr.number}` : chipText(field, value, false);
+                    return (
                       <SharedTooltipTrigger
                         key={`${field}:${value}`}
-                        label={hiddenTagNames}
-                        className="whitespace-pre-line"
-                        render={
-                          <span className={cardPillClass} role="img" aria-label={hiddenTagNames} />
-                        }
+                        label={gt("{field}: {value}", { field: name, value: text })}
+                        render={<span className={cardPillClass} />}
                       >
-                        +{numberFormat.format(hiddenTags.length)}
+                        {presentation && (
+                          <presentation.Icon
+                            className={`size-3 shrink-0 ${presentation.toneClassName}`}
+                            aria-hidden
+                          />
+                        )}
+                        {color && <FieldColor color={color} />}
+                        <span className={isTag ? "max-w-16 truncate" : "max-w-28 truncate"}>
+                          {text}
+                        </span>
                       </SharedTooltipTrigger>
-                    ) : null;
-                  }
-                  const name = names.get(field) ?? field;
-                  if (isDate) {
-                    return (
-                      <ProjectCardDatePill
-                        key={`${field}:${value}`}
-                        field={field}
-                        name={name}
-                        value={String(value)}
-                        absolute={chipText(field, value, true)}
-                      />
                     );
-                  }
-                  const color = colorFor(field, value);
-                  const linkedPr =
-                    field === "linked-pull-requests"
-                      ? linked.find(({ number }) => number === value)
-                      : undefined;
-                  const presentation =
-                    linkedPr &&
-                    projectBoardPullRequestPresentation(linkedPr.state, linkedPr.isDraft);
-                  const text = linkedPr ? `#${linkedPr.number}` : chipText(field, value, false);
-                  return (
-                    <SharedTooltipTrigger
-                      key={`${field}:${value}`}
-                      label={gt("{field}: {value}", { field: name, value: text })}
-                      render={<span className={cardPillClass} />}
-                    >
-                      {presentation && (
-                        <presentation.Icon
-                          className={`size-3 shrink-0 ${presentation.toneClassName}`}
-                          aria-hidden
-                        />
-                      )}
-                      {color && <FieldColor color={color} />}
-                      <span className={isTag ? "max-w-16 truncate" : "max-w-28 truncate"}>
-                        {text}
-                      </span>
-                    </SharedTooltipTrigger>
-                  );
-                })}
-              </span>
-            )}
-          </span>
+                  })}
+                </span>
+              )}
+            </span>
+          )}
         </PreviewCardTrigger>
         <PreviewCardPopup className="w-96 max-w-[calc(100vw-2rem)] max-h-(--available-height) overflow-auto">
           {details}
         </PreviewCardPopup>
       </PreviewCard>
-      {(checks || threads.length > 0) && (
+      {!compact && (checks || threads.length > 0) && (
         <div className="flex max-w-1/3 shrink-0 flex-wrap items-center justify-end gap-1">
           {checks && <ProjectChecksIcon checks={checks} />}
           {threads.map((thread) => (
@@ -919,14 +1173,32 @@ function ProjectItem({
         </div>
       )}
       <Popover>
-        <PopoverTrigger
-          render={<Button size="icon-xs" variant="ghost-muted" />}
-          aria-label={gt("Show details for {title}", { title: item.title })}
-        >
-          <EllipsisIcon aria-hidden />
-        </PopoverTrigger>
+        {compact ? (
+          <span className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+            {detailsTrigger}
+          </span>
+        ) : (
+          detailsTrigger
+        )}
         <PopoverPopup width="lg" padding="none" align="end">
           {details}
+          {moveCard && (
+            <div className="border-t px-3 py-2">
+              <Menu>
+                <MenuTrigger render={<Button size="sm" variant="outline" />}>
+                  <T>Move to…</T>
+                </MenuTrigger>
+                <MenuPopup align="start">
+                  {moveCard.destinations.map(({ id, name, color }) => (
+                    <MenuItem key={id} onClick={() => void moveCard.onMove(id)}>
+                      {color && <StatusRing color={color} />}
+                      {name}
+                    </MenuItem>
+                  ))}
+                </MenuPopup>
+              </Menu>
+            </div>
+          )}
         </PopoverPopup>
       </Popover>
     </li>
@@ -935,6 +1207,7 @@ function ProjectItem({
 
 function ProjectItemDetails({
   item,
+  relativeDates,
   fields,
   names,
   fieldsById,
@@ -950,6 +1223,7 @@ function ProjectItemDetails({
   fieldsById: ReadonlyMap<string, ProjectBoard["fields"][number]>;
   threads: readonly EnvironmentThreadShell[];
   checks: string | null;
+  relativeDates: boolean;
   chipText: (field: string, value: string | number, isDate: boolean) => string;
   colorFor: (field: string, value: string | number) => string | null | undefined;
   onFilter: (key: string, value: string) => void;
@@ -977,6 +1251,17 @@ function ProjectItemDetails({
             const url = pr?.url ?? (field === "parent-issue" ? item.parentIssue?.url : undefined);
             const checks = pr && pullRequestChecks(pr, threads);
             const color = colorFor(field, value);
+            if (relativeDates && isDate) {
+              return (
+                <ProjectCardDatePill
+                  key={value}
+                  field={field}
+                  name={names.get(field) ?? field}
+                  value={String(value)}
+                  absolute={chipText(field, value, true)}
+                />
+              );
+            }
             return url ? (
               <a
                 key={value}

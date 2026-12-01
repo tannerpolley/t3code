@@ -1,10 +1,5 @@
 import type { ProjectBoard, ProjectBoardItem } from "@t3tools/contracts";
 
-export const statusField = (board: ProjectBoard) =>
-  board.fields.find(
-    (field) => field.name.toLowerCase() === "status" && field.type === "SINGLE_SELECT",
-  );
-
 const nativeFieldKeys: Readonly<Record<string, string>> = {
   TITLE: "title",
   ASSIGNEES: "assignee",

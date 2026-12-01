@@ -44,6 +44,8 @@ import {
   type OrchestrationProjectShell,
   type ProjectId,
   type ProjectBoardCreateResult,
+  type ProjectBoardMoveInput,
+  type ProjectBoardMoveResult,
   type ProjectBoardResult,
 } from "@t3tools/contracts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
@@ -220,6 +222,9 @@ export class IssueService extends Context.Service<
     readonly createProjectBoard?: (
       projectId: ProjectId,
     ) => Effect.Effect<ProjectBoardCreateResult, IssueError>;
+    readonly moveProjectBoardItem?: (
+      input: ProjectBoardMoveInput,
+    ) => Effect.Effect<ProjectBoardMoveResult, IssueError>;
     readonly setState: (
       input: IssueSetStateInput & { readonly projectStatus?: boolean },
     ) => Effect.Effect<void, IssueError>;
@@ -1134,6 +1139,17 @@ const make = Effect.gen(function* () {
         ),
         Effect.provideService(SourceControlRateLimit.Interactive, true),
       ),
+    ),
+    moveProjectBoardItem: interactive(
+      Effect.fn("IssueService.moveProjectBoardItem")(function* ({
+        projectId,
+        ...move
+      }: ProjectBoardMoveInput) {
+        const { api, scope } = yield* requireProjectBoardTarget(projectId);
+        return yield* api
+          .move(scope, move)
+          .pipe(Effect.mapError(toIssueError("moveProjectBoardItem")));
+      }),
     ),
     setState: interactive(traced("setState", setState)),
     react: interactive(traced("react", react)),
