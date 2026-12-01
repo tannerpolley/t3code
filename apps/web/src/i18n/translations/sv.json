@@ -12507,7 +12507,6 @@
   "656384ad7e5f1857": "{percent}% of context used",
   "dd4983a9c4a27e3e": "{count, plural, one {{count} compaction} other {{count} compactions}}",
   "ade06f6723949b39": "Ett fel uppstod",
-  "021fe65858278fe9": "Snooza tråd",
   "e7c18f33bc1326f7": "Konfigurerar",
   "26375cafb52d0503": "Mål",
   "ad78fae7d373cf21": "Arbetar",
@@ -12527,7 +12526,6 @@
   "f31a95961de19433": "Ärende {key}: {title}, {state}",
   "2dd9d295c882ef65": "{count, plural, one {{count} länkat ärende} other {{count} länkade ärenden}}",
   "8cf699ae75fd8067": "Fäst",
-  "df1309a7a0bba600": "{count, plural, one {# agent} other {# agents}}",
   "538a08613f07568c": "{count, plural, one {{count} child agent} other {{count} child agents}}",
   "6a9f6e062d32e334": "{count, plural, one {# subagent körs} other {# subagenter körs}}",
   "be451f475c514b37": "Stäng aviseringen Väckt",
@@ -12542,7 +12540,6 @@
       "v": "v"
     }
   ],
-  "4b53176b7af3d87a": "Snooza tråd",
   "9f20632581a1de90": "Fäst",
   "fcd14f3717170dae": "Lossa",
   "8e800a9dfe7f9487": "Markera som klar",
@@ -12555,7 +12552,6 @@
   "4fca00950ff1db87": "Genererar om titeln",
   "6bf3499c98fc67f2": "Väckt",
   "467c8192b9726ba6": "Markera tråden som ej klar",
-  "9e8470dfcf1004d6": "Markera tråden som klar",
   "a75fb28f41e65d1d": "{count, plural, =1 {Klar,} other {Klara {count},}}",
   "0186f474fc350897": "{count, plural, =1 {Snoozad,} other {Snoozade {count},}}",
   "1bc189242bfa159d": "{count, plural, =1 {Lossad,} other {Lossade {count},}}",
