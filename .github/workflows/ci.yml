@@ -281,7 +281,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.test != 'false' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -342,17 +342,27 @@ jobs:
           TEST_PACKAGES: ${{ needs.changes.outputs.test_packages }}
         run: |
           set -o pipefail
-          filters=(--filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web')
-          if [[ -n "$TEST_PACKAGES" ]]; then
-            filters=()
-            for package in $TEST_PACKAGES; do filters+=(--filter "$package"); done
-          fi
           # The runner's trace writer can crash on surrogate pairs in test output.
-          vp run --parallel --concurrency-limit 4 "${filters[@]}" test 2>&1 | python3 -u -c '
+          ascii() { python3 -u -c '
           import sys
           for line in sys.stdin:
               sys.stdout.write(line.encode("ascii", "backslashreplace").decode("ascii"))
-          '
+          '; }
+          # Fork: scripts' Knip fixture test is sized for upstream's 8-vCPU runner and
+          # passes the 60 s ceiling here only without the other packages competing.
+          filters=(--filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web' --filter '!@t3tools/scripts')
+          scripts=true
+          if [[ -n "$TEST_PACKAGES" ]]; then
+            filters=()
+            scripts=false
+            for package in $TEST_PACKAGES; do
+              if [[ "$package" == "@t3tools/scripts" ]]; then scripts=true; else filters+=(--filter "$package"); fi
+            done
+          fi
+          if [[ -z "$TEST_PACKAGES" || ${#filters[@]} -gt 0 ]]; then
+            vp run --parallel --concurrency-limit 4 "${filters[@]}" test 2>&1 | ascii
+          fi
+          if [[ "$scripts" == true ]]; then vp run --filter @t3tools/scripts test 2>&1 | ascii; fi
 
   # The web suite is the largest outside the server. In the shared Test job it
   # started last and ran alone for about 40s after everything else finished.

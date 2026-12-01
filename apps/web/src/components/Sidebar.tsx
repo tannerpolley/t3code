@@ -4447,6 +4447,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           const { folder } = row;
                           const showMore = !folder.collapsed && folder.hiddenThreads.length > 0;
                           const folderRow = sidebarFolderRowId(folder.group.projectKey);
+                          const folderThreadKeys = folder.threads.map(threadShellKey);
+                          const collapsibleRoots = folderThreadKeys.flatMap((key) => {
+                            const root = familyRows.get(key)?.[0];
+                            return root?.kind === "thread" && root.descendantCount > 0
+                              ? [root]
+                              : [];
+                          });
+                          const showTasks =
+                            !folder.collapsed &&
+                            (collapsibleRoots.length === 0 ||
+                              collapsibleRoots.some((root) => root.expanded));
                           const memberKeys = new Set(
                             folder.group.memberProjectRefs.map(
                               (member) => `${member.environmentId}:${member.projectId}`,
@@ -4477,11 +4488,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             />,
                             <SortableContext
                               key={`threads:${folderRow}`}
-                              items={folder.threads.map(threadShellKey)}
+                              items={folderThreadKeys}
                               strategy={verticalListSortingStrategy}
                             >
-                              {folder.threads.flatMap((thread) =>
-                                (familyRows.get(threadShellKey(thread)) ?? []).map((item) =>
+                              {folderThreadKeys.flatMap((key) =>
+                                (familyRows.get(key) ?? []).map((item) =>
                                   renderFamilyItem(item, "active", folderRow, row.depth),
                                 ),
                               )}
@@ -4489,7 +4500,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             ...(familyRows.get(folderRow) ?? []).map((item) =>
                               renderFamilyItem(item, "active", folderRow, row.depth),
                             ),
-                            ...(!folder.collapsed && tasks.length > 0
+                            ...(showTasks && tasks.length > 0
                               ? [
                                   <SidebarProjectTasks
                                     key={`tasks:${folderRow}`}

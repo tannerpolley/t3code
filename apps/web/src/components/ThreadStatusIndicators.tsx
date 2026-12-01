@@ -63,6 +63,7 @@ import {
 import type { SidebarThreadSummary } from "../types";
 import { formatWorktreePathForDisplay } from "../worktreeCleanup";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { SidebarRunningCount } from "./sidebar/SidebarRunningCount";
 import {
   PULL_REQUEST_STATE_PRESENTATION,
   PullRequestGlyph,
@@ -853,9 +854,14 @@ export function ThreadTerminalStatusButton({
           }}
         />
       }
-      label={label}
+      label={
+        <span className="flex items-center gap-1">
+          <T>Open terminal</T>
+          <SidebarRunningCount kind="task" count={terminalIds.length} />
+        </span>
+      }
     >
-      <TerminalIcon className="size-3.5" />
+      <TerminalIcon aria-hidden className="size-3.5" />
     </SharedTooltipTrigger>
   );
 }

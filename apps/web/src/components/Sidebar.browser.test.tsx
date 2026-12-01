@@ -500,7 +500,7 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
         ],
       ]),
     );
-  using _layout = vi.spyOn(sidebarLayout, "useSidebarLayout").mockReturnValue({
+  const openProjectLayout = {
     byEnvironment: new Map([
       [
         environmentId,
@@ -520,7 +520,8 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
       ],
     ]),
     change: vi.fn(),
-  });
+  } satisfies ReturnType<typeof sidebarLayout.useSidebarLayout>;
+  using _layout = vi.spyOn(sidebarLayout, "useSidebarLayout").mockReturnValue(openProjectLayout);
 
   const container = document.createElement("div");
   container.className = "bg-sidebar text-sidebar-foreground";
@@ -556,6 +557,11 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   const tasks = screen.getByRole("button", { name: /^Tasks/ });
   expect(agents).toBe(orchestratorAgents.element().closest("li"));
   expect(orchestratorAgents.element().querySelector(".lucide-loader-circle")).toBeVisible();
+  await expect.element(tasks).toHaveAccessibleName("Tasks 1 running");
+  expect(tasks.getByText("1 running", { exact: true }).element()).toHaveClass("sr-only");
+  expect(tasks.element().querySelector(".lucide-loader-circle")).toHaveClass(
+    "text-sidebar-muted-foreground",
+  );
   expect(implementors.element().querySelector(".lucide-loader-circle")).toBeVisible();
   await expect.element(orphanWorker).toBeVisible();
   expect(projectAgents.element().getAttribute("data-sidebar-parent")).toBe(
@@ -578,12 +584,15 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   expect(implementor.element().getAttribute("data-sidebar-parent")).toBe(
     implementors.element().getAttribute("data-sidebar-row"),
   );
-  await expect.element(parentRow.getByText("2 agents", { exact: true })).toBeVisible();
   const familyToggle = parentRow.getByRole("button", { name: "2 child agents" });
+  await expect.element(familyToggle).toHaveTextContent("2");
+  await expect.element(familyToggle).not.toHaveTextContent("agent");
   await familyToggle.click();
   await expect.element(implementors).not.toBeInTheDocument();
+  await expect.element(tasks).not.toBeInTheDocument();
   await familyToggle.click();
   await expect.element(implementors).toBeVisible();
+  await expect.element(tasks).toBeVisible();
 
   const altClick = (locator: { element: () => Element }) =>
     act(() =>
@@ -599,6 +608,12 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await expect.element(orphanWorker).not.toBeInTheDocument();
   await altClick(tasks);
   await expect.element(tasks).toHaveAttribute("aria-expanded", "true");
+  const commands = screen.getByRole("button", { name: "Commands 1 running" });
+  await expect.element(commands).toBeVisible();
+  expect(commands.getByText("1 running", { exact: true }).element()).toHaveClass("sr-only");
+  expect(commands.element().querySelector(".lucide-loader-circle")).toHaveClass(
+    "text-sidebar-muted-foreground",
+  );
   await expect.element(screen.getByText("Compile project")).toBeVisible();
   await expect.element(implementor).toBeVisible();
   await expect.element(orphanWorker).toBeVisible();
@@ -751,6 +766,11 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await screen.rerender(tree("dispatch-on"));
   await expect.element(section).toBeVisible();
   await expect.element(folder).toHaveAttribute("aria-expanded", "false");
+
+  _layout.mockReturnValue(openProjectLayout);
+  vi.mocked(useQuietThreadShells).mockReturnValue([owner]);
+  await screen.rerender(tree("agentless"));
+  await expect.element(tasks).toBeVisible();
 
   const expandedProject = project("Expanded project");
   const hiddenProject = project("Hidden project");
