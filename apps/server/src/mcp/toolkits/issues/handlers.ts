@@ -199,6 +199,11 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const target = yield* resolveTarget(input);
         const detail = yield* readIssue(target);
+        const projectStatus = yield* (
+          issues
+            .issueProjectStatuses?.(refOf(target), detail.url)
+            .pipe(Effect.orElseSucceed(() => undefined)) ?? Effect.undefined
+        );
         return {
           ...identityOf(target),
           url: target.url ?? detail.url,
@@ -208,6 +213,7 @@ const make = Effect.gen(function* () {
           writable: detail.writable,
           capabilities: detail.capabilities,
           states: detail.states,
+          ...(projectStatus ? { projectStatus } : {}),
           author: detail.author?.login ?? null,
           assignees: detail.assignees.map((actor) => actor.login),
           labels: detail.labels.map((label) => label.name),

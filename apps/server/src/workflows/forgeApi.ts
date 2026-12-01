@@ -1,3 +1,4 @@
+import type { DispatchRoleMove } from "@t3tools/contracts";
 // Issues and pull requests as a workflow file sees them: triggers, calls for inside a step, and a
 // wait on a pull request for the body.
 import * as Duration from "effect/Duration";
@@ -34,6 +35,19 @@ export const issues = {
     forge(
       (all) =>
         all.issues.projectBoard?.(project) ??
+        Effect.fail(new WorkflowForgeError({ reason: "GitHub Projects are unavailable." })),
+    ),
+  /** Moves the live card, optionally requiring its current role, and returns whether it moved. */
+  setProjectRole: (issue: IssueAddress, move: DispatchRoleMove) =>
+    forge(
+      (all) =>
+        all.issues.setProjectRole?.(issue, move) ??
+        Effect.fail(new WorkflowForgeError({ reason: "Dispatch workflow roles are unavailable." })),
+    ),
+  completeProjectCard: (issue: IssueAddress) =>
+    forge(
+      (all) =>
+        all.issues.completeProjectCard?.(issue) ??
         Effect.fail(new WorkflowForgeError({ reason: "GitHub Projects are unavailable." })),
     ),
   list: (query: Parameters<WorkflowForge["Service"]["issues"]["list"]>[0]) => {

@@ -1,5 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as NodeURL from "node:url";
 import { assert, it } from "@effect/vitest";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
@@ -389,6 +390,51 @@ it.effect("a file given up on registers nothing into the file that loads after i
       loaded.map((definition) => definition.name),
       ["greet"],
     );
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+);
+
+it.live("loads the Dispatch workflows from a checkout without installed packages", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const checkout = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-workflow-checkout-" });
+    const source = (part: string) =>
+      NodeURL.fileURLToPath(new URL(`../../../../${part}`, import.meta.url));
+    const workflows = path.join(checkout, "workflows");
+    const contracts = path.join(checkout, "packages/contracts/src/dispatch");
+    yield* fileSystem.copy(source("workflows"), workflows);
+    yield* fileSystem.makeDirectory(path.dirname(contracts), { recursive: true });
+    yield* fileSystem.copy(source("packages/contracts/src/dispatch"), contracts);
+
+    const load = `
+      import * as NodeServices from "@effect/platform-node/NodeServices";
+      import * as Effect from "effect/Effect";
+      import { loadDefinitions } from ${JSON.stringify(new URL("./WorkflowRuntime.ts", import.meta.url).href)};
+      process.env.T3_ISSUE_PIPELINE_PROJECTS = "[]";
+      process.env.T3_ISSUE_PIPELINE_LIMIT = "4";
+      process.env.T3_MERGE_CLEANUP_PROJECTS = "[]";
+      const program = Effect.gen(function* () {
+        for (const name of ["issue-pipeline", "merge-cleanup"]) {
+          const definitions = yield* loadDefinitions(process.argv[1] + "/" + name + ".ts");
+          console.log(definitions.map((definition) => definition.name).join(","));
+        }
+      });
+      await Effect.runPromise(Effect.provide(program, NodeServices.layer));
+    `;
+    const child = yield* spawner.spawn(
+      ChildProcess.make(process.execPath, ["--input-type=module", "--eval", load, workflows], {
+        cwd: import.meta.dirname,
+      }),
+    );
+    const [stdout, stderr] = yield* Effect.all(
+      [
+        child.stdout.pipe(Stream.decodeText(), Stream.mkString),
+        child.stderr.pipe(Stream.decodeText(), Stream.mkString),
+      ],
+      { concurrency: "unbounded" },
+    );
+    assert.equal(stdout.trim(), "issue-pipeline,issue-pipeline-poll\nmerge-cleanup", stderr);
   }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
 );
 

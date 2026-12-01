@@ -47,6 +47,7 @@ fragment DispatchStatus on ProjectV2 {
         id
         name
         color
+        description
       }
     }
   }
@@ -291,18 +292,74 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
   }
 }
 
-query DispatchProjectTarget($owner: String!, $name: String!) {
+query DispatchProjectTarget($owner: String!, $name: String!, $workflow: Boolean! = false) {
   repository(owner: $owner, name: $name) {
     id
     viewerPermission
     projectsV2(first: 1) {
       nodes {
         ...DispatchStatus
+        fields(first: 100) @include(if: $workflow) {
+          nodes {
+            ...DispatchField
+          }
+        }
       }
     }
   }
   viewer {
     id
+  }
+}
+
+query DispatchIssueProjectItems($nodeId: ID!, $cursor: String, $withStatus: Boolean! = false) {
+  node(id: $nodeId) {
+    ... on Issue {
+      projectItems(first: 100, after: $cursor, includeArchived: false) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          id
+          project {
+            id
+          }
+          fieldValues(first: 100) @include(if: $withStatus) {
+            nodes {
+              ... on ProjectV2ItemFieldSingleSelectValue {
+                field {
+                  ... on ProjectV2FieldCommon {
+                    id
+                  }
+                }
+                optionId
+              }
+            }
+          }
+        }
+      }
+    }
+    ... on ProjectV2Item {
+      id
+      isArchived
+      project {
+        id
+      }
+      content {
+        __typename
+        ... on Issue {
+          repository {
+            nameWithOwner
+          }
+        }
+        ... on PullRequest {
+          repository {
+            nameWithOwner
+          }
+        }
+      }
+    }
   }
 }
 
@@ -315,7 +372,6 @@ query DispatchProjectOpenIssues($owner: String!, $name: String!, $cursor: String
       }
       nodes {
         id
-        url
       }
     }
   }
@@ -329,14 +385,6 @@ mutation DispatchCreateProject($input: CreateProjectV2Input!) {
   }
 }
 
-mutation DispatchFinishProject($input: UpdateProjectV2Input!) {
-  updateProjectV2(input: $input) {
-    projectV2 {
-      title
-    }
-  }
-}
-
 mutation DispatchConfigureStatus($input: UpdateProjectV2FieldInput!) {
   updateProjectV2Field(input: $input) {
     projectV2Field {
@@ -346,6 +394,7 @@ mutation DispatchConfigureStatus($input: UpdateProjectV2FieldInput!) {
           id
           name
           color
+          description
         }
       }
     }

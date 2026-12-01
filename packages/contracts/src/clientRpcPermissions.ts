@@ -22,6 +22,8 @@ import { WS_METHODS } from "./rpc.ts";
 export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.projectBoardCreate]: AuthSourceControlWriteScope,
   [WS_METHODS.projectBoardMove]: AuthSourceControlWriteScope,
+  [WS_METHODS.projectBoardAddStatuses]: AuthSourceControlWriteScope,
+  [WS_METHODS.projectBoardConfigure]: AuthSettingsWriteScope,
   [WS_METHODS.projectArtifactsAdd]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectArtifactsUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectArtifactsRemove]: AuthOrchestrationOperateScope,

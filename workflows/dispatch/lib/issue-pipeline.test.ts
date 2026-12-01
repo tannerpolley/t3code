@@ -42,8 +42,13 @@ describe("issue pipeline admission", () => {
     expect(claimDecision("Todo", [], "later", applied)).toBe("skip");
     expect(claimDecision("Todo", [], "later", { ...applied, applied: false })).toBe("skip");
     expect(claimDecision("Todo", [], "later")).toBe("claim");
-    expect(claimDecision("READY", [], "first", undefined, true)).toBe("claim");
-    expect(claimDecision("In Progress", [], "first", applied, true)).toBe("resume");
+    const mapped = { ready: "opt-7", active: "opt-12" };
+    expect(claimDecision("opt-7", [], "first", undefined, mapped)).toBe("claim");
+    expect(claimDecision("Ready", [], "first", undefined, mapped)).toBe("skip");
+    expect(claimDecision("opt-12", [], "first", applied, mapped)).toBe("resume");
+    expect(claimDecision("opt-12", [], "first", { ...applied, applied: false }, mapped)).toBe(
+      "uncertain",
+    );
   });
 
   it("rejects foreign issue URLs and multiple push destinations", () => {
@@ -119,10 +124,11 @@ describe("reviewed PR merge", () => {
   });
 });
 
-it("admits Ready from a Project and Todo only on the legacy path", () => {
-  expect(eligible("Ready", [], true)).toBe(true);
-  expect(eligible("Todo", [], true)).toBe(false);
+it("admits only the mapped ready option on a board and Todo on the tracker", () => {
+  const stages = { ready: "R", active: "A" };
+  expect(eligible("R", [], stages)).toBe(true);
+  expect(eligible("Todo", [], stages)).toBe(false);
   expect(eligible("Ready", [])).toBe(false);
-  expect(claimDecision("Ready", [], "run", undefined, true)).toBe("claim");
-  expect(claimDecision("Ready", [{ name: "Needs you" }], "run", undefined, true)).toBe("skip");
+  expect(claimDecision("R", [], "run", undefined, stages)).toBe("claim");
+  expect(claimDecision("R", [{ name: "Needs you" }], "run", undefined, stages)).toBe("skip");
 });

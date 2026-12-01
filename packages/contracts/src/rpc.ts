@@ -1,5 +1,8 @@
 import {
+  ProjectBoardAddStatusesInput,
+  ProjectBoardCreateInput,
   ProjectBoardCreateResult,
+  ProjectBoardWorkflowInput,
   ProjectBoardInput,
   ProjectBoardMoveInput,
   ProjectBoardMoveResult,
@@ -533,6 +536,8 @@ export const WS_METHODS = {
   projectBoardSubscribe: "projectBoard.subscribe",
   projectBoardCreate: "projectBoard.create",
   projectBoardMove: "projectBoard.move",
+  projectBoardAddStatuses: "projectBoard.addStatuses",
+  projectBoardConfigure: "projectBoard.configure",
   projectArtifactsSubscribe: "projectArtifacts.subscribe",
   projectArtifactsAdd: "projectArtifacts.add",
   projectArtifactsUpdate: "projectArtifacts.update",
@@ -1792,7 +1797,18 @@ const WsProjectBoardSubscribeRpc = Rpc.make(WS_METHODS.projectBoardSubscribe, {
   stream: true,
 });
 const WsProjectBoardCreateRpc = Rpc.make(WS_METHODS.projectBoardCreate, {
-  payload: ProjectBoardInput,
+  payload: ProjectBoardCreateInput,
+  success: ProjectBoardCreateResult,
+  error: Schema.Union([IssueUnavailableError, IssueOperationError, EnvironmentAuthorizationError]),
+});
+
+const WsProjectBoardConfigureRpc = Rpc.make(WS_METHODS.projectBoardConfigure, {
+  payload: ProjectBoardWorkflowInput,
+  success: Schema.Void,
+  error: Schema.Union([IssueUnavailableError, IssueOperationError, EnvironmentAuthorizationError]),
+});
+const WsProjectBoardAddStatusesRpc = Rpc.make(WS_METHODS.projectBoardAddStatuses, {
+  payload: ProjectBoardAddStatusesInput,
   success: ProjectBoardCreateResult,
   error: Schema.Union([IssueUnavailableError, IssueOperationError, EnvironmentAuthorizationError]),
 });
@@ -2842,6 +2858,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsReadFileRpc,
   WsProjectBoardSubscribeRpc,
   WsProjectBoardCreateRpc,
+  WsProjectBoardConfigureRpc,
+  WsProjectBoardAddStatusesRpc,
   WsProjectBoardMoveRpc,
   WsProjectArtifactsSubscribeRpc,
   WsProjectArtifactsAddRpc,

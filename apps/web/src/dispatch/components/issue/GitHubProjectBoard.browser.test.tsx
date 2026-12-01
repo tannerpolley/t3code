@@ -2,6 +2,7 @@ import {
   EnvironmentId,
   ProjectId,
   ThreadId,
+  resolveDispatchWorkflow,
   type ProjectBoard,
   type ProjectBoardMoveResult,
 } from "@t3tools/contracts";
@@ -13,7 +14,10 @@ import { act, render } from "../../../../test/render";
 import "~/index.css";
 import { GitHubProjectBoard } from "./GitHubProjectBoard";
 
-const { runMove } = vi.hoisted(() => ({ runMove: vi.fn() }));
+const { runMove, boardOverride } = vi.hoisted(() => ({
+  runMove: vi.fn(),
+  boardOverride: vi.fn<() => ProjectBoard | undefined>(),
+}));
 
 vi.mock("../../state/projectBoard", () => {
   const allowed = Atom.make(true);
@@ -23,12 +27,17 @@ vi.mock("../../state/projectBoard", () => {
       watch: () => null,
       create: { permissionAtom },
       move: { permissionAtom },
+      configure: { permissionAtom },
+      addStatuses: { permissionAtom },
     },
   };
 });
 vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => runMove }));
 vi.mock("~/state/query", () => ({
-  useEnvironmentQuery: () => query,
+  useEnvironmentQuery: () => {
+    const board = boardOverride();
+    return board ? { ...query, data: { ...query.data, board } } : query;
+  },
 }));
 vi.mock("~/state/entities", () => ({ useVisibleThreadShells: () => [waitingThread] }));
 vi.mock("~/hooks/useNowMinute", () => ({ useNowMinute: () => "2026-11-24T03:00" }));
@@ -175,7 +184,13 @@ it.each(["vertical", "horizontal"])(
       await expect.element(ready.getByRole("button", cardName)).toBeVisible();
       const payload = {
         environmentId,
-        input: { projectId, boardId: board.id, itemId: "card", optionId: "ready" },
+        input: {
+          projectId,
+          boardId: board.id,
+          fieldId: "status",
+          itemId: "card",
+          optionId: "ready",
+        },
       };
       expect(runMove).toHaveBeenCalledExactlyOnceWith(payload);
 
@@ -234,5 +249,86 @@ it("shows issue update time by default and puts inline thread indicators behind 
     await expect.element(threadIcon).not.toBeInTheDocument();
   } finally {
     localStorage.removeItem(storageKey);
+  }
+});
+
+it("always offers Count and explains why Field sum has no other options", async () => {
+  localStorage.removeItem(storageKey);
+  try {
+    await using screen = await mount();
+    await userEvent.click(screen.getByRole("button", { name: "View" }));
+    await userEvent.click(page.getByRole("menuitem", { name: /^Field sum/ }));
+    const count = page.getByRole("menuitemcheckbox", { name: "Count" });
+    await expect.element(count).toBeChecked();
+    await expect.element(page.getByRole("menuitem", { name: "No number fields" })).toBeDisabled();
+    await userEvent.click(count);
+    await expect.element(count).not.toBeChecked();
+    await userEvent.keyboard("{Escape}{Escape}");
+    await expect
+      .element(screen.getByRole("button", { name: /^Backlog/ }).getByText("1", { exact: true }))
+      .not.toBeInTheDocument();
+  } finally {
+    localStorage.removeItem(storageKey);
+  }
+});
+
+it("drags to a mapped field and shows its whole-column Dispatch WIP limit under a filter", async () => {
+  boardOverride.mockReset();
+  runMove.mockReset();
+  localStorage.removeItem(storageKey);
+  const status = {
+    id: "stage",
+    name: "Delivery stage",
+    type: "SINGLE_SELECT",
+    options: [
+      { id: "incoming", name: "New", color: "GREEN" },
+      { id: "busy", name: "Working", color: "YELLOW" },
+      { id: "verified", name: "Verified", color: "BLUE" },
+    ],
+  };
+  const mapped = {
+    ...board,
+    fields: [...board.fields, status],
+    items: board.items.map((item) => ({
+      ...item,
+      fields: [
+        ...item.fields,
+        { fieldId: status.id, values: [item.kind === "issue" ? "incoming" : "busy"] },
+      ],
+    })),
+  };
+  const settings = {
+    fieldId: status.id,
+    roles: { intake: "incoming", ready: "incoming", active: "busy", done: "verified" },
+    limits: { busy: 2 },
+  };
+  boardOverride.mockReturnValue({
+    ...mapped,
+    workflow: { ...resolveDispatchWorkflow(mapped, settings), counts: { incoming: 1, busy: 3 } },
+  });
+  runMove.mockResolvedValue({ _tag: "Success", value: { status: "moved" } });
+  try {
+    await using screen = await mount();
+    const working = screen.getByRole("region", { name: "Working" });
+    await expect.element(working.getByText("Old draft")).toBeVisible();
+    await userEvent.fill(
+      screen.getByRole("textbox", { name: "Filter Project items" }),
+      "Fix persistence",
+    );
+    await expect.element(working.getByText("Old draft")).not.toBeInTheDocument();
+    await expect
+      .element(working.getByText("3 / 2"))
+      .toHaveAttribute("aria-label", "3 / 2 · Over the Dispatch WIP limit for the whole column");
+    const card = screen
+      .getByRole("region", { name: "New" })
+      .getByRole("button", { name: /^(?:Open #42 )?Fix persistence/ });
+    await userEvent.dragAndDrop(card, working);
+    expect(runMove).toHaveBeenCalledExactlyOnceWith({
+      environmentId,
+      input: { projectId, boardId: board.id, fieldId: "stage", itemId: "card", optionId: "busy" },
+    });
+  } finally {
+    boardOverride.mockReset();
+    runMove.mockReset();
   }
 });

@@ -241,6 +241,15 @@ export const make = Effect.gen(function* () {
       subscribe: projects.subscribe,
       create: projects.create,
       move: projects.move,
+      setRole: Effect.fn("GitHubIssueTracker.setProjectRole")(function* (input) {
+        const { id } = yield* verifiedIssue(input, "setProjectRole");
+        return yield* projects.setRole(input.scope, id, input.move, input.dispatchWorkflows);
+      }),
+      completeCard: Effect.fn("GitHubIssueTracker.completeProjectCard")(function* (input) {
+        const { id } = yield* verifiedIssue(input, "completeProjectCard");
+        return yield* projects.completeCard(input.scope, id, input.dispatchWorkflows);
+      }),
+      addStatuses: projects.addStatuses,
     },
     capabilities: CAPABILITIES,
 
@@ -462,8 +471,22 @@ export const make = Effect.gen(function* () {
         return yield* invalid("create", "Issue type, milestone and parent require github.com.");
       if (asksStatuses(input.host) && (input.useProject || hasMetadata)) {
         const repo = yield* repository(input.scope, "create");
-        const project = input.useProject ? yield* projects.optionalTarget(input.scope) : undefined;
-        if (project || hasMetadata) return yield* projects.fileIssue(input, repo, project);
+        const project = input.useProject
+          ? yield* projects
+              .target(input.scope, {
+                strict: true,
+                fields: Object.keys(input.dispatchWorkflows ?? {}).length > 0,
+              })
+              .pipe(Effect.result)
+          : Result.succeed(undefined);
+        if (Result.isFailure(project)) {
+          const filed = hasMetadata
+            ? yield* projects.fileIssue(input, repo, undefined)
+            : yield* fileInRepository;
+          return { ...filed, projectWarning: project.failure.detail };
+        }
+        if (project.success || hasMetadata)
+          return yield* projects.fileIssue(input, repo, project.success);
       }
       return yield* fileInRepository;
     }),
@@ -520,12 +543,22 @@ export const make = Effect.gen(function* () {
       );
       let lifecycle: "open" | "closed" | undefined;
       if (input.useProject && asksStatuses(input.host)) {
-        const project = yield* projects.optionalTarget(input.scope);
+        const workflows = input.dispatchWorkflows ?? {};
+        const project = yield* projects.target(input.scope, {
+          fields: Object.keys(workflows).length > 0,
+        });
         if (project) {
-          if (projects.hasStatus(project, input.state))
-            return yield* projects
-              .put(project, id, input.state)
-              .pipe(Effect.ensuring(projects.invalidate(input.scope)));
+          const option = projects.namedOption(project, input.state, workflows);
+          if (option) {
+            yield* projects.moveIssueCard(
+              input.scope,
+              id,
+              project.id,
+              option.fieldId,
+              option.optionId,
+            );
+            return;
+          }
           const state = input.state.toLowerCase();
           if (state === "open" || state === "closed") lifecycle = state;
         }
