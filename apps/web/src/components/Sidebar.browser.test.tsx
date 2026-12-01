@@ -571,13 +571,15 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   const orphanWorker = screen.getByRole("button", { name: /^Orphaned worker,/ });
   const tasks = screen.getByRole("button", { name: /^Tasks/ });
   expect(agents).toBe(orchestratorAgents.element().closest("li"));
-  expect(orchestratorAgents.element().querySelector(".lucide-loader-circle")).toBeVisible();
+  expect(orchestratorAgents.element().querySelector(".lucide-loader-circle")).toBeNull();
   await expect.element(tasks).toHaveAccessibleName("Tasks 1 running");
   expect(tasks.getByText("1 running", { exact: true }).element()).toHaveClass("sr-only");
   expect(tasks.element().querySelector(".lucide-loader-circle")).toHaveClass(
     "text-sidebar-muted-foreground",
   );
-  expect(implementors.element().querySelector(".lucide-loader-circle")).toBeVisible();
+  expect(implementors.element().querySelector(".lucide-loader-circle")).toBeNull();
+  await expect.element(implementor.getByRole("img", { name: "Working" })).toBeVisible();
+  await expect.element(screen.getByText("1 running agent", { exact: true })).toBeInTheDocument();
   await expect.element(orphanWorker).toBeVisible();
   expect(projectAgents.element().getAttribute("data-sidebar-parent")).toBe(
     tasks.element().getAttribute("data-sidebar-parent"),
@@ -614,9 +616,11 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await familyToggle.click();
   await expect.element(implementors).not.toBeInTheDocument();
   await expect.element(tasks).not.toBeInTheDocument();
+  await expect.element(parentRow.getByText("1 working", { exact: true })).toBeInTheDocument();
   await familyToggle.click();
   await expect.element(implementors).toBeVisible();
   await expect.element(tasks).toBeVisible();
+  await expect.element(parentRow.getByText("1 working", { exact: true })).not.toBeInTheDocument();
 
   const altClick = (locator: { element: () => Element }) =>
     act(() =>
@@ -630,6 +634,9 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await expect.element(projectAgents).toHaveAttribute("aria-expanded", "false");
   await expect.element(implementors).not.toBeInTheDocument();
   await expect.element(orphanWorker).not.toBeInTheDocument();
+  await expect
+    .element(orchestratorAgents.getByText("1 working", { exact: true }))
+    .toBeInTheDocument();
   await altClick(tasks);
   await expect.element(tasks).toHaveAttribute("aria-expanded", "true");
   const commands = screen.getByRole("button", { name: "Commands 1 running" });
@@ -662,6 +669,17 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await implementors.click();
   await expect.element(implementors).toHaveAttribute("aria-expanded", "false");
   await expect.element(implementor).not.toBeInTheDocument();
+  await expect.element(implementors.getByText("1 working", { exact: true })).toBeInTheDocument();
+  expect(orchestratorAgents.element().querySelector(".lucide-loader-circle")).toBeNull();
+  vi.mocked(useThreadRouteTarget).mockReturnValue({
+    kind: "server",
+    threadRef: scopeThreadRef(environmentId, child.id),
+  });
+  await screen.rerender(tree("active-child"));
+  await expect.element(implementors).toHaveAttribute("aria-expanded", "false");
+  await expect.element(implementor).toHaveAttribute("aria-current", "page");
+  expect(implementors.element().querySelector(".lucide-loader-circle")).toBeNull();
+  vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: rootRef });
   await screen.rerender(tree("remount"));
   await expect.element(implementors).toHaveAttribute("aria-expanded", "false");
   await expect.element(implementor).not.toBeInTheDocument();
@@ -819,6 +837,13 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   expect(folder.element().querySelector(".lucide-folder")).toBeVisible();
   await expect.element(folder.getByText("1 waiting", { exact: true })).toBeVisible();
 
+  vi.mocked(useQuietThreadShells).mockReturnValue([{ ...root, runtime: child.runtime }, child]);
+  await screen.rerender(tree("closed-project"));
+  await expect.element(screen.getByText("2 running agents", { exact: true })).toBeInTheDocument();
+  await expect.element(parentRow.getByRole("img", { name: "Working" })).toBeVisible();
+  await expect.element(folder.getByText("1 working", { exact: true })).toBeInTheDocument();
+  await expect.element(implementor).not.toBeInTheDocument();
+
   const onConfig = _config.getMockImplementation()!();
   _config.mockReturnValue(
     new Map([
@@ -906,8 +931,8 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
     change: vi.fn(),
   });
   await screen.rerender(tree("running-total"));
-  const runningTotal = screen.getByRole("status").filter({ hasText: "4 running agents" });
-  const runningCount = runningTotal.getByText("4", { exact: true });
+  const runningTotal = screen.getByRole("status").filter({ hasText: "2 running agents" });
+  const runningCount = runningTotal.getByText("2", { exact: true });
   await expect.element(runningCount).toBeVisible();
   const sectionCount = screen
     .getByRole("button", { name: "In progress 1 working" })
@@ -1854,7 +1879,7 @@ describe("sidebar thread card layout", () => {
         </div>
       </SidebarProvider>,
     );
-    const working = screen.getByRole("button", { name: "Working 1" });
+    const working = screen.getByTestId("sidebar-working-shelf-toggle");
     if (working.element().getAttribute("aria-expanded") !== "true") await userEvent.click(working);
     for (const state of states) {
       await expect

@@ -153,6 +153,22 @@ export function SidebarRunningTotal({ threads }: { threads: readonly Environment
   );
 }
 
+export function SidebarHiddenRunningCount({
+  threads,
+}: {
+  threads: readonly EnvironmentThreadShell[];
+}) {
+  const { working } = useSidebarAgentStateSummary(threads);
+  return working ? (
+    <SidebarRunningCount
+      kind="agent"
+      count={working.count}
+      label={working.label}
+      className="text-xs"
+    />
+  ) : null;
+}
+
 export const SidebarAgentSectionHeader = memo(function SidebarAgentSectionHeader(props: {
   id: string;
   role?: SidebarAgentRole;
@@ -161,10 +177,13 @@ export const SidebarAgentSectionHeader = memo(function SidebarAgentSectionHeader
   familyDepth: number;
   collapsed: boolean;
   threads: readonly EnvironmentThreadShell[];
+  hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: (id: string, all: boolean) => void;
 }) {
   const messages = useMessages();
-  const { working, details } = useSidebarAgentStateSummary(props.threads);
+  const { working, details } = useSidebarAgentStateSummary(
+    props.collapsed ? props.hiddenThreads : props.threads,
+  );
   return (
     <li className="list-none">
       <SidebarCollapsibleSection
@@ -182,7 +201,11 @@ export const SidebarAgentSectionHeader = memo(function SidebarAgentSectionHeader
         )}
       >
         <span className="tabular-nums">{props.threads.length}</span>
-        <SidebarStateSummary working={working} details={details} className="ms-auto" />
+        <SidebarStateSummary
+          working={props.collapsed ? working : null}
+          details={details}
+          className="ms-auto"
+        />
       </SidebarCollapsibleSection>
     </li>
   );
