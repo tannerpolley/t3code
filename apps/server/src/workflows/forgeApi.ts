@@ -37,6 +37,7 @@ export const issues = {
         all.issues.projectBoard?.(project) ??
         Effect.fail(new WorkflowForgeError({ reason: "GitHub Projects are unavailable." })),
     ),
+  /** Moves the live card, optionally requiring its current role, and returns whether it moved. */
   setProjectRole: (issue: IssueAddress, move: DispatchRoleMove) =>
     forge(
       (all) =>

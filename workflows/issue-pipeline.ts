@@ -221,8 +221,13 @@ const worker = workflow(
               const move = board && dispatchRoleMove(board, "active");
               if (board && !move) return null;
               yield* claim.set({ runId: run.id, applied: false });
-              if (move) yield* issues.setProjectRole(issue, move);
-              else yield* issues.setState(issue, "In progress", { projectStatus: false });
+              if (move) {
+                const moved = yield* issues.setProjectRole(issue, { ...move, fromRole: "ready" });
+                if (!moved) {
+                  yield* claim.delete;
+                  return null;
+                }
+              } else yield* issues.setState(issue, "In progress", { projectStatus: false });
               yield* claim.set({ runId: run.id, applied: true });
               return current;
             }

@@ -43,6 +43,7 @@ export type DispatchWorkflow = typeof DispatchWorkflow.Type;
 
 export const DispatchRoleMove = Schema.Struct({
   role: DispatchRole,
+  fromRole: Schema.optionalKey(DispatchRole),
   boardId: Schema.String,
   fieldId: Schema.String,
   optionId: Schema.String,

@@ -312,7 +312,7 @@ query DispatchProjectTarget($owner: String!, $name: String!, $workflow: Boolean!
   }
 }
 
-query DispatchIssueProjectItems($nodeId: ID!, $cursor: String) {
+query DispatchIssueProjectItems($nodeId: ID!, $cursor: String, $withStatus: Boolean! = false) {
   node(id: $nodeId) {
     ... on Issue {
       projectItems(first: 100, after: $cursor, includeArchived: false) {
@@ -324,6 +324,18 @@ query DispatchIssueProjectItems($nodeId: ID!, $cursor: String) {
           id
           project {
             id
+          }
+          fieldValues(first: 100) @include(if: $withStatus) {
+            nodes {
+              ... on ProjectV2ItemFieldSingleSelectValue {
+                field {
+                  ... on ProjectV2FieldCommon {
+                    id
+                  }
+                }
+                optionId
+              }
+            }
           }
         }
       }

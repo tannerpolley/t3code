@@ -445,18 +445,27 @@ export const make = Effect.gen(function* () {
   });
 
   const findItem = Effect.fn("GitHubProjects.findItem")(function* (
-    lookup: { readonly issueId: string } | { readonly itemId: string; readonly scope: string },
+    lookup:
+      | { readonly issueId: string; readonly from?: { fieldId: string; optionId: string } }
+      | { readonly itemId: string; readonly scope: string },
     projectId: string,
   ) {
     const nodeId = "issueId" in lookup ? lookup.issueId : lookup.itemId;
+    const from = "issueId" in lookup ? lookup.from : undefined;
     let cursor: string | null = null;
     do {
       const response: import("./projects.graphql.ts").DispatchIssueProjectItems.Result =
-        yield* client.DispatchIssueProjectItems({ nodeId, cursor }).pipe(
-          call("findProjectItem"),
-          Effect.catchTag("GitHubApiNotFoundError", () => Effect.succeed({ node: null })),
-          Effect.mapError(mutationError("findProjectItem")),
-        );
+        yield* client
+          .DispatchIssueProjectItems({
+            nodeId,
+            cursor,
+            ...(from ? { withStatus: true } : {}),
+          })
+          .pipe(
+            call("findProjectItem"),
+            Effect.catchTag("GitHubApiNotFoundError", () => Effect.succeed({ node: null })),
+            Effect.mapError(mutationError("findProjectItem")),
+          );
       const { node } = response;
       if (!node) return;
       if ("itemId" in lookup) {
@@ -478,7 +487,20 @@ export const make = Effect.gen(function* () {
           "GitHub returned incomplete issue Project items.",
         );
       const item = items.nodes.find((item) => item?.project.id === projectId);
-      if (item) return item.id;
+      if (item) {
+        if (
+          from &&
+          !item.fieldValues?.nodes?.some(
+            (value) =>
+              value?.__typename === "ProjectV2ItemFieldSingleSelectValue" &&
+              value.field.__typename === "ProjectV2SingleSelectField" &&
+              value.field.id === from.fieldId &&
+              value.optionId === from.optionId,
+          )
+        )
+          return;
+        return item.id;
+      }
       const { hasNextPage, endCursor } = items.pageInfo;
       if (hasNextPage && (!endCursor || endCursor === cursor))
         return yield* boardError("findProjectItem", "GitHub did not return the next page cursor.");
@@ -501,6 +523,7 @@ export const make = Effect.gen(function* () {
     const optionId = workflow?.roles[expected.role].optionId;
     if (
       !project ||
+      !workflow ||
       project.id !== expected.boardId ||
       fieldId !== expected.fieldId ||
       optionId !== expected.optionId
@@ -509,7 +532,9 @@ export const make = Effect.gen(function* () {
         "setProjectStatus",
         "The Dispatch workflow changed. Read the board and try again.",
       );
-    yield* moveIssueCard(scope, issueId, project.id, fieldId, optionId);
+    const fromOptionId = expected.fromRole ? workflow.roles[expected.fromRole].optionId : undefined;
+    if (fromOptionId === null) return false;
+    return yield* moveIssueCard(scope, issueId, project.id, fieldId, optionId, fromOptionId);
   });
 
   const writeStatus = Effect.fn("GitHubProjects.writeStatus")(function* (
@@ -538,12 +563,20 @@ export const make = Effect.gen(function* () {
     projectId: string,
     fieldId: string,
     optionId: string,
+    fromOptionId?: string,
   ) {
-    const itemId = yield* findItem({ issueId }, projectId);
-    if (itemId)
-      yield* writeStatus(projectId, itemId, fieldId, optionId).pipe(
-        Effect.ensuring(invalidate(scope, projectId)),
-      );
+    const itemId = yield* findItem(
+      {
+        issueId,
+        ...(fromOptionId === undefined ? {} : { from: { fieldId, optionId: fromOptionId } }),
+      },
+      projectId,
+    );
+    if (!itemId) return false;
+    yield* writeStatus(projectId, itemId, fieldId, optionId).pipe(
+      Effect.ensuring(invalidate(scope, projectId)),
+    );
+    return true;
   });
 
   const completeCard = Effect.fn("GitHubProjects.completeCard")(function* (

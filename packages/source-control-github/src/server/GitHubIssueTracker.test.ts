@@ -1210,11 +1210,13 @@ describe("Dispatch Projects", () => {
           status: "ready",
           board: { items: [{ id: card.id }] },
         });
-        yield* api.projectBoard.setRole({
-          ...dispatchTarget,
-          dispatchWorkflows: {},
-          move: { boardId, fieldId, optionId, role: "active" },
-        });
+        expect(
+          yield* api.projectBoard.setRole({
+            ...dispatchTarget,
+            dispatchWorkflows: {},
+            move: { boardId, fieldId, optionId, role: "active" },
+          }),
+        ).toBe(false);
         yield* api.setState({ ...dispatchTarget, useProject: true, state: "In progress" });
         const boardMove = yield* Effect.result(
           api.projectBoard.move("acme/web", { boardId, fieldId, itemId: card.id, optionId }),

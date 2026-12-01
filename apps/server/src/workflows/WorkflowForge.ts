@@ -293,7 +293,7 @@ export class WorkflowForge extends Context.Service<
       readonly setProjectRole?: (
         issue: IssueAddress,
         move: DispatchRoleMove,
-      ) => Effect.Effect<void, WorkflowForgeError>;
+      ) => Effect.Effect<boolean, WorkflowForgeError>;
       readonly completeProjectCard?: (
         issue: IssueAddress,
       ) => Effect.Effect<boolean, WorkflowForgeError>;
@@ -466,10 +466,10 @@ export const layer = Layer.effect(
             return yield* new WorkflowForgeError({
               reason: "Dispatch workflow roles are unavailable.",
             });
-          yield* issues
-            .setProjectRole(ref, move)
-            .pipe(Effect.mapError(failed("Could not move the Project card")));
-          yield* issueTouched(ref, issue);
+          return yield* issues.setProjectRole(ref, move).pipe(
+            Effect.mapError(failed("Could not move the Project card")),
+            Effect.tap(() => issueTouched(ref, issue)),
+          );
         }),
         completeProjectCard: Effect.fn("WorkflowForge.issues.completeProjectCard")(
           function* (issue) {

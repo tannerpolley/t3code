@@ -243,7 +243,7 @@ export class IssueService extends Context.Service<
     readonly setProjectRole?: (
       input: IssueRef,
       move: DispatchRoleMove,
-    ) => Effect.Effect<void, IssueError>;
+    ) => Effect.Effect<boolean, IssueError>;
     readonly completeProjectCard?: (input: IssueRef) => Effect.Effect<boolean, IssueError>;
     readonly startIssue?: (input: IssueRef) => Effect.Effect<void, IssueError>;
     readonly issueProjectStatuses?: (
@@ -1002,7 +1002,7 @@ const make = Effect.gen(function* () {
     const project = yield* requireWritable(input, "setProjectRole");
     if (project.host !== "github.com" || !project.api.projectBoard || !(yield* dispatchEnabled))
       return yield* unsupported("setProjectRole", "Dispatch workflow roles");
-    yield* project.api.projectBoard
+    return yield* project.api.projectBoard
       .setRole({
         cwd: project.project.workspaceRoot,
         host: project.host,

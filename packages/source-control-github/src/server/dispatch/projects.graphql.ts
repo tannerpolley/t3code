@@ -460,13 +460,13 @@ export const ProjectV2ItemFieldTextValue = Schema.Struct({
 export interface ProjectV2ItemFieldTextValue extends Schema.Struct.Type<typeof ProjectV2ItemFieldTextValue.fields> {}
 
 /** Project field values */
-export const ProjectV2ItemFieldValueOther = Schema.Struct({
+export const ItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther = Schema.Struct({
   __typename: GraphQL.otherTypename<Shared.Typename.ProjectV2ItemFieldValue>()(["ProjectV2ItemFieldDateValue", "ProjectV2ItemFieldIterationValue", "ProjectV2ItemFieldMultiSelectValue", "ProjectV2ItemFieldNumberValue", "ProjectV2ItemFieldSingleSelectValue", "ProjectV2ItemFieldTextValue"])
 })
-export interface ProjectV2ItemFieldValueOther extends Schema.Struct.Type<typeof ProjectV2ItemFieldValueOther.fields> {}
+export interface ItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther extends Schema.Struct.Type<typeof ItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther.fields> {}
 
 /** The connection type for ProjectV2ItemFieldValue. */
-export const ProjectV2ItemFieldValueConnection = Schema.Struct({
+export const ItemsNodesFieldValuesProjectV2ItemFieldValueConnection = Schema.Struct({
   /** A list of nodes. */
   nodes: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.Union([
     ProjectV2ItemFieldDateValue,
@@ -475,10 +475,10 @@ export const ProjectV2ItemFieldValueConnection = Schema.Struct({
     ProjectV2ItemFieldNumberValue,
     ProjectV2ItemFieldSingleSelectValue,
     ProjectV2ItemFieldTextValue,
-    ProjectV2ItemFieldValueOther
+    ItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther
   ]))))
 })
-export interface ProjectV2ItemFieldValueConnection extends Schema.Struct.Type<typeof ProjectV2ItemFieldValueConnection.fields> {}
+export interface ItemsNodesFieldValuesProjectV2ItemFieldValueConnection extends Schema.Struct.Type<typeof ItemsNodesFieldValuesProjectV2ItemFieldValueConnection.fields> {}
 
 /** Represents an object which can take actions on GitHub. Typically a User or Bot. */
 export const Actor = Schema.Struct({
@@ -688,7 +688,7 @@ export const ItemsNodesProjectV2Item = Schema.Struct({
   /** Identifies the date and time when the object was last updated. */
   updatedAt: Shared.DateTime,
   /** The field values that are set on the item. */
-  fieldValues: ProjectV2ItemFieldValueConnection,
+  fieldValues: ItemsNodesFieldValuesProjectV2ItemFieldValueConnection,
   /** The content of the referenced draft issue, issue, pull request */
   content: Schema.NullOr(Schema.Union([
     DraftIssue,
@@ -864,12 +864,30 @@ export const ProjectProjectV2 = Schema.Struct({
 })
 export interface ProjectProjectV2 extends Schema.Struct.Type<typeof ProjectProjectV2.fields> {}
 
+/** Project field values */
+export const ProjectItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther = Schema.Struct({
+  __typename: GraphQL.otherTypename<Shared.Typename.ProjectV2ItemFieldValue>()(["ProjectV2ItemFieldSingleSelectValue"])
+})
+export interface ProjectItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther extends Schema.Struct.Type<typeof ProjectItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther.fields> {}
+
+/** The connection type for ProjectV2ItemFieldValue. */
+export const ProjectItemsNodesFieldValuesProjectV2ItemFieldValueConnection = Schema.Struct({
+  /** A list of nodes. */
+  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.Union([
+    ProjectV2ItemFieldSingleSelectValue,
+    ProjectItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther
+  ]))))
+})
+export interface ProjectItemsNodesFieldValuesProjectV2ItemFieldValueConnection extends Schema.Struct.Type<typeof ProjectItemsNodesFieldValuesProjectV2ItemFieldValueConnection.fields> {}
+
 /** An item within a Project. */
 export const ProjectItemsNodesProjectV2Item = Schema.Struct({
   /** The Node ID of the ProjectV2Item object */
   id: Shared.ID,
   /** The project that contains this item. */
-  project: ProjectProjectV2
+  project: ProjectProjectV2,
+  /** The field values that are set on the item. */
+  fieldValues: Schema.optionalKey(ProjectItemsNodesFieldValuesProjectV2ItemFieldValueConnection)
 })
 export interface ProjectItemsNodesProjectV2Item extends Schema.Struct.Type<typeof ProjectItemsNodesProjectV2Item.fields> {}
 
@@ -941,16 +959,19 @@ export const DispatchIssueProjectItems = GraphQL.query("DispatchIssueProjectItem
   document: {
     variables: [
       { name: "nodeId", body: "ID!" },
-      { name: "cursor", body: "String" }
+      { name: "cursor", body: "String" },
+      { name: "withStatus", body: "Boolean!=false" }
     ],
     selections: [
-      { name: "node", body: ["(id:$", "nodeId", "){__typename...on Issue{projectItems(first:100 after:$", "cursor", " includeArchived:false){pageInfo{hasNextPage endCursor}nodes{id project{id}}}}...on ProjectV2Item{id isArchived project{id}content{__typename...on Issue{repository{nameWithOwner}}...on PullRequest{repository{nameWithOwner}}}}}"] }
+      { name: "node", body: ["(id:$", "nodeId", "){__typename...on Issue{projectItems(first:100 after:$", "cursor", " includeArchived:false){pageInfo{hasNextPage endCursor}nodes{id project{id}fieldValues(first:100)@include(if:$", "withStatus", "){nodes{__typename...on ProjectV2ItemFieldSingleSelectValue{field{__typename...on ProjectV2FieldCommon{id}}optionId}}}}}}...on ProjectV2Item{id isArchived project{id}content{__typename...on Issue{repository{nameWithOwner}}...on PullRequest{repository{nameWithOwner}}}}}"] }
     ],
     fragments: []
   },
   variables: {
     nodeId: Shared.ID,
-    cursor: Schema.optional(Schema.NullOr(Schema.String))
+    cursor: Schema.optional(Schema.NullOr(Schema.String)),
+    /** @default false */
+    withStatus: Schema.optional(Schema.Boolean)
   },
   result: Schema.Struct({
     /** Fetches an object given its ID. */
