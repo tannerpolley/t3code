@@ -4,7 +4,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
-import { IssueDetail, type ProjectBoardResult } from "@t3tools/contracts";
+import {
+  IssueDetail,
+  resolveDispatchWorkflow,
+  type DispatchRoleMove,
+  type ProjectBoard,
+  type ProjectBoardResult,
+} from "@t3tools/contracts";
 
 type WorkflowBody = (
   payload: unknown,
@@ -30,6 +36,36 @@ const detail = {
   states: [{ name: "Completed", category: "closed", closeReason: "completed" }],
 };
 
+const board: ProjectBoard = {
+  id: "P",
+  title: "Board",
+  url: "https://github.com/users/octocat/projects/1",
+  viewer: "octocat",
+  cost: 1,
+  items: [],
+  views: [],
+  labels: [],
+  assignees: [],
+  milestones: [],
+  types: [],
+  fields: [
+    {
+      id: "F",
+      name: "Stage",
+      type: "SINGLE_SELECT",
+      options: [
+        { id: "D", name: "Verified", color: null },
+        { id: "V", name: "Validate", color: null },
+      ],
+    },
+  ],
+};
+
+const mappedBoard = (roles: { done?: string; review?: string | null }): ProjectBoard => ({
+  ...board,
+  workflow: { ...resolveDispatchWorkflow(board, { fieldId: "F", limits: {}, roles }), counts: {} },
+});
+
 async function loadWorkflows() {
   vi.resetModules();
   vi.stubEnv("T3_ISSUE_PIPELINE_PROJECTS", JSON.stringify([project]));
@@ -37,6 +73,9 @@ async function loadWorkflows() {
   const definitions = new Map<string, WorkflowBody>();
   const setState = vi.fn<
     (_issue: unknown, _state: string, _options?: unknown) => Effect.Effect<void, string>
+  >(() => Effect.void);
+  const setProjectRole = vi.fn<
+    (_issue: unknown, _move: DispatchRoleMove) => Effect.Effect<void, string>
   >(() => Effect.void);
   const projectBoard = vi.fn<() => Effect.Effect<ProjectBoardResult, Error>>();
   const hasCoordinator = vi.fn((_project: string): Effect.Effect<boolean> => Effect.succeed(false));
@@ -58,7 +97,13 @@ async function loadWorkflows() {
           Effect.catch((reason) => Effect.succeed({ outcome: "failed", reason: String(reason) })),
         ),
     }),
-    issues: { hasCoordinator, projectBoard, setState, read: () => Effect.succeed(detail) },
+    issues: {
+      hasCoordinator,
+      projectBoard,
+      setState,
+      setProjectRole,
+      read: () => Effect.succeed(detail),
+    },
     pullRequests: { opened: vi.fn(), wait: () => Effect.succeedSome({ state: "merged" }) },
     agent: () => Effect.succeed({ value: { approved: true, finding: "" } }),
     ask,
@@ -78,14 +123,37 @@ async function loadWorkflows() {
   ];
   for (const file of files) await import(NodeURL.fileURLToPath(new URL(file, import.meta.url)));
   const run = (name: string, payload: unknown) => definitions.get(name)!(payload, { id: "run" });
-  return { run, ask, start, setState, projectBoard, hasCoordinator, recorded };
+  return { run, ask, start, setState, setProjectRole, projectBoard, hasCoordinator, recorded };
 }
 
-it.effect("admits repo Todo issues when Projects permission is missing", () =>
+it.effect("blocks pipeline pickup when Projects permission is missing", () =>
   Effect.gen(function* () {
     try {
       const { run, projectBoard } = yield* Effect.promise(loadWorkflows);
       projectBoard.mockReturnValue(Effect.succeed({ status: "grant-access", credential: "gh" }));
+      execFile.mockImplementation(async (file: string) => ({
+        stdout:
+          file === "git"
+            ? "https://github.com/acme/repo.git"
+            : JSON.stringify({ url, status: { name: "Todo" }, labels: { nodes: [] } }),
+      }));
+      expect(yield* run("issue-pipeline-poll", {})).toMatchObject({
+        failures: [{ project, reason: expect.stringContaining("Grant GitHub Projects access") }],
+        selected: [],
+      });
+      expect(execFile).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  }),
+);
+
+it.effect("admits Todo issues when the tracker explicitly has no linked board", () =>
+  Effect.gen(function* () {
+    try {
+      const { run, projectBoard } = yield* Effect.promise(loadWorkflows);
+      projectBoard.mockReturnValue(Effect.succeed({ status: "missing", canCreate: true }));
       execFile.mockImplementation(async (file: string) => ({
         stdout:
           file === "git"
@@ -132,84 +200,82 @@ it.effect("keeps the poll and worker out of a project with a coordinator", () =>
   }),
 );
 
-it.effect("closes an issue as completed and also moves its linked Project card to Done", () =>
-  Effect.gen(function* () {
-    try {
-      const { run, projectBoard, setState, recorded } = yield* Effect.promise(loadWorkflows);
-      recorded.set("clean up creator", {
-        worktree: project,
-        issueUrls: [url],
-        deleteBranch: false,
-      });
-      projectBoard.mockReturnValue(
-        Effect.succeed({
-          status: "ready",
-          board: {
-            id: "P",
-            title: "Board",
-            url: "https://github.com/users/octocat/projects/1",
-            viewer: "octocat",
-            cost: 1,
-            items: [],
-            views: [],
-            labels: [],
-            assignees: [],
-            milestones: [],
-            types: [],
-            fields: [
-              {
-                id: "F",
-                name: "Status",
-                type: "SINGLE_SELECT",
-                options: [{ id: "D", name: "Done", color: null }],
-              },
-            ],
-          },
-        }),
-      );
-      yield* run("merge-cleanup", {
-        projectId: project,
-        repository: "acme/repo",
-        host: "github.com",
-      });
-      expect(setState.mock.calls.map(([, state, options]) => [state, options])).toEqual([
-        ["Completed", { projectStatus: false }],
-        ["Done", undefined],
-      ]);
-    } finally {
-      vi.unstubAllGlobals();
-      vi.unstubAllEnvs();
-    }
-  }),
+it.effect(
+  "closes an issue independently of moving its Project card to the mapped done option",
+  () =>
+    Effect.gen(function* () {
+      try {
+        const { run, projectBoard, setState, setProjectRole, recorded } =
+          yield* Effect.promise(loadWorkflows);
+        recorded.set("clean up creator", {
+          worktree: project,
+          issueUrls: [url],
+          deleteBranch: false,
+        });
+        projectBoard.mockReturnValue(
+          Effect.succeed({ status: "ready", board: mappedBoard({ done: "D" }) }),
+        );
+        yield* run("merge-cleanup", {
+          projectId: project,
+          repository: "acme/repo",
+          host: "github.com",
+        });
+        expect(setState.mock.calls.map(([, state, options]) => [state, options])).toEqual([
+          ["Completed", { projectStatus: false }],
+        ]);
+        expect(setProjectRole).toHaveBeenCalledWith(
+          { project, url },
+          { role: "done", boardId: "P", fieldId: "F", optionId: "D" },
+        );
+      } finally {
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+      }
+    }),
 );
 
-it.effect("continues to submit an opened PR after the In review move fails", () =>
-  Effect.gen(function* () {
-    try {
-      const { run, ask, setState, projectBoard, recorded } = yield* Effect.promise(loadWorkflows);
-      for (const [name, value] of Object.entries({
-        repository: { repository: "acme/repo", base: "main", number: "42", baseHead: "base" },
-        admission: detail,
-        "find-worktree": "/worktree",
-        "review-snapshot": { head: "reviewed", patch: "patch" },
-        checks: "",
-        "submit-reviewed-head": "merged",
-        "verify-reviewed-merge": undefined,
-        done: undefined,
-      }))
-        recorded.set(name, value);
-      projectBoard.mockReturnValue(Effect.succeed({ status: "ready", board: {} as never }));
-      setState.mockImplementation(() => Effect.fail("Projects write denied"));
-      execFile.mockImplementation(async (file: string, args: string[]) => ({
-        stdout:
-          file === "git" ? "https://github.com/acme/repo.git" : args[1] === "list" ? "[]" : pr,
-      }));
-      expect(yield* run("issue-pipeline", { project, url })).toEqual({ pr, head: "reviewed" });
-      expect(setState).toHaveBeenCalledWith({ project, url }, "In review");
-      expect(ask).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllGlobals();
-      vi.unstubAllEnvs();
-    }
-  }),
+it.effect.each(["failed", "unmapped"] as const)(
+  "continues to submit an opened PR when the review move is %s",
+  (mode) =>
+    Effect.gen(function* () {
+      try {
+        const { run, ask, setProjectRole, projectBoard, recorded } =
+          yield* Effect.promise(loadWorkflows);
+        for (const [name, value] of Object.entries({
+          repository: { repository: "acme/repo", base: "main", number: "42", baseHead: "base" },
+          admission: detail,
+          "find-worktree": "/worktree",
+          "review-snapshot": { head: "reviewed", patch: "patch" },
+          checks: "",
+          "submit-reviewed-head": "merged",
+          "verify-reviewed-merge": undefined,
+          done: undefined,
+        }))
+          recorded.set(name, value);
+        projectBoard.mockReturnValue(
+          Effect.succeed({
+            status: "ready",
+            board: mappedBoard({ review: mode === "failed" ? "V" : null }),
+          }),
+        );
+        setProjectRole.mockImplementation(() => Effect.fail("Projects write denied"));
+        execFile.mockImplementation(async (file: string, args: string[]) => ({
+          stdout:
+            file === "git" ? "https://github.com/acme/repo.git" : args[1] === "list" ? "[]" : pr,
+        }));
+        expect(yield* run("issue-pipeline", { project, url })).toEqual({ pr, head: "reviewed" });
+        if (mode === "failed") {
+          expect(setProjectRole).toHaveBeenCalledWith(
+            { project, url },
+            { role: "review", boardId: "P", fieldId: "F", optionId: "V" },
+          );
+        } else {
+          expect(setProjectRole).not.toHaveBeenCalled();
+        }
+        expect(ask).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+      }
+    }),
 );

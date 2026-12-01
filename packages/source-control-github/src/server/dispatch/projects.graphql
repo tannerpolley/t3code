@@ -47,6 +47,7 @@ fragment DispatchStatus on ProjectV2 {
         id
         name
         color
+        description
       }
     }
   }
@@ -291,13 +292,18 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
   }
 }
 
-query DispatchProjectTarget($owner: String!, $name: String!) {
+query DispatchProjectTarget($owner: String!, $name: String!, $workflow: Boolean! = false) {
   repository(owner: $owner, name: $name) {
     id
     viewerPermission
     projectsV2(first: 1) {
       nodes {
         ...DispatchStatus
+        fields(first: 100) @include(if: $workflow) {
+          nodes {
+            ...DispatchField
+          }
+        }
       }
     }
   }
@@ -346,6 +352,7 @@ mutation DispatchConfigureStatus($input: UpdateProjectV2FieldInput!) {
           id
           name
           color
+          description
         }
       }
     }

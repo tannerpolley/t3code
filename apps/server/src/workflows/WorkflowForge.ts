@@ -2,6 +2,7 @@
 // Pull requests pages read, through the project's credentials. A step names a project the way
 // an agent step does, by id or by folder.
 import {
+  type DispatchRoleMove,
   IssueDetail,
   IssueListEntry,
   type IssueCreateResult,
@@ -289,6 +290,10 @@ export class WorkflowForge extends Context.Service<
       readonly projectBoard?: (
         project: string,
       ) => Effect.Effect<ProjectBoardResult, WorkflowForgeError>;
+      readonly setProjectRole?: (
+        issue: IssueAddress,
+        move: DispatchRoleMove,
+      ) => Effect.Effect<void, WorkflowForgeError>;
       readonly list: (query: IssueQuery) => Effect.Effect<ReadonlyArray<Issue>, WorkflowForgeError>;
       readonly read: (issue: IssueAddress) => Effect.Effect<IssueDetail, WorkflowForgeError>;
       readonly comment: (
@@ -451,6 +456,17 @@ export const layer = Layer.effect(
           return yield* read(yield* projectIdOf(project)).pipe(
             Effect.mapError(failed("Could not read the Project board")),
           );
+        }),
+        setProjectRole: Effect.fn("WorkflowForge.issues.setProjectRole")(function* (issue, move) {
+          const ref = yield* issueRef(issue);
+          if (!issues.setProjectRole)
+            return yield* new WorkflowForgeError({
+              reason: "Dispatch workflow roles are unavailable.",
+            });
+          yield* issues
+            .setProjectRole(ref, move)
+            .pipe(Effect.mapError(failed("Could not move the Project card")));
+          yield* issueTouched(ref, issue);
         }),
         list: Effect.fn("WorkflowForge.issues.list")(function* (query) {
           const result = yield* issues

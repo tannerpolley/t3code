@@ -1474,15 +1474,14 @@ const make = Effect.gen(function* () {
         source: "agent",
       });
       yield* assertNotLinked({ scope, caller: parent }, "change an issue's state");
-      yield* issues.setState({
-        projectId: ref.projectId,
-        tracker: ref.tracker,
-        host: ref.host,
-        scope: ref.scope,
-        key: ref.key,
-        state: "In progress",
-        projectStatus: true,
-      });
+      if (issues.startIssue)
+        yield* issues.startIssue({
+          projectId: ref.projectId,
+          tracker: ref.tracker,
+          host: ref.host,
+          scope: ref.scope,
+          key: ref.key,
+        });
     },
     (effect, _scope, parent, childThreadId) =>
       effect.pipe(

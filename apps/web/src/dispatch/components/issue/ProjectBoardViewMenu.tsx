@@ -211,13 +211,25 @@ export function ProjectBoardViewMenu({
         <Submenu
           label={gt("Field sum")}
           value={
-            sumFields
-              .filter(({ id }) => view.fieldSum.includes(id))
-              .map(({ name }) => name)
-              .join(", ") || none
+            [
+              ...(view.showCount ? [gt("Count", { $context: "Project board field summary" })] : []),
+              ...sumFields.filter(({ id }) => view.fieldSum.includes(id)).map(({ name }) => name),
+            ].join(", ") || none
           }
           Icon={SigmaIcon}
         >
+          <MenuCheckboxItem
+            checked={view.showCount}
+            closeOnClick={false}
+            onCheckedChange={(showCount) => onChange({ showCount })}
+          >
+            {gt("Count", { $context: "Project board field summary" })}
+          </MenuCheckboxItem>
+          {sumFields.length === 0 && (
+            <MenuItem disabled>
+              <T>No number fields</T>
+            </MenuItem>
+          )}
           {sumFields.map(({ id, name }) => (
             <MenuCheckboxItem
               key={id}

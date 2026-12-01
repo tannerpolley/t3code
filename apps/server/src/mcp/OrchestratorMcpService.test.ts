@@ -1675,16 +1675,12 @@ describe("OrchestratorMcpService provider resolution", () => {
                   scenario === "lookup failure"
                     ? Effect.fail(unavailable)
                     : Effect.succeed(metadata),
-                setState: (input) =>
+                startIssue: (input) =>
                   scenario === "state failure"
                     ? Effect.fail(unavailable)
                     : Effect.sync(() => {
-                        assert.deepEqual(input, {
-                          ...ref,
-                          state: "In progress",
-                          projectStatus: true,
-                        });
-                        states.push(input.state);
+                        assert.deepEqual(input, ref);
+                        states.push("In progress");
                       }),
               }),
             ),

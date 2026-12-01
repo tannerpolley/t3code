@@ -15,6 +15,14 @@ export const projectBoard = {
     label: "project-board:create",
     tag: WS_METHODS.projectBoardCreate,
   }),
+  configure: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "project-board:configure",
+    tag: WS_METHODS.projectBoardConfigure,
+  }),
+  addStatuses: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "project-board:add-statuses",
+    tag: WS_METHODS.projectBoardAddStatuses,
+  }),
   move: createEnvironmentRpcCommand(connectionAtomRuntime, {
     label: "project-board:move",
     tag: WS_METHODS.projectBoardMove,

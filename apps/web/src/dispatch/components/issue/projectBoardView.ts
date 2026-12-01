@@ -25,6 +25,7 @@ export const viewOverrides = Schema.NullOr(
     sortBy: Schema.optionalKey(
       Schema.Array(Schema.Struct({ field: Schema.String, descending: Schema.Boolean })),
     ),
+    showCount: Schema.optionalKey(Schema.Boolean),
     fieldSum: Schema.optionalKey(Schema.Array(Schema.String)),
     sliceBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
   }),
@@ -60,6 +61,7 @@ export function resolveBoardView(
     swimlanes: native?.swimlanes ? keyOf(native.swimlanes) : null,
     sortBy:
       native?.sortBy.map(({ field, descending }) => ({ field: keyOf(field), descending })) ?? [],
+    showCount: true,
     fieldSum: [],
     sliceBy: null,
   };

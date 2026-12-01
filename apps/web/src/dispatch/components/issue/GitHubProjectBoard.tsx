@@ -7,6 +7,9 @@ import {
 import {
   isDispatchEnabled,
   projectBoardStatusField,
+  projectWorkflow,
+  projectStatusValue,
+  type DispatchTemplate,
   type EnvironmentId,
   type ProjectBoard,
   type ProjectBoardItem,
@@ -70,6 +73,10 @@ import {
   sortBoardItems,
   linkedPullRequests,
 } from "./projectBoardFilter";
+import {
+  ProjectBoardWorkflowSettings,
+  WorkflowTemplatePicker,
+} from "./ProjectBoardWorkflowSettings";
 import {
   cardFieldAbsoluteDate,
   cardFieldRelativeDate,
@@ -153,6 +160,7 @@ export function GitHubProjectBoard({
   const canCreate = useAtomValue(projectBoard.create.permissionAtom(environmentId));
   const create = useAtomCommand(projectBoard.create);
   const [creating, setCreating] = useState(false);
+  const [template, setTemplate] = useState<DispatchTemplate>("dispatch");
   const [writeGrant, setWriteGrant] = useState<ProjectBoardGrant | null>(null);
   const result = query.data;
   const [lastResult, setLastResult] = useState(result);
@@ -200,23 +208,34 @@ export function GitHubProjectBoard({
     return (
       <div className="space-y-3 rounded-lg border p-4">
         <p className="text-sm text-muted-foreground">
-          <T>No GitHub Project is linked to this repository.</T>
+          {data.pendingTemplate ? (
+            <T>Finish setting up the linked GitHub Project.</T>
+          ) : (
+            <T>No GitHub Project is linked to this repository.</T>
+          )}
         </p>
         {canCreate && data.canCreate && (
-          <Button
-            size="sm"
-            disabled={creating}
-            onClick={async () => {
-              setCreating(true);
-              // useAtomCommand settles to a Result; it never throws.
-              const response = await create({ environmentId, input: { projectId } });
-              setCreating(false);
-              if (response._tag === "Success" && response.value.status === "grant-access")
-                setWriteGrant(response.value);
-            }}
-          >
-            <T>Create board</T>
-          </Button>
+          <div className="flex flex-col items-start gap-3">
+            <WorkflowTemplatePicker
+              template={data.pendingTemplate ?? template}
+              onChange={setTemplate}
+              disabled={creating || data.pendingTemplate !== undefined}
+            />
+            <Button
+              size="sm"
+              disabled={creating}
+              onClick={async () => {
+                setCreating(true);
+                // useAtomCommand settles to a Result; it never throws.
+                const response = await create({ environmentId, input: { projectId, template } });
+                setCreating(false);
+                if (response._tag === "Success" && response.value.status === "grant-access")
+                  setWriteGrant(response.value);
+              }}
+            >
+              <T>Create board</T>
+            </Button>
+          </div>
         )}
       </div>
     );
@@ -261,7 +280,7 @@ function ProjectAccessInstructions({ grant }: { grant: ProjectBoardGrant }) {
 
 const boardCardDragType = "application/x-t3-project-board-card";
 
-type CardMove = { optionId: string; pending: boolean };
+type CardMove = { fieldId: string; optionId: string; pending: boolean };
 type MoveError = { detail: string } | ProjectBoardGrant;
 type StatusDropHandlers = Pick<ComponentProps<"section">, "onDragOver" | "onDrop">;
 
@@ -300,6 +319,10 @@ function Board({
   if (snapshot !== lastSnapshot || [...moves.values()].some(({ pending }) => !pending)) {
     const next = new Map(moves);
     for (const [itemId, move] of moves) {
+      if (move.fieldId !== status?.id) {
+        next.delete(itemId);
+        continue;
+      }
       if (move.pending) continue;
       const item = snapshot.items.find(({ id }) => id === itemId);
       const value = item?.fields.find(({ fieldId }) => fieldId === status?.id);
@@ -314,7 +337,7 @@ function Board({
           ...snapshot,
           items: snapshot.items.map((item) => {
             const optimistic = moves.get(item.id);
-            if (!optimistic) return item;
+            if (optimistic?.fieldId !== status.id) return item;
             return {
               ...item,
               fields: [
@@ -327,7 +350,7 @@ function Board({
       : snapshot;
   const [filter, setFilter] = useState("");
   const [activeView, setActiveView] = useState<string | null>(null);
-  const [sliceValue, setSliceValue] = useState<{ name: string | null } | null>(null);
+  const [sliceValue, setSliceValue] = useState<{ key: string | null } | null>(null);
   const [viewName, setViewName] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useLocalStorage(
     `dispatch.board.groups.${board.id}`,
@@ -357,19 +380,23 @@ function Board({
       !status ||
       !option ||
       moves.has(itemId) ||
-      fieldValues(item, status.id, board).includes(option.name)
+      projectStatusValue(item, status.id) === option.id
     )
       return;
     setMoveError(null);
-    setMoves((current) => new Map(current).set(itemId, { optionId, pending: true }));
+    setMoves((current) =>
+      new Map(current).set(itemId, { fieldId: status.id, optionId, pending: true }),
+    );
     const result = await move({
       environmentId,
-      input: { projectId, boardId: board.id, itemId, optionId },
+      input: { projectId, boardId: board.id, fieldId: status.id, itemId, optionId },
     });
     if (result._tag === "Success") {
       const { value } = result;
       if (value.status === "moved") {
-        setMoves((current) => new Map(current).set(itemId, { optionId, pending: false }));
+        setMoves((current) =>
+          new Map(current).set(itemId, { fieldId: status.id, optionId, pending: false }),
+        );
         return;
       }
       setMoveError(value);
@@ -388,9 +415,9 @@ function Board({
     });
   }
 
-  function statusDropHandlers(field: string | null, name: string | null): StatusDropHandlers {
+  function statusDropHandlers(field: string | null, optionId: string | null): StatusDropHandlers {
     if (field !== status?.id) return {};
-    const option = statusOptions.find((option) => option.name === name);
+    const option = statusOptions.find(({ id }) => id === optionId);
     if (!option) return {};
     return {
       onDragOver: (event) => {
@@ -437,7 +464,9 @@ function Board({
   const sorted = sortBoardItems(board, filterBoardItems(board, filter), view.sortBy);
   const slices = view.sliceBy === null ? [] : groupBoardItems(board, sorted, view.sliceBy);
   const activeSlice =
-    sliceValue === null ? undefined : slices.find(({ name }) => name === sliceValue.name);
+    sliceValue === null
+      ? undefined
+      : slices.find(({ optionId, name }) => (optionId ?? name) === sliceValue.key);
   const visibleItems = activeSlice?.items ?? sorted;
   const groups = groupBoardItems(board, visibleItems, view.columnBy, true);
   const overlays = new Map<string, EnvironmentThreadShell[]>();
@@ -462,6 +491,23 @@ function Board({
     ...board.views.map((view) => ({ ...view, local: false })),
     ...local.map((view) => ({ ...view, id: `local:${view.name}`, local: true })),
   ];
+
+  const workflow = projectWorkflow(snapshot);
+  function groupCount(fieldId: string | null, group: (typeof groups)[number]) {
+    const optionId = fieldId === workflow.fieldId ? group.optionId : null;
+    const limit = optionId ? workflow.settings?.limits[optionId] : undefined;
+    if (limit === undefined || optionId === null)
+      return view.showCount ? { count: numberFormat.format(group.items.length) } : null;
+    const count = workflow.counts[optionId] ?? 0;
+    return {
+      count: `${numberFormat.format(count)} / ${numberFormat.format(limit)}`,
+      title:
+        count > limit
+          ? gt("Over the Dispatch WIP limit for the whole column")
+          : gt("Dispatch WIP limit for the whole column"),
+      overLimit: count > limit,
+    };
+  }
 
   function summaries(items: readonly ProjectBoardItem[]) {
     return view.fieldSum.map((field) => {
@@ -497,6 +543,11 @@ function Board({
           <ExternalLinkIcon aria-hidden />
         </Button>
       </div>
+      <ProjectBoardWorkflowSettings
+        board={snapshot}
+        environmentId={environmentId}
+        projectId={projectId}
+      />
       {views.length > 0 && (
         <div className="flex flex-wrap gap-1" role="group" aria-label={gt("Project views")}>
           <Button
@@ -646,13 +697,17 @@ function Board({
             >
               <T>All items</T>
             </Button>
-            {slices.map(({ name, color }) => (
+            {slices.map(({ optionId, name, color }) => (
               <Button
-                key={JSON.stringify(name)}
+                key={JSON.stringify(optionId ?? name)}
                 size="sm"
-                variant={name === activeSlice?.name ? "outline" : "ghost-muted"}
-                aria-pressed={name === activeSlice?.name}
-                onClick={() => setSliceValue({ name })}
+                variant={
+                  (optionId ?? name) === (activeSlice?.optionId ?? activeSlice?.name)
+                    ? "outline"
+                    : "ghost-muted"
+                }
+                aria-pressed={(optionId ?? name) === (activeSlice?.optionId ?? activeSlice?.name)}
+                onClick={() => setSliceValue({ key: optionId ?? name })}
               >
                 {color && <FieldColor color={color} />}
                 <span className="truncate">{name ?? gt("No value")}</span>
@@ -673,28 +728,26 @@ function Board({
             </p>
           )}
           {groups.map((group) => {
-            const key = JSON.stringify([view.columnBy ?? "", group.name]);
+            const key = JSON.stringify([view.columnBy ?? "", group.optionId ?? group.name]);
             const lanes = groupBoardItems(
               board,
               group.items,
               view.swimlanes,
-              view.swimlanes === status?.id && statusOptions.length > 0,
+              view.swimlanes === status?.id,
             );
             const rows = lanes.map((lane) => {
               const laneKey = JSON.stringify([
                 view.columnBy,
-                group.name,
+                group.optionId ?? group.name,
                 view.swimlanes,
-                lane.name,
+                lane.optionId ?? lane.name,
               ]);
               const items = (
                 <ul key={laneKey} className="divide-y divide-border/60">
                   {lane.items.map((item) => {
                     const target = boardIssueTarget(item, environmentId, projectId);
-                    const current = status && fieldValues(item, status.id, board);
-                    const destinations = statusOptions.filter(
-                      ({ name }) => !current?.includes(name),
-                    );
+                    const current = status && projectStatusValue(item, status.id);
+                    const destinations = statusOptions.filter(({ id }) => current !== id);
                     return (
                       <ProjectItem
                         key={item.id}
@@ -742,8 +795,8 @@ function Board({
                   name={lane.name}
                   color={lane.color}
                   description={lane.description}
-                  dropHandlers={statusDropHandlers(view.swimlanes, lane.name)}
-                  count={numberFormat.format(lane.items.length)}
+                  dropHandlers={statusDropHandlers(view.swimlanes, lane.optionId)}
+                  count={groupCount(view.swimlanes, lane)}
                   open={!collapsed.includes(laneKey)}
                   onOpenChange={(open) =>
                     setCollapsed((current) =>
@@ -757,7 +810,7 @@ function Board({
               );
             });
             const name = group.name ?? gt("No value");
-            const dropHandlers = statusDropHandlers(view.columnBy, group.name);
+            const dropHandlers = statusDropHandlers(view.columnBy, group.optionId);
             if (horizontal) {
               const tooltip = [
                 name,
@@ -786,7 +839,7 @@ function Board({
                     >
                       {group.color && <StatusRing color={group.color} />}
                       <span className="min-w-0 flex-1 truncate">{name}</span>
-                      <BoardGroupCount count={numberFormat.format(group.items.length)} />
+                      <BoardGroupCount count={groupCount(view.columnBy, group)} />
                     </SharedTooltipTrigger>
                   )}
                   {rows}
@@ -803,7 +856,7 @@ function Board({
                   name={group.name}
                   color={group.color}
                   description={group.description}
-                  count={numberFormat.format(group.items.length)}
+                  count={groupCount(view.columnBy, group)}
                   open={!collapsed.includes(key)}
                   onOpenChange={(open) =>
                     setCollapsed((current) =>
@@ -843,11 +896,28 @@ function StatusRing({ color }: { color: string }) {
   );
 }
 
-function BoardGroupCount({ count }: { count: string }) {
-  return (
-    <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
-      {count}
+type GroupCount = { count: string; title?: string; overLimit?: boolean };
+
+function BoardGroupCount({ count }: { count: GroupCount | null }) {
+  if (!count) return null;
+  const badge = (
+    <span
+      aria-label={count.title ? `${count.count} · ${count.title}` : undefined}
+      className={
+        count.overLimit
+          ? "rounded-full bg-destructive/10 px-1.5 text-xs tabular-nums text-destructive"
+          : "rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground"
+      }
+    >
+      {count.count}
     </span>
+  );
+  return count.title ? (
+    <SharedTooltipTrigger label={count.title} render={badge}>
+      {count.count}
+    </SharedTooltipTrigger>
+  ) : (
+    badge
   );
 }
 
@@ -866,7 +936,7 @@ function BoardGroup({
   color: string | null;
   description: string | null;
   dropHandlers?: StatusDropHandlers;
-  count: string;
+  count: GroupCount | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   summaries: readonly { field: string; label: string }[];

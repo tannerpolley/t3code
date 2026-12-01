@@ -1,11 +1,14 @@
+import { vi } from "vite-plus/test";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import * as Queue from "effect/Queue";
 import * as Redacted from "effect/Redacted";
+import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientResponse } from "effect/http";
-import { IssueTemplateList } from "@t3tools/contracts";
+import { IssueTemplateList, type DispatchWorkflows } from "@t3tools/contracts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRest from "./GitHubRest.ts";
@@ -976,7 +979,194 @@ const movedProjectIssueReply = {
   data: { updateProjectV2ItemFieldValue: { projectV2Item: { id: "CARD_42" } } },
 };
 
+function configuredStatusReply(variables: Record<string, unknown>) {
+  const { input } = variables as {
+    input: {
+      singleSelectOptions: ReadonlyArray<{
+        id?: string;
+        name: string;
+        color: string;
+        description: string;
+      }>;
+    };
+  };
+  const field = {
+    ...dispatchStatus.field,
+    options: input.singleSelectOptions.map((option) => ({
+      ...option,
+      id: option.id ?? option.name.toLowerCase().replaceAll(" ", "-"),
+    })),
+  };
+  return { field, reply: { data: { updateProjectV2Field: { projectV2Field: field } } } };
+}
+
 describe("Dispatch Projects", () => {
+  it.effect("files and moves cards by custom IDs, rejecting stale and unmapped role writes", () =>
+    Effect.gen(function* () {
+      const id = "custom-field";
+      const names = ["New", "Confirmed", "Working", "Checked", "Verified"];
+      const options = names.map((name, index) => ({
+        id: `opt-${index}`,
+        name,
+        color: "GREEN",
+        description: "",
+      }));
+      let currentOptions = options;
+      const { tracker, requests } = dispatchFixture((operation) => {
+        switch (operation) {
+          case "IssueNodeId":
+            return verifiedIssueReply;
+          case "DispatchProjectTarget":
+            return apiTarget([
+              {
+                ...dispatchStatus,
+                fields: {
+                  nodes: [
+                    {
+                      __typename: "ProjectV2SingleSelectField",
+                      id,
+                      name: "Stage",
+                      dataType: "SINGLE_SELECT",
+                      options: currentOptions,
+                    },
+                  ],
+                },
+              },
+            ]);
+          case "DispatchIssueOptions":
+            return { data: { repository: { id: "R_1" } } };
+          case "DispatchCreateIssue":
+            return {
+              data: {
+                createIssue: {
+                  issue: { id: "I_43", number: 43, url: "https://github.com/acme/web/issues/43" },
+                },
+              },
+            };
+          case "DispatchAddIssue":
+            return addProjectIssueReply;
+          case "DispatchMoveIssue":
+            return movedProjectIssueReply;
+          default:
+            throw new Error(`Unexpected request: ${operation}`);
+        }
+      });
+      const api = yield* tracker;
+      const dispatchWorkflows = {
+        "github.com/PV_1": {
+          fieldId: id,
+          roles: {
+            intake: "opt-0",
+            ready: "opt-1",
+            active: "opt-2",
+            review: "opt-3",
+            done: "opt-4",
+          },
+          limits: {},
+        },
+      };
+      const created = yield* api.create({
+        ...dispatchTarget,
+        useProject: true,
+        dispatchWorkflows,
+        title: "New issue",
+        body: "",
+        labels: [],
+        assignees: [],
+      });
+      expect(created).not.toHaveProperty("projectWarning");
+      expect(requests.find(([method]) => method === "DispatchCreateIssue")?.[1]).toMatchObject({
+        input: { projectV2Ids: ["PV_1"] },
+      });
+      for (const [role, optionId] of [
+        ["active", "opt-2"],
+        ["review", "opt-3"],
+        ["done", "opt-4"],
+      ] as const) {
+        yield* api.projectBoard.setRole({
+          ...dispatchTarget,
+          dispatchWorkflows,
+          move: { boardId: "PV_1", fieldId: id, role, optionId },
+        });
+      }
+      const unmapped = yield* Effect.result(
+        api.projectBoard.setRole({
+          ...dispatchTarget,
+          dispatchWorkflows: {
+            "github.com/PV_1": { ...dispatchWorkflows["github.com/PV_1"], roles: { review: null } },
+          },
+          move: { boardId: "PV_1", fieldId: id, role: "review", optionId: "opt-3" },
+        }),
+      );
+      expect(unmapped._tag).toBe("Failure");
+      currentOptions = options.filter(({ id }) => id !== "opt-3");
+      const stale = yield* Effect.result(
+        api.projectBoard.setRole({
+          ...dispatchTarget,
+          dispatchWorkflows,
+          move: { boardId: "PV_1", fieldId: id, role: "review", optionId: "opt-3" },
+        }),
+      );
+      expect(stale._tag).toBe("Failure");
+      expect(
+        requests
+          .filter(([method]) => method === "DispatchMoveIssue")
+          .map(([, variables]) => variables),
+      ).toEqual(
+        ["opt-0", "opt-2", "opt-3", "opt-4"].map((optionId) => ({
+          input: {
+            fieldId: id,
+            projectId: "PV_1",
+            itemId: "CARD_42",
+            value: { singleSelectOptionId: optionId },
+          },
+        })),
+      );
+    }),
+  );
+
+  it.effect(
+    "adds missing statuses ahead of Backlog without replacing linked-board option IDs",
+    () =>
+      Effect.gen(function* () {
+        const custom = {
+          id: "extra",
+          name: "Blocked",
+          color: "RED",
+          description: "Awaiting a decision",
+        };
+        const field = {
+          ...dispatchStatus.field,
+          options: [...dispatchStatus.field.options, custom],
+        };
+        const { tracker, requests } = dispatchFixture((operation, variables) => {
+          if (operation === "DispatchProjectTarget")
+            return apiTarget([{ ...dispatchStatus, field }]);
+          if (operation === "DispatchConfigureStatus")
+            return configuredStatusReply(variables).reply;
+          throw new Error(`Unexpected request: ${operation}`);
+        });
+        const api = yield* tracker;
+        expect(yield* api.projectBoard.addStatuses("acme/web", "PV_1")).toEqual({
+          status: "created",
+        });
+        expect(requests[1]).toMatchObject([
+          "DispatchConfigureStatus",
+          {
+            input: {
+              singleSelectOptions: [
+                { name: "Triage" },
+                ...field.options,
+                { name: "Ready" },
+                { name: "In review" },
+                { name: "Done" },
+              ],
+            },
+          },
+        ]);
+      }),
+  );
+
   it.effect("closes and reopens an issue on a linked Project", () =>
     Effect.gen(function* () {
       const { tracker, requests } = dispatchFixture((operation) => {
@@ -1004,7 +1194,7 @@ describe("Dispatch Projects", () => {
               ...dispatchStatus,
               field: {
                 ...dispatchStatus.field,
-                options: [{ id: "todo", name: "Todo", color: "GRAY" }],
+                options: [{ id: "todo", name: "Todo", color: "GRAY", description: "" }],
               },
             },
           ]);
@@ -1031,7 +1221,7 @@ describe("Dispatch Projects", () => {
         }),
       ).toMatchObject({
         key: "43",
-        projectWarning: expect.stringContaining("Backlog"),
+        projectWarning: expect.stringContaining("intake status"),
       });
     }),
   );
@@ -1229,6 +1419,7 @@ describe("Dispatch Projects", () => {
           board: {
             cost: 4,
             viewer: "octocat",
+            workflow: { counts: { backlog: 3 } },
             fields: [
               {
                 id: "FIELD_1",
@@ -1269,7 +1460,7 @@ describe("Dispatch Projects", () => {
             ],
           },
         });
-        expect(yield* api.projectBoard.get("acme/web")).toBe(first);
+        expect(yield* api.projectBoard.get("acme/web")).toEqual(first);
         expect(requests).toEqual([
           ["DispatchBoard", { owner: "acme", name: "web", cursor: null, metadata: true }],
           ["DispatchBoard", { owner: "acme", name: "web", cursor: "next", metadata: false }],
@@ -1314,6 +1505,7 @@ describe("Dispatch Projects", () => {
         const before = requests.length;
         expect(yield* api.projectBoard.move("acme/web", move)).toEqual({ status: "moved" });
         expect(requests.slice(before)).toEqual([
+          ["DispatchProjectTarget", { owner: "acme", name: "web" }],
           [
             "DispatchMoveIssue",
             {
@@ -1329,6 +1521,32 @@ describe("Dispatch Projects", () => {
         expect(yield* api.projectBoard.get("acme/web")).toMatchObject({
           board: { items: [{ fields: [{ values: ["backlog"] }] }, { id: "CARD_43" }] },
         });
+        const settings = yield* Queue.unbounded<DispatchWorkflows>();
+        const workflow = {
+          fieldId: "FIELD_1",
+          roles: { active: "progress" },
+          limits: { progress: 1 },
+        };
+        const changed = { "github.com/PV_1": workflow };
+        const beforeSettingsChange = requests.length;
+        const snapshots = yield* api.projectBoard
+          .subscribe("acme/web", Stream.concat(Stream.make(changed), Stream.fromQueue(settings)))
+          .pipe(
+            Stream.tap((snapshot) =>
+              snapshot.status === "ready" &&
+              snapshot.board.workflow?.settings?.limits.progress === 1
+                ? Queue.offer(settings, { "github.com/PV_1": { ...workflow, limits: {} } })
+                : Effect.void,
+            ),
+            Stream.take(2),
+            Stream.runCollect,
+          );
+        expect(
+          snapshots.map(
+            (snapshot) => snapshot.status === "ready" && snapshot.board.workflow?.settings?.limits,
+          ),
+        ).toEqual([{ progress: 1 }, {}]);
+        expect(requests).toHaveLength(beforeSettingsChange);
       }),
   );
 
@@ -1462,9 +1680,9 @@ describe("Dispatch Projects", () => {
 
   it.effect("resumes setup on the linked Project without changing cards that have a Status", () =>
     Effect.gen(function* () {
-      const pending = { ...dispatchStatus, title: "T3 Code setup: acme/web" };
+      const pending = { ...dispatchStatus, title: "T3 Code setup: acme/web (simple)" };
       const issueUrl = "https://github.com/acme/web/issues/42";
-      const { tracker, requests } = dispatchFixture((operation) => {
+      const { tracker, requests } = dispatchFixture((operation, variables) => {
         switch (operation) {
           case "DispatchProjectTarget":
             return apiTarget([pending]);
@@ -1529,7 +1747,7 @@ describe("Dispatch Projects", () => {
               },
             };
           case "DispatchConfigureStatus":
-            return { data: { updateProjectV2Field: { projectV2Field: pending.field } } };
+            return configuredStatusReply(variables).reply;
           case "DispatchProjectOpenIssues":
             return {
               data: {
@@ -1558,8 +1776,17 @@ describe("Dispatch Projects", () => {
       expect(yield* api.projectBoard.get("acme/web")).toEqual({
         status: "missing",
         canCreate: true,
+        pendingTemplate: "simple",
       });
-      expect(yield* api.projectBoard.create("acme/web")).toEqual({ status: "created" });
+      const saved = vi.fn(() => Effect.void);
+      expect(yield* api.projectBoard.create("acme/web", "bugs", saved)).toEqual({
+        status: "created",
+      });
+      expect(saved).toHaveBeenCalledWith("PV_1", {
+        fieldId: "FIELD_1",
+        roles: { intake: "todo", ready: "todo", active: "progress", review: null, done: "done" },
+        limits: {},
+      });
       expect(requests.filter(([operation]) => operation === "DispatchAddIssue")).toEqual([
         ["DispatchAddIssue", { input: { projectId: "PV_1", contentId: "I_44" } }],
       ]);
@@ -1571,7 +1798,7 @@ describe("Dispatch Projects", () => {
               projectId: "PV_1",
               fieldId: "FIELD_1",
               itemId: "CARD_44",
-              value: { singleSelectOptionId: "backlog" },
+              value: { singleSelectOptionId: "todo" },
             },
           },
         ],
@@ -1581,14 +1808,15 @@ describe("Dispatch Projects", () => {
   );
 
   it.effect(
-    "configures and seeds a new linked Project, then files a typed sub-issue at Backlog",
+    "configures and seeds a new Dispatch Project, then files a typed sub-issue in Triage",
     () =>
       Effect.gen(function* () {
         let created = false;
-        const { tracker, requests } = dispatchFixture((operation) => {
+        let configured: unknown = dispatchStatus;
+        const { tracker, requests } = dispatchFixture((operation, variables) => {
           switch (operation) {
             case "DispatchProjectTarget":
-              return apiTarget(created ? [dispatchStatus] : []);
+              return apiTarget(created ? [configured] : []);
             case "DispatchCreateProject":
               created = true;
               return {
@@ -1598,8 +1826,11 @@ describe("Dispatch Projects", () => {
                   },
                 },
               };
-            case "DispatchConfigureStatus":
-              return { data: { updateProjectV2Field: { projectV2Field: dispatchStatus.field } } };
+            case "DispatchConfigureStatus": {
+              const { field, reply } = configuredStatusReply(variables);
+              configured = { ...dispatchStatus, field };
+              return reply;
+            }
             case "DispatchProjectOpenIssues":
               return {
                 data: {
@@ -1649,9 +1880,15 @@ describe("Dispatch Projects", () => {
         expect(requests[2]?.[1]).toMatchObject({
           input: {
             singleSelectOptions: [
-              { name: "Backlog", color: "GREEN" },
+              { name: "Triage", color: "GRAY" },
+              { id: "backlog", name: "Backlog", color: "GREEN", description: "Waiting to start" },
               { name: "Ready", color: "BLUE" },
-              { name: "In progress", color: "YELLOW" },
+              {
+                id: "progress",
+                name: "In progress",
+                color: "YELLOW",
+                description: "Work has started",
+              },
               { name: "In review", color: "PURPLE" },
               { name: "Done", color: "ORANGE" },
             ],
@@ -1660,6 +1897,10 @@ describe("Dispatch Projects", () => {
         expect(requests[4]).toEqual([
           "DispatchAddIssue",
           { input: { projectId: "PV_1", contentId: "I_42" } },
+        ]);
+        expect(requests[5]).toMatchObject([
+          "DispatchMoveIssue",
+          { input: { value: { singleSelectOptionId: "backlog" } } },
         ]);
 
         const issue = yield* api.create({
@@ -1689,7 +1930,7 @@ describe("Dispatch Projects", () => {
           },
         });
         expect(requests.at(-1)?.[1]).toMatchObject({
-          input: { value: { singleSelectOptionId: "backlog" } },
+          input: { value: { singleSelectOptionId: "triage" } },
         });
       }),
   );

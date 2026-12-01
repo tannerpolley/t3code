@@ -174,6 +174,19 @@ export const ReadIssueResult = Schema.Struct({
   writable: Schema.Boolean,
   capabilities: IssueCapabilities,
   states: Schema.Array(IssueState),
+  projectStatus: Schema.optionalKey(
+    Schema.Struct({
+      current: Schema.NullOr(Schema.String),
+      options: Schema.Array(Schema.String),
+      activeCapacity: Schema.optionalKey(
+        Schema.Struct({
+          name: Schema.String,
+          count: Schema.Number,
+          limit: Schema.Number,
+        }),
+      ),
+    }),
+  ),
   author: Schema.NullOr(Schema.String),
   assignees: Schema.Array(Schema.String),
   labels: Schema.Array(Schema.String),
@@ -271,7 +284,7 @@ const ListIssuesTool = Tool.make("list_issues", {
 
 const ReadIssueTool = Tool.make("read_issue", {
   description:
-    "Read an issue: body, state, labels, assignees, recent comments and linked pull requests. Pass its url, or its key.",
+    "Read an issue: body, state, labels, assignees, recent comments and linked pull requests. Lists linked GitHub Project status options, current status, and active WIP capacity when available. Pass its url, or its key.",
   parameters: IssueTargetInput,
   success: ReadIssueResult,
   failure: IssueToolError,
@@ -285,7 +298,7 @@ const ReadIssueTool = Tool.make("read_issue", {
 
 const CreateIssueTool = Tool.make("create_issue", {
   description:
-    "File an issue in a project's tracker. For GitHub, use an issue type, existing labels, and the current open milestone. A linked Project receives the issue at Backlog.",
+    "File an issue in a project's tracker. For GitHub, use an issue type, existing labels, and the current open milestone. A linked Project receives the issue at its mapped intake status when configured.",
   parameters: Schema.Struct({
     projectId: Schema.optional(
       ProjectId.annotate({ description: "Defaults to this thread's project." }),
@@ -344,7 +357,7 @@ const CommentOnIssueTool = Tool.make("comment_on_issue", {
 
 const SetIssueStateTool = Tool.make("set_issue_state", {
   description:
-    "Move an issue on its linked GitHub Project. Use Ready, In progress, or In review. Without a Project, read_issue lists the tracker states.",
+    "Move an issue to a named status. Use read_issue to see the linked GitHub Project options or, without a Project, the tracker states.",
   parameters: Schema.Struct({
     ...IssueTargetInput.fields,
     state: TrimmedNonEmptyString.annotate({

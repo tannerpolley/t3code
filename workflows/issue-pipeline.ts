@@ -4,14 +4,18 @@ import * as NodeUtil from "node:util";
 
 import {
   admissionKey,
+  boardAdmission,
   claimDecision,
   eligible,
   githubRepository,
+  ISSUE_PIPELINE_POLL,
   issueNumber,
   projectStatus,
   submitReviewed,
   verifyReviewedMerge,
 } from "./dispatch/lib/issue-pipeline.ts";
+
+import { dispatchRoleMove } from "../packages/contracts/src/dispatch/projectWorkflow.ts";
 
 declare const T3: typeof import("../apps/server/src/workflows/api.ts");
 declare const Effect: typeof T3.Effect;
@@ -91,9 +95,25 @@ query($owner: String!, $name: String!, $endCursor: String) {
 
 const linkedBoard = Effect.fn(function* (project: string) {
   const result = yield* issues.projectBoard(project);
-  if (result.status === "ready") return result.board;
-  if (result.status === "missing" || result.status === "grant-access") return null;
-  return yield* Effect.fail(new Error(result.detail));
+  if (result.status === "ready") {
+    if (result.board.partial)
+      return yield* Effect.fail(new Error("GitHub returned an incomplete Project board."));
+    return result.board;
+  }
+  if (result.status === "missing") {
+    if (result.pendingTemplate)
+      return yield* Effect.fail(
+        new Error("Finish setting up the GitHub Project before running the issue pipeline."),
+      );
+    return null;
+  }
+  return yield* Effect.fail(
+    new Error(
+      result.status === "grant-access"
+        ? "Grant GitHub Projects access before running the issue pipeline."
+        : result.detail,
+    ),
+  );
 });
 
 const reviewedPullRequestQuery = `
@@ -169,27 +189,34 @@ const worker = workflow(
           const current = yield* issues.read(issue);
           if (!current.writable || current.state.category !== "open") return null;
           const board = yield* linkedBoard(project);
-          const status = board
-            ? (projectStatus(
-                board,
-                board.items.find((item) => item.url.toLowerCase() === url.toLowerCase()),
-              ) ?? "")
-            : current.state.name;
+          const stages = board ? boardAdmission(board) : undefined;
+          if (stages === null) return null;
+          const status =
+            board && stages
+              ? projectStatus(
+                  stages,
+                  board.items.find((item) => item.url.toLowerCase() === url.toLowerCase()),
+                )
+              : current.state.name;
           const previous = Option.getOrUndefined(yield* claim.get);
-          switch (claimDecision(status, current.labels, run.id, previous, board !== null)) {
+          switch (claimDecision(status, current.labels, run.id, previous, stages)) {
             case "skip":
               return null;
             case "resume":
               return current;
             case "uncertain":
               return yield* Effect.fail(
-                new Error("The previous In progress write could not be confirmed"),
+                new Error("The previous issue claim could not be confirmed"),
               );
-            case "claim":
+            case "claim": {
+              const move = board && dispatchRoleMove(board, "active");
+              if (board && !move) return null;
               yield* claim.set({ runId: run.id, applied: false });
-              yield* issues.setState(issue, "In progress");
+              if (move) yield* issues.setProjectRole(issue, move);
+              else yield* issues.setState(issue, "In progress", { projectStatus: false });
               yield* claim.set({ runId: run.id, applied: true });
               return current;
+            }
           }
         }),
       ),
@@ -355,7 +382,9 @@ ${patch}`,
       "move-issue-to-review",
       { returns: Schema.Void },
       Effect.gen(function* () {
-        if (yield* linkedBoard(project)) yield* issues.setState(issue, "In review");
+        const board = yield* linkedBoard(project);
+        const move = board && dispatchRoleMove(board, "review");
+        if (move) yield* issues.setProjectRole(issue, move);
       }),
     );
 
@@ -451,7 +480,8 @@ ${patch}`,
       "done",
       { returns: Schema.Void },
       Effect.gen(function* () {
-        if (!(yield* linkedBoard(project))) yield* issues.setState(issue, "Done");
+        if (!(yield* linkedBoard(project)))
+          yield* issues.setState(issue, "Done", { projectStatus: false });
       }),
     );
     return { pr, head };
@@ -459,7 +489,7 @@ ${patch}`,
 );
 
 workflow(
-  "issue-pipeline-poll",
+  ISSUE_PIPELINE_POLL,
   {
     version: 1,
     payload: Tick,
@@ -476,15 +506,18 @@ workflow(
         Effect.gen(function* () {
           if (yield* issues.hasCoordinator(project)) return [];
           const board = yield* linkedBoard(project);
+          const stages = board && boardAdmission(board);
           const urls = board
-            ? board.items
-                .filter(
-                  (item) =>
-                    item.kind === "issue" &&
-                    item.state === "open" &&
-                    eligible(projectStatus(board, item), item.labels, true),
-                )
-                .map((item) => item.url)
+            ? stages
+              ? board.items
+                  .filter(
+                    (item) =>
+                      item.kind === "issue" &&
+                      item.state === "open" &&
+                      eligible(projectStatus(stages, item), item.labels, stages),
+                  )
+                  .map((item) => item.url)
+              : []
             : yield* Effect.tryPromise(async (signal) => {
                 const { git, gh } = commands(project, signal);
                 const [owner, name] = (await repositoryOf(git)).split("/");

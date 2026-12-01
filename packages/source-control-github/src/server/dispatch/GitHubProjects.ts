@@ -1,7 +1,16 @@
 import {
   IssueTrackerKind,
-  PROJECT_STATUS,
-  projectBoardStatusField,
+  addMissingDispatchStatuses,
+  countProjectStatus,
+  dispatchWorkflowKey,
+  resolveDispatchWorkflow,
+  templateStatusOptions,
+  templateWorkflow,
+  uniqueStatusOption,
+  type DispatchRoleMove,
+  type DispatchTemplate,
+  type DispatchWorkflowSettings,
+  type DispatchWorkflows,
   type ProjectBoard,
   type ProjectBoardItem,
   type ProjectBoardMoveInput,
@@ -22,19 +31,13 @@ import {
   type DispatchFieldId,
   type DispatchPullRequest,
   type DispatchStatus,
+  type DispatchProjectTargetRepositoryProjectsV2NodesProjectV2,
   type NodesProjectV2Item,
   type ProjectV2View,
 } from "./projects.graphql.ts";
 
 const host = "github.com";
 const decodeNodeId = Schema.decodeUnknownEffect(Schema.Struct({ node_id: Schema.String }));
-const statusColors = {
-  Backlog: "GREEN",
-  Ready: "BLUE",
-  "In progress": "YELLOW",
-  "In review": "PURPLE",
-  Done: "ORANGE",
-} as const;
 const isResponseError = Schema.is(Policy.GitHubApiResponseError);
 const grantsRequired = (error: unknown) =>
   isResponseError(error) &&
@@ -44,11 +47,36 @@ const grantsRequired = (error: unknown) =>
     ) === true);
 
 // Creation writes this marker and links the repository in the same mutation.
-const setupTitle = (scope: string) => `T3 Code setup: ${scope.toLowerCase()}`;
+const setupTitle = (scope: string, template: DispatchTemplate = "dispatch") =>
+  `T3 Code setup: ${scope.toLowerCase()}${template === "dispatch" ? "" : ` (${template})`}`;
+const pendingTemplate = (scope: string, title: string) =>
+  (["dispatch", "simple", "linear", "bugs"] as const).find(
+    (template) => title === setupTitle(scope, template),
+  );
+
 const statusField = (project: DispatchStatus) =>
   project.field && "options" in project.field ? project.field : undefined;
-const statusOption = (field: ReturnType<typeof statusField>, state: string) =>
-  field?.options.find((option) => option.name.toLowerCase() === state.toLowerCase());
+
+function targetFields(
+  project: DispatchProjectTargetRepositoryProjectsV2NodesProjectV2,
+): ProjectBoard["fields"] {
+  const builtIn = statusField(project);
+  return project.fields
+    ? present(project.fields.nodes).flatMap(toField)
+    : builtIn
+      ? [{ ...builtIn, name: "Status", type: "SINGLE_SELECT" }]
+      : [];
+}
+
+function workflowFor(
+  project: DispatchProjectTargetRepositoryProjectsV2NodesProjectV2,
+  workflows: DispatchWorkflows,
+) {
+  return resolveDispatchWorkflow(
+    { fields: targetFields(project) },
+    workflows[dispatchWorkflowKey(host, project.id)],
+  );
+}
 
 const present = <A>(items: ReadonlyArray<A | null> | null | undefined): A[] =>
   (items ?? []).filter((item): item is A => item !== null);
@@ -128,7 +156,6 @@ function toItem(item: NodesProjectV2Item, scope: string, projectUrl: string): Pr
   });
   const draft = content.__typename === "DraftIssue";
   const issue = content.__typename === "Issue";
-  if (!draft && content.repository.nameWithOwner.toLowerCase() !== scope.toLowerCase()) return [];
   const linked = issue
     ? present(content.closedByPullRequestsReferences?.nodes).map(pullRequest)
     : [];
@@ -216,6 +243,19 @@ export const make = Effect.gen(function* () {
           : "The GitHub Projects request failed.",
       cause,
     );
+  const withGrant = <A>(effect: Effect.Effect<A, IssueTrackerError>, operation: string) =>
+    effect.pipe(
+      Effect.catchIf(
+        (error) => grantsRequired(error.cause),
+        () =>
+          policy.credential(host).pipe(
+            Effect.map(
+              ({ source }) => ({ status: "grant-access", credential: source ?? null }) as const,
+            ),
+            Effect.mapError(mutationError(operation)),
+          ),
+      ),
+    );
   const repo = (scope: string) => {
     const [owner = "", name = ""] = scope.split("/");
     return { owner, name };
@@ -226,6 +266,7 @@ export const make = Effect.gen(function* () {
     let board: ProjectBoard | undefined;
     const items: ProjectBoardItem[] = [];
     let cost = 0;
+    let partial = false;
     do {
       const response: import("./projects.graphql.ts").DispatchBoard.Result = yield* client
         .DispatchBoard({ ...repo(scope), cursor, metadata: board === undefined })
@@ -233,12 +274,18 @@ export const make = Effect.gen(function* () {
       const repository = response.repository;
       if (repository === null)
         return yield* boardError("projectBoard", "GitHub could not find this repository.");
+      if (repository.projectsV2.nodes === null)
+        return yield* boardError("projectBoard", "GitHub did not return the linked Projects.");
       const project = present(repository.projectsV2.nodes)[0];
-      if (
-        (!project || (!includePending && project.title === setupTitle(scope))) &&
-        board === undefined
-      )
-        return { status: "missing", canCreate: writable(repository.viewerPermission) } as const;
+      if (!project && repository.projectsV2.nodes.length > 0)
+        return yield* boardError("projectBoard", "GitHub did not return the linked Project data.");
+      const pending = project && pendingTemplate(scope, project.title);
+      if ((!project || (!includePending && pending)) && board === undefined)
+        return {
+          status: "missing",
+          canCreate: writable(repository.viewerPermission),
+          ...(pending ? { pendingTemplate: pending } : {}),
+        } as const;
       if (!project || (board !== undefined && project.id !== board.id))
         return yield* boardError("projectBoard", "The linked Project changed during refresh.");
       cost += response.rateLimit?.cost ?? 0;
@@ -258,9 +305,18 @@ export const make = Effect.gen(function* () {
           types: present(repository.issueTypes?.nodes).map(({ name }) => name),
         };
       }
-      items.push(
-        ...present(project.items.nodes).flatMap((item) => toItem(item, scope, project.url)),
-      );
+      const nodes = project.items.nodes;
+      partial ||= nodes === null;
+      for (const item of nodes ?? []) {
+        if (
+          !item ||
+          item.content === null ||
+          !("title" in item.content) ||
+          item.fieldValues.nodes === null
+        )
+          partial = true;
+        if (item) items.push(...toItem(item, scope, project.url));
+      }
       const { hasNextPage, endCursor } = project.items.pageInfo;
       if (hasNextPage && (!endCursor || endCursor === cursor))
         return yield* boardError("projectBoard", "GitHub did not return the next page cursor.");
@@ -268,7 +324,7 @@ export const make = Effect.gen(function* () {
     } while (cursor !== null);
     if (board === undefined)
       return yield* boardError("projectBoard", "GitHub returned an empty board response.");
-    return { status: "ready", board: { ...board, cost } } as const;
+    return { status: "ready", board: { ...board, cost, ...(partial ? { partial } : {}) } } as const;
   });
 
   const cache = yield* Cache.makeWith((key: string) => read(key.slice(0, key.indexOf("\0"))), {
@@ -276,7 +332,7 @@ export const make = Effect.gen(function* () {
     timeToLive: (exit) => (Exit.isSuccess(exit) ? "59 seconds" : "0 seconds"),
   });
 
-  const get = Effect.fn("GitHubProjects.get")(
+  const getRaw = Effect.fn("GitHubProjects.get")(
     function* (scope: string) {
       const credential = yield* policy.credential(host);
       const grant = { status: "grant-access", credential: credential.source ?? null } as const;
@@ -300,22 +356,75 @@ export const make = Effect.gen(function* () {
       ),
   );
 
-  const invalidate = Effect.fn("GitHubProjects.invalidate")(function* (scope: string) {
+  const invalidate = Effect.fn("GitHubProjects.invalidate")(function* (
+    scope: string,
+    boardId?: string,
+  ) {
     const canonical = scope.toLowerCase();
-    const keys = [...(yield* Cache.keys(cache))].filter((key) => key.startsWith(`${canonical}\0`));
+    const scopeOf = (key: string) => key.slice(0, key.indexOf("\0"));
+    const entries = [...(yield* Cache.entries(cache))];
+    const linkedIds = new Set(
+      entries.flatMap(([key, result]) =>
+        scopeOf(key) === canonical && result.status === "ready" ? [result.board.id] : [],
+      ),
+    );
+    if (boardId) linkedIds.add(boardId);
+    const related = new Set([
+      canonical,
+      ...entries.flatMap(([key, result]) =>
+        result.status === "ready" && linkedIds.has(result.board.id) ? [scopeOf(key)] : [],
+      ),
+    ]);
+    const keys = [...(yield* Cache.keys(cache))].filter((key) => related.has(scopeOf(key)));
     yield* Effect.forEach(keys, (key) => Cache.invalidate(cache, key), { discard: true });
-    yield* PubSub.publish(changes, canonical);
+    yield* PubSub.publishAll(changes, related);
   });
 
-  const optionalTarget = Effect.fn("GitHubProjects.optionalTarget")(function* (scope: string) {
-    const result = yield* client.DispatchProjectTarget(repo(scope)).pipe(
-      call("projectTarget"),
-      Effect.catchIf(grantsRequired, () => Effect.succeed(null)),
-      Effect.mapError(mutationError("projectTarget")),
-    );
+  const target = Effect.fn("GitHubProjects.target")(function* (
+    scope: string,
+    { strict = false, fields = false } = {},
+  ) {
+    const result = yield* client
+      .DispatchProjectTarget({
+        ...repo(scope),
+        ...(fields ? { workflow: true } : {}),
+      })
+      .pipe(
+        call("projectTarget"),
+        Effect.catchIf(
+          (error) => !strict && grantsRequired(error),
+          () => Effect.succeed(null),
+        ),
+        Effect.mapError(mutationError("projectTarget")),
+      );
+    if (strict && (!result?.repository || result.repository.projectsV2.nodes === null))
+      return yield* boardError(
+        "projectTarget",
+        "GitHub could not read the linked Projects for this repository.",
+      );
     const project = present(result?.repository?.projectsV2.nodes)[0];
-    return project?.title === setupTitle(scope) ? undefined : project;
+    return project && pendingTemplate(scope, project.title) === undefined ? project : undefined;
   });
+
+  const projectResult = (
+    scope: string,
+    result: ProjectBoardResult,
+    workflows: DispatchWorkflows,
+  ) => {
+    if (result.status !== "ready") return result;
+    const { board } = result;
+    const workflow = resolveDispatchWorkflow(board, workflows[dispatchWorkflowKey(host, board.id)]);
+    return {
+      status: "ready",
+      board: {
+        ...board,
+        items: board.items.filter(
+          ({ repository }) => repository.toLowerCase() === scope.toLowerCase(),
+        ),
+        workflow: { ...workflow, counts: countProjectStatus(board.items, workflow.fieldId) },
+      },
+    } as const;
+  };
 
   const add = Effect.fn("GitHubProjects.add")(function* (projectId: string, contentId: string) {
     const added = yield* client
@@ -328,20 +437,40 @@ export const make = Effect.gen(function* () {
   });
 
   const put = Effect.fn("GitHubProjects.put")(function* (
-    project: DispatchStatus,
-    id: string,
-    state: string,
+    projectId: string,
+    issueId: string,
+    fieldId: string,
+    optionId: string,
     existingItemId?: string,
   ) {
-    const field = statusField(project);
-    const option = statusOption(field, state);
-    if (!field || !option)
+    const itemId = existingItemId ?? (yield* add(projectId, issueId));
+    yield* writeStatus(projectId, itemId, fieldId, optionId);
+  });
+
+  const setRole = Effect.fn("GitHubProjects.setRole")(function* (
+    scope: string,
+    issueId: string,
+    expected: DispatchRoleMove,
+    workflows: DispatchWorkflows,
+  ) {
+    const project = yield* target(scope, {
+      strict: true,
+      fields: Object.keys(workflows).length > 0,
+    });
+    const workflow = project && workflowFor(project, workflows);
+    if (
+      !project ||
+      project.id !== expected.boardId ||
+      workflow?.fieldId !== expected.fieldId ||
+      workflow.roles[expected.role].optionId !== expected.optionId
+    )
       return yield* boardError(
-        "setState",
-        `The linked GitHub Project has no Status option named "${state}".`,
+        "setProjectStatus",
+        "The Dispatch workflow changed. Read the board and try again.",
       );
-    const itemId = existingItemId ?? (yield* add(project.id, id));
-    yield* writeStatus(project.id, itemId, field.id, option.id);
+    yield* put(project.id, issueId, expected.fieldId, expected.optionId).pipe(
+      Effect.ensuring(invalidate(scope, project.id)),
+    );
   });
 
   const writeStatus = Effect.fn("GitHubProjects.writeStatus")(function* (
@@ -364,77 +493,114 @@ export const make = Effect.gen(function* () {
       return yield* boardError("setProjectStatus", "GitHub did not confirm the Status change.");
   });
 
-  const move = Effect.fn("GitHubProjects.move")(function* (
-    scope: string,
-    { boardId, itemId, optionId }: Omit<ProjectBoardMoveInput, "projectId">,
-  ) {
-    const result = yield* get(scope);
-    if (result.status === "grant-access") return result;
-    if (result.status !== "ready")
-      return yield* boardError(
-        "setProjectStatus",
-        result.status === "missing"
-          ? "No GitHub Project is linked to this repository."
-          : result.detail,
-      );
-    const { board } = result;
-    const field = projectBoardStatusField(board);
-    if (board.id !== boardId || !board.items.some(({ id }) => id === itemId))
-      return yield* boardError(
-        "setProjectStatus",
-        "This card is no longer on the linked GitHub Project.",
-      );
-    if (!field?.options.some(({ id }) => id === optionId))
-      return yield* boardError(
-        "setProjectStatus",
-        "This Status option is no longer on the linked GitHub Project.",
-      );
-    return yield* writeStatus(board.id, itemId, field.id, optionId).pipe(
-      Effect.as({ status: "moved" } as const),
-      Effect.ensuring(invalidate(scope)),
-      Effect.catchIf(
-        (error) => grantsRequired(error.cause),
-        () =>
-          policy.credential(host).pipe(
-            Effect.map(
-              ({ source }) => ({ status: "grant-access", credential: source ?? null }) as const,
-            ),
-            Effect.mapError(mutationError("setProjectStatus")),
-          ),
-      ),
-    );
-  });
+  const move = Effect.fn("GitHubProjects.move")(
+    function* (
+      scope: string,
+      { boardId, fieldId, itemId, optionId }: Omit<ProjectBoardMoveInput, "projectId">,
+      workflows: DispatchWorkflows = {},
+    ) {
+      const result = yield* getRaw(scope);
 
-  const configure = Effect.fn("GitHubProjects.configure")(function* (project: DispatchStatus) {
-    const field = statusField(project);
-    if (!field)
-      return yield* boardError("configureProject", "GitHub did not create a Status field.");
-    if (PROJECT_STATUS.every((name) => statusOption(field, name))) return field;
+      if (result.status === "grant-access") return result;
+      if (result.status !== "ready")
+        return yield* boardError(
+          "setProjectStatus",
+          result.status === "missing"
+            ? "No GitHub Project is linked to this repository."
+            : result.detail,
+        );
+      const { board } = result;
+      if (
+        board.id !== boardId ||
+        !board.items.some(
+          ({ id, repository }) => id === itemId && repository.toLowerCase() === scope.toLowerCase(),
+        )
+      )
+        return yield* boardError(
+          "setProjectStatus",
+          "This card is no longer on the linked GitHub Project.",
+        );
+      const project = yield* target(scope, {
+        strict: true,
+        fields: Object.keys(workflows).length > 0,
+      });
+      const liveFieldId = project && workflowFor(project, workflows).fieldId;
+      const options =
+        project && targetFields(project).find(({ id }) => id === liveFieldId)?.options;
+      if (
+        project?.id !== boardId ||
+        !liveFieldId ||
+        (fieldId !== undefined && fieldId !== liveFieldId) ||
+        !options?.some(({ id }) => id === optionId)
+      )
+        return yield* boardError(
+          "setProjectStatus",
+          "This Status option is no longer on the linked GitHub Project.",
+        );
+      return yield* writeStatus(board.id, itemId, liveFieldId, optionId).pipe(
+        Effect.as({ status: "moved" } as const),
+        Effect.ensuring(invalidate(scope, board.id)),
+      );
+    },
+    (effect) => withGrant(effect, "setProjectStatus"),
+  );
+
+  const configure = Effect.fn("GitHubProjects.configure")(function* (
+    field: NonNullable<ReturnType<typeof statusField>>,
+    options: NonNullable<
+      import("./projects.graphql.ts").DispatchConfigureStatus.Variables["input"]["singleSelectOptions"]
+    >,
+  ) {
+    if (
+      options.length === field.options.length &&
+      options.every((option, index) => Equal.equals(option, field.options[index]))
+    )
+      return field;
     const response = yield* client
-      .DispatchConfigureStatus({
-        input: {
-          fieldId: field.id,
-          singleSelectOptions: PROJECT_STATUS.map((name) => ({
-            name,
-            color: statusColors[name],
-            description: "",
-            id: statusOption(field, name)?.id,
-          })),
-        },
-      })
+      .DispatchConfigureStatus({ input: { fieldId: field.id, singleSelectOptions: options } })
       .pipe(call("configureProject"), Effect.mapError(mutationError("configureProject")));
     const configured = response.updateProjectV2Field?.projectV2Field;
-    if (!configured || !("options" in configured))
-      return yield* boardError("configureProject", "GitHub did not confirm the Status options.");
+    if (
+      !configured ||
+      !("options" in configured) ||
+      configured.id !== field.id ||
+      configured.options.length !== options.length ||
+      options.some(
+        ({ id, name }, index) =>
+          configured.options[index]?.name !== name ||
+          (id !== undefined && configured.options[index]?.id !== id),
+      )
+    )
+      return yield* boardError(
+        "configureProject",
+        "GitHub did not confirm the Status options and their existing IDs.",
+      );
     return configured;
   });
+
+  const addStatuses = Effect.fn("GitHubProjects.addStatuses")(
+    function* (scope: string, boardId: string) {
+      const project = yield* target(scope, { strict: true });
+      if (!project || project.id !== boardId)
+        return yield* boardError("configureProject", "The linked GitHub Project changed.");
+      const field = statusField(project);
+      if (!field)
+        return yield* boardError("configureProject", "The linked Project has no Status field.");
+      yield* configure(field, addMissingDispatchStatuses(field.options)).pipe(
+        Effect.ensuring(invalidate(scope, project.id)),
+      );
+      return { status: "created" } as const;
+    },
+    (effect) => withGrant(effect, "configureProject"),
+  );
 
   const seed = Effect.fn("GitHubProjects.seed")(function* (
     scope: string,
     project: DispatchStatus,
     existingItems: ReadonlyArray<ProjectBoardItem>,
+    fieldId: string,
+    seedOptionId: string,
   ) {
-    const field = yield* configure(project);
     const byUrl = new Map(existingItems.map((item) => [item.url.toLowerCase(), item]));
     let cursor: string | null = null;
     do {
@@ -446,9 +612,9 @@ export const make = Effect.gen(function* () {
         return yield* boardError("projectOpenIssues", "GitHub could not read the open issues.");
       for (const { id, url } of present(issues.nodes)) {
         const item = byUrl.get(url.toLowerCase());
-        if (item?.fields.some((value) => value.fieldId === field.id && value.values.length > 0))
+        if (item?.fields.some((value) => value.fieldId === fieldId && value.values.length > 0))
           continue;
-        yield* put({ ...project, field }, id, "Backlog", item?.id);
+        yield* put(project.id, id, fieldId, seedOptionId, item?.id);
       }
       const { hasNextPage, endCursor } = issues.pageInfo;
       if (hasNextPage && (!endCursor || endCursor === cursor))
@@ -466,7 +632,14 @@ export const make = Effect.gen(function* () {
       return yield* boardError("finishProject", "GitHub did not confirm board setup.");
   });
 
-  const create = Effect.fn("GitHubProjects.create")(function* (scope: string) {
+  const create = Effect.fn("GitHubProjects.create")(function* (
+    scope: string,
+    requested: DispatchTemplate,
+    save: (
+      boardId: string,
+      settings: DispatchWorkflowSettings,
+    ) => Effect.Effect<void, IssueTrackerError>,
+  ) {
     if (
       (yield* policy.credential(host).pipe(Effect.mapError(mutationError("createProject"))))
         .source === "app"
@@ -481,20 +654,26 @@ export const make = Effect.gen(function* () {
         "Creating a board requires write access to this repository.",
       );
     const existing = present(repository.projectsV2.nodes)[0];
-    if (existing && existing.title !== setupTitle(scope)) return { status: "created" } as const;
+    const previousTemplate = existing && pendingTemplate(scope, existing.title);
+    if (existing && !previousTemplate) return { status: "created" } as const;
+    const template = previousTemplate ?? requested;
     let project: DispatchStatus;
     let existingItems: ReadonlyArray<ProjectBoardItem> = [];
     if (existing) {
       const result = yield* read(scope, true).pipe(Effect.mapError(mutationError("createProject")));
       if (result.status !== "ready" || result.board.id !== existing.id)
         return yield* boardError("createProject", "The linked Project changed during setup.");
-      if (result.board.title !== setupTitle(scope)) return { status: "created" } as const;
+      if (!pendingTemplate(scope, result.board.title)) return { status: "created" } as const;
       project = existing;
       existingItems = result.board.items;
     } else {
       const response = yield* client
         .DispatchCreateProject({
-          input: { ownerId: viewer.id, repositoryId: repository.id, title: setupTitle(scope) },
+          input: {
+            ownerId: viewer.id,
+            repositoryId: repository.id,
+            title: setupTitle(scope, template),
+          },
         })
         .pipe(call("createProject"), Effect.mapError(mutationError("createProject")));
       const created = response.createProjectV2?.projectV2;
@@ -502,7 +681,24 @@ export const make = Effect.gen(function* () {
         return yield* boardError("createProject", "GitHub did not return the created Project.");
       project = created;
     }
-    yield* seed(scope, project, existingItems).pipe(
+    yield* Effect.gen(function* () {
+      const field = statusField(project);
+      if (!field)
+        return yield* boardError("configureProject", "GitHub did not create a Status field.");
+      const configured = yield* configure(field, templateStatusOptions(template, field.options));
+      const settings = templateWorkflow(template, configured);
+      const seedOptionId =
+        template === "dispatch"
+          ? uniqueStatusOption(configured.options, "Backlog")?.id
+          : settings?.roles.intake;
+      if (!settings || !seedOptionId)
+        return yield* boardError(
+          "configureProject",
+          "GitHub did not return the selected workflow options.",
+        );
+      yield* save(project.id, settings);
+      yield* seed(scope, project, existingItems, configured.id, seedOptionId);
+    }).pipe(
       Effect.mapError((error) =>
         boardError(
           "createProject",
@@ -517,7 +713,7 @@ export const make = Effect.gen(function* () {
   const fileIssue = Effect.fn("GitHubProjects.fileIssue")(function* (
     input: Parameters<NonNullable<IssueTrackerApi["create"]>>[0],
     { owner, name }: { readonly owner: string; readonly name: string },
-    project: DispatchStatus | undefined,
+    project: DispatchProjectTargetRepositoryProjectsV2NodesProjectV2 | undefined,
   ) {
     const options = yield* client
       .DispatchIssueOptions({
@@ -582,24 +778,38 @@ export const make = Effect.gen(function* () {
       url: created.url,
     };
     if (!project) return issue;
-    const moved = yield* put(project, created.id, "Backlog").pipe(
+    yield* invalidate(input.scope, project.id);
+    const { fieldId, roles } = workflowFor(project, input.dispatchWorkflows ?? {});
+    const optionId = roles.intake.optionId;
+    if (!fieldId || !optionId)
+      return {
+        ...issue,
+        projectWarning:
+          "The issue was linked. Set an intake status in Dispatch Workflow settings to move new cards.",
+      };
+    const moved = yield* put(project.id, created.id, fieldId, optionId).pipe(
       Effect.result,
-      Effect.ensuring(invalidate(input.scope)),
+      Effect.ensuring(invalidate(input.scope, project.id)),
     );
     return Result.isFailure(moved) ? { ...issue, projectWarning: moved.failure.detail } : issue;
   });
 
   const createLock = yield* Semaphore.make(1);
+  const subscribeRaw = (scope: string) =>
+    Stream.merge(
+      Stream.tick("60 seconds"),
+      Stream.fromPubSub(changes).pipe(Stream.filter((changed) => changed === scope.toLowerCase())),
+    ).pipe(Stream.mapEffect(() => getRaw(scope)));
   return {
-    get,
-    subscribe: (scope: string) =>
-      Stream.merge(
-        Stream.tick("60 seconds"),
-        Stream.fromPubSub(changes).pipe(
-          Stream.filter((changed) => changed === scope.toLowerCase()),
-        ),
+    get: (scope: string, workflows: DispatchWorkflows = {}) =>
+      getRaw(scope).pipe(Effect.map((result) => projectResult(scope, result, workflows))),
+    subscribe: (
+      scope: string,
+      workflows: Stream.Stream<DispatchWorkflows, IssueTrackerError> = Stream.make({}),
+    ) =>
+      Stream.zipLatestWith(subscribeRaw(scope), workflows, (result, settings) =>
+        projectResult(scope, result, settings),
       ).pipe(
-        Stream.mapEffect(() => get(scope)),
         Stream.changesWith((previous, next) =>
           previous.status === "ready" && next.status === "ready"
             ? Equal.equals(previous.board, { ...next.board, cost: previous.board.cost })
@@ -607,28 +817,33 @@ export const make = Effect.gen(function* () {
         ),
       ),
     invalidate,
-    optionalTarget,
-    hasStatus: (project: DispatchStatus, state: string) =>
-      statusOption(statusField(project), state) !== undefined,
+    target,
+    setRole,
+    namedOption: (
+      project: DispatchProjectTargetRepositoryProjectsV2NodesProjectV2,
+      state: string,
+      workflows: DispatchWorkflows,
+    ) => {
+      const { fieldId } = workflowFor(project, workflows);
+      const field = targetFields(project).find(({ id }) => id === fieldId);
+      const option = uniqueStatusOption(field?.options, state);
+      return option && fieldId ? { fieldId, optionId: option.id } : undefined;
+    },
     put,
     move,
-    create: (scope: string) =>
-      createLock
-        .withPermits(1)(create(scope))
-        .pipe(
-          Effect.ensuring(invalidate(scope)),
-          Effect.catchIf(
-            (error) => grantsRequired(error.cause),
-            () =>
-              policy.credential(host).pipe(
-                Effect.map(
-                  (credential) =>
-                    ({ status: "grant-access", credential: credential.source ?? null }) as const,
-                ),
-                Effect.mapError(mutationError("createProject")),
-              ),
-          ),
-        ),
+    addStatuses: (scope: string, boardId: string) =>
+      createLock.withPermits(1)(addStatuses(scope, boardId)),
+    create: (
+      scope: string,
+      template: DispatchTemplate = "dispatch",
+      save: Parameters<typeof create>[2] = () => Effect.void,
+    ) =>
+      withGrant(
+        createLock
+          .withPermits(1)(create(scope, template, save))
+          .pipe(Effect.ensuring(invalidate(scope))),
+        "createProject",
+      ),
     fileIssue,
   };
 });

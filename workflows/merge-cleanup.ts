@@ -1,5 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Trigger paths are validated while the workflow definition loads.
 import * as NodePath from "node:path";
+import { dispatchRoleMove } from "../packages/contracts/src/dispatch/projectWorkflow.ts";
 import { completionState, namedIssues } from "./dispatch/lib/merge-cleanup.ts";
 
 declare const T3: typeof import("../apps/server/src/workflows/api.ts");
@@ -101,18 +102,17 @@ export default workflow(
           Effect.gen(function* () {
             const issue = { project: pullRequest.projectId, url };
             const result = yield* issues.projectBoard(issue.project);
-            if (result.status === "failed" || result.status === "rate-limited")
-              return yield* Effect.fail(new Error(result.detail));
-            if (
-              result.status === "ready" &&
-              result.board.fields.some(
-                (field) =>
-                  field.name === "Status" &&
-                  field.type === "SINGLE_SELECT" &&
-                  field.options.some((option) => option.name.toLowerCase() === "done"),
-              )
-            )
-              yield* issues.setState(issue, "Done");
+            if (result.status === "missing") return;
+            if (result.status !== "ready")
+              return yield* Effect.fail(
+                new Error(
+                  result.status === "grant-access"
+                    ? "Grant GitHub Projects access to complete the Project card."
+                    : result.detail,
+                ),
+              );
+            const move = dispatchRoleMove(result.board, "done");
+            if (move) yield* issues.setProjectRole(issue, move);
           }),
         );
       }

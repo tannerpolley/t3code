@@ -1,5 +1,6 @@
 import {
   DEFAULT_SERVER_SETTINGS,
+  type DispatchWorkflowSettings,
   type McpServerName,
   type McpServerProjectOverride,
   ModelSelection,
@@ -247,6 +248,21 @@ function setProjectMcpServer(
   };
 }
 
+function setDispatchWorkflow(
+  settings: ServerSettings,
+  projectId: ProjectId,
+  key: string,
+  workflow: DispatchWorkflowSettings,
+): ServerSettings {
+  return {
+    ...settings,
+    dispatchProjectWorkflows: {
+      ...settings.dispatchProjectWorkflows,
+      [projectId]: { ...settings.dispatchProjectWorkflows[projectId], [key]: workflow },
+    },
+  };
+}
+
 const secretProviderConfigGuards = new Map(
   secretProviderDefinitions.definitions.map((definition) => [
     definition.kind as string,
@@ -329,6 +345,12 @@ export class ServerSettingsService extends Context.Service<
       server: McpServerProjectOverride | null,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
 
+    readonly updateDispatchWorkflow?: (
+      projectId: ProjectId,
+      key: string,
+      workflow: DispatchWorkflowSettings,
+    ) => Effect.Effect<ServerSettings, ServerSettingsError>;
+
     readonly withSettingsSnapshot: <A, E, R>(
       use: (settings: ServerSettings) => Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | ServerSettingsError, R>;
@@ -397,6 +419,10 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
     updateProjectMcpServer: (projectId, name, server) =>
       updateTestSettings((currentSettings) =>
         Effect.succeed(setProjectMcpServer(currentSettings, projectId, name, server)),
+      ),
+    updateDispatchWorkflow: (projectId, key, workflow) =>
+      updateTestSettings((current) =>
+        Effect.succeed(setDispatchWorkflow(current, projectId, key, workflow)),
       ),
     withSettingsSnapshot: (use) =>
       writeSemaphore.withPermits(1)(getSettings.pipe(Effect.flatMap(use))),
@@ -1639,6 +1665,10 @@ const make = Effect.gen(function* () {
     updateProjectMcpServer: (projectId, name, server) =>
       updateAndPersistSettings({}, (current) =>
         Effect.succeed(setProjectMcpServer(current, projectId, name, server)),
+      ),
+    updateDispatchWorkflow: (projectId, key, workflow) =>
+      updateAndPersistSettings({}, (current) =>
+        Effect.succeed(setDispatchWorkflow(current, projectId, key, workflow)),
       ),
     withSettingsSnapshot,
     get streamChanges() {

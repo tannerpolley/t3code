@@ -268,39 +268,50 @@ export function groupBoardItems(
   includeEmptyOptions = false,
 ) {
   if (key === null)
-    return items.length ? [{ name: null, items, color: null, description: null }] : [];
+    return items.length
+      ? [{ name: null, optionId: null, items, color: null, description: null }]
+      : [];
   const field = boardFieldIndex(board.fields).byId.get(key);
   const options = field?.options ?? [];
   const groups = new Map<string | null, ProjectBoardItem[]>();
-  if (includeEmptyOptions && field?.type === "SINGLE_SELECT") {
-    for (const { name } of options) groups.set(name, []);
+  const singleSelect = field?.type === "SINGLE_SELECT";
+  if (includeEmptyOptions && singleSelect) {
+    for (const { id } of options) groups.set(id, []);
   }
   for (const item of items) {
-    const values = fieldValues(item, key, board);
+    const values = singleSelect
+      ? (item.fields.find(({ fieldId }) => fieldId === field.id)?.values ?? [])
+      : fieldValues(item, key, board);
     for (const value of values.length > 0 ? new Set(values.map(String)) : [null]) {
       const group = groups.get(value);
       if (group) group.push(item);
       else groups.set(value, [item]);
     }
   }
-  const optionsByName = new Map(options.map((option, index) => [option.name, { option, index }]));
+  const optionsByGroup = new Map(
+    options.map((option, index) => [singleSelect ? option.id : option.name, { option, index }]),
+  );
   return [...groups]
     .toSorted(([a], [b]) => {
       if (a === null) return 1;
       if (b === null) return -1;
-      const ai = optionsByName.get(a)?.index ?? Infinity;
-      const bi = optionsByName.get(b)?.index ?? Infinity;
+      const ai = optionsByGroup.get(a)?.index ?? Infinity;
+      const bi = optionsByGroup.get(b)?.index ?? Infinity;
       return ai === bi ? a.localeCompare(b, undefined, { numeric: true }) : ai - bi;
     })
-    .map(([name, items]) => ({
-      name,
-      items,
-      color:
-        (name === null ? undefined : optionsByName.get(name)?.option.color) ??
-        (key === "label"
-          ? items[0]?.labels.find((label) => label.name === name)?.color
-          : undefined) ??
-        null,
-      description: name === null ? null : (optionsByName.get(name)?.option.description ?? null),
-    }));
+    .map(([value, items]) => {
+      const option = value === null ? undefined : optionsByGroup.get(value)?.option;
+      return {
+        name: option?.name ?? value,
+        optionId: singleSelect ? (option?.id ?? null) : null,
+        items,
+        color:
+          option?.color ??
+          (key === "label"
+            ? items[0]?.labels.find((label) => label.name === value)?.color
+            : undefined) ??
+          null,
+        description: option?.description ?? null,
+      };
+    });
 }

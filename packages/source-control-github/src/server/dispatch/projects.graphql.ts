@@ -116,7 +116,7 @@ export const DispatchFieldProjectV2MultiSelectField = Schema.Struct({
 export interface DispatchFieldProjectV2MultiSelectField extends Schema.Struct.Type<typeof DispatchFieldProjectV2MultiSelectField.fields> {}
 
 /** Single select field option for a configuration for a project. */
-export const DispatchFieldOptionsProjectV2SingleSelectFieldOption = Schema.Struct({
+export const ProjectV2SingleSelectFieldOption = Schema.Struct({
   /** The option's ID. */
   id: Schema.String,
   /** The option's name. */
@@ -126,7 +126,7 @@ export const DispatchFieldOptionsProjectV2SingleSelectFieldOption = Schema.Struc
   /** The option's plain-text description. */
   description: Schema.String
 })
-export interface DispatchFieldOptionsProjectV2SingleSelectFieldOption extends Schema.Struct.Type<typeof DispatchFieldOptionsProjectV2SingleSelectFieldOption.fields> {}
+export interface ProjectV2SingleSelectFieldOption extends Schema.Struct.Type<typeof ProjectV2SingleSelectFieldOption.fields> {}
 
 /** A single select field inside a project. */
 export const DispatchFieldProjectV2SingleSelectField = Schema.Struct({
@@ -138,7 +138,7 @@ export const DispatchFieldProjectV2SingleSelectField = Schema.Struct({
   /** The field's type. */
   dataType: GraphQL.enumLiterals(Shared.ProjectV2FieldType.literals),
   /** Options for the single select field */
-  options: Schema.Array(DispatchFieldOptionsProjectV2SingleSelectFieldOption)
+  options: Schema.Array(ProjectV2SingleSelectFieldOption)
 })
 export interface DispatchFieldProjectV2SingleSelectField extends Schema.Struct.Type<typeof DispatchFieldProjectV2SingleSelectField.fields> {}
 
@@ -156,24 +156,13 @@ export const DispatchField = Schema.Union([
 ])
 export type DispatchField = typeof DispatchField.Type
 
-/** Single select field option for a configuration for a project. */
-export const FieldOptionsProjectV2SingleSelectFieldOption = Schema.Struct({
-  /** The option's ID. */
-  id: Schema.String,
-  /** The option's name. */
-  name: Schema.String,
-  /** The option's display color. */
-  color: GraphQL.enumLiterals(Shared.ProjectV2SingleSelectFieldOptionColor.literals)
-})
-export interface FieldOptionsProjectV2SingleSelectFieldOption extends Schema.Struct.Type<typeof FieldOptionsProjectV2SingleSelectFieldOption.fields> {}
-
 /** A single select field inside a project. */
 export const FieldProjectV2SingleSelectField = Schema.Struct({
   __typename: Schema.Literal("ProjectV2SingleSelectField"),
   /** The Node ID of the ProjectV2SingleSelectField object */
   id: Shared.ID,
   /** Options for the single select field */
-  options: Schema.Array(FieldOptionsProjectV2SingleSelectFieldOption)
+  options: Schema.Array(ProjectV2SingleSelectFieldOption)
 })
 export interface FieldProjectV2SingleSelectField extends Schema.Struct.Type<typeof FieldProjectV2SingleSelectField.fields> {}
 
@@ -720,7 +709,7 @@ export const ProjectV2ItemConnection = Schema.Struct({
 export interface ProjectV2ItemConnection extends Schema.Struct.Type<typeof ProjectV2ItemConnection.fields> {}
 
 /** New projects that manage issues, pull requests and drafts using tables and boards. */
-export const NodesProjectV2 = Schema.Struct({
+export const DispatchBoardRepositoryProjectsV2NodesProjectV2 = Schema.Struct({
   /** The Node ID of the ProjectV2 object */
   id: Shared.ID,
   /** The project's name. */
@@ -734,12 +723,12 @@ export const NodesProjectV2 = Schema.Struct({
   /** List of items in the project */
   items: ProjectV2ItemConnection
 })
-export interface NodesProjectV2 extends Schema.Struct.Type<typeof NodesProjectV2.fields> {}
+export interface DispatchBoardRepositoryProjectsV2NodesProjectV2 extends Schema.Struct.Type<typeof DispatchBoardRepositoryProjectsV2NodesProjectV2.fields> {}
 
 /** The connection type for ProjectV2. */
 export const DispatchBoardRepositoryProjectsV2ProjectV2Connection = Schema.Struct({
   /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(NodesProjectV2)))
+  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(DispatchBoardRepositoryProjectsV2NodesProjectV2)))
 })
 export interface DispatchBoardRepositoryProjectsV2ProjectV2Connection extends Schema.Struct.Type<typeof DispatchBoardRepositoryProjectsV2ProjectV2Connection.fields> {}
 
@@ -800,10 +789,18 @@ export declare namespace DispatchBoard {
   export type Result = typeof DispatchBoard.result.Type
 }
 
+/** New projects that manage issues, pull requests and drafts using tables and boards. */
+export const DispatchProjectTargetRepositoryProjectsV2NodesProjectV2 = Schema.Struct({
+  ...DispatchStatus.fields,
+  /** List of fields and their constraints in the project */
+  fields: Schema.optionalKey(ProjectsV2NodesFieldsProjectV2FieldConfigurationConnection)
+})
+export interface DispatchProjectTargetRepositoryProjectsV2NodesProjectV2 extends Schema.Struct.Type<typeof DispatchProjectTargetRepositoryProjectsV2NodesProjectV2.fields> {}
+
 /** The connection type for ProjectV2. */
 export const DispatchProjectTargetRepositoryProjectsV2ProjectV2Connection = Schema.Struct({
   /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(DispatchStatus)))
+  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(DispatchProjectTargetRepositoryProjectsV2NodesProjectV2)))
 })
 export interface DispatchProjectTargetRepositoryProjectsV2ProjectV2Connection extends Schema.Struct.Type<typeof DispatchProjectTargetRepositoryProjectsV2ProjectV2Connection.fields> {}
 
@@ -830,19 +827,23 @@ export const DispatchProjectTarget = GraphQL.query("DispatchProjectTarget", {
   document: {
     variables: [
       { name: "owner", body: "String!" },
-      { name: "name", body: "String!" }
+      { name: "name", body: "String!" },
+      { name: "workflow", body: "Boolean!=false" }
     ],
     selections: [
-      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){id viewerPermission projectsV2(first:1){nodes{...DispatchStatus}}}"] },
+      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){id viewerPermission projectsV2(first:1){nodes{...DispatchStatus fields(first:100)@include(if:$", "workflow", "){nodes{__typename...DispatchField}}}}}"] },
       { name: "viewer", body: ["{id}"] }
     ],
     fragments: [
-      { name: "DispatchStatus", body: ["on ProjectV2{id title url field(name:\"Status\"){__typename...on ProjectV2SingleSelectField{id options{id name color}}}}"] }
+      { name: "DispatchStatus", body: ["on ProjectV2{id title url field(name:\"Status\"){__typename...on ProjectV2SingleSelectField{id options{id name color description}}}}"] },
+      { name: "DispatchField", body: ["on ProjectV2FieldConfiguration{__typename...on ProjectV2FieldCommon{id name dataType}...on ProjectV2SingleSelectField{options{id name color description}}...on ProjectV2IterationField{configuration{iterations{id title startDate duration}completedIterations{id title startDate duration}}}}"] }
     ]
   },
   variables: {
     owner: Schema.String,
-    name: Schema.String
+    name: Schema.String,
+    /** @default false */
+    workflow: Schema.optional(Schema.Boolean)
   },
   result: Schema.Struct({
     /** Lookup a given repository by the owner and repository name. */
@@ -926,7 +927,7 @@ export const DispatchCreateProject = GraphQL.mutation("DispatchCreateProject", {
       { name: "createProjectV2", body: ["(input:$", "input", "){projectV2{...DispatchStatus}}"] }
     ],
     fragments: [
-      { name: "DispatchStatus", body: ["on ProjectV2{id title url field(name:\"Status\"){__typename...on ProjectV2SingleSelectField{id options{id name color}}}}"] }
+      { name: "DispatchStatus", body: ["on ProjectV2{id title url field(name:\"Status\"){__typename...on ProjectV2SingleSelectField{id options{id name color description}}}}"] }
     ]
   },
   variables: {
@@ -997,7 +998,7 @@ export const DispatchConfigureStatus = GraphQL.mutation("DispatchConfigureStatus
       { name: "input", body: "UpdateProjectV2FieldInput!" }
     ],
     selections: [
-      { name: "updateProjectV2Field", body: ["(input:$", "input", "){projectV2Field{__typename...on ProjectV2SingleSelectField{id options{id name color}}}}"] }
+      { name: "updateProjectV2Field", body: ["(input:$", "input", "){projectV2Field{__typename...on ProjectV2SingleSelectField{id options{id name color description}}}}"] }
     ],
     fragments: []
   },
