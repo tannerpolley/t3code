@@ -1619,7 +1619,9 @@ describe("Dispatch Projects", () => {
           ["DispatchBoard", { owner: "acme", name: "web", cursor: "next", metadata: false }],
         ]);
 
-        yield* api.setState({ ...dispatchTarget, useProject: true, state: "In progress" });
+        expect(
+          yield* api.setState({ ...dispatchTarget, useProject: true, state: "In progress" }),
+        ).toBeUndefined();
         expect(requests.slice(2)).toEqual([
           ["IssueNodeId", { owner: "acme", name: "web", number: 42 }],
           ["DispatchProjectTarget", { owner: "acme", name: "web" }],
