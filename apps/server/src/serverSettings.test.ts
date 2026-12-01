@@ -232,7 +232,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       }),
     ).pipe(Effect.provide(layerServerSettings())),
   );
-  it.effect("migrates single role picks and persists independent level edits and resets", () =>
+  it.effect("migrates single role picks and persists independent role edits and resets", () =>
     Effect.gen(function* () {
       const settings = yield* ServerSettingsModule.ServerSettingsService;
       const fs = yield* FileSystem.FileSystem;
@@ -255,9 +255,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         review: { routine: legacyReview, complex: legacyReview },
       });
 
+      const coordinator = { ...review, model: "coordinator-model", effort };
       const complex = { ...review, effort: "orchestrator" } as const;
-      yield* settings.updateSettings({ roleModels: { review: { complex } } });
-      const expected = { writer: writerLevels, review: { routine: legacyReview, complex } };
+      yield* settings.updateSettings({ roleModels: { coordinator, review: { complex } } });
+      const expected = {
+        coordinator,
+        writer: writerLevels,
+        review: { routine: legacyReview, complex },
+      };
       assert.deepStrictEqual((yield* saved()).roleModels, expected);
       assert.deepStrictEqual(
         JSON.parse(yield* fs.readFileString(settingsPath)).roleModels,
@@ -266,11 +271,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
 
       yield* settings.updateSettings({ roleModels: { review: { routine: null } } });
       assert.deepStrictEqual((yield* saved()).roleModels, {
+        coordinator,
         writer: writerLevels,
         review: { complex },
       });
 
-      yield* settings.updateSettings({ roleModels: { review: { complex: null } } });
+      yield* settings.updateSettings({
+        roleModels: { coordinator: null, review: { complex: null } },
+      });
       assert.deepStrictEqual((yield* saved()).roleModels, { writer: writerLevels });
     }).pipe(Effect.provide(layerServerSettings())),
   );

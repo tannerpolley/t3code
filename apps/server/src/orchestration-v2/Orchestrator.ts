@@ -31,6 +31,7 @@ import {
   isDelegatedAppThread,
   isDeliveredProviderTurn,
   isOrchestrationV2WorkActive,
+  isProviderAvailable,
   isProviderNativeSubagentThread,
   MessageId,
   type NodeId,
@@ -236,6 +237,7 @@ import {
 } from "./ThreadForkService.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
 const isMessageQuestionAnswer = Schema.is(
@@ -1794,6 +1796,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const providerAdapters = yield* ProviderAdapterRegistryV2;
+  const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
   const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
   const providerSessions = yield* ProviderSessionManagerV2;
   const providerSwitchService = yield* ProviderSwitchServiceV2;
@@ -16824,13 +16827,44 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             cause: "Start fresh requires an open main thread with an empty message queue.",
           });
         }
+        const settings = yield* serverSettings.getSettings.pipe(mapDispatchError(command));
+        const enabled = (instanceId: ProviderInstanceId) =>
+          resolveProjectProviderInstanceEnabled(settings, thread.projectId, instanceId);
+        const coordinator = settings.roleModels.coordinator;
+        let modelSelection = thread.modelSelection;
+        if (coordinator !== undefined && enabled(coordinator.instanceId)) {
+          const instance = yield* providerInstances.getInstance(coordinator.instanceId);
+          const snapshot = yield* instance?.snapshot.getSnapshot ?? Effect.undefined;
+          if (
+            snapshot?.installed &&
+            isProviderAvailable(snapshot) &&
+            snapshot.status !== "disabled" &&
+            snapshot.status !== "error" &&
+            snapshot.auth.status !== "unauthenticated"
+          ) {
+            modelSelection = {
+              instanceId: coordinator.instanceId,
+              model: coordinator.model,
+              ...(coordinator.effort === undefined || coordinator.effort === "orchestrator"
+                ? {}
+                : { options: [coordinator.effort] }),
+            };
+          }
+        }
+        if (!enabled(modelSelection.instanceId)) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: "The provider for the successor thread is disabled.",
+          });
+        }
         const create = {
           type: "thread.create",
           commandId: command.commandId,
           threadId: command.successorThreadId,
           projectId: thread.projectId,
           title: thread.title,
-          modelSelection: thread.modelSelection,
+          modelSelection,
           runtimeMode: thread.runtimeMode,
           interactionMode: thread.interactionMode,
           branch: thread.branch,
@@ -19046,6 +19080,7 @@ export const layer: Layer.Layer<
   | IdAllocator.IdAllocatorV2
   | ProjectStore.ProjectStoreV2
   | ProviderAdapterRegistryV2
+  | ProviderInstanceRegistry.ProviderInstanceRegistry
   | ProviderSessionManagerV2
   | ProviderSwitchServiceV2
   | ProjectionStoreV2

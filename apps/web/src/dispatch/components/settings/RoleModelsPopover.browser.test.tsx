@@ -91,6 +91,9 @@ it("labels the aligned columns and keeps the provider name accessible on its ico
   for (const header of ["Provider", "Model", "Effort"]) {
     await expect.element(dialog.getByText(header, { exact: true })).toBeVisible();
   }
+  await expect
+    .element(dialog.getByRole("combobox", { name: "Coordinator provider: Use thread model" }))
+    .toBeVisible();
 
   const codexTrigger = dialog.getByRole("combobox", {
     name: "Implementor (Routine) provider: Codex",

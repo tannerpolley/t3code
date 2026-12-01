@@ -1725,11 +1725,6 @@ const make = Effect.gen(function* () {
       return yield* new OrchestrationV2StartFreshError({ threadId, reason: "handoff" });
     return yield* Effect.gen(function* () {
       const commandId = CommandId.make(`start-fresh:${id}`);
-      yield* assertProviderInstanceEnabled({
-        projectId: thread.projectId,
-        commandId,
-        instanceId: thread.modelSelection.instanceId,
-      });
       yield* dispatch({
         type: "thread.start-fresh",
         commandId,

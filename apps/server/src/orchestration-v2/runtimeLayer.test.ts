@@ -209,12 +209,33 @@ const claudeProviderInstance = {
 
 const antigravityInstanceId = ProviderInstanceId.make("antigravity_test");
 const antigravityDriver = ProviderDriverKind.make("antigravity");
+const coordinatorModel = {
+  instanceId: antigravityInstanceId,
+  model: "gemini-4-neon",
+  effort: { id: "thought_level", value: "high" },
+};
 const antigravityProviderInstance = {
   ...providerInstance,
   instanceId: antigravityInstanceId,
   driverKind: antigravityDriver,
   continuationIdentity: { driverKind: antigravityDriver, continuationKey: "antigravity:test" },
   displayName: "Antigravity test",
+  snapshot: {
+    ...providerInstance.snapshot,
+    getSnapshot: Effect.succeed({
+      instanceId: antigravityInstanceId,
+      driver: antigravityDriver,
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-09-07T00:00:00.000Z",
+      models: [],
+      slashCommands: [],
+      skills: [],
+    }),
+  },
   orchestrationAdapter: {
     ...orchestrationAdapter,
     instanceId: antigravityInstanceId,
@@ -405,7 +426,7 @@ const layerTest = Layer.mergeAll(
   Layer.provide(SqlitePersistence.layerMemory),
   Layer.provide(layerCheckpointStoreTest),
   Layer.provide(layerServerConfig),
-  Layer.provide(ServerSettings.layerTest()),
+  Layer.provideMerge(ServerSettings.layerTest()),
   Layer.provide(layerTestProviderInstanceRegistry),
   Layer.provide(layerGitWorkflowTest),
   Layer.provide(layerProjectServiceTest),
@@ -9684,6 +9705,43 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       worktreePath: null,
     });
   });
+
+  it.effect.each(["configured", "unset", "disabled", "unavailable"] as const)(
+    "starts the successor's first run on the expected model with a %s Coordinator",
+    (state) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const management = yield* ThreadManagementService.ThreadManagementService;
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const threadId = ThreadId.make(`start-fresh-coordinator-${state}`);
+        yield* createStartFreshSource(threadId);
+        const instanceId =
+          state === "unavailable"
+            ? ProviderInstanceId.make("missing-provider")
+            : antigravityInstanceId;
+        if (state !== "unset") {
+          yield* settings.updateSettings({
+            roleModels: { coordinator: { ...coordinatorModel, instanceId } },
+            projectSettingsOverrides: {
+              [ProjectId.make(`${threadId}:project`)]: {
+                providerInstances: { [instanceId]: { enabled: state !== "disabled" } },
+              },
+            },
+          });
+        }
+        const { successorThreadId } = yield* management.startFresh({
+          threadId,
+          handoff: "Continue.",
+        });
+        const successor = yield* orchestrator.getThreadProjection(successorThreadId);
+        const expected =
+          state === "configured"
+            ? { instanceId, model: coordinatorModel.model, options: [coordinatorModel.effort] }
+            : modelSelection;
+        assert.deepEqual(successor.thread.modelSelection, expected);
+        assert.deepEqual(successor.runs[0]?.modelSelection, expected);
+      }).pipe(Effect.provide(Layer.fresh(layerTest))),
+  );
 
   it.effect.each([false, true])(
     "the settlement sweep archives a retired parent after task cancellation only when the queue is empty (user follow-up: %s)",

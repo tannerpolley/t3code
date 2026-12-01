@@ -258,6 +258,11 @@ function mergeRoleModels(
   patch: NonNullable<ServerSettingsPatch["roleModels"]>,
 ): ServerSettings["roleModels"] {
   const next = { ...current };
+  if (patch.coordinator === null) {
+    delete next.coordinator;
+  } else if (patch.coordinator !== undefined) {
+    next.coordinator = patch.coordinator;
+  }
   for (const role of DelegationModelRole.literals) {
     const levels = patch[role];
     if (levels === undefined) continue;
