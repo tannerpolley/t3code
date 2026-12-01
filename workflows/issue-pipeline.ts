@@ -1,21 +1,21 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
+import type {
+  ProjectBoard,
+  ProjectBoardItem,
+} from "../packages/contracts/src/dispatch/projectBoard.ts";
 
 import {
   admissionKey,
-  boardAdmission,
   claimDecision,
   eligible,
   githubRepository,
   ISSUE_PIPELINE_POLL,
   issueNumber,
-  projectStatus,
   submitReviewed,
   verifyReviewedMerge,
 } from "./dispatch/lib/issue-pipeline.ts";
-
-import { dispatchRoleMove } from "../packages/contracts/src/dispatch/projectWorkflow.ts";
 
 declare const T3: typeof import("../apps/server/src/workflows/api.ts");
 declare const Effect: typeof T3.Effect;
@@ -25,8 +25,11 @@ declare const Option: typeof T3.Option;
 const {
   agent,
   ask,
+  dispatchRoleMove,
   every,
   issues,
+  projectStatusValue,
+  projectWorkflow,
   pullRequests,
   runs,
   skip,
@@ -115,6 +118,18 @@ const linkedBoard = Effect.fn(function* (project: string) {
     ),
   );
 });
+
+function boardAdmission(board: ProjectBoard) {
+  const { fieldId, roles } = projectWorkflow(board);
+  const ready = roles.ready.optionId;
+  const active = roles.active.optionId;
+  return fieldId && ready && active ? { fieldId, ready, active } : null;
+}
+
+function projectStatus(stages: { readonly fieldId: string }, item: ProjectBoardItem | undefined) {
+  const value = projectStatusValue(item, stages.fieldId);
+  return typeof value === "string" ? value : undefined;
+}
 
 const reviewedPullRequestQuery = `
 query($owner:String!, $name:String!, $number:Int!) {
@@ -480,8 +495,10 @@ ${patch}`,
       "done",
       { returns: Schema.Void },
       Effect.gen(function* () {
-        if (!(yield* linkedBoard(project)))
-          yield* issues.setState(issue, "Done", { projectStatus: false });
+        const board = yield* linkedBoard(project);
+        if (!board) return yield* issues.setState(issue, "Done", { projectStatus: false });
+        const move = dispatchRoleMove(board, "done");
+        if (move) yield* issues.setProjectRole(issue, move);
       }),
     );
     return { pr, head };

@@ -6,6 +6,7 @@ export * as Effect from "effect/Effect";
 export * as Option from "effect/Option";
 export * as Schedule from "effect/Schedule";
 export * as Schema from "effect/Schema";
+export { dispatchRoleMove, projectStatusValue, projectWorkflow } from "@t3tools/contracts";
 
 export { daily, every, Tick, webhook, WebhookRequest } from "./triggers.ts";
 export { issues, pullRequests } from "./forgeApi.ts";

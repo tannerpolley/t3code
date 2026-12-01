@@ -1,6 +1,5 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Trigger paths are validated while the workflow definition loads.
 import * as NodePath from "node:path";
-import { dispatchRoleMove } from "../packages/contracts/src/dispatch/projectWorkflow.ts";
 import { completionState, namedIssues } from "./dispatch/lib/merge-cleanup.ts";
 
 declare const T3: typeof import("../apps/server/src/workflows/api.ts");
@@ -8,7 +7,17 @@ declare const Effect: typeof T3.Effect;
 declare const Option: typeof T3.Option;
 declare const Schema: typeof T3.Schema;
 
-const { issues, pullRequests, PullRequest, skip, step, subject, title, workflow } = T3;
+const {
+  dispatchRoleMove,
+  issues,
+  pullRequests,
+  PullRequest,
+  skip,
+  step,
+  subject,
+  title,
+  workflow,
+} = T3;
 
 const configured: unknown = JSON.parse(process.env.T3_MERGE_CLEANUP_PROJECTS ?? "[]");
 if (

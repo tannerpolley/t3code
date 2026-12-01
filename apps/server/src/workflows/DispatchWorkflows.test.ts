@@ -6,6 +6,9 @@ import { expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
 import {
   IssueDetail,
+  dispatchRoleMove,
+  projectStatusValue,
+  projectWorkflow,
   resolveDispatchWorkflow,
   type DispatchRoleMove,
   type ProjectBoard,
@@ -88,6 +91,9 @@ async function loadWorkflows() {
   vi.stubGlobal("Schema", Schema);
   vi.stubGlobal("Option", Option);
   vi.stubGlobal("T3", {
+    dispatchRoleMove,
+    projectStatusValue,
+    projectWorkflow,
     IssueDetail,
     workflow: (name: string, _options: unknown, body: WorkflowBody) => definitions.set(name, body),
     step: Object.assign(step, {
@@ -234,8 +240,8 @@ it.effect(
     }),
 );
 
-it.effect.each(["failed", "unmapped"] as const)(
-  "continues to submit an opened PR when the review move is %s",
+it.effect.each(["failed", "unmapped", "mapped"] as const)(
+  "completes the mapped card after the pipeline PR merges when the review move is %s",
   (mode) =>
     Effect.gen(function* () {
       try {
@@ -249,29 +255,31 @@ it.effect.each(["failed", "unmapped"] as const)(
           checks: "",
           "submit-reviewed-head": "merged",
           "verify-reviewed-merge": undefined,
-          done: undefined,
         }))
           recorded.set(name, value);
         projectBoard.mockReturnValue(
           Effect.succeed({
             status: "ready",
-            board: mappedBoard({ review: mode === "failed" ? "V" : null }),
+            board: mappedBoard({ review: mode === "unmapped" ? null : "V", done: "D" }),
           }),
         );
-        setProjectRole.mockImplementation(() => Effect.fail("Projects write denied"));
+        setProjectRole.mockImplementation((_issue, move) =>
+          mode === "failed" && move.role === "review"
+            ? Effect.fail("Projects write denied")
+            : Effect.void,
+        );
         execFile.mockImplementation(async (file: string, args: string[]) => ({
           stdout:
             file === "git" ? "https://github.com/acme/repo.git" : args[1] === "list" ? "[]" : pr,
         }));
         expect(yield* run("issue-pipeline", { project, url })).toEqual({ pr, head: "reviewed" });
-        if (mode === "failed") {
-          expect(setProjectRole).toHaveBeenCalledWith(
-            { project, url },
-            { role: "review", boardId: "P", fieldId: "F", optionId: "V" },
-          );
-        } else {
-          expect(setProjectRole).not.toHaveBeenCalled();
-        }
+        expect(setProjectRole.mock.calls.map(([, move]) => move.role)).toEqual(
+          mode === "unmapped" ? ["done"] : ["review", "done"],
+        );
+        expect(setProjectRole).toHaveBeenLastCalledWith(
+          { project, url },
+          { role: "done", boardId: "P", fieldId: "F", optionId: "D" },
+        );
         expect(ask).not.toHaveBeenCalled();
       } finally {
         vi.unstubAllGlobals();

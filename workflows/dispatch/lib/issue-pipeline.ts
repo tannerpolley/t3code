@@ -1,12 +1,3 @@
-import type {
-  ProjectBoard,
-  ProjectBoardItem,
-} from "../../../packages/contracts/src/dispatch/projectBoard.ts";
-import {
-  projectStatusValue,
-  projectWorkflow,
-} from "../../../packages/contracts/src/dispatch/projectWorkflow.ts";
-
 export const ISSUE_PIPELINE_POLL = "issue-pipeline-poll";
 
 export const githubRepository = (remote: string) => {
@@ -37,21 +28,6 @@ export const eligible = (
   labels: Parameters<typeof hasHold>[0],
   stages: { readonly ready: string; readonly active: string } = trackerStatuses,
 ) => status === stages.ready && !hasHold(labels);
-
-export function boardAdmission(board: ProjectBoard) {
-  const { fieldId, roles } = projectWorkflow(board);
-  const ready = roles.ready.optionId;
-  const active = roles.active.optionId;
-  return fieldId && ready && active ? { fieldId, ready, active } : null;
-}
-
-export const projectStatus = (
-  stages: { readonly fieldId: string },
-  item: ProjectBoardItem | undefined,
-) => {
-  const value = projectStatusValue(item, stages.fieldId);
-  return typeof value === "string" ? value : undefined;
-};
 
 export const admissionKey = (url: string, previous?: { id: string; status: string }) => {
   if (previous && previous.status !== "skipped") return undefined;

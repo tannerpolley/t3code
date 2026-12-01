@@ -336,12 +336,9 @@ export const make = Effect.gen(function* () {
     function* (scope: string) {
       const credential = yield* policy.credential(host);
       const grant = { status: "grant-access", credential: credential.source ?? null } as const;
-      const result = yield* Cache.get(
-        cache,
-        `${scope.toLowerCase()}\0${credential.fingerprint}`,
-      ).pipe(Effect.catchIf(grantsRequired, () => Effect.succeed(grant)));
-      // Creation targets the viewer's personal account, where Projects access needs a classic token.
-      return result.status === "missing" && credential.source === "app" ? grant : result;
+      return yield* Cache.get(cache, `${scope.toLowerCase()}\0${credential.fingerprint}`).pipe(
+        Effect.catchIf(grantsRequired, () => Effect.succeed(grant)),
+      );
     },
     (effect) =>
       effect.pipe(
@@ -547,10 +544,12 @@ export const make = Effect.gen(function* () {
 
   const configure = Effect.fn("GitHubProjects.configure")(function* (
     field: NonNullable<ReturnType<typeof statusField>>,
-    options: NonNullable<
+    requestedOptions: NonNullable<
       import("./projects.graphql.ts").DispatchConfigureStatus.Variables["input"]["singleSelectOptions"]
     >,
   ) {
+    const included = new Set(requestedOptions.map(({ id }) => id));
+    const options = [...requestedOptions, ...field.options.filter(({ id }) => !included.has(id))];
     if (
       options.length === field.options.length &&
       options.every((option, index) => Equal.equals(option, field.options[index]))
@@ -640,6 +639,7 @@ export const make = Effect.gen(function* () {
       settings: DispatchWorkflowSettings,
     ) => Effect.Effect<void, IssueTrackerError>,
   ) {
+    // Creation targets the viewer's personal account, where Projects access needs a classic token.
     if (
       (yield* policy.credential(host).pipe(Effect.mapError(mutationError("createProject"))))
         .source === "app"

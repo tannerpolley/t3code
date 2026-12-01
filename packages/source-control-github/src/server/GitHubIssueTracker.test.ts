@@ -1656,31 +1656,46 @@ describe("Dispatch Projects", () => {
       }),
   );
 
-  it.effect("prompts GitHub App users for credentials that can create personal Projects", () =>
-    Effect.gen(function* () {
-      const { tracker, requests } = dispatchFixture((operation) => {
-        if (operation === "DispatchProjectTarget") return apiTarget([]);
-        if (operation === "DispatchBoard")
-          return {
-            data: {
-              viewer: { login: "octocat" },
-              rateLimit: null,
-              repository: { viewerPermission: "ADMIN", projectsV2: { nodes: [] } },
-            },
-          };
-        throw new Error(`Unexpected request: ${operation}`);
-      }, "app");
-      const api = yield* tracker;
-      const grant = { status: "grant-access", credential: "app" };
-      expect(yield* api.projectBoard.get("acme/web")).toEqual(grant);
-      expect(yield* api.projectBoard.create("acme/web")).toEqual(grant);
-      expect(requests.map(([operation]) => operation)).toEqual(["DispatchBoard"]);
-    }),
+  it.effect(
+    "distinguishes an unlinked repository from missing App access to create a Project",
+    () =>
+      Effect.gen(function* () {
+        const { tracker, requests } = dispatchFixture((operation) => {
+          if (operation === "DispatchProjectTarget") return apiTarget([]);
+          if (operation === "DispatchBoard")
+            return {
+              data: {
+                viewer: { login: "octocat" },
+                rateLimit: null,
+                repository: { viewerPermission: "ADMIN", projectsV2: { nodes: [] } },
+              },
+            };
+          throw new Error(`Unexpected request: ${operation}`);
+        }, "app");
+        const api = yield* tracker;
+        const grant = { status: "grant-access", credential: "app" };
+        expect(yield* api.projectBoard.get("acme/web")).toEqual({
+          status: "missing",
+          canCreate: true,
+        });
+        expect(yield* api.projectBoard.create("acme/web")).toEqual(grant);
+        expect(requests.map(([operation]) => operation)).toEqual(["DispatchBoard"]);
+      }),
   );
 
   it.effect("resumes setup on the linked Project without changing cards that have a Status", () =>
     Effect.gen(function* () {
-      const pending = { ...dispatchStatus, title: "T3 Code setup: acme/web (simple)" };
+      const expedite = {
+        id: "expedite",
+        name: "Expedite",
+        color: "RED",
+        description: "Owner's urgent lane",
+      };
+      const pending = {
+        ...dispatchStatus,
+        title: "T3 Code setup: acme/web (simple)",
+        field: { ...dispatchStatus.field, options: [...dispatchStatus.field.options, expedite] },
+      };
       const issueUrl = "https://github.com/acme/web/issues/42";
       const { tracker, requests } = dispatchFixture((operation, variables) => {
         switch (operation) {
@@ -1712,7 +1727,7 @@ describe("Dispatch Projects", () => {
                                       __typename: "ProjectV2SingleSelectField",
                                       id: "FIELD_1",
                                     },
-                                    optionId: "progress",
+                                    optionId: expedite.id,
                                   },
                                 ],
                               },
@@ -1781,6 +1796,16 @@ describe("Dispatch Projects", () => {
       const saved = vi.fn(() => Effect.void);
       expect(yield* api.projectBoard.create("acme/web", "bugs", saved)).toEqual({
         status: "created",
+      });
+      expect(
+        requests.find(([operation]) => operation === "DispatchConfigureStatus")?.[1],
+      ).toMatchObject({
+        input: {
+          singleSelectOptions: expect.arrayContaining([
+            expedite,
+            ...dispatchStatus.field.options.map(({ id }) => expect.objectContaining({ id })),
+          ]),
+        },
       });
       expect(saved).toHaveBeenCalledWith("PV_1", {
         fieldId: "FIELD_1",

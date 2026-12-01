@@ -431,10 +431,15 @@ it.effect("gates pickup at capacity and prunes holds without consuming an offer"
     yield* check({ ...below, partial: true });
     assert.lengthOf(messages, 1);
     yield* check(below);
-    yield* check(below);
     assert.lengthOf(messages, 2);
     assert.include(messages[1]?.text, '#1 "Issue 1"');
-    assert.include(messages[1]?.text, '#2 "Issue 2"');
+    assert.notInclude(messages[1]?.text, '#2 "Issue 2"');
     assert.include(messages[1]?.text, "WIP limit of 2 cards");
+
+    yield* check(snapshot(issue(1, "active"), issue(2), activePr, backlog));
+    assert.lengthOf(messages, 2);
+    yield* check(snapshot(issue(1, "done"), issue(2), activePr, backlog));
+    assert.lengthOf(messages, 3);
+    assert.include(messages[2]?.text, '#2 "Issue 2"');
   }),
 );

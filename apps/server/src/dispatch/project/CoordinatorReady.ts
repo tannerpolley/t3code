@@ -69,10 +69,10 @@ function planOffers(board: ProjectBoard, offered: ReadonlyArray<string>) {
   const readyUrls = new Set(readyUnheld.map((item) => item.url));
   const keep = offered.filter((url) => readyUrls.has(url));
   const offeredReady = new Set(keep);
-  const batch = readyUnheld.filter(
+  const candidates = readyUnheld.filter(
     (item) => item.state === "open" && item.number !== null && !offeredReady.has(item.url),
   );
-  return { keep, batch };
+  return { keep, candidates };
 }
 
 export class CoordinatorReady extends Context.Service<
@@ -109,14 +109,18 @@ const make = Effect.gen(function* () {
         ...(previous?.offered ?? []),
         ...(receipt?.status === "accepted" ? (previous?.pending?.urls ?? []) : []),
       ];
-      const { keep, batch } = planOffers(board, offered);
+      const { keep, candidates } = planOffers(board, offered);
       if (previous?.pending || keep.length !== offered.length) yield* entry.set({ offered: keep });
 
       const workflow = projectWorkflow(board);
       const active = workflow.roles.active.optionId;
-      if (batch.length === 0 || active === null) return undefined;
+      if (candidates.length === 0 || active === null) return undefined;
       const limit = workflow.settings?.limits[active];
-      if (limit !== undefined && (workflow.counts[active] ?? 0) >= limit) return undefined;
+      const batch =
+        limit === undefined
+          ? candidates
+          : candidates.slice(0, Math.max(0, limit - (workflow.counts[active] ?? 0)));
+      if (batch.length === 0) return undefined;
       const coordinator = yield* findCoordinator(threads, projectId);
       if (!coordinator || coordinator.activeRunId !== null) return coordinator?.id;
       const current = yield* settings.getSettings;
