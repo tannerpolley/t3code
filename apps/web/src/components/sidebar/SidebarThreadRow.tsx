@@ -1,6 +1,7 @@
 import {
   formatWorkingDurationLabel,
   resolveThreadProviderStack,
+  type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
 import { isDispatchEnabled } from "@t3tools/contracts";
 import { serverEnvironment } from "../../state/server";
@@ -159,6 +160,7 @@ import {
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { SidebarRunningCount, SidebarWorkingSpinner } from "./SidebarRunningCount";
+import { SidebarHiddenRunningCount } from "../../dispatch/components/sidebar/SidebarProjectSections";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { ThreadDetailsIssueRows } from "../chat/ThreadDetailsIssueRows";
 import { IssueGlyph, issueStatePresentation } from "../issue/issuePresentation";
@@ -645,6 +647,7 @@ type SidebarThreadRowProps = {
   folderDepth?: number | undefined;
   familyDepth: number;
   childCount: number;
+  hiddenAgents?: readonly EnvironmentThreadShell[] | undefined;
   familyExpanded: boolean;
   onToggleFamily: (threadKey: string, expanded: boolean) => void;
   // Child agents listed in role sections instead of under this row.
@@ -1452,21 +1455,27 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const FamilyChevron = props.familyExpanded ? ChevronDownIcon : ChevronRightIcon;
   const familyToggle =
     props.childCount > 0 ? (
-      <button
-        type="button"
-        className="inline-flex shrink-0 items-center gap-0.5 text-xs tabular-nums text-muted-foreground"
-        aria-label={gt("{count, plural, one {{count} child agent} other {{count} child agents}}", {
-          count: props.childCount,
-        })}
-        aria-expanded={props.familyExpanded}
-        onClick={(event) => {
-          event.stopPropagation();
-          props.onToggleFamily(threadKey, !props.familyExpanded);
-        }}
-      >
-        {familyLabel}
-        <FamilyChevron aria-hidden className="size-3" />
-      </button>
+      <>
+        <button
+          type="button"
+          className="inline-flex shrink-0 items-center gap-0.5 text-xs tabular-nums text-muted-foreground"
+          aria-label={gt(
+            "{count, plural, one {{count} child agent} other {{count} child agents}}",
+            {
+              count: props.childCount,
+            },
+          )}
+          aria-expanded={props.familyExpanded}
+          onClick={(event) => {
+            event.stopPropagation();
+            props.onToggleFamily(threadKey, !props.familyExpanded);
+          }}
+        >
+          {familyLabel}
+          <FamilyChevron aria-hidden className="size-3" />
+        </button>
+        {props.hiddenAgents && <SidebarHiddenRunningCount threads={props.hiddenAgents} />}
+      </>
     ) : props.agentCount > 0 ? (
       <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{familyLabel}</span>
     ) : null;

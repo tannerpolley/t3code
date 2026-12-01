@@ -215,6 +215,7 @@ import {
   planSidebarThreadDrop,
   reduceSidebarProjectScopeMenuState,
   resolveAdjacentThreadId,
+  resolveSidebarAgentState,
   resolveSidebarSweepKeys,
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
@@ -491,6 +492,7 @@ function routeThreadOnly(
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
+  readonly dispatchEnabled: boolean;
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
@@ -513,6 +515,7 @@ function useSidebarThreads(input: {
   readonly keepEmptyFolders: (group: SidebarProjectSnapshot) => boolean;
 }) {
   const {
+    dispatchEnabled,
     projectScopeKey,
     scopedProjectKeys,
     serverConfigs,
@@ -585,6 +588,21 @@ function useSidebarThreads(input: {
 
   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
     partition;
+  const dispatchThreads = threads.filter((thread) =>
+    isDispatchEnabled(serverConfigs.get(thread.environmentId)),
+  );
+  const childrenByParent = indexSidebarChildren(dispatchThreads, delegatedUnderParent);
+  const runningFamilies = new Map<string, boolean>();
+  const hasRunningAgent = (thread: EnvironmentThreadShell): boolean => {
+    const key = threadShellKey(thread);
+    const cached = runningFamilies.get(key);
+    if (cached !== undefined) return cached;
+    const running =
+      resolveSidebarAgentState(thread) === "working" ||
+      (childrenByParent.get(key)?.some(hasRunningAgent) ?? false);
+    runningFamilies.set(key, running);
+    return running;
+  };
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: visibility.visibleSettledScopes(
@@ -598,7 +616,10 @@ function useSidebarThreads(input: {
   const settledCount =
     settledThreads.length + olderSettledShelf.unloadedCount(partition.visibleThreads);
   const visibleSettledThreads = (() => {
-    const visible = listedSettledThreads.slice(0, settledVisibleCount);
+    const page = new Set(listedSettledThreads.slice(0, settledVisibleCount));
+    const visible = settledThreads.filter(
+      (thread) => page.has(thread) || (dispatchEnabled && hasRunningAgent(thread)),
+    );
     if (
       shelfRouteThreadKey !== null &&
       !visible.some((thread) => threadShellKey(thread) === shelfRouteThreadKey)
@@ -620,10 +641,6 @@ function useSidebarThreads(input: {
     ? workingThreads
     : routeThreadOnly(workingThreads, routeRowThreadKey);
   const pinnedThreadKeys = new Set(pinnedThreads.map(threadShellKey));
-  const dispatchThreads = threads.filter((thread) =>
-    isDispatchEnabled(serverConfigs.get(thread.environmentId)),
-  );
-  const childrenByParent = indexSidebarChildren(dispatchThreads, delegatedUnderParent);
   const orphanAgents =
     folderGroups === null ? EMPTY_THREADS : sidebarOrphanAgents(dispatchThreads, childrenByParent);
   const orphanKeys = new Set(orphanAgents.map(threadShellKey));
@@ -660,25 +677,18 @@ function useSidebarThreads(input: {
             );
           const threads = sortProjectThreads(folder.threads, projectLayouts);
           const roots = threads.filter((thread) => !orphanKeys.has(threadShellKey(thread)));
-          const tail = roots.slice(FOLDER_PREVIEW_COUNT);
-          const hidden = tail.filter((thread) => threadShellKey(thread) !== folderRouteKey);
           const showAll = showAllFolderKeys.has(folder.group.projectKey);
-          const preview = roots.filter(
-            (thread, index) =>
-              index < FOLDER_PREVIEW_COUNT || threadShellKey(thread) === folderRouteKey,
-          );
+          const inPreview = (thread: EnvironmentThreadShell, index: number) =>
+            index < FOLDER_PREVIEW_COUNT ||
+            threadShellKey(thread) === folderRouteKey ||
+            hasRunningAgent(thread);
+          const preview = roots.filter(inPreview);
+          const hidden = roots.filter((thread, index) => !inPreview(thread, index));
           const canShowLess = !collapsed && showAll && hidden.length > 0;
           return {
             group: folder.group,
             collapsed,
-            // Every thread and child agent, for a closed section's summary.
-            work: threads.flatMap((thread) => [
-              thread,
-              ...(childrenByParent.get(threadShellKey(thread)) ?? []),
-            ]),
-            hiddenAgents: collapsed
-              ? threads.flatMap((thread) => childrenByParent.get(threadShellKey(thread)) ?? [])
-              : EMPTY_THREADS,
+            allThreads: threads,
             // A closed folder still shows the open thread, and hints at the rest.
             threads: collapsed
               ? routeThreadOnly(threads, folderRouteKey)
@@ -772,11 +782,52 @@ function useSidebarThreads(input: {
               : [],
           ),
         ];
-  const visibleFamilyRows = familyOrder
-    .flatMap((key) => familyRows.get(key) ?? [])
-    .filter((row) => row.kind === "thread");
+  const visibleItems = familyOrder.flatMap((key) => familyRows.get(key) ?? []);
+  const visibleFamilyRows = visibleItems.filter((row) => row.kind === "thread");
   const orderedThreadKeys = visibleFamilyRows.map((row) => row.key);
   const threadByKey = new Map(visibleFamilyRows.map((row) => [row.key, row.thread]));
+  const hiddenWorkByRow = new Map<string, readonly EnvironmentThreadShell[]>();
+  const claimed = new Set<string>();
+  // Outer groups claim first. Revealed route rows still represent themselves.
+  const claimHiddenWork = (rowKey: string, roots: readonly EnvironmentThreadShell[]) => {
+    if (roots.length === 0) return;
+    const hidden: EnvironmentThreadShell[] = [];
+    const visit = (thread: EnvironmentThreadShell) => {
+      const key = threadShellKey(thread);
+      if (claimed.has(key)) return;
+      claimed.add(key);
+      if (!threadByKey.has(key)) hidden.push(thread);
+      childrenByParent.get(key)?.forEach(visit);
+    };
+    roots.forEach(visit);
+    if (hidden.length > 0) hiddenWorkByRow.set(rowKey, hidden);
+  };
+  if (projectRows === null) {
+    if (dispatchEnabled) {
+      if (!workingShelfExpanded) claimHiddenWork("shelf:working", workingThreads);
+      if (!snoozedShelfExpanded) claimHiddenWork("shelf:snoozed", snoozedThreads);
+      if (!settledShelfExpanded) claimHiddenWork("shelf:settled", settledThreads);
+    }
+  } else {
+    for (const row of projectRows) {
+      if (row.kind === "section" && row.collapsed) {
+        claimHiddenWork(
+          row.id,
+          row.folders.flatMap((folder) => folder.allThreads),
+        );
+      } else if (row.kind === "folder" && row.folder.collapsed) {
+        claimHiddenWork(sidebarFolderRowId(row.folder.group.projectKey), row.folder.allThreads);
+      }
+    }
+  }
+  for (const row of visibleItems) {
+    if (!row.expanded) {
+      claimHiddenWork(
+        row.key,
+        row.kind === "thread" ? (childrenByParent.get(row.key) ?? EMPTY_THREADS) : row.threads,
+      );
+    }
+  }
   const settledThreadKeys = new Set(settledThreads.map(threadShellKey));
   const snoozedThreadKeys = new Set(snoozedThreads.map(threadShellKey));
   for (const { key, parentKey, thread } of visibleFamilyRows) {
@@ -840,6 +891,7 @@ function useSidebarThreads(input: {
     visibleSnoozedThreads,
     visibleWorkingThreads,
     familyRows,
+    hiddenWorkByRow,
     agentCountByKey: childrenByParent,
     orderedThreadKeys,
     threadByKey,
@@ -1829,6 +1881,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     visibleSnoozedThreads,
     visibleWorkingThreads,
     familyRows,
+    hiddenWorkByRow,
     agentCountByKey,
     orderedThreadKeys,
     threadByKey,
@@ -1840,6 +1893,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedKeysById,
     activeKeysById,
   } = useSidebarThreads({
+    dispatchEnabled,
     projectScopeKey,
     scopedProjectKeys,
     serverConfigs,
@@ -4260,6 +4314,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           folderDepth={folderDepth}
                           familyDepth={depth}
                           childCount={family.descendantCount}
+                          hiddenAgents={hiddenWorkByRow.get(threadKey)}
                           agentCount={agentCountByKey.get(threadKey)?.length ?? 0}
                           titleIsThreadTitle={parentKey !== undefined}
                           familyExpanded={family.expanded}
@@ -4361,6 +4416,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           familyDepth={item.depth}
                           collapsed={!item.expanded}
                           threads={item.threads}
+                          hiddenThreads={hiddenWorkByRow.get(item.key) ?? EMPTY_THREADS}
                           onToggle={toggleSection}
                         />
                       ) : (
@@ -4416,11 +4472,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 parent={row.parent}
                                 depth={row.depth}
                                 collapsed={row.collapsed}
-                                hiddenThreads={
-                                  row.collapsed
-                                    ? row.folders.flatMap((folder) => folder.work)
-                                    : EMPTY_THREADS
-                                }
+                                hiddenThreads={hiddenWorkByRow.get(row.id) ?? EMPTY_THREADS}
                                 onContextMenu={(position, source) =>
                                   void openSectionMenu(
                                     row.environmentId,
@@ -4485,7 +4537,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               depth={row.depth}
                               collapsed={folder.collapsed}
                               hiddenThreads={folder.hiddenThreads}
-                              hiddenAgents={folder.hiddenAgents}
+                              hiddenWork={hiddenWorkByRow.get(folderRow) ?? EMPTY_THREADS}
                               onToggle={toggleProjectFolder}
                               onNewThread={startThreadInProjectFolder}
                               onContextMenu={handleProjectFolderContextMenu}
@@ -4616,6 +4668,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               className="mt-auto"
                               label={gt("Working", { $context: "sidebar section" })}
                               count={workingThreads.length}
+                              hiddenWork={hiddenWorkByRow.get("shelf:working")}
                               toggle={{
                                 expanded: workingShelfExpanded,
                                 onToggle: toggleWorkingShelf,
@@ -4631,6 +4684,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               className={cn(workingThreads.length === 0 && "mt-auto")}
                               label={gt("Snoozed", { $context: "sidebar section" })}
                               count={snoozedThreads.length}
+                              hiddenWork={hiddenWorkByRow.get("shelf:snoozed")}
                               toggle={{
                                 expanded: snoozedShelfExpanded,
                                 onToggle: toggleSnoozedShelf,
@@ -4648,6 +4702,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               )}
                               label={gt("Settled", { $context: "sidebar section" })}
                               count={settledCount}
+                              hiddenWork={hiddenWorkByRow.get("shelf:settled")}
                               dragging={from !== null}
                               isDropTarget={dragTargetSection === "settled"}
                               toggle={{
@@ -4735,7 +4790,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           </SidebarGroup>
         ) : null}
       </SidebarContent>
-      {dispatchEnabled ? <SidebarRunningTotal threads={listedThreads} /> : null}
+      {dispatchEnabled ? (
+        <SidebarRunningTotal
+          threads={
+            isSearchingThreads
+              ? threadSearchResults
+              : [...threadByKey.values(), ...[...hiddenWorkByRow.values()].flat()]
+          }
+        />
+      ) : null}
       <SidebarChromeFooter />
     </SidebarFolderDrop>
   );

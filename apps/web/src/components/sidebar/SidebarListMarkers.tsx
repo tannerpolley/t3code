@@ -1,3 +1,4 @@
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -9,6 +10,7 @@ import {
   type SidebarListMarker,
 } from "../Sidebar.logic";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
+import { SidebarHiddenRunningCount } from "../../dispatch/components/sidebar/SidebarProjectSections";
 
 function SortableSidebarMarker(props: {
   marker: SidebarListMarker;
@@ -115,6 +117,7 @@ export function SidebarSectionHeader(props: {
   label: string;
   /** A muted trailing count. */
   count: number;
+  hiddenWork?: readonly EnvironmentThreadShell[] | undefined;
   className?: string;
   dragging?: boolean;
   isDropTarget?: boolean;
@@ -138,7 +141,12 @@ export function SidebarSectionHeader(props: {
         expanded={props.toggle.expanded}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
         data-testid={`sidebar-${shelf}-shelf-toggle`}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
+        accessory={
+          <span className="inline-flex items-center gap-2 font-normal tabular-nums">
+            {props.hiddenWork && <SidebarHiddenRunningCount threads={props.hiddenWork} />}
+            {props.count}
+          </span>
+        }
       >
         <span className="text-(length:--sidebar-section-text-size,var(--text-xs)) leading-tight">
           {props.label}

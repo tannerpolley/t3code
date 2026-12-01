@@ -50,8 +50,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   parent?: string | undefined;
   depth?: number | undefined;
   hiddenThreads: readonly EnvironmentThreadShell[];
-  // A closed folder's child agents; they count toward its dot and summary.
-  hiddenAgents: readonly EnvironmentThreadShell[];
+  hiddenWork: readonly EnvironmentThreadShell[];
   onToggle: (group: SidebarProjectSnapshot) => void;
   onNewThread: (group: SidebarProjectSnapshot) => void;
   onContextMenu: (
@@ -62,27 +61,26 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { group, collapsed, hiddenThreads, hiddenAgents } = props;
-  const hiddenWork =
-    hiddenAgents.length === 0 ? hiddenThreads : [...hiddenThreads, ...hiddenAgents];
-  const { working, details } = useSidebarAgentStateSummary(collapsed ? hiddenWork : [], true);
+  const { group, collapsed, hiddenThreads, hiddenWork } = props;
+  const { working, details } = useSidebarAgentStateSummary(hiddenWork, true);
   const rowId = sidebarFolderRowId(group.projectKey);
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
-  const hasHiddenThreads = hiddenThreads.length > 0;
-  const dot = hasHiddenThreads
-    ? resolveSidebarFolderDot(
-        hiddenWork.map((thread) => ({
-          ...thread,
-          lastVisitedAt: resolveThreadLastVisitedAt(
-            thread.lastVisitedAt,
-            localLastVisitedAtById[
-              scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))
-            ],
-          ),
-        })),
-      )
-    : null;
-  const hasCount = collapsed && (Boolean(working) || Boolean(details) || hiddenThreads.length > 0);
+  const statusThreads = collapsed ? hiddenWork : hiddenThreads;
+  const dot =
+    statusThreads.length > 0
+      ? resolveSidebarFolderDot(
+          statusThreads.map((thread) => ({
+            ...thread,
+            lastVisitedAt: resolveThreadLastVisitedAt(
+              thread.lastVisitedAt,
+              localLastVisitedAtById[
+                scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))
+              ],
+            ),
+          })),
+        )
+      : null;
+  const showIdleCount = collapsed && !working && (Boolean(details) || hiddenThreads.length > 0);
   return (
     <li
       data-testid="sidebar-project-folder"
@@ -126,18 +124,25 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
           </span>
         ) : null}
+        {working && (
+          <SidebarStateSummary
+            working={working}
+            details={details}
+            className="text-xs text-sidebar-muted-foreground"
+          />
+        )}
         {/* Widens to the new-thread button while it shows; empty, it also gives back its flex gap. */}
         <span
           className={cn(
             "flex min-w-0 shrink-0 justify-end group-hover/project-folder:min-w-4 group-has-[[data-sidebar-action-for]:focus]/project-folder:min-w-4 pointer-coarse:min-w-4",
-            !hasCount &&
+            !showIdleCount &&
               "-ml-2.5 group-hover/project-folder:ml-0 group-has-[[data-sidebar-action-for]:focus]/project-folder:ml-0 pointer-coarse:ml-0",
           )}
         >
-          {hasCount ? (
+          {showIdleCount ? (
             <span className="text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
-              {working || details ? (
-                <SidebarStateSummary working={working} details={details} />
+              {details ? (
+                <SidebarStateSummary working={null} details={details} />
               ) : (
                 hiddenThreads.length
               )}
