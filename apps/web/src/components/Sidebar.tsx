@@ -1243,6 +1243,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     useClientSettings((settings) => settings.boringSidebarEnabled) && dispatchEnabled;
 
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
+  const hideThreadTitles =
+    useClientSettings((settings) => settings.sidebarHideThreadTitles) && dispatchEnabled;
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const newThreadContext = useHandleNewThread();
   // Row callbacks capture only the handler; the rest of the context changes with the route.
@@ -4068,6 +4070,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     return (
                       <SidebarSearchResultRow
                         isSettled={settledThreadKeys.has(threadKey)}
+                        hideTitle={hideThreadTitles}
                         key={threadKey}
                         thread={thread}
                         project={
@@ -4253,6 +4256,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             folderRow && folderRowsMultiline ? "folder-multiline" : rowVariant
                           }
                           layout={rowLayout}
+                          hideTitle={hideThreadTitles}
                           folderDepth={folderDepth}
                           familyDepth={depth}
                           childCount={family.descendantCount}

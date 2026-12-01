@@ -560,6 +560,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     targetId: "boring-sidebar",
     searchTerms: [msg("beta boring sidebar folder rows multiline branch pull request details")],
   },
+  { id: "hide-sidebar-thread-titles", title: msg("Hide thread titles"), to: "/settings/labs" },
   {
     id: "tool-call-visibility",
     title: msg("Tool calls in chat"),
