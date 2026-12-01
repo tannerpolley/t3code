@@ -114,6 +114,11 @@ export interface AntigravityAdapterV2Options {
   readonly profileDirectory?: string;
 }
 
+// Orchestrator mode's built-in executor would otherwise bypass the Role models setting.
+const ANTIGRAVITY_SUBAGENT_INSTRUCTIONS = `<t3_code_subagents>
+Use your native subagents, including Orchestrator mode's executor, only for read-only lookups. When \`delegate_task\` is available, send implementation, review and writing work to it with a \`role\`, so T3 Code's Role models setting picks the model.
+</t3_code_subagents>`;
+
 /**
  * Native subagent tools report no child session ids, so children stay read-only.
  * Only permission prompts carry the launch; NativeChildWorkQuery matches their ids by this text.
@@ -166,7 +171,7 @@ export function makeAntigravityAcpAdapterFlavor(
           options.makeRuntime({
             ...input,
             clientFileReads: true,
-            sessionSystemPromptAppend: PULL_REQUEST_LINKING_INSTRUCTIONS,
+            sessionSystemPromptAppend: `${PULL_REQUEST_LINKING_INSTRUCTIONS}\n\n${ANTIGRAVITY_SUBAGENT_INSTRUCTIONS}`,
           }),
         )
         .pipe(Effect.provideService(Scope.Scope, scope));
