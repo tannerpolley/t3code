@@ -1,6 +1,8 @@
 import {
   ProjectBoardCreateResult,
   ProjectBoardInput,
+  ProjectBoardMoveInput,
+  ProjectBoardMoveResult,
   ProjectBoardResult,
 } from "./dispatch/projectBoard.ts";
 import {
@@ -530,6 +532,7 @@ export const WS_METHODS = {
   projectsReadFile: "projects.readFile",
   projectBoardSubscribe: "projectBoard.subscribe",
   projectBoardCreate: "projectBoard.create",
+  projectBoardMove: "projectBoard.move",
   projectArtifactsSubscribe: "projectArtifacts.subscribe",
   projectArtifactsAdd: "projectArtifacts.add",
   projectArtifactsUpdate: "projectArtifacts.update",
@@ -1794,6 +1797,12 @@ const WsProjectBoardCreateRpc = Rpc.make(WS_METHODS.projectBoardCreate, {
   error: Schema.Union([IssueUnavailableError, IssueOperationError, EnvironmentAuthorizationError]),
 });
 
+const WsProjectBoardMoveRpc = Rpc.make(WS_METHODS.projectBoardMove, {
+  payload: ProjectBoardMoveInput,
+  success: ProjectBoardMoveResult,
+  error: Schema.Union([IssueUnavailableError, IssueOperationError, EnvironmentAuthorizationError]),
+});
+
 const artifactRpcError = Schema.Union([ProjectArtifactError, EnvironmentAuthorizationError]);
 const WsProjectArtifactsSubscribeRpc = Rpc.make(WS_METHODS.projectArtifactsSubscribe, {
   payload: ProjectArtifactsScope,
@@ -2833,6 +2842,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsReadFileRpc,
   WsProjectBoardSubscribeRpc,
   WsProjectBoardCreateRpc,
+  WsProjectBoardMoveRpc,
   WsProjectArtifactsSubscribeRpc,
   WsProjectArtifactsAddRpc,
   WsProjectArtifactsUpdateRpc,

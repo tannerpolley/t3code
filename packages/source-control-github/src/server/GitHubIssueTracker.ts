@@ -236,7 +236,12 @@ export const make = Effect.gen(function* () {
 
   return {
     kind: KIND,
-    projectBoard: { get: projects.get, subscribe: projects.subscribe, create: projects.create },
+    projectBoard: {
+      get: projects.get,
+      subscribe: projects.subscribe,
+      create: projects.create,
+      move: projects.move,
+    },
     capabilities: CAPABILITIES,
 
     getViewer: (input) =>

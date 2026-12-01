@@ -1,0 +1,166 @@
+import {
+  EnvironmentId,
+  ProjectId,
+  type ProjectBoard,
+  type ProjectBoardMoveResult,
+} from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import { act, render } from "../../../../test/render";
+import "~/index.css";
+import { GitHubProjectBoard } from "./GitHubProjectBoard";
+
+const { runMove } = vi.hoisted(() => ({ runMove: vi.fn() }));
+
+vi.mock("../../state/projectBoard", () => {
+  const allowed = Atom.make(true);
+  const permissionAtom = () => allowed;
+  return {
+    projectBoard: {
+      watch: () => null,
+      create: { permissionAtom },
+      move: { permissionAtom },
+    },
+  };
+});
+vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => runMove }));
+vi.mock("~/state/query", () => ({
+  useEnvironmentQuery: () => query,
+}));
+vi.mock("~/state/entities", () => ({ useVisibleThreadShells: () => [] }));
+vi.mock("~/hooks/useSettings", () => ({
+  useClientSettings: (select: (settings: { timestampFormat: string }) => string) =>
+    select({ timestampFormat: "locale" }),
+}));
+
+const environmentId = EnvironmentId.make("env");
+const projectId = ProjectId.make("project");
+const board = {
+  id: "board",
+  title: "Planning",
+  url: "https://github.com/users/acme/projects/1",
+  viewer: "acme",
+  cost: 1,
+  fields: [
+    {
+      id: "status",
+      name: "Status",
+      type: "SINGLE_SELECT",
+      options: [
+        { id: "backlog", name: "Backlog", color: "GRAY" },
+        { id: "ready", name: "Ready", color: "GREEN" },
+      ],
+    },
+  ],
+  items: [
+    {
+      id: "card",
+      kind: "issue",
+      title: "Fix persistence",
+      url: "https://github.com/acme/web/issues/42",
+      number: 42,
+      state: "open",
+      repository: "acme/web",
+      author: null,
+      labels: [{ name: "bug", color: "ff0000" }],
+      assignees: [],
+      milestone: null,
+      issueType: null,
+      subIssues: null,
+      pullRequest: null,
+      createdAt: "2026-11-24T00:00:00Z",
+      updatedAt: "2026-11-24T00:00:00Z",
+      fields: [{ fieldId: "status", values: ["backlog"] }],
+    },
+  ],
+  views: [{ id: "saved", name: "Saved view", filter: null }],
+  labels: [],
+  assignees: [],
+  milestones: [],
+  types: [],
+} satisfies ProjectBoard;
+const query = { data: { status: "ready", board }, error: null };
+const storageKey = 'dispatch.board.view.["acme","board",null]';
+
+const mount = () =>
+  render(
+    <GitHubProjectBoard
+      environmentId={environmentId}
+      projectId={projectId}
+      scope="acme/web"
+      onOpenIssue={vi.fn()}
+    />,
+  );
+
+async function chooseHorizontal() {
+  await userEvent.click(page.getByRole("button", { name: "View" }));
+  await userEvent.click(page.getByRole("menuitem", { name: /^Layout/ }));
+  await userEvent.click(page.getByRole("menuitemradio", { name: "Horizontal" }));
+  await expect.element(page.getByRole("region", { name: "Backlog" })).toBeVisible();
+}
+
+it("switches layouts and remembers the choice only for the current view", async () => {
+  localStorage.removeItem(storageKey);
+  try {
+    {
+      await using screen = await mount();
+      await expect.element(screen.getByText("Fix persistence", { exact: true })).toBeVisible();
+      await chooseHorizontal();
+      const card = screen.getByRole("region", { name: "Backlog" }).getByRole("listitem");
+      await expect.element(card).toHaveTextContent("#42");
+      await expect.element(card).not.toHaveTextContent("Fix persistence");
+      await userEvent.click(screen.getByRole("button", { name: "Saved view" }));
+      await expect.element(screen.getByText("Fix persistence", { exact: true })).toBeVisible();
+    }
+    await using screen = await mount();
+    await expect.element(screen.getByRole("region", { name: "Backlog" })).toBeVisible();
+  } finally {
+    localStorage.removeItem(storageKey);
+  }
+});
+
+it("moves a card on drop, rolls it back on scope denial, and offers the same move by keyboard", async () => {
+  localStorage.setItem(storageKey, JSON.stringify({ layout: "horizontal" }));
+  runMove.mockReset();
+  const denied = Promise.withResolvers<{ _tag: "Success"; value: ProjectBoardMoveResult }>();
+  runMove.mockReturnValueOnce(denied.promise);
+  runMove.mockResolvedValue({ _tag: "Success", value: { status: "moved" } });
+  try {
+    await using screen = await mount();
+    const backlog = screen.getByRole("region", { name: "Backlog" });
+    const ready = screen.getByRole("region", { name: "Ready" });
+    const cardName = { name: "Fix persistence" };
+    await userEvent.dragAndDrop(backlog.getByRole("button", cardName), ready);
+    await expect.element(ready.getByRole("button", cardName)).toBeVisible();
+    const payload = {
+      environmentId,
+      input: { projectId, boardId: board.id, itemId: "card", optionId: "ready" },
+    };
+    expect(runMove).toHaveBeenCalledExactlyOnceWith(payload);
+
+    await act(() =>
+      denied.resolve({ _tag: "Success", value: { status: "grant-access", credential: "gh" } }),
+    );
+    await expect.element(backlog.getByRole("button", cardName)).toBeVisible();
+    const alert = screen.getByRole("alert");
+    await expect.element(alert).toBeVisible();
+    expect(alert.element().textContent).toContain("gh auth refresh -h github.com -s project");
+
+    const details = backlog.getByRole("button", { name: "Show details for Fix persistence" });
+    (details.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByText("Fix persistence", { exact: true })).toBeVisible();
+    const moveTo = page.getByRole("button", { name: "Move to…" });
+    (moveTo.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("menuitem", { name: "Ready" })).toBeVisible();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect.element(ready.getByRole("button", cardName)).toBeVisible();
+    expect(runMove).toHaveBeenCalledTimes(2);
+    expect(runMove).toHaveBeenLastCalledWith(payload);
+  } finally {
+    localStorage.removeItem(storageKey);
+  }
+});

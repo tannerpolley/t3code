@@ -92,6 +92,11 @@ export const ProjectBoard = Schema.Struct({
 export type ProjectBoard = typeof ProjectBoard.Type;
 export type ProjectBoardItem = typeof Item.Type;
 
+export const projectBoardStatusField = (board: ProjectBoard) =>
+  board.fields.find(
+    ({ name, type }) => name.toLowerCase() === "status" && type === "SINGLE_SELECT",
+  );
+
 export const ProjectBoardInput = Schema.Struct({ projectId: ProjectId });
 export type ProjectBoardInput = typeof ProjectBoardInput.Type;
 
@@ -100,6 +105,20 @@ export const ProjectBoardGrant = Schema.Struct({
   credential: Schema.NullOr(Schema.Literals(["settings", "app", "env", "gh"])),
 });
 export type ProjectBoardGrant = typeof ProjectBoardGrant.Type;
+
+export const ProjectBoardMoveInput = Schema.Struct({
+  ...ProjectBoardInput.fields,
+  boardId: Schema.String,
+  itemId: Schema.String,
+  optionId: Schema.String,
+});
+export type ProjectBoardMoveInput = typeof ProjectBoardMoveInput.Type;
+
+export const ProjectBoardMoveResult = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("moved") }),
+  ProjectBoardGrant,
+]);
+export type ProjectBoardMoveResult = typeof ProjectBoardMoveResult.Type;
 
 export const ProjectBoardCreateResult = Schema.Union([
   Schema.Struct({ status: Schema.Literal("created") }),

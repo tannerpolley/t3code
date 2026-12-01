@@ -1,6 +1,8 @@
 import type {
   IssueCreateInput,
   ProjectBoardCreateResult,
+  ProjectBoardMoveInput,
+  ProjectBoardMoveResult,
   ProjectBoardResult,
 } from "@t3tools/contracts";
 import type * as Stream from "effect/Stream";
@@ -157,6 +159,10 @@ export interface IssueTrackerApi {
     readonly get: (scope: string) => Effect.Effect<ProjectBoardResult>;
     readonly subscribe: (scope: string) => Stream.Stream<ProjectBoardResult>;
     readonly create: (scope: string) => Effect.Effect<ProjectBoardCreateResult, IssueTrackerError>;
+    readonly move: (
+      scope: string,
+      input: Omit<ProjectBoardMoveInput, "projectId">,
+    ) => Effect.Effect<ProjectBoardMoveResult, IssueTrackerError>;
   };
 
   /** Only called when `capabilities.create` is true. */

@@ -1,8 +1,10 @@
 import {
   IssueTrackerKind,
   PROJECT_STATUS,
+  projectBoardStatusField,
   type ProjectBoard,
   type ProjectBoardItem,
+  type ProjectBoardMoveInput,
   type ProjectBoardResult,
 } from "@t3tools/contracts";
 import {
@@ -333,18 +335,68 @@ export const make = Effect.gen(function* () {
         `The linked GitHub Project has no Status option named "${state}".`,
       );
     const itemId = existingItemId ?? (yield* add(project.id, id));
+    yield* writeStatus(project.id, itemId, field.id, option.id);
+  });
+
+  const writeStatus = Effect.fn("GitHubProjects.writeStatus")(function* (
+    projectId: string,
+    itemId: string,
+    fieldId: string,
+    optionId: string,
+  ) {
     const moved = yield* client
       .DispatchMoveIssue({
         input: {
-          projectId: project.id,
+          projectId,
           itemId,
-          fieldId: field.id,
-          value: { singleSelectOptionId: option.id },
+          fieldId,
+          value: { singleSelectOptionId: optionId },
         },
       })
       .pipe(call("setProjectStatus"), Effect.mapError(mutationError("setProjectStatus")));
     if (!moved.updateProjectV2ItemFieldValue?.projectV2Item)
       return yield* boardError("setProjectStatus", "GitHub did not confirm the Status change.");
+  });
+
+  const move = Effect.fn("GitHubProjects.move")(function* (
+    scope: string,
+    { boardId, itemId, optionId }: Omit<ProjectBoardMoveInput, "projectId">,
+  ) {
+    const result = yield* get(scope);
+    if (result.status === "grant-access") return result;
+    if (result.status !== "ready")
+      return yield* boardError(
+        "setProjectStatus",
+        result.status === "missing"
+          ? "No GitHub Project is linked to this repository."
+          : result.detail,
+      );
+    const { board } = result;
+    const field = projectBoardStatusField(board);
+    if (board.id !== boardId || !board.items.some(({ id }) => id === itemId))
+      return yield* boardError(
+        "setProjectStatus",
+        "This card is no longer on the linked GitHub Project.",
+      );
+    if (!field?.options.some(({ id }) => id === optionId))
+      return yield* boardError(
+        "setProjectStatus",
+        "This Status option is no longer on the linked GitHub Project.",
+      );
+    return yield* writeStatus(board.id, itemId, field.id, optionId).pipe(
+      Effect.as({ status: "moved" } as const),
+      Effect.ensuring(invalidate(scope)),
+      Effect.catchIf(
+        (error) => grantsRequired(error.cause),
+        () =>
+          policy.credential(host).pipe(
+            Effect.map(
+              ({ source }) => ({ status: "grant-access", credential: source ?? null }) as const,
+            ),
+            Effect.mapError(mutationError("setProjectStatus")),
+          ),
+      ),
+    );
   });
 
   const configure = Effect.fn("GitHubProjects.configure")(function* (project: DispatchStatus) {
@@ -553,6 +605,7 @@ export const make = Effect.gen(function* () {
     hasStatus: (project: DispatchStatus, state: string) =>
       statusOption(statusField(project), state) !== undefined,
     put,
+    move,
     create: (scope: string) =>
       createLock
         .withPermits(1)(create(scope))

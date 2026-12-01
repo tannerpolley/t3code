@@ -76,6 +76,8 @@ export function ProjectBoardViewMenu({
   const gt = useGT();
   const fields = [...builtInFields, ...projectFields];
   const none = gt("None");
+  const vertical = gt("Vertical", { $context: "Project board layout" });
+  const horizontal = gt("Horizontal", { $context: "Project board layout" });
   const nameOf = (key: string | null) => fields.find(({ id }) => id === key)?.name ?? none;
   const sumFields = projectFields.filter(({ type }) => type === "NUMBER");
   const chooseGroup = (key: "columnBy" | "swimlanes" | "sliceBy", excluded?: string | null) => (
@@ -112,6 +114,25 @@ export function ProjectBoardViewMenu({
         <T context="Project board settings menu">View</T>
       </MenuTrigger>
       <MenuPopup align="end">
+        <Submenu
+          label={gt("Layout", { $context: "Project board layout" })}
+          value={view.layout === "horizontal" ? horizontal : vertical}
+          Icon={view.layout === "horizontal" ? Columns3Icon : Rows3Icon}
+        >
+          <MenuRadioGroup
+            value={view.layout}
+            onValueChange={(layout) => {
+              if (layout === "horizontal" || layout === "vertical") onChange({ layout });
+            }}
+          >
+            <MenuRadioItem value="vertical" closeOnClick>
+              {vertical}
+            </MenuRadioItem>
+            <MenuRadioItem value="horizontal" closeOnClick>
+              {horizontal}
+            </MenuRadioItem>
+          </MenuRadioGroup>
+        </Submenu>
         <Submenu
           label={gt("Fields")}
           value={["title", ...view.fields.filter((id) => id !== "title")].map(nameOf).join(", ")}
