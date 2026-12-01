@@ -334,6 +334,32 @@ const seedProject = (input: {
     }),
   );
 
+const runSettlementSweep = Effect.gen(function* () {
+  const service = yield* ThreadSettlementService.make;
+  yield* service.start();
+  yield* TestClock.adjust("1 minute");
+  yield* service.drain;
+}).pipe(
+  Effect.provide(
+    Layer.mergeAll(
+      NodeServices.layer,
+      NodeCrypto.layer,
+      ServerSettings.layerTest(),
+      PendingSettleScripts.layer,
+      Layer.mock(GitManager.GitManager)({}),
+      Layer.mock(PullRequestService.PullRequestService)({
+        subscribeMerges: Effect.succeed(Stream.empty),
+        subscribeRefreshes: Stream.empty,
+      }),
+      Layer.mock(TerminalManager.TerminalManager)({
+        hasActiveSubprocess: () => Effect.succeed(false),
+        closeOnSettle: () => Effect.void,
+      }),
+      Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
+    ),
+  ),
+);
+
 const moveProject = (projectId: ProjectId, workspaceRoot: string, updatedAt: string) =>
   Effect.flatMap(ProjectStore.ProjectStoreV2, (projects) =>
     projects.apply({
@@ -4115,31 +4141,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         ],
       });
 
-      yield* Effect.gen(function* () {
-        const service = yield* ThreadSettlementService.make;
-        yield* service.start();
-        yield* TestClock.adjust("1 minute");
-        yield* service.drain;
-      }).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            NodeServices.layer,
-            NodeCrypto.layer,
-            ServerSettings.layerTest(),
-            PendingSettleScripts.layer,
-            Layer.mock(GitManager.GitManager)({}),
-            Layer.mock(PullRequestService.PullRequestService)({
-              subscribeMerges: Effect.succeed(Stream.empty),
-              subscribeRefreshes: Stream.empty,
-            }),
-            Layer.mock(TerminalManager.TerminalManager)({
-              hasActiveSubprocess: () => Effect.succeed(false),
-              closeOnSettle: () => Effect.void,
-            }),
-            Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
-          ),
-        ),
-      );
+      yield* runSettlementSweep;
       const saved = yield* Effect.forEach(children, (name) =>
         orchestrator.getThreadShell(childId(name)),
       );
@@ -9682,6 +9684,140 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       worktreePath: null,
     });
   });
+
+  it.effect.each([false, true])(
+    "the settlement sweep archives a retired parent after task cancellation only when the queue is empty (user follow-up: %s)",
+    (userFollowup) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const sink = yield* EventSink.EventSinkV2;
+        const management = yield* ThreadManagementService.ThreadManagementService;
+        const threadId = ThreadId.make(`retire-cancelled-task:${userFollowup}`);
+        yield* createStartFreshSource(threadId);
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make(`${threadId}:parent`),
+          threadId,
+          messageId: MessageId.make(`${threadId}:parent`),
+          text: "Delegate the work",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+        const {
+          runs: [parentRun],
+        } = yield* orchestrator.getThreadProjection(threadId);
+        yield* orchestrator.dispatch({
+          type: "delegated_task.request",
+          commandId: CommandId.make(`${threadId}:request`),
+          parentThreadId: threadId,
+          parentRunId: parentRun!.id,
+          parentNodeId: parentRun!.rootNodeId!,
+          task: "Do the work",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          completionWake: "always",
+          createdBy: "agent",
+          creationSource: "mcp",
+        });
+        const parent = yield* orchestrator.getThreadProjection(threadId);
+        const task = parent.subagents[0]!;
+        const childThreadId = task.childThreadId!;
+        for (const name of ["held", "unheld"]) {
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make(`${threadId}:${name}`),
+            threadId: childThreadId,
+            senderThreadId: threadId,
+            messageId: MessageId.make(`${threadId}:${name}`),
+            text: `Check the ${name} follow-up`,
+            attachments: [],
+            dispatchMode: { type: "queue_after_active" },
+            explicitQueue: true,
+            createdBy: "agent",
+            creationSource: "mcp",
+          });
+        }
+        if (userFollowup) {
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make(`${threadId}:user`),
+            threadId: childThreadId,
+            messageId: MessageId.make(`${threadId}:user`),
+            text: "I still want to run this",
+            attachments: [],
+            dispatchMode: { type: "queue_after_active" },
+            explicitQueue: true,
+            createdBy: "user",
+            creationSource: "web",
+          });
+        }
+        const { runs } = yield* orchestrator.getThreadProjection(childThreadId);
+        const worker = runs[0]!;
+        const held = runs.find((run) => run.userMessageId === `${threadId}:held`)!;
+        const unheld = runs.find((run) => run.userMessageId === `${threadId}:unheld`)!;
+        assert.equal(held.status, "queued");
+        assert.equal(unheld.status, "queued");
+        const now = yield* DateTime.now;
+        yield* sink.write({
+          events: [
+            {
+              type: "run.updated",
+              id: EventId.make(`${threadId}:hold`),
+              threadId: childThreadId,
+              runId: held.id,
+              occurredAt: now,
+              payload: { ...held, queueHeld: true, queuePosition: null },
+            },
+            {
+              type: "run.updated",
+              id: EventId.make(`${threadId}:parent-completed`),
+              threadId,
+              runId: parentRun!.id,
+              occurredAt: now,
+              payload: { ...parent.runs[0]!, status: "completed", completedAt: now },
+            },
+          ],
+        });
+        yield* management.startFresh({ threadId, handoff: "Continue the work." });
+        yield* orchestrator.cancelDelegatedTask({
+          parentThreadId: threadId,
+          taskId: task.id,
+          command: {
+            type: "thread.stop",
+            commandId: CommandId.make(`${threadId}:stop`),
+            threadId: childThreadId,
+            stopDelegatedTasks: false,
+          },
+          stopDescendants: () => Effect.void,
+        });
+        const endedTask = (yield* orchestrator.getThreadProjection(threadId)).subagents[0]!;
+        assert.equal(endedTask.cancelledRunId, worker.id);
+        assert.equal(endedTask.completionDelivery?.state, "disposed");
+
+        yield* runSettlementSweep;
+
+        const retired = (yield* orchestrator.getThreadProjection(threadId)).thread;
+        assert.deepEqual(retired.retirement?.pendingTaskIds, []);
+        const child = yield* orchestrator.getThreadProjection(childThreadId);
+        if (userFollowup) {
+          assert.isNull(retired.archivedAt);
+          assert.isNull(child.thread.archivedAt);
+          const userRun = child.runs.find((run) => run.userMessageId === `${threadId}:user`);
+          assert.equal(userRun?.status, "queued");
+          assert.isTrue(userRun?.queueHeld);
+        } else {
+          assert.isNotNull(retired.archivedAt);
+          assert.isTrue(retired.retirement?.completed);
+          assert.isNotNull(child.thread.archivedAt);
+        }
+        assert.equal(child.runs.find((run) => run.id === worker.id)?.status, "interrupted");
+        assert.equal(child.runs.find((run) => run.id === held.id)?.status, "cancelled");
+        assert.equal(child.runs.find((run) => run.id === unheld.id)?.status, "cancelled");
+      }),
+  );
 
   it.effect.each([false, true])(
     "relays a native worker registered after Start fresh (startup recovery: %s)",

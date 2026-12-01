@@ -16754,10 +16754,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }),
     );
 
+  type DelegatedTaskCancellation = {
+    readonly marker?: OrchestrationV2Subagent;
+    readonly queuedRunIds: ReadonlyArray<RunId>;
+  };
+
   const dispatchOnce = Effect.fn("orchestrationV2.dispatch.once")(function* (
     command: OrchestrationV2ServerCommand,
     cascadeIds: ReadonlyArray<ThreadId>,
     family?: ArchiveFamily,
+    taskCancellation?: DelegatedTaskCancellation,
   ): Effect.fn.Return<
     {
       readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
@@ -17256,9 +17262,43 @@ ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
           ]);
         }
         break;
-      case "thread.stop":
+      case "thread.stop": {
         cancelUnsettledEffects = yield* dispatchThreadStop(command, events, effects);
+        if (taskCancellation === undefined) break;
+        const alreadyCancelled = new Set(
+          (yield* Ref.get(events)).flatMap((event) =>
+            event.type === "run.updated" && event.payload.status === "cancelled"
+              ? [event.payload.id]
+              : [],
+          ),
+        );
+        for (const runId of taskCancellation.queuedRunIds) {
+          if (alreadyCancelled.has(runId)) continue;
+          yield* dispatchQueuedRunCancel(
+            {
+              type: "queued-run.cancel",
+              commandId: command.commandId,
+              threadId: command.threadId,
+              runId,
+            },
+            events,
+          );
+        }
+        const marker = taskCancellation.marker;
+        if (marker !== undefined) {
+          yield* emit(
+            events,
+            command,
+          )({
+            type: "subagent.updated",
+            threadId: marker.threadId,
+            nodeId: marker.id,
+            occurredAt: marker.updatedAt,
+            payload: marker,
+          });
+        }
         break;
+      }
       case "queued-message.promote-to-steer":
         cancelUnsettledEffects = yield* dispatchQueuedMessagePromoteToSteer(
           command,
@@ -17498,7 +17538,7 @@ ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
   const dispatchCommandWithReceipt = Effect.fn("orchestrationV2.dispatch.withReceipt")(function* (
     command: OrchestrationV2ServerCommand,
     cascadeIds: ReadonlyArray<ThreadId> = [],
-    cancelledTask?: OrchestrationV2Subagent,
+    taskCancellation?: DelegatedTaskCancellation,
     family?: ArchiveFamily,
   ): Effect.fn.Return<OrchestratorV2DispatchResult, OrchestratorV2Error> {
     yield* Effect.annotateCurrentSpan({
@@ -17562,7 +17602,7 @@ ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
       );
     }
 
-    const plan = yield* dispatchOnce(command, cascadeIds, family).pipe(
+    const plan = yield* dispatchOnce(command, cascadeIds, family, taskCancellation).pipe(
       Effect.tap((planned) => refuseAboveRuntimeModeCeiling(command, planned.events)),
       Effect.filterOrFail(
         (planned) =>
@@ -17647,7 +17687,7 @@ ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
       ),
     );
 
-    if (plan.events.length === 0 && plan.effects.length === 0 && cancelledTask === undefined) {
+    if (plan.events.length === 0 && plan.effects.length === 0) {
       // A settle that ended nothing still records its receipt: a replayed Stop
       // effect then finds it instead of settling work that appeared since.
       const { resultSequence, inserted } = yield* Effect.gen(function* () {
@@ -17697,19 +17737,7 @@ ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
         threadId: commandThreadId(command),
         commandType: command.type,
         acceptedAt,
-        events:
-          cancelledTask === undefined
-            ? plan.events
-            : [
-                ...plan.events,
-                yield* makeSystemEvent({
-                  type: "subagent.updated",
-                  threadId: cancelledTask.threadId,
-                  nodeId: cancelledTask.id,
-                  occurredAt: cancelledTask.updatedAt,
-                  payload: cancelledTask,
-                }).pipe(mapDispatchError(command)),
-              ],
+        events: plan.events,
         effects: plan.effects,
         ...(plan.cancelUnsettledEffects === undefined
           ? {}
@@ -18490,8 +18518,7 @@ ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
           (candidate) =>
             candidate.id === input.taskId &&
             candidate.origin === "app_owned" &&
-            candidate.childThreadId === command.threadId &&
-            isOrchestrationV2WorkActive(candidate.status),
+            candidate.childThreadId === command.threadId,
         );
         const child = yield* projectionStore
           .getThreadRecords(
@@ -18534,12 +18561,38 @@ ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
               .toSorted((a, b) => b.ordinal - a.ordinal)[0];
             const cancelledRun = followUpRun ?? activeRun ?? progressAfterTurn(child).resultRun;
             const now = yield* DateTime.now;
-            const cancelledTask =
-              task !== undefined && unsettled && cancelledRun !== undefined
+            const marker =
+              task !== undefined &&
+              isOrchestrationV2WorkActive(task.status) &&
+              unsettled &&
+              cancelledRun !== undefined
                 ? { ...task, cancelledRunId: cancelledRun.id, updatedAt: now }
                 : undefined;
-            // The marker, Stop receipt and interrupt outbox commit together under both locks.
-            yield* dispatchWithReceiptEffect(command, [], cancelledTask);
+            const parentMessageIds = new Set(
+              child.messages
+                .filter((message) => message.senderThreadId === input.parentThreadId)
+                .map((message) => message.id),
+            );
+            // Sends made before the original task reports do not have a delegatedTaskId.
+            const original =
+              child.thread.forkedFrom?.type === "node" &&
+              child.thread.forkedFrom.nodeId === task?.id;
+            const queuedRunIds = child.runs.flatMap((run) => {
+              if (run.status !== "queued" || task === undefined) return [];
+              if (run.delegatedTaskId !== undefined)
+                return run.delegatedTaskId === task.id ? [run.id] : [];
+              return original &&
+                (run.ordinal === 1 ||
+                  (parentMessageIds.has(run.userMessageId) &&
+                    (task.completedAt === null ||
+                      DateTime.isLessThanOrEqualTo(run.requestedAt, task.completedAt))))
+                ? [run.id]
+                : [];
+            });
+            yield* dispatchWithReceiptEffect(command, [], {
+              ...(marker === undefined ? {} : { marker }),
+              queuedRunIds,
+            });
           }),
         );
         yield* finalizeAppOwnedSubagent(command.threadId).pipe(mapDispatchError(command));
