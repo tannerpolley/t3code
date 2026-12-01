@@ -7,7 +7,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import { AppRoot } from "~/AppRoot";
-import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { __setClientSettingsForTests, persistClientSettingsPatch } from "~/hooks/useSettings";
 import * as primaryAuth from "~/environments/primary/auth";
 import { getRouter } from "~/router";
 import {
@@ -16,7 +16,7 @@ import {
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
-import { render } from "../../test/render";
+import { act, render } from "../../test/render";
 
 vi.mock("~/environments/primary/auth", { spy: true });
 vi.mock("~/components/ThreadRouteView", () => ({ ThreadRouteView: () => null }));
@@ -56,7 +56,11 @@ it("keeps the search query and results after opening a result", async () => {
   await userEvent.fill(search, "search-");
   await expect.element(results.getByRole("option")).toHaveLength(2);
 
-  await results.getByRole("option", { name: new RegExp(first.title) }).click();
+  const firstResult = results.getByRole("option", { name: new RegExp(first.title) });
+  await expect.element(firstResult.getByText(first.title, { exact: true })).toBeVisible();
+  await act(() => persistClientSettingsPatch({ sidebarHideThreadTitles: true }, async () => {}));
+  await expect.element(firstResult.getByText(first.title, { exact: true })).not.toBeInTheDocument();
+  await firstResult.click();
   await vi.waitFor(() => {
     expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${first.id}`);
   });

@@ -1,5 +1,6 @@
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
 import appCss from "../index.css?inline";
+import { Atom } from "effect/reactivity";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import {
   scopeProjectRef,
@@ -35,11 +36,16 @@ import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
-import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
+import {
+  __setClientSettingsForTests,
+  getClientSettings,
+  persistClientSettingsPatch,
+} from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import * as entities from "../state/entities";
 import { useProjects, useServerConfigs, useQuietThreadShells } from "../state/entities";
 import * as session from "../state/session";
+import { serverEnvironment } from "../state/server";
 import {
   useConnectedEnvironmentIds,
   useEnvironmentIdentities,
@@ -366,6 +372,9 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
     boringSidebarEnabled: true,
     sidebarAgentTextSize: 18,
   });
+  using _retirementThreshold = vi
+    .spyOn(serverEnvironment, "threadRetirementThresholdAtom")
+    .mockReturnValue(Atom.make(() => 4));
   const ROLE_SECTIONS_KEY = "t3code:sidebar:role-sections-collapsed";
   const EXPANSION_KEY = "t3code:sidebar:agent-task-sections";
   const TASK_SECTIONS_KEY = "t3code:sidebar:task-sections-expanded";
@@ -378,7 +387,7 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   const parent = threadShell(projectId, 1);
   const root = {
     ...parent,
-    title: "Compact sidebar threads",
+    title: "Compact sidebar threads with a long coordinator title",
     modelSelection: { ...parent.modelSelection, model: "gpt-6.2-astra" },
   };
   const time = root.createdAt;
@@ -450,7 +459,10 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
     lineage: child.lineage,
     title: "Review compact sidebar",
     delegatedRole: "review" as const,
-    modelSelection: { ...root.modelSelection, model: "claude-opus-5-5" },
+    modelSelection: {
+      instanceId: ProviderInstanceId.make("claudeAgent"),
+      model: "claude-opus-5-5",
+    },
     latestRun: run,
     lastVisitedAt: "2025-12-31T23:59:00.000Z",
   };
@@ -525,6 +537,7 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
 
   const container = document.createElement("div");
   container.className = "bg-sidebar text-sidebar-foreground";
+  container.style.colorScheme = "light";
   container.style.width = "360px";
   container.style.height = "760px";
   container.style.marginInlineStart = "auto";
@@ -539,7 +552,9 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
 
   vi.mocked(useQuietThreadShells).mockReturnValue([child, reviewer, root, owner, archived, orphan]);
   await using screen = await render(tree(), { container });
-  const parentRow = screen.getByRole("button", { name: /^Compact sidebar threads,/ });
+  const parentRow = screen.getByRole("button", {
+    name: /^Compact sidebar threads with a long coordinator title,/,
+  });
   const implementor = screen.getByRole("button", {
     name: /^Implement nested sidebar rows, Working,/,
   });
@@ -587,6 +602,15 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   const familyToggle = parentRow.getByRole("button", { name: "2 child agents" });
   await expect.element(familyToggle).toHaveTextContent("2");
   await expect.element(familyToggle).not.toHaveTextContent("agent");
+  const caretBox = familyToggle.element().getBoundingClientRect();
+  expect(
+    parentRow.getByTestId("sidebar-life-ring").element().getBoundingClientRect().right,
+  ).toBeLessThan(caretBox.left);
+  expect(
+    parentRow.getByText(root.title, { exact: true }).element().getBoundingClientRect().left,
+  ).toBeGreaterThan(caretBox.right);
+  const firstChildItem = implementor.element().firstElementChild!.firstElementChild!;
+  expect(firstChildItem.getBoundingClientRect().left).toBeGreaterThanOrEqual(caretBox.left);
   await familyToggle.click();
   await expect.element(implementors).not.toBeInTheDocument();
   await expect.element(tasks).not.toBeInTheDocument();
@@ -659,6 +683,7 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   const row = implementor.element();
   const spinner = row.querySelector(".lucide-loader-circle")!;
   const model = implementor.getByText("Sol", { exact: true }).element();
+  expect(model.previousElementSibling?.querySelector("svg")).toBeVisible();
   const version = implementor.getByText("6.2", { exact: true }).element();
   const issue = implementor.getByText("709", { exact: true }).element();
   const titleBox = titleLabel.getBoundingClientRect();
@@ -677,7 +702,59 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await vi.waitFor(() => expect(getComputedStyle(spinner).animationPlayState).toBe("paused"));
   rowItem.style.removeProperty("margin-block-start");
   await expect.element(implementor.getByText("718", { exact: true })).not.toBeInTheDocument();
-  expect(doneReviewer.element().querySelector(".bg-success")).toBeVisible();
+  const workingIcon = implementor.getByRole("img", { name: "Working" });
+  await expect.element(workingIcon).toBeVisible();
+  await expect.element(implementor.getByText("Working", { exact: true })).not.toBeInTheDocument();
+  expect(getComputedStyle(workingIcon.element()).color).toBe("rgb(154, 103, 0)");
+  const doneIcon = doneReviewer.getByRole("img", { name: "Done" });
+  expect(getComputedStyle(doneIcon.element().firstElementChild!).backgroundColor).toBe(
+    "rgb(26, 127, 55)",
+  );
+
+  container.style.width = "280px";
+  expect(titleLabel.scrollWidth).toBeGreaterThan(titleLabel.clientWidth);
+  expect(model.scrollWidth).toBe(model.clientWidth);
+  expect(titleLabel.nextElementSibling).toBeVisible();
+  expect(workingIcon.element().getBoundingClientRect().right).toBeLessThan(
+    row.getBoundingClientRect().right,
+  );
+  container.style.width = "360px";
+
+  const runningReviewer = {
+    ...reviewer,
+    runtime: { ...child.runtime, providerInstanceId: reviewer.modelSelection.instanceId },
+  };
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    { ...child, runtime: { ...child.runtime, status: "idle" } },
+    runningReviewer,
+    root,
+    owner,
+    archived,
+    orphan,
+  ]);
+  await screen.rerender(tree());
+  const waiting = screen.getByRole("button", { name: /^Implement nested sidebar rows, Waiting,/ });
+  await expect.element(waiting.getByRole("img", { name: "Waiting" })).toBeVisible();
+  await expect.element(waiting.getByText("Waiting", { exact: true })).not.toBeInTheDocument();
+  const reviewIcon = screen
+    .getByRole("button", { name: /^Review compact sidebar, Working,/ })
+    .getByRole("img", { name: "Working" });
+  await expect.element(reviewIcon).toBeVisible();
+  expect(getComputedStyle(reviewIcon.element()).color).toBe("rgb(130, 80, 223)");
+
+  vi.mocked(useQuietThreadShells).mockReturnValue([child, reviewer, root, owner, archived, orphan]);
+  await screen.rerender(tree());
+
+  await act(() => persistClientSettingsPatch({ sidebarHideThreadTitles: true }, async () => {}));
+  await expect.element(parentRow).toBeVisible();
+  await expect.element(parentRow.getByText(root.title, { exact: true })).not.toBeInTheDocument();
+  await expect.element(implementor.getByText(child.title, { exact: true })).not.toBeInTheDocument();
+  await expect.element(implementor.getByText("Sol", { exact: true })).toBeVisible();
+  await parentRow.hover();
+  await expect.element(page.getByText(root.title, { exact: true })).toBeVisible();
+  await parentRow.unhover();
+  await act(() => persistClientSettingsPatch({ sidebarHideThreadTitles: false }, async () => {}));
+  await expect.element(parentRow.getByText(root.title, { exact: true })).toBeVisible();
 
   // A closed section still shows the open thread.
   await reviewers.click();
@@ -689,7 +766,7 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await screen.rerender(tree("remount"));
   const openedReviewer = screen.getByRole("button", { name: /^Review compact sidebar,/ });
   await expect.element(openedReviewer).toHaveAttribute("aria-current", "page");
-  expect(openedReviewer.element().querySelector(".bg-success")).toBeNull();
+  await expect.element(openedReviewer.getByRole("img", { name: "Done" })).not.toBeInTheDocument();
   vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: rootRef });
   await screen.rerender(tree("remount"));
   await expect.element(openedReviewer).not.toBeInTheDocument();
@@ -1780,7 +1857,9 @@ describe("sidebar thread card layout", () => {
     const working = screen.getByRole("button", { name: "Working 1" });
     if (working.element().getAttribute("aria-expanded") !== "true") await userEvent.click(working);
     for (const state of states) {
-      await expect.element(screen.getByText(thread(state).title).first()).toBeVisible();
+      await expect
+        .element(screen.getByRole("button", { name: new RegExp(`^${thread(state).title},`) }))
+        .toBeVisible();
     }
     if (!("hidden" in layout && layout.hidden.includes("pullRequest"))) {
       await expect.element(screen.getByRole("link", { name: /PR #4242/ })).toBeInTheDocument();
@@ -1808,11 +1887,7 @@ describe("sidebar thread card layout", () => {
             (line) =>
               line in layout && (layout as Record<string, string[]>)[line]!.includes("time"),
           ) ?? "top";
-        const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
-        let working: Node | null = null;
-        while (working === null && walker.nextNode()) {
-          if (walker.currentNode.textContent === "Working") working = walker.currentNode;
-        }
+        const working = card.querySelector('[role="img"][aria-label="Working"]');
         const lines = [...card.children];
         const statusLine = lines.findIndex((line) => line.contains(working));
         expect(statusLine, "working: line holding the status").toBe(
@@ -1830,8 +1905,7 @@ describe("sidebar thread card layout", () => {
         card.textContent?.includes(environmentLabel) === true;
       expect(showsEnvironment, `${state}: environment shown`).toBe(placesEnvironment);
       const title = screen.getByText(thread(state).title, { exact: true }).first().element();
-      expect(title.getBoundingClientRect().width, state).toBeGreaterThan(0);
-      // Hover swaps the status label for the row's controls.
+      expect(card.contains(title), state).toBe(true);
       await userEvent.hover(card);
       expect(overflowingParts(card), `${state} hovered`).toEqual([]);
     }

@@ -9220,6 +9220,8 @@
   "e4e91d155cb6a9b4": "Boring sidebar (group by project)",
   "42fc90db1c6bbfb2": "Show folder threads on two lines: the title, then the items you place on the sidebar thread card in Appearance.",
   "ac1e5c94d1ad3c6a": "Two-line folder rows",
+  "d59cfa46cb5aaaa5": "Hide thread titles in the sidebar. Hover over a thread to read its title.",
+  "7aa12264d19c35f2": "Hide thread titles",
   "9ae293971d93c819": "Share a thread with a guest who watches it live in a browser and sends messages you approve. Sign in to T3 Connect to use guest links.",
   "0aa5406ac4d7f7c7": "Guest links",
   "f0e853acd2006d53": "Linked environments",
