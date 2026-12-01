@@ -13406,6 +13406,8 @@
   "7e10b0225d47a6cf": "Cerrada como no planificada",
   "cdd60e2fb71b5d07": "Cerrada como completada",
   "d16ba019a20e0528": "No se pudo cambiar el estado",
+  "2dffa0bf0670284f": "Enviar incidencias listas al coordinador",
+  "53dad096460a807f": "Envía las incidencias listas al hilo activo más antiguo con la etiqueta Coordinator cuando esté inactivo.",
   "a70e9ac9ccc085ed": "Tipo de icono",
   "e5f2482b34a563f7": "Color del icono",
   "6c4af397c992bade": "Buscar iconos de Lucide",

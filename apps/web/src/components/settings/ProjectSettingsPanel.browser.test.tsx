@@ -240,11 +240,16 @@ async function mountPanel(search: Omit<SettingsScopeSearch, "project"> = {}) {
     getParentRoute: () => settingsRoute,
     path: "projects",
     component: () => (
-      <ProjectSettingsPanel
-        projectKey={key}
-        environmentId={search.machine ? EnvironmentId.make(search.machine) : null}
-        checkoutKey={search.checkout ?? null}
-      />
+      <SettingsScopeProvider
+        search={projectsRoute.useSearch()}
+        onChange={(next) => void router.navigate({ to: "/settings/projects", search: () => next })}
+      >
+        <ProjectSettingsPanel
+          projectKey={key}
+          environmentId={search.machine ? EnvironmentId.make(search.machine) : null}
+          checkoutKey={search.checkout ?? null}
+        />
+      </SettingsScopeProvider>
     ),
   });
   const query = new URLSearchParams({ project: key });
@@ -716,6 +721,8 @@ describe("project settings scope", () => {
     ];
     const key = projectKey();
     await using screen = await mountSettings({ project: key, machine: primaryId });
+    const pickup = page.getByRole("switch", { name: "Coordinator Ready pickup" });
+    await expect.element(pickup).not.toBeInTheDocument();
 
     await userEvent.click(page.getByRole("button", { name: "Checkout scope: All checkouts" }));
     await userEvent.click(page.getByRole("menuitemradio", { name: /clone-b/ }));
@@ -728,6 +735,7 @@ describe("project settings scope", () => {
       machine: primaryId,
       checkout: expect.stringContaining("clone-b"),
     });
+    await expect.element(pickup).toHaveAttribute("aria-checked", "false");
 
     await userEvent.click(page.getByRole("button", { name: "Checkout scope: clone-b" }));
     await userEvent.click(page.getByRole("menuitemradio", { name: "All checkouts" }));
@@ -735,6 +743,7 @@ describe("project settings scope", () => {
     await vi.waitFor(() =>
       expect(screen.router.state.location.search).toEqual({ project: key, machine: primaryId }),
     );
+    await expect.element(pickup).not.toBeInTheDocument();
   });
 
   it("keeps an unknown project recoverable from any environment", async () => {

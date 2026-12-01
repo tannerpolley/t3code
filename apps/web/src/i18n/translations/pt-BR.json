@@ -13411,6 +13411,8 @@
   "7e10b0225d47a6cf": "Fechada como não planejada",
   "cdd60e2fb71b5d07": "Fechada como concluída",
   "d16ba019a20e0528": "Não foi possível alterar o estado",
+  "2dffa0bf0670284f": "Enviar issues prontas ao coordenador",
+  "53dad096460a807f": "Envia as issues prontas à conversa ativa mais antiga com a etiqueta Coordinator quando ela estiver ociosa.",
   "a70e9ac9ccc085ed": "Tipo de ícone",
   "e5f2482b34a563f7": "Cor do ícone",
   "6c4af397c992bade": "Pesquisar ícones Lucide",

@@ -13418,6 +13418,8 @@
   "7e10b0225d47a6cf": "Stängt som ej planerat",
   "cdd60e2fb71b5d07": "Stängt som slutfört",
   "d16ba019a20e0528": "Statusen kunde inte ändras",
+  "2dffa0bf0670284f": "Skicka klara ärenden till samordnaren",
+  "53dad096460a807f": "Skickar klara ärenden till den äldsta aktiva tråden med taggen Coordinator när den är ledig.",
   "a70e9ac9ccc085ed": "Ikontyp",
   "e5f2482b34a563f7": "Ikonfärg",
   "6c4af397c992bade": "Sök Lucide-ikoner",

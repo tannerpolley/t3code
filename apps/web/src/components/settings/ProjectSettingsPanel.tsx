@@ -1,3 +1,4 @@
+import { CoordinatorReadySetting } from "../../dispatch/components/settings/CoordinatorReadySetting";
 import { isDispatchEnabled } from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useComposerMenuState } from "../chat/useComposerMenuState";
@@ -698,6 +699,7 @@ function ProjectDetail({
           ) : null}
         </SettingsSection>
         <ProjectDefaultsSettings category="project" />
+        <CoordinatorReadySetting />
         <ProjectActionsSettings />
         <ProjectRepositoriesSettings members={group.memberProjects} />
         <ProjectWorktreeLayoutSettings members={group.memberProjects} />

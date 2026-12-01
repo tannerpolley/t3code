@@ -28,6 +28,8 @@ const forge = <A, E>(use: (forge: WorkflowForge["Service"]) => Effect.Effect<A, 
  */
 export const issues = {
   opened: issuesOpened,
+  hasCoordinator: (project: string) =>
+    forge((all) => all.issues.hasCoordinator?.(project) ?? Effect.succeed(false)),
   projectBoard: (project: string) =>
     forge(
       (all) =>

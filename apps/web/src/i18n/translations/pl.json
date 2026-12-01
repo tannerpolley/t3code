@@ -13419,6 +13419,8 @@
   "7e10b0225d47a6cf": "Zamknięto jako nieplanowane",
   "cdd60e2fb71b5d07": "Zamknięto jako ukończone",
   "d16ba019a20e0528": "Nie udało się zmienić stanu",
+  "2dffa0bf0670284f": "Wysyłaj gotowe zgłoszenia do koordynatora",
+  "53dad096460a807f": "Wysyłaj gotowe zgłoszenia do najstarszego aktywnego wątku z tagiem Coordinator, gdy wątek jest bezczynny.",
   "a70e9ac9ccc085ed": "Rodzaj ikony",
   "e5f2482b34a563f7": "Kolor ikony",
   "6c4af397c992bade": "Szukaj ikon Lucide",

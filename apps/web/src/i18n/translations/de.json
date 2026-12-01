@@ -13411,6 +13411,8 @@
   "7e10b0225d47a6cf": "Als nicht geplant geschlossen",
   "cdd60e2fb71b5d07": "Als abgeschlossen geschlossen",
   "d16ba019a20e0528": "Der Status konnte nicht geändert werden",
+  "2dffa0bf0670284f": "Bereite Issues an die Koordination senden",
+  "53dad096460a807f": "Sende bereite Issues an den ältesten aktiven Thread mit dem Tag Coordinator, sobald er inaktiv ist.",
   "a70e9ac9ccc085ed": "Symboltyp",
   "e5f2482b34a563f7": "Symbolfarbe",
   "6c4af397c992bade": "Lucide-Symbole suchen",

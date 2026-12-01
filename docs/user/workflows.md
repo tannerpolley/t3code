@@ -102,6 +102,11 @@ JSON array of the registered projects' absolute checkout paths. Leave the list e
 disable intake. Each checkout needs a GitHub `origin`, authenticated `gh` and Git access,
 and a `vp run check:changed` script. The server needs Codex with Sol and Astra available.
 
+To have a coordinator pick up Ready issues, tag a project thread `Coordinator` and turn on
+**Coordinator Ready pickup** in the checkout's project settings. On mobile, select the project
+and environment in Threads settings. The oldest active tagged thread receives a batch when it
+is idle. The issue pipeline skips projects with pickup enabled and an active tagged coordinator.
+
 The poll runs each minute. Move issues to Ready on the Project, or to Todo on a repository
 without a Project. The **Needs you** and **Needs coordinator** labels hold an issue out of
 the queue. Up to four issues run at a time, configurable with

@@ -13419,6 +13419,8 @@
   "7e10b0225d47a6cf": "Closed as not planned",
   "cdd60e2fb71b5d07": "Closed as completed",
   "d16ba019a20e0528": "The state could not be changed",
+  "2dffa0bf0670284f": "Coordinator Ready pickup",
+  "53dad096460a807f": "Send Ready issues to the oldest active thread tagged Coordinator when it is idle.",
   "a70e9ac9ccc085ed": "Icon type",
   "e5f2482b34a563f7": "Icon color",
   "6c4af397c992bade": "Search Lucide icons",

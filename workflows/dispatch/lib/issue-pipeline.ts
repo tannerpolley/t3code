@@ -1,4 +1,7 @@
-import type { ProjectBoard, ProjectBoardItem } from "@t3tools/contracts";
+import type {
+  ProjectBoard,
+  ProjectBoardItem,
+} from "../../../packages/contracts/src/dispatch/projectBoard.ts";
 
 export const githubRepository = (remote: string) => {
   const repository =
@@ -21,11 +24,13 @@ export const hasHold = (labels: ReadonlyArray<{ readonly name: string }>) =>
     ["needs you", "needs coordinator", "needs orchestrator"].includes(name.toLowerCase()),
   );
 
+export const isReady = (status: string | undefined) => status?.toLowerCase() === "ready";
+
 export const eligible = (
   status: string | undefined,
   labels: Parameters<typeof hasHold>[0],
   project = false,
-) => (project ? status?.toLowerCase() === "ready" : status === "Todo") && !hasHold(labels);
+) => (project ? isReady(status) : status === "Todo") && !hasHold(labels);
 
 export const projectStatus = (board: ProjectBoard, item: ProjectBoardItem | undefined) => {
   const field = board.fields.find(

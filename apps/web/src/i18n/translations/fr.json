@@ -13411,6 +13411,8 @@
   "7e10b0225d47a6cf": "Fermé comme non planifié",
   "cdd60e2fb71b5d07": "Fermé comme terminé",
   "d16ba019a20e0528": "L’état n’a pas pu être modifié",
+  "2dffa0bf0670284f": "Envoyer les tickets prêts au coordinateur",
+  "53dad096460a807f": "Envoie les tickets prêts à la plus ancienne discussion active portant le tag Coordinator dès qu’elle est inactive.",
   "a70e9ac9ccc085ed": "Type d’icône",
   "e5f2482b34a563f7": "Couleur de l’icône",
   "6c4af397c992bade": "Rechercher des icônes Lucide",

@@ -285,6 +285,7 @@ export class WorkflowForge extends Context.Service<
   WorkflowForge,
   {
     readonly issues: {
+      readonly hasCoordinator?: (project: string) => Effect.Effect<boolean, WorkflowForgeError>;
       readonly projectBoard?: (
         project: string,
       ) => Effect.Effect<ProjectBoardResult, WorkflowForgeError>;
@@ -438,6 +439,11 @@ export const layer = Layer.effect(
 
     return WorkflowForge.of({
       issues: {
+        hasCoordinator: Effect.fn("WorkflowForge.issues.hasCoordinator")(function* (project) {
+          return Option.isSome(threads)
+            ? yield* threads.value.hasCoordinator(yield* projectIdOf(project))
+            : false;
+        }),
         projectBoard: Effect.fn("WorkflowForge.issues.projectBoard")(function* (project) {
           const read = issues.projectBoard;
           if (!read)
