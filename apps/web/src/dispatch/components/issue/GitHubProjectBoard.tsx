@@ -39,7 +39,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { Schema } from "effect";
-import { useState, useSyncExternalStore } from "react";
+import { type ComponentProps, useState, useSyncExternalStore } from "react";
 
 import { readableFailure } from "~/components/pullRequest/pullRequestDetail.logic";
 import { PullRequestListGhost } from "~/components/pullRequest/PullRequestGhosts";
@@ -59,6 +59,7 @@ import { useProject, useServerConfigs, useVisibleThreadShells } from "~/state/en
 import { repoIssueBoardBinding } from "~/state/issues";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { formatFullTimestamp } from "~/timestampFormat";
 import { projectBoard } from "../../state/projectBoard";
 import {
   appendBoardFilter,
@@ -262,6 +263,7 @@ const boardCardDragType = "application/x-t3-project-board-card";
 
 type CardMove = { optionId: string; pending: boolean };
 type MoveError = { detail: string } | ProjectBoardGrant;
+type StatusDropHandlers = Pick<ComponentProps<"section">, "onDragOver" | "onDrop">;
 
 const viewStorageKey = (viewer: string, boardId: string, viewId: string | null) =>
   `dispatch.board.view.${JSON.stringify([viewer.toLowerCase(), boardId, viewId])}`;
@@ -340,7 +342,9 @@ function Board({
   );
   const horizontal = view.layout === "horizontal";
   const statusOptions =
-    horizontal && canMove && status && view.columnBy === status.id ? status.options : [];
+    canMove && status && (view.columnBy === status.id || view.swimlanes === status.id)
+      ? status.options
+      : [];
   const detailFields = horizontal
     ? [...new Set([...view.fields, "created", "updated", "closed"])]
     : view.fields;
@@ -382,6 +386,25 @@ function Board({
       next.delete(itemId);
       return next;
     });
+  }
+
+  function statusDropHandlers(field: string | null, name: string | null): StatusDropHandlers {
+    if (field !== status?.id) return {};
+    const option = statusOptions.find((option) => option.name === name);
+    if (!option) return {};
+    return {
+      onDragOver: (event) => {
+        if (!event.dataTransfer.types.includes(boardCardDragType)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+      },
+      onDrop: (event) => {
+        const itemId = event.dataTransfer.getData(boardCardDragType);
+        if (!itemId) return;
+        event.preventDefault();
+        void moveItem(itemId, option.id);
+      },
+    };
   }
 
   const builtInFields = [
@@ -651,8 +674,12 @@ function Board({
           )}
           {groups.map((group) => {
             const key = JSON.stringify([view.columnBy ?? "", group.name]);
-            const lanes = groupBoardItems(board, group.items, view.swimlanes);
-            const destinations = statusOptions.filter(({ name }) => name !== group.name);
+            const lanes = groupBoardItems(
+              board,
+              group.items,
+              view.swimlanes,
+              view.swimlanes === status?.id && statusOptions.length > 0,
+            );
             const rows = lanes.map((lane) => {
               const laneKey = JSON.stringify([
                 view.columnBy,
@@ -664,6 +691,10 @@ function Board({
                 <ul key={laneKey} className="divide-y divide-border/60">
                   {lane.items.map((item) => {
                     const target = boardIssueTarget(item, environmentId, projectId);
+                    const current = status && fieldValues(item, status.id, board);
+                    const destinations = statusOptions.filter(
+                      ({ name }) => !current?.includes(name),
+                    );
                     return (
                       <ProjectItem
                         key={item.id}
@@ -680,6 +711,7 @@ function Board({
                               ],
                         )}
                         compact={horizontal}
+                        showThreadIndicators={view.showThreadIndicators}
                         moveCard={
                           destinations.length > 0 && !moves.has(item.id)
                             ? {
@@ -710,6 +742,7 @@ function Board({
                   name={lane.name}
                   color={lane.color}
                   description={lane.description}
+                  dropHandlers={statusDropHandlers(view.swimlanes, lane.name)}
                   count={numberFormat.format(lane.items.length)}
                   open={!collapsed.includes(laneKey)}
                   onOpenChange={(open) =>
@@ -723,9 +756,9 @@ function Board({
                 </BoardGroup>
               );
             });
+            const name = group.name ?? gt("No value");
+            const dropHandlers = statusDropHandlers(view.columnBy, group.name);
             if (horizontal) {
-              const optionId = statusOptions.find(({ name }) => name === group.name)?.id;
-              const name = group.name ?? gt("No value");
               const tooltip = [
                 name,
                 group.description,
@@ -738,25 +771,7 @@ function Board({
                   key={key}
                   aria-label={name}
                   className="w-31 shrink-0 overflow-hidden rounded-lg border"
-                  onDragOver={
-                    optionId === undefined
-                      ? undefined
-                      : (event) => {
-                          if (!event.dataTransfer.types.includes(boardCardDragType)) return;
-                          event.preventDefault();
-                          event.dataTransfer.dropEffect = "move";
-                        }
-                  }
-                  onDrop={
-                    optionId === undefined
-                      ? undefined
-                      : (event) => {
-                          const itemId = event.dataTransfer.getData(boardCardDragType);
-                          if (!itemId) return;
-                          event.preventDefault();
-                          void moveItem(itemId, optionId);
-                        }
-                  }
+                  {...dropHandlers}
                 >
                   {view.columnBy !== null && (
                     <SharedTooltipTrigger
@@ -783,7 +798,7 @@ function Board({
                 {rows}
               </div>
             ) : (
-              <div key={key} className="rounded-lg border">
+              <section key={key} aria-label={name} className="rounded-lg border" {...dropHandlers}>
                 <BoardGroup
                   name={group.name}
                   color={group.color}
@@ -799,7 +814,7 @@ function Board({
                 >
                   {rows}
                 </BoardGroup>
-              </div>
+              </section>
             );
           })}
         </div>
@@ -840,6 +855,7 @@ function BoardGroup({
   name,
   color,
   description,
+  dropHandlers,
   count,
   open,
   onOpenChange,
@@ -849,6 +865,7 @@ function BoardGroup({
   name: string | null;
   color: string | null;
   description: string | null;
+  dropHandlers?: StatusDropHandlers;
   count: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -857,7 +874,7 @@ function BoardGroup({
 }) {
   const gt = useGT();
   return (
-    <Collapsible open={open} onOpenChange={onOpenChange}>
+    <Collapsible open={open} onOpenChange={onOpenChange} {...dropHandlers}>
       <CollapsibleTrigger className="group flex w-full items-start gap-2 rounded-lg bg-muted/35 px-3 py-2 text-start">
         <ChevronDownIcon
           className="mt-0.5 size-4 shrink-0 -rotate-90 group-data-panel-open:rotate-0"
@@ -950,6 +967,32 @@ function ProjectCardDatePill({
   );
 }
 
+function ProjectCardUpdatedTime({
+  value,
+  timestampFormat,
+}: {
+  value: string;
+  timestampFormat: TimestampFormat;
+}) {
+  const resolve = useMessages();
+  const nowMinute = useNowMinute();
+  const absolute = formatFullTimestamp(value, timestampFormat);
+  const relative = cardFieldRelativeDate(
+    value,
+    absolute,
+    Date.parse(`${nowMinute}:00.000Z`),
+    resolve,
+  );
+  return (
+    <SharedTooltipTrigger
+      label={absolute}
+      render={<time dateTime={value} className="text-xs text-muted-foreground tabular-nums" />}
+    >
+      {relative}
+    </SharedTooltipTrigger>
+  );
+}
+
 function ProjectItem({
   item,
   fields,
@@ -960,6 +1003,7 @@ function ProjectItem({
   fieldsById,
   showRepository,
   compact,
+  showThreadIndicators,
   moveCard,
   threads,
   onOpenIssue,
@@ -974,6 +1018,7 @@ function ProjectItem({
   fieldsById: ReadonlyMap<string, ProjectBoard["fields"][number]>;
   showRepository: boolean;
   compact: boolean;
+  showThreadIndicators: boolean;
   moveCard?:
     | {
         destinations: ProjectBoard["fields"][number]["options"];
@@ -1051,13 +1096,9 @@ function ProjectItem({
               <a href={item.url} target="_blank" rel="noreferrer" />
             )
           }
-          className={
-            compact
-              ? "flex min-w-0 flex-1 cursor-pointer text-start [&[draggable=true]]:cursor-grab"
-              : "flex min-w-0 flex-1 cursor-pointer text-start"
-          }
+          className="flex min-w-0 flex-1 cursor-pointer text-start [&[draggable=true]]:cursor-grab"
           aria-label={compact ? item.title : undefined}
-          draggable={compact ? moveCard !== undefined : undefined}
+          draggable={moveCard !== undefined}
           onDragStart={
             moveCard
               ? (event) => {
@@ -1164,14 +1205,16 @@ function ProjectItem({
           {details}
         </PreviewCardPopup>
       </PreviewCard>
-      {!compact && (checks || threads.length > 0) && (
-        <div className="flex max-w-1/3 shrink-0 flex-wrap items-center justify-end gap-1">
-          {checks && <ProjectChecksIcon checks={checks} />}
-          {threads.map((thread) => (
+      <div className="flex max-w-1/3 shrink-0 flex-wrap items-center justify-end gap-1">
+        {!compact && checks && <ProjectChecksIcon checks={checks} />}
+        {showThreadIndicators && threads.length > 0 ? (
+          threads.map((thread) => (
             <AgentChip key={thread.id} thread={thread} boardPrUrl={pr?.url} compact />
-          ))}
-        </div>
-      )}
+          ))
+        ) : (
+          <ProjectCardUpdatedTime value={item.updatedAt} timestampFormat={timestampFormat} />
+        )}
+      </div>
       <Popover>
         {compact ? (
           <span className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-within:opacity-100">

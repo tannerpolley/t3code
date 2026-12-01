@@ -2,7 +2,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ChartNoAxesColumnIcon,
-  KanbanIcon,
+  SquareKanbanIcon,
   SettingsIcon,
   ShuffleIcon,
 } from "lucide-react";
@@ -330,7 +330,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           ) : null}
           {issuesSupported ? (
             <SidebarUtilityItem
-              icon={<KanbanIcon />}
+              icon={<SquareKanbanIcon />}
               label={gt("Projects")}
               onClick={handleIssuesClick}
             />

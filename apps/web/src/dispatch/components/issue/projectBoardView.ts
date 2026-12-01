@@ -18,6 +18,7 @@ export const projectFields = (board: ProjectBoard) =>
 export const viewOverrides = Schema.NullOr(
   Schema.Struct({
     layout: Schema.optionalKey(Schema.Literals(["vertical", "horizontal"])),
+    showThreadIndicators: Schema.optionalKey(Schema.Boolean),
     fields: Schema.optionalKey(Schema.Array(Schema.String)),
     columnBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
     swimlanes: Schema.optionalKey(Schema.NullOr(Schema.String)),
@@ -43,6 +44,7 @@ export function resolveBoardView(
   const fields = projectFields(board);
   const defaults = {
     layout: "vertical" as const,
+    showThreadIndicators: false,
     fields: native?.fields?.map(keyOf) ?? [
       "assignee",
       "label",

@@ -92,7 +92,7 @@ import {
   TextSearchIcon,
   UserPlusIcon,
   WorkflowIcon,
-  KanbanIcon,
+  SquareKanbanIcon,
 } from "lucide-react";
 import {
   collapseSidebarSectionsLabel,
@@ -1925,7 +1925,7 @@ function OpenCommandPaletteDialog(props: {
       value: "action:issues",
       searchTerms: ["projects", "issues", "issue", "bugs", "tracker", "github", "triage"],
       title: gt("Open Projects"),
-      icon: <KanbanIcon className={ITEM_ICON_CLASS} />,
+      icon: <SquareKanbanIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/issues", search: readIssueListPreferences() });
       },
@@ -1950,7 +1950,7 @@ function OpenCommandPaletteDialog(props: {
       value: "action:repo-issue-board",
       searchTerms: ["repo", "repository", "issues", "board"],
       title: gt("Open repository Projects board"),
-      icon: <KanbanIcon className={ITEM_ICON_CLASS} />,
+      icon: <SquareKanbanIcon className={ITEM_ICON_CLASS} />,
       run: async () => useRightPanelStore.getState().open(panelThreadRef, "issues"),
     });
   }

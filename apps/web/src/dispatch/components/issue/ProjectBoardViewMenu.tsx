@@ -114,6 +114,13 @@ export function ProjectBoardViewMenu({
         <T context="Project board settings menu">View</T>
       </MenuTrigger>
       <MenuPopup align="end">
+        <MenuCheckboxItem
+          checked={view.showThreadIndicators}
+          closeOnClick={false}
+          onCheckedChange={(showThreadIndicators) => onChange({ showThreadIndicators })}
+        >
+          <T>Show thread indicators</T>
+        </MenuCheckboxItem>
         <Submenu
           label={gt("Layout", { $context: "Project board layout" })}
           value={view.layout === "horizontal" ? horizontal : vertical}
