@@ -11,7 +11,7 @@ import {
   type ThreadSearchSubject,
 } from "@t3tools/shared/paletteSearch";
 import { threadSearchSubject } from "@t3tools/client-runtime/state/thread-search";
-import type { CommandPaletteLinkedThreads } from "../commandPaletteBus";
+import type { CommandPaletteLinkedThreads, SectionProjectIntent } from "../commandPaletteBus";
 import type { DraftId } from "../composerDraftStore";
 import {
   addProjectRemoteSourceLabel,
@@ -82,6 +82,7 @@ export type SearchOverlayMode = "command" | "files" | "content";
 
 export type CommandPaletteOpenIntent =
   | { readonly kind: "new-thread-in" | "change-theme" }
+  | ({ readonly kind: "section-project" } & SectionProjectIntent)
   | {
       readonly kind: "add-project";
       /** The draft a project is being picked for; one with user content moves to it. */
@@ -113,6 +114,7 @@ export type CommandPaletteUiAction =
       readonly linkedThreads?: CommandPaletteLinkedThreads;
     }
   | { readonly _tag: "OpenAddProject"; readonly draftId?: DraftId }
+  | ({ readonly _tag: "OpenSectionProject" } & SectionProjectIntent)
   | { readonly _tag: "OpenNewThreadIn" }
   | { readonly _tag: "OpenChangeTheme" }
   | {
@@ -170,6 +172,12 @@ export function reduceCommandPaletteUiState(
         kind: "search",
         query: action.query,
         ...(action.linkedThreads ? { linkedThreads: action.linkedThreads } : {}),
+      });
+    case "OpenSectionProject":
+      return openWithIntent({
+        kind: "section-project",
+        action: action.action,
+        section: action.section,
       });
     case "OpenAddProject":
       return openWithIntent({

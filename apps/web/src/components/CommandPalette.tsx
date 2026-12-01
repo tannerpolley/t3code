@@ -1,4 +1,5 @@
 import { isDispatchEnabled } from "@t3tools/contracts";
+import { isProjectFolderName } from "../dispatch/sectionProjectPath";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -336,6 +337,14 @@ function openIntentView(
   resolve: MessageResolver,
 ): CommandPaletteView | null {
   switch (intent?.kind) {
+    case "section-project":
+      return intent.action === "add-project"
+        ? {
+            addonIcon: <FolderPlusIcon className={ADDON_ICON_CLASS} />,
+            groups: [],
+            initialQuery: getAddProjectInitialQuery(intent.section.folder),
+          }
+        : { addonIcon: <FolderPlusIcon className={ADDON_ICON_CLASS} />, groups: [] };
     case "add-project":
       return {
         addonIcon: <FolderPlusIcon className={ADDON_ICON_CLASS} />,
@@ -493,7 +502,7 @@ function OpenCommandPaletteDialog(props: {
   const [searchState, dispatchSearch] = useReducer(reduceCommandPaletteSearchState, null, () => {
     const view = props.initialContext ? null : openIntentView(props.openIntent, messages);
     return view
-      ? { query: "", views: [{ view, parentQuery: "" }] }
+      ? { query: view.initialQuery ?? "", views: [{ view, parentQuery: "" }] }
       : createCommandPaletteSearchState(initialSearch.query);
   });
   const { query, views: viewStack } = searchState;
@@ -544,9 +553,15 @@ function OpenCommandPaletteDialog(props: {
     useHandleNewThread();
   const paletteRouteTarget = useThreadRouteTarget();
   const projects = useProjects();
+  const sectionIntent = props.openIntent?.kind === "section-project" ? props.openIntent : null;
+  const sectionTarget = sectionIntent?.section;
   const { byEnvironment: sidebarLayouts, change: changeSidebarLayout } = useSidebarLayout(
     environments.flatMap(({ environmentId, serverConfig }) =>
-      isDispatchEnabled(serverConfig) && serverConfig?.sidebarVisibility ? [environmentId] : [],
+      isDispatchEnabled(serverConfig) &&
+      (serverConfig?.sidebarVisibility ||
+        (serverConfig?.sidebarProjectPlacement && environmentId === sectionTarget?.environmentId))
+        ? [environmentId]
+        : [],
     ),
   );
   const visibility = sidebarVisibility(
@@ -620,14 +635,18 @@ function OpenCommandPaletteDialog(props: {
   const [browseGeneration, setBrowseGeneration] = useState(0);
   const [browseNavigation] = useState(createBrowseNavigationCoordinator);
   const [addProjectEnvironmentId, setAddProjectEnvironmentId] = useState<EnvironmentId | null>(
-    null,
+    sectionTarget?.environmentId ?? null,
   );
   const [isPickingProjectFolder, setIsPickingProjectFolder] = useState(false);
   const [addProjectCloneFlow, setAddProjectCloneFlow] = useState<AddProjectCloneFlow | null>(null);
   const [newProjectFlow, setNewProjectFlow] = useState<{
     readonly environmentId: EnvironmentId;
     readonly sourcesEnvironmentId: EnvironmentId | null;
-  } | null>(null);
+  } | null>(
+    sectionIntent?.action === "new-project"
+      ? { environmentId: sectionIntent.section.environmentId, sourcesEnvironmentId: null }
+      : null,
+  );
   const [newProjectPublishes, setNewProjectPublishes] = useState(false);
   const [newProjectPublishKind, setNewProjectPublishKind] =
     useState<SourceControlProviderKind | null>(null);
@@ -1131,6 +1150,10 @@ function OpenCommandPaletteDialog(props: {
   });
 
   const popView = useStableCallback((): void => {
+    if (sectionTarget && viewStack.length === 1) {
+      setOpen(false);
+      return;
+    }
     viewGeneration.current += 1;
     browseNavigation.invalidate();
     cloneLookupGeneration.current += 1;
@@ -1169,7 +1192,7 @@ function OpenCommandPaletteDialog(props: {
       };
     }
     setQuery(resolvedQuery);
-    if (nextQuery === "" && currentView?.initialQuery) {
+    if (nextQuery === "" && currentView?.initialQuery && !sectionTarget) {
       popView();
     }
   }
@@ -2236,6 +2259,15 @@ function OpenCommandPaletteDialog(props: {
     };
   }
 
+  const placeProjectInSection = useStableCallback(
+    (projectRef: ScopedProjectRef, sectionId: string) =>
+      changeSidebarLayout(projectRef.environmentId, {
+        type: "move",
+        sectionId,
+        projectIds: [projectRef.projectId],
+      }),
+  );
+
   const handleAddProjectForEnvironment = async (
     input: {
       readonly environmentId: EnvironmentId;
@@ -2292,6 +2324,14 @@ function OpenCommandPaletteDialog(props: {
       cwd,
     );
     if (existing) {
+      if (
+        sectionTarget &&
+        !(await placeProjectInSection(
+          scopeProjectRef(input.environmentId, existing.id),
+          sectionTarget.sectionId,
+        ))
+      )
+        return;
       // Adding an archived project's folder again brings the project back.
       if (existing.archivedAt != null) {
         void updateProject({
@@ -2371,9 +2411,10 @@ function OpenCommandPaletteDialog(props: {
       return;
     }
 
-    const navigationResult = await settlePromise(() =>
-      openAddedProject(scopeProjectRef(input.environmentId, projectId), projectOpen),
-    );
+    const projectRef = scopeProjectRef(input.environmentId, projectId);
+    if (sectionTarget && !(await placeProjectInSection(projectRef, sectionTarget.sectionId)))
+      return;
+    const navigationResult = await settlePromise(() => openAddedProject(projectRef, projectOpen));
     if (navigationResult._tag === "Failure") {
       const error = squashAtomCommandFailure(navigationResult);
       toastManager.add(
@@ -2402,7 +2443,7 @@ function OpenCommandPaletteDialog(props: {
   };
 
   const newProjectPublishTargets =
-    newProjectFlow === null
+    newProjectFlow === null || sectionTarget
       ? []
       : getNewProjectPublishTargets(
           sourceControlDiscovery.data ?? null,
@@ -2413,9 +2454,14 @@ function OpenCommandPaletteDialog(props: {
     newProjectPublishKind,
   );
   const newProjectName = query.trim();
+  const sectionNewProjectPath =
+    sectionTarget && isProjectFolderName(newProjectName)
+      ? getCloneDestinationPath(sectionTarget.folder, newProjectName)
+      : null;
   const canSubmitNewProject =
     newProjectFlow !== null &&
     newProjectName.length > 0 &&
+    (!sectionTarget || (sectionNewProjectPath !== null && canCreateProject)) &&
     !isCreatingNewProject &&
     canCreateProjectInEnvironment(browseEnvironment?.connection.phase);
 
@@ -2427,16 +2473,20 @@ function OpenCommandPaletteDialog(props: {
     using projectOpen = captureProjectOpen();
     newProjectSubmittingRef.current = true;
     setIsCreatingNewProject(true);
-    const created = await settlePromise(() =>
-      createNewProject(
+    const created = await settlePromise(async () => {
+      if (sectionNewProjectPath !== null) {
+        await handleAddProject(sectionNewProjectPath, closeProjectView);
+        return false;
+      }
+      return createNewProject(
         {
           environmentId: newProjectFlow.environmentId,
           name: newProjectName,
           publishTo: newProjectPublishes ? newProjectPublishTarget : null,
         },
         (projectRef, project) => openSyncedProject(projectRef, project, projectOpen),
-      ),
-    );
+      );
+    });
     newProjectSubmittingRef.current = false;
     setIsCreatingNewProject(false);
     if (created._tag === "Failure") throw squashAtomCommandFailure(created);
@@ -2734,9 +2784,16 @@ function OpenCommandPaletteDialog(props: {
     group.value === "directories" ? { ...group, label: gt("Select where to clone") } : group,
   );
 
-  const newProjectsRoot = newProjectFlow ? newProjectsRootFor(newProjectFlow.environmentId) : null;
-  const newProjectPathPreview =
-    newProjectsRoot === null ? null : getNewProjectPathPreview(newProjectsRoot, newProjectName);
+  const newProjectsRoot = newProjectFlow
+    ? (sectionTarget?.folder ?? newProjectsRootFor(newProjectFlow.environmentId))
+    : null;
+  const newProjectPathPreview = sectionTarget
+    ? newProjectName === ""
+      ? sectionTarget.folder
+      : sectionNewProjectPath
+    : newProjectsRoot === null
+      ? null
+      : getNewProjectPathPreview(newProjectsRoot, newProjectName);
   const newProjectPublishToggleValue = "new-project:publish";
   const showExistingProjectSources = (environmentId: EnvironmentId) => {
     const sourcesEnvironmentId = newProjectFlow?.sourcesEnvironmentId ?? null;
@@ -2762,6 +2819,7 @@ function OpenCommandPaletteDialog(props: {
         );
   const showNewProjectMachines =
     newProjectFlow !== null &&
+    !sectionTarget &&
     (newProjectEnvironmentOptions.length > 1 ||
       (selectedNewProjectEnvironment === undefined && newProjectEnvironmentOptions.length > 0));
   const newProjectEnvironmentLabel = showNewProjectMachines
@@ -2792,7 +2850,7 @@ function OpenCommandPaletteDialog(props: {
           })),
         };
   const newProjectExistingGroup: CommandPaletteView["groups"][number] | null =
-    newProjectFlow === null
+    newProjectFlow === null || sectionTarget
       ? null
       : {
           value: "new-project-existing",
@@ -3466,7 +3524,7 @@ function OpenCommandPaletteDialog(props: {
       showBackHint={isSubmenu}
       value={query}
     >
-      {newProjectPathPreview !== null ? (
+      {newProjectFlow !== null && newProjectPathPreview !== null ? (
         <NewProjectSummary
           name={newProjectName}
           pathPreview={newProjectPathPreview}

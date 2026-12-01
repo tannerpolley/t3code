@@ -1247,6 +1247,89 @@ describe("sidebar thread click", () => {
   });
 });
 
+it("opens both project actions in the selected sidebar subsection", async () => {
+  using stack = new DisposableStack();
+  const previousSettings = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previousSettings));
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+
+  const existing = project("existing");
+  const { environmentId, id: projectId } = existing;
+  vi.mocked(useProjects).mockReturnValue([existing]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([]);
+  vi.mocked(useConnectedEnvironmentIds).mockReturnValue([environmentId]);
+  using _config = vi.spyOn(entities, "useServerConfigs").mockReturnValue(
+    new Map([
+      [
+        environmentId,
+        {
+          sidebarProjectPlacement: true,
+          settings: { ...DEFAULT_SERVER_SETTINGS, addProjectBaseDirectory: "/workspace/" },
+        } as EnvironmentServerConfig,
+      ],
+    ]),
+  );
+  using _layout = vi.spyOn(sidebarLayout, "useSidebarLayout").mockReturnValue({
+    byEnvironment: new Map([
+      [
+        environmentId,
+        {
+          environmentId,
+          writable: true,
+          record: {
+            revision: 1,
+            layout: {
+              ...EMPTY_SIDEBAR_LAYOUT,
+              sidebarProjectSections: [
+                { id: "work", name: "Work", projectKeys: [], collapsed: false },
+                {
+                  id: "research",
+                  name: "Research",
+                  parentId: "work",
+                  projectKeys: [projectId],
+                  collapsed: false,
+                },
+              ],
+            },
+          },
+        },
+      ],
+    ]),
+    change: vi.fn(),
+  });
+  const show = vi.fn<LocalApi["contextMenu"]["show"]>();
+  using _localApi = vi.spyOn(await import("../localApi"), "readLocalApi").mockReturnValue({
+    contextMenu: { show },
+  } as unknown as LocalApi);
+  vi.mocked(openCommandPalette).mockClear();
+
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+
+  const section = screen.getByRole("button", { name: "Research" });
+  await expect.element(section).toBeVisible();
+  for (const action of ["add-project", "new-project"] as const) {
+    show.mockResolvedValueOnce(action);
+    await act(() => {
+      section.element().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    });
+    expect(show.mock.lastCall?.[0]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "add-project", label: "Add project" }),
+        expect.objectContaining({ id: "new-project", label: "New project…" }),
+      ]),
+    );
+    expect(openCommandPalette).toHaveBeenLastCalledWith({
+      open: "section-project",
+      action,
+      section: { environmentId, sectionId: "research", folder: "/workspace/Work/Research" },
+    });
+  }
+});
+
 describe("sidebar thread menu", () => {
   it("tells the menu whether the keyboard opened it", async () => {
     const activeProject = project("active");

@@ -8,13 +8,28 @@ export interface CommandPaletteLinkedThreads {
   readonly threads: PullRequestLinkedThreadsResult["threads"];
 }
 
-export interface CommandPaletteOpenDetail {
-  readonly open?: "add-project" | "new-thread-in";
-  /** With add-project: the draft the new project is picked for. */
-  readonly draftId?: DraftId | null;
-  readonly query?: string;
-  readonly linkedThreads?: CommandPaletteLinkedThreads;
+export interface SectionProjectTarget {
+  readonly environmentId: EnvironmentId;
+  readonly sectionId: string;
+  readonly folder: string;
 }
+
+export type SectionProjectIntent = {
+  readonly action: "add-project" | "new-project";
+  readonly section: SectionProjectTarget;
+};
+
+export type CommandPaletteOpenDetail =
+  | (SectionProjectIntent & {
+      readonly open: "section-project";
+    })
+  | {
+      readonly open?: "add-project" | "new-thread-in";
+      /** With add-project: the draft the new project is picked for. */
+      readonly draftId?: DraftId | null;
+      readonly query?: string;
+      readonly linkedThreads?: CommandPaletteLinkedThreads;
+    };
 
 export function openCommandPalette(detail: CommandPaletteOpenDetail = {}): void {
   // With no palette on screen (e.g. /pair) the request is dropped; kept in the
@@ -22,6 +37,12 @@ export function openCommandPalette(detail: CommandPaletteOpenDetail = {}): void 
   if (!isCommandPaletteMounted()) return;
   if (detail.open === "new-thread-in") {
     dispatchCommandPalette({ _tag: "OpenNewThreadIn" });
+  } else if (detail.open === "section-project") {
+    dispatchCommandPalette({
+      _tag: "OpenSectionProject",
+      action: detail.action,
+      section: detail.section,
+    });
   } else if (detail.open === "add-project") {
     dispatchCommandPalette({
       _tag: "OpenAddProject",

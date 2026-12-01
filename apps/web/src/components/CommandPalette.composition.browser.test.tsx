@@ -7,6 +7,7 @@ import {
   AuthSourceControlWriteScope,
   EnvironmentId,
   ProjectId,
+  type SidebarLayoutMutation,
 } from "@t3tools/contracts";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -19,6 +20,7 @@ import { primaryServerKeybindingsAtom } from "../state/server";
 import { projectEnvironment } from "../state/projects";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { AsyncResult } from "effect/reactivity";
+import * as sidebarLayout from "../dispatch/state/sidebarLayout";
 
 const createdProject = {
   _tag: "Success",
@@ -32,7 +34,12 @@ const scopes = vi.hoisted(() => ({
   lookupRepository: vi.fn(),
   createNewProject: vi.fn<() => Promise<typeof createdProject>>(),
   openDraft: vi.fn<() => Promise<void>>(),
-  addProject: vi.fn<() => Promise<{ _tag: "Success"; value: { projectId: string } }>>(),
+  addProject: vi.fn<
+    (input: { input: { projectId: ProjectId } }) => Promise<{
+      _tag: "Success";
+      value: { projectId: string };
+    }>
+  >(),
   waitForProject: vi.fn<() => Promise<EnvironmentProject | undefined>>(),
 }));
 const setup = (deniedScope?: string, sourceControl?: unknown, isBrowsePending = false) => {
@@ -162,6 +169,7 @@ vi.mock("../state/session", async (original) => ({
     new Set(scope === scopes.denied ? [] : environments.map(({ environmentId }) => environmentId)),
   readEnvironmentScope: () => true,
 }));
+vi.mock("../dispatch/state/sidebarLayout", { spy: true });
 vi.mock("../state/filesystem", async (original) => ({
   ...(await original<typeof import("../state/filesystem")>()),
   useFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
@@ -313,6 +321,55 @@ it("tells screen readers whether a new project will be published", async () => {
   await option.click();
   await expect.element(option).toHaveAttribute("aria-checked", "true");
 });
+
+it.each(["add-project", "new-project"] as const)(
+  "registers the folder from the section's %s flow and moves it into the section",
+  async (action) => {
+    setup();
+    const change = vi
+      .fn<(environmentId: EnvironmentId, mutation: SidebarLayoutMutation) => Promise<boolean>>()
+      .mockResolvedValue(true);
+    using _layout = vi.spyOn(sidebarLayout, "useSidebarLayout").mockReturnValue({
+      byEnvironment: new Map(),
+      change,
+    });
+    const environmentId = EnvironmentId.make("local");
+    const folder = "/workspace/Work/Research";
+    const workspaceRoot = `${folder}/Example Project`;
+    const sectionId = "research";
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+    await act(() =>
+      openCommandPalette({
+        open: "section-project",
+        action,
+        section: { environmentId, folder, sectionId },
+      }),
+    );
+
+    const input = page.getByRole("combobox");
+    if (action === "add-project") {
+      await expect.element(input).toHaveValue(`${folder}/`);
+      await input.fill(workspaceRoot);
+    } else {
+      await expect.element(page.getByText(`Goes in ${folder}`)).toBeVisible();
+      await input.fill("../outside");
+      await expect.element(page.getByRole("button", { name: /^Create \(/ })).toBeDisabled();
+      await input.fill("Example Project");
+    }
+    await userEvent.keyboard("{Enter}");
+    await expect.element(input).not.toBeInTheDocument();
+    expect(scopes.addProject).toHaveBeenCalledExactlyOnceWith({
+      environmentId,
+      input: expect.objectContaining({ workspaceRoot, createWorkspaceRootIfMissing: true }),
+    });
+    const [createCall] = scopes.addProject.mock.calls;
+    expect(change).toHaveBeenCalledExactlyOnceWith(environmentId, {
+      type: "move",
+      sectionId,
+      projectIds: [createCall![0].input.projectId],
+    });
+  },
+);
 
 async function submitProjectAdd(source: string, input: string, draftId?: DraftId) {
   await act(() => openCommandPalette({ open: "add-project", ...(draftId && { draftId }) }));
