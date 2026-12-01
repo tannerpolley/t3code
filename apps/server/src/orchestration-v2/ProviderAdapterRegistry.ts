@@ -14,9 +14,25 @@ import * as ModelManifest from "../provider/ModelManifest.ts";
 import { brokenRuntimeError } from "../provider/providerCompatibility.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import { ProviderAdapterDriverCreateError } from "@t3tools/provider-core/server/adapterDriver";
+import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
 const isProviderSetupError = Schema.is(ProviderSetupError);
+
+export function snapshotRuntimeError(
+  manifest: ModelManifest.ModelManifestData,
+  instance: ProviderInstance,
+  snapshot: ServerProvider,
+) {
+  if (!snapshot.version) return undefined;
+  const { driver } = instance.orchestrationAdapter;
+  return brokenRuntimeError({
+    instanceId: instance.instanceId,
+    name: snapshot.displayName ?? instance.displayName ?? driver,
+    version: snapshot.version,
+    advisory: ModelManifest.providerCompatibility(manifest, driver, snapshot.version),
+  });
+}
 
 export class ProviderAdapterRegistryLookupError extends Schema.TaggedError<ProviderAdapterRegistryLookupError>()(
   "ProviderAdapterRegistryLookupError",
@@ -79,20 +95,10 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
               return new ProviderAdapterRegistryLookupError({ instanceId });
             const adapter = instance.orchestrationAdapter;
             const auth = instance.auth;
-            const refuseBroken = Effect.fnUntraced(function* (snapshot: ServerProvider) {
-              return snapshot.version
-                ? brokenRuntimeError({
-                    instanceId,
-                    name: snapshot.displayName ?? instance.displayName ?? adapter.driver,
-                    version: snapshot.version,
-                    advisory: ModelManifest.providerCompatibility(
-                      yield* manifest.current,
-                      adapter.driver,
-                      snapshot.version,
-                    ),
-                  })
-                : undefined;
-            });
+            const refuseBroken = (snapshot: ServerProvider) =>
+              Effect.map(manifest.current, (data) =>
+                snapshotRuntimeError(data, instance, snapshot),
+              );
             return Effect.succeed({
               ...adapter,
               openSession: (input) => {

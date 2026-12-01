@@ -209,7 +209,7 @@ import {
   type OlderSettledThreadsQuery,
   type ShellSnapshotOptions,
 } from "./ProjectionStore.ts";
-import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
+import { ProviderAdapterRegistryV2, snapshotRuntimeError } from "./ProviderAdapterRegistry.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as RunExecutionService from "./RunExecutionService.ts";
@@ -237,6 +237,7 @@ import {
 } from "./ThreadForkService.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ModelManifest from "../provider/ModelManifest.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
@@ -1797,6 +1798,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const path = yield* Path.Path;
   const providerAdapters = yield* ProviderAdapterRegistryV2;
   const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+  const manifest = yield* ModelManifest.ModelManifest;
   const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
   const providerSessions = yield* ProviderSessionManagerV2;
   const providerSwitchService = yield* ProviderSwitchServiceV2;
@@ -16836,11 +16838,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           const instance = yield* providerInstances.getInstance(coordinator.instanceId);
           const snapshot = yield* instance?.snapshot.getSnapshot ?? Effect.undefined;
           if (
+            instance &&
             snapshot?.installed &&
             isProviderAvailable(snapshot) &&
             snapshot.status !== "disabled" &&
             snapshot.status !== "error" &&
-            snapshot.auth.status !== "unauthenticated"
+            snapshot.auth.status !== "unauthenticated" &&
+            !snapshotRuntimeError(yield* manifest.current, instance, snapshot)
           ) {
             modelSelection = {
               instanceId: coordinator.instanceId,
@@ -19078,6 +19082,7 @@ export const layer: Layer.Layer<
   | EffectOutbox.EffectOutboxV2
   | EventSinkV2
   | IdAllocator.IdAllocatorV2
+  | ModelManifest.ModelManifest
   | ProjectStore.ProjectStoreV2
   | ProviderAdapterRegistryV2
   | ProviderInstanceRegistry.ProviderInstanceRegistry

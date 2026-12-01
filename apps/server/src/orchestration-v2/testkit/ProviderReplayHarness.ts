@@ -46,6 +46,7 @@ import * as ProjectionMaintenance from "../ProjectionMaintenance.ts";
 import * as ProjectionStore from "../ProjectionStore.ts";
 import * as ProjectStore from "../ProjectStore.ts";
 import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
+import * as ModelManifest from "../../provider/ModelManifest.ts";
 import * as ProviderAuthService from "../../provider/ProviderAuthService.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as ProviderContinuationService from "../ProviderContinuationService.ts";
@@ -557,6 +558,7 @@ export function layerWithRegistry<Error>(
         layerPersistence,
         layerProvidedRegistry,
         layerProviderInstances,
+        ModelManifest.layerTest,
         layerContinuationRequests,
         layerRuntime,
         layerProviderSessionManagerProvided,
