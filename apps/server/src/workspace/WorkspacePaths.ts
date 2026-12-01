@@ -8,6 +8,9 @@ import * as Schema from "effect/Schema";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
+export const workspacePathIdentity = (fileSystem: FileSystem.FileSystem, workspaceRoot: string) =>
+  fileSystem.realPath(workspaceRoot).pipe(Effect.orElseSucceed(() => workspaceRoot));
+
 export class WorkspaceRootNotExistsError extends Schema.TaggedError<WorkspaceRootNotExistsError>()(
   "WorkspaceRootNotExistsError",
   {

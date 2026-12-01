@@ -1,6 +1,7 @@
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
 import appCss from "../index.css?inline";
 import { Atom } from "effect/reactivity";
+import * as Effect from "effect/Effect";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import {
   scopeProjectRef,
@@ -1247,8 +1248,12 @@ describe("sidebar thread click", () => {
   });
 });
 
-it("opens both project actions in the selected sidebar subsection", async () => {
+it("starts project actions in the selected subsection and offers folder scanning on supporting servers", async () => {
   using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
   const previousSettings = getClientSettings();
   stack.defer(() => __setClientSettingsForTests(previousSettings));
   __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
@@ -1258,17 +1263,16 @@ it("opens both project actions in the selected sidebar subsection", async () => 
   vi.mocked(useProjects).mockReturnValue([existing]);
   vi.mocked(useQuietThreadShells).mockReturnValue([]);
   vi.mocked(useConnectedEnvironmentIds).mockReturnValue([environmentId]);
-  using _config = vi.spyOn(entities, "useServerConfigs").mockReturnValue(
-    new Map([
-      [
-        environmentId,
-        {
-          sidebarProjectPlacement: true,
-          settings: { ...DEFAULT_SERVER_SETTINGS, addProjectBaseDirectory: "/workspace/" },
-        } as EnvironmentServerConfig,
-      ],
-    ]),
-  );
+  const serverConfig = {
+    sidebarProjectPlacement: true,
+    settings: { ...DEFAULT_SERVER_SETTINGS, addProjectBaseDirectory: "/workspace/" },
+  } as EnvironmentServerConfig;
+  using config = vi
+    .spyOn(entities, "useServerConfigs")
+    .mockReturnValue(new Map([[environmentId, serverConfig]]));
+  using _permission = vi
+    .spyOn(serverEnvironment.addSidebarFolderProjects, "permissionAtom")
+    .mockReturnValue(Atom.make(true));
   using _layout = vi.spyOn(sidebarLayout, "useSidebarLayout").mockReturnValue({
     byEnvironment: new Map([
       [
@@ -1322,12 +1326,60 @@ it("opens both project actions in the selected sidebar subsection", async () => 
         expect.objectContaining({ id: "new-project", label: "New project…" }),
       ]),
     );
+    expect(show.mock.lastCall?.[0]).not.toContainEqual(
+      expect.objectContaining({ id: "add-folder-projects" }),
+    );
     expect(openCommandPalette).toHaveBeenLastCalledWith({
       open: "section-project",
       action,
       section: { environmentId, sectionId: "research", folder: "/workspace/Work/Research" },
     });
   }
+
+  const folder = "/workspace/Work/Research";
+  config.mockReturnValue(
+    new Map([[environmentId, { ...serverConfig, sidebarFolderProjects: true }]]),
+  );
+  await screen.rerender(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  using scan = vi.spyOn(serverEnvironment.scanSidebarFolderProjects, "run").mockReturnValue(
+    Effect.succeed([
+      { path: `${folder}/existing`, name: "existing", alreadyAdded: true },
+      { path: `${folder}/new`, name: "new", alreadyAdded: false },
+      { path: `${folder}/unselected`, name: "unselected", alreadyAdded: false },
+    ]),
+  );
+  using add = vi
+    .spyOn(serverEnvironment.addSidebarFolderProjects, "run")
+    .mockReturnValue(Effect.succeed({ added: 1, skipped: 0 }));
+  show.mockResolvedValueOnce("add-folder-projects");
+  await act(() => {
+    section.element().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+  });
+  expect(show.mock.lastCall?.[0]).toContainEqual({
+    id: "add-folder-projects",
+    label: "Add projects from folder…",
+    disabled: false,
+  });
+  expect(scan).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+    environmentId,
+    input: { workspaceRoot: folder },
+  });
+  const dialog = page.getByRole("dialog", { name: "Add projects from folder" });
+  const existingCheckbox = dialog.getByRole("checkbox", { name: /existing/ });
+  await expect.element(existingCheckbox).toBeChecked();
+  await expect.element(existingCheckbox).toBeDisabled();
+  await userEvent.click(dialog.getByRole("checkbox", { name: "new", exact: true }));
+  await userEvent.click(dialog.getByRole("button", { name: "Add projects", exact: true }));
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(add).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+    environmentId,
+    input: { sectionId: "research", folderPath: folder, paths: [`${folder}/new`] },
+  });
+  expect(scan).toHaveBeenCalledTimes(1);
 });
 
 describe("sidebar thread menu", () => {

@@ -90,6 +90,16 @@ const projectedThreadIds = (events: ReadonlyArray<OrchestrationV2DomainEvent>) =
       : [event.threadId],
   );
 
+interface ProjectCommit {
+  readonly commandId: CommandId;
+  readonly projectId: ProjectId;
+  readonly commandType: string;
+  readonly acceptedAt: DateTime.Utc;
+  readonly event: UnsequencedProjectEvent;
+}
+
+export type ProjectCommitWrite = Effect.Effect<void, SqlError.SqlError | Schema.SchemaError>;
+
 export interface EventSinkV2Shape {
   /** Items that are not provider snapshots, such as a consumer's own control items, never batch. */
   readonly consumeProviderEvents: <A extends { readonly type: string }, E, R, E2, R2>(
@@ -237,16 +247,16 @@ export interface EventSinkV2Shape {
     readonly rejectedAt: DateTime.Utc;
     readonly error: string;
   }) => Effect.Effect<CommandReceiptStore.CommandReceiptV2, EventSinkV2Error>;
-  readonly commitProjectCommand: (input: {
-    readonly commandId: CommandId;
-    readonly projectId: ProjectId;
-    readonly commandType: string;
-    readonly acceptedAt: DateTime.Utc;
-    readonly event: UnsequencedProjectEvent;
-  }) => Effect.Effect<
+  readonly commitProjectCommand: (
+    input: ProjectCommit,
+  ) => Effect.Effect<
     { readonly receipt: CommandReceiptStore.ProjectCommandReceiptV2; readonly committed: boolean },
     EventSinkV2Error
   >;
+  readonly commitProjectBatch: (
+    inputs: ReadonlyArray<ProjectCommit>,
+    write: ProjectCommitWrite,
+  ) => Effect.Effect<void, EventSinkV2Error>;
   readonly commitRejectedProjectCommand: (input: {
     readonly commandId: CommandId;
     readonly projectId: ProjectId;
@@ -945,34 +955,61 @@ const layerBase: Layer.Layer<
         ),
       );
 
+    const writeProjectCommand = Effect.fn("orchestrationV2.EventSink.writeProjectCommand")(
+      function* (input: ProjectCommit) {
+        const reserved: CommandReceiptStore.ProjectCommandReceiptV2 = {
+          commandId: input.commandId,
+          projectId: input.projectId,
+          commandType: input.commandType,
+          acceptedAt: input.acceptedAt,
+          resultSequence: 0,
+          status: "accepted",
+          error: null,
+        };
+        if (!(yield* commandReceipts.insertIfAbsent(reserved))) {
+          return { receipt: yield* existingProjectReceipt(input.commandId), event: undefined };
+        }
+        const event = yield* eventStore.appendProjectEvent(input.event);
+        yield* projectStore.apply(event);
+        const receipt = { ...reserved, resultSequence: event.sequence };
+        yield* commandReceipts.upsert(receipt);
+        return { receipt, event };
+      },
+    );
+
     const commitProjectCommandEffect = Effect.fn("orchestrationV2.EventSink.commitProjectCommand")(
-      function* (input: Parameters<EventSinkV2Shape["commitProjectCommand"]>[0]) {
-        const result = yield* commitThenPublish(
-          [],
-          Effect.gen(function* () {
-            const reserved: CommandReceiptStore.ProjectCommandReceiptV2 = {
-              commandId: input.commandId,
-              projectId: input.projectId,
-              commandType: input.commandType,
-              acceptedAt: input.acceptedAt,
-              resultSequence: 0,
-              status: "accepted",
-              error: null,
-            };
-            if (!(yield* commandReceipts.insertIfAbsent(reserved))) {
-              return { receipt: yield* existingProjectReceipt(input.commandId), event: undefined };
-            }
-            const event = yield* eventStore.appendProjectEvent(input.event);
-            yield* projectStore.apply(event);
-            const receipt = { ...reserved, resultSequence: event.sequence };
-            yield* commandReceipts.upsert(receipt);
-            return { receipt, event };
-          }),
-          (result) =>
-            result.event === undefined ? Effect.void : eventStore.publishCommitted([result.event]),
+      function* (input: ProjectCommit) {
+        const result = yield* commitThenPublish([], writeProjectCommand(input), (result) =>
+          result.event === undefined ? Effect.void : eventStore.publishCommitted([result.event]),
         );
         return { receipt: result.receipt, committed: result.event !== undefined };
       },
+    );
+
+    const commitProjectBatch = Effect.fn("orchestrationV2.EventSink.commitProjectBatch")(
+      function* (inputs: ReadonlyArray<ProjectCommit>, write: ProjectCommitWrite) {
+        yield* commitThenPublish(
+          [],
+          Effect.gen(function* () {
+            const events = yield* Effect.forEach(inputs, (input) =>
+              writeProjectCommand(input).pipe(
+                Effect.flatMap(({ event }) =>
+                  event === undefined
+                    ? Effect.fail(`Project command ${input.commandId} already exists.`)
+                    : Effect.succeed(event),
+                ),
+              ),
+            );
+            yield* write;
+            return events;
+          }),
+          eventStore.publishCommitted,
+        );
+      },
+      (effect, inputs) =>
+        effect.pipe(
+          Effect.mapError((cause) => new EventSinkWriteError({ eventCount: inputs.length, cause })),
+        ),
     );
 
     const commitRejectedProjectCommandEffect = Effect.fn(
@@ -1288,6 +1325,7 @@ const layerBase: Layer.Layer<
               new EventSinkWriteError({ commandId: input.commandId, eventCount: 1, cause }),
           ),
         ),
+      commitProjectBatch,
       commitRejectedProjectCommand: (input) =>
         commitRejectedProjectCommandEffect(input).pipe(
           Effect.mapError(

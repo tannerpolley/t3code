@@ -59,6 +59,11 @@ export interface ProjectCreateInput extends ProjectCreatePayload {
   readonly projectId: ProjectId;
 }
 
+type NewFolderProject = Pick<
+  ProjectCreateInput,
+  "commandId" | "projectId" | "title" | "workspaceRoot"
+>;
+
 export interface ProjectUpdateInput extends ProjectUpdatePayload {
   readonly commandId: CommandId;
   readonly projectId: ProjectId;
@@ -148,6 +153,10 @@ export class ProjectService extends Context.Service<
   ProjectService,
   {
     readonly create: (input: ProjectCreateInput) => Effect.Effect<Project, ProjectServiceError>;
+    readonly createFolderProjects: (
+      inputs: ReadonlyArray<NewFolderProject>,
+      writePlacement: (projectIds: ReadonlyArray<ProjectId>) => EventSink.ProjectCommitWrite,
+    ) => Effect.Effect<ReadonlyArray<ProjectId>, ProjectServiceError>;
     readonly bootstrap: (
       input: ProjectBootstrapInput,
     ) => Effect.Effect<
@@ -391,6 +400,23 @@ export const make = Effect.gen(function* () {
     });
   });
 
+  const pathIdentity = (workspaceRoot: string) =>
+    WorkspacePaths.workspacePathIdentity(fileSystem, workspaceRoot);
+
+  const findByWorkspaceIdentity = Effect.fn("ProjectService.findByWorkspaceIdentity")(function* (
+    workspaceRoot: string,
+    identity: string,
+    options?: { readonly includeDeleted?: boolean },
+  ) {
+    if (!options?.includeDeleted) {
+      const exact = yield* projects.findActiveByWorkspaceRoot(workspaceRoot);
+      if (Option.isSome(exact)) return exact;
+    }
+    return yield* Effect.findFirst(yield* projects.list(options), (project) =>
+      pathIdentity(project.workspaceRoot).pipe(Effect.map((root) => root === identity)),
+    );
+  });
+
   const commit = Effect.fn("ProjectService.commit")(function* (
     initial: ProjectCommand,
     // Decides the command from the row as it is under the project's lock; null commits nothing.
@@ -406,6 +432,7 @@ export const make = Effect.gen(function* () {
     const dispatchError = (cause: unknown) =>
       new ProjectOperationError({ operation: "dispatch-project-command", projectId, cause });
     const workspaceRoot = initial.type === "project.delete" ? undefined : initial.workspaceRoot;
+    const identity = workspaceRoot === undefined ? undefined : yield* pathIdentity(workspaceRoot);
     const planAndCommit = Effect.gen(function* () {
       const project = Option.getOrUndefined(yield* readRow(projectId, { includeDeleted: true }));
       let command = initial;
@@ -416,12 +443,12 @@ export const make = Effect.gen(function* () {
         command = refined.value;
       }
       const workspaceOwner =
-        workspaceRoot === undefined
+        workspaceRoot === undefined || identity === undefined
           ? undefined
           : Option.getOrUndefined(
-              yield* projects
-                .findActiveByWorkspaceRoot(workspaceRoot)
-                .pipe(Effect.mapError(dispatchError)),
+              yield* findByWorkspaceIdentity(workspaceRoot, identity).pipe(
+                Effect.mapError(dispatchError),
+              ),
             );
       const now = yield* DateTime.now;
       const eventId = yield* idAllocator.allocate
@@ -456,9 +483,7 @@ export const make = Effect.gen(function* () {
     const outcome = yield* projectLocks
       .withLock(
         projectId,
-        workspaceRoot === undefined
-          ? planAndCommit
-          : workspaceLocks.withLock(workspaceRoot, planAndCommit),
+        identity === undefined ? planAndCommit : workspaceLocks.withLock(identity, planAndCommit),
       )
       .pipe(Effect.mapError(dispatchError));
     if (outcome === null) return;
@@ -529,16 +554,10 @@ export const make = Effect.gen(function* () {
     "ProjectService.getByWorkspaceRoot",
   )(function* (workspaceRoot, options) {
     const normalized = yield* normalizeWorkspaceRoot({ workspaceRoot });
-    const row = yield* (
-      options?.includeDeleted === true
-        ? projects
-            .list({ includeDeleted: true })
-            .pipe(
-              Effect.map((rows) =>
-                Option.fromUndefinedOr(rows.find((row) => row.workspaceRoot === normalized)),
-              ),
-            )
-        : projects.findActiveByWorkspaceRoot(normalized)
+    const row = yield* findByWorkspaceIdentity(
+      normalized,
+      yield* pathIdentity(normalized),
+      options,
     ).pipe(
       Effect.mapError((cause) => new ProjectOperationError({ operation: "list-projects", cause })),
     );
@@ -590,37 +609,114 @@ export const make = Effect.gen(function* () {
           ),
         );
 
+  const prepareCreate = Effect.fn("ProjectService.prepareCreate")(function* (
+    input: ProjectCreateInput,
+  ) {
+    yield* rejectWslSharePath(input.projectId, input.workspaceRoot);
+    const workspaceRoot = yield* normalizeWorkspaceRoot({
+      projectId: input.projectId,
+      workspaceRoot: input.workspaceRoot,
+      createIfMissing: input.createWorkspaceRootIfMissing ?? false,
+    });
+    yield* rejectWorktreeContainer(input.projectId, workspaceRoot);
+    const trackedFolders = yield* normalizeTrackedFolders(
+      input.projectId,
+      workspaceRoot,
+      input.trackedFolders ?? [],
+    );
+    return {
+      type: "project.create" as const,
+      commandId: input.commandId,
+      projectId: input.projectId,
+      title: input.title,
+      workspaceRoot,
+      ...(input.scripts === undefined ? {} : { scripts: input.scripts }),
+      trackedFolders,
+    };
+  });
+
   const create: ProjectService["Service"]["create"] = Effect.fn("ProjectService.create")(
     function* (input) {
-      yield* rejectWslSharePath(input.projectId, input.workspaceRoot);
-      const workspaceRoot = yield* normalizeWorkspaceRoot({
-        projectId: input.projectId,
-        workspaceRoot: input.workspaceRoot,
-        createIfMissing: input.createWorkspaceRootIfMissing ?? false,
-      });
-      yield* rejectWorktreeContainer(input.projectId, workspaceRoot);
-      const trackedFolders = yield* normalizeTrackedFolders(
-        input.projectId,
-        workspaceRoot,
-        input.trackedFolders ?? [],
-      );
+      const command = yield* prepareCreate(input);
       yield* commit(
-        {
-          type: "project.create",
-          commandId: input.commandId,
-          projectId: input.projectId,
-          title: input.title,
-          workspaceRoot,
-          ...(input.scripts === undefined ? {} : { scripts: input.scripts }),
-          trackedFolders,
-        },
+        command,
         undefined,
         saveProjectSettings(input.projectId, { scripts: input.scripts }),
       );
-      yield* projectEnrichment.invalidate([workspaceRoot]);
+      yield* projectEnrichment.invalidate([command.workspaceRoot]);
       return yield* readCommitted(input.projectId);
     },
   );
+
+  const createFolderProjects: ProjectService["Service"]["createFolderProjects"] = Effect.fn(
+    "ProjectService.createFolderProjects",
+  )(function* (inputs, writePlacement) {
+    const mapError = (cause: unknown) =>
+      new ProjectOperationError({ operation: "dispatch-project-command", cause });
+    const prepared = yield* Effect.forEach(
+      inputs,
+      (input) =>
+        prepareCreate(input).pipe(
+          Effect.flatMap((command) =>
+            pathIdentity(command.workspaceRoot).pipe(
+              Effect.map((identity) => ({ command, identity })),
+            ),
+          ),
+          Effect.option,
+        ),
+      { concurrency: 8 },
+    );
+    const candidates = new Map(
+      prepared.flatMap((candidate) =>
+        Option.isNone(candidate)
+          ? []
+          : [[candidate.value.identity, candidate.value.command] as const],
+      ),
+    );
+    if (candidates.size === 0) return [];
+
+    const write = Effect.gen(function* () {
+      const existing = new Set(
+        yield* Effect.forEach(
+          yield* projects.list(),
+          ({ workspaceRoot }) => pathIdentity(workspaceRoot),
+          { concurrency: 8 },
+        ),
+      );
+      const now = yield* DateTime.now;
+      const commits = [];
+      for (const [identity, command] of candidates) {
+        if (existing.has(identity)) continue;
+        const project = Option.getOrUndefined(
+          yield* readRow(command.projectId, { includeDeleted: true }),
+        );
+        const eventId = yield* idAllocator.allocate.event({ commandId: command.commandId });
+        const planned = planProjectCommand({
+          command,
+          state: { project, workspaceOwner: undefined },
+          eventId,
+          now,
+        });
+        if (Result.isFailure(planned)) return yield* planned.failure;
+        commits.push({
+          commandId: command.commandId,
+          projectId: command.projectId,
+          commandType: command.type,
+          acceptedAt: now,
+          event: planned.success,
+        });
+      }
+      const added = commits.map(({ projectId }) => projectId);
+      if (added.length > 0) {
+        yield* eventSink.commitProjectBatch(commits, writePlacement(added));
+      }
+      return added;
+    }).pipe(Effect.mapError(mapError));
+    // Single-project creates use these locks too. Batches take overlapping locks in the same order.
+    return yield* [...candidates.keys()]
+      .toSorted()
+      .reduceRight((effect, identity) => workspaceLocks.withLock(identity, effect), write);
+  });
 
   const update: ProjectService["Service"]["update"] = Effect.fn("ProjectService.update")(
     function* (input) {
@@ -913,6 +1009,7 @@ export const make = Effect.gen(function* () {
 
   return ProjectService.of({
     create,
+    createFolderProjects,
     bootstrap,
     update,
     delete: deleteProject,
