@@ -1466,7 +1466,9 @@ export const CodexDefaultSpeed = Schema.Literals(["normal", "fast", "ultrafast"]
 export type CodexDefaultSpeed = typeof CodexDefaultSpeed.Type;
 
 export const ServerSettings = Schema.Struct({
-  roleModels: RoleModels.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  roleModels: Schema.StructWithRest(Schema.Struct({ coordinator: Schema.optionalKey(RoleModel) }), [
+    RoleModels,
+  ]).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   codexDefaultSpeed: Schema.NullOr(CodexDefaultSpeed).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -1937,13 +1939,18 @@ const ModelSelectionPatch = Schema.Struct({
 
 export const ServerSettingsPatch = Schema.Struct({
   roleModels: Schema.optionalKey(
-    Schema.Record(
-      DelegationModelRole,
-      Schema.optionalKey(
-        Schema.NullOr(
-          Schema.Record(DelegationComplexity, Schema.optionalKey(Schema.NullOr(RoleModel))),
+    Schema.StructWithRest(
+      Schema.Struct({ coordinator: Schema.optionalKey(Schema.NullOr(RoleModel)) }),
+      [
+        Schema.Record(
+          DelegationModelRole,
+          Schema.optionalKey(
+            Schema.NullOr(
+              Schema.Record(DelegationComplexity, Schema.optionalKey(Schema.NullOr(RoleModel))),
+            ),
+          ),
         ),
-      ),
+      ],
     ),
   ),
   codexDefaultSpeed: Schema.optionalKey(Schema.NullOr(CodexDefaultSpeed)),

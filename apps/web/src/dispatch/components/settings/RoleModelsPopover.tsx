@@ -102,7 +102,7 @@ function RoleModelRow({
   onSave,
 }: {
   roleLabel: string;
-  level: DelegationComplexity;
+  level?: DelegationComplexity;
   providers: ReadonlyArray<ServerProvider>;
   choices: ReturnType<typeof roleModelChoices>;
   pick: RoleModel | undefined;
@@ -112,9 +112,11 @@ function RoleModelRow({
   const gt = useGT();
   const [saving, setSaving] = useState(false);
   const levelLabel =
-    level === "routine"
-      ? gt("Routine", { $context: "delegation complexity" })
-      : gt("Complex", { $context: "delegation complexity" });
+    level === undefined
+      ? undefined
+      : level === "routine"
+        ? gt("Routine", { $context: "delegation complexity" })
+        : gt("Complex", { $context: "delegation complexity" });
   const provider = providers.find((entry) => entry.instanceId === pick?.instanceId);
   const model = provider?.models.find((entry) => entry.slug === pick?.model);
   const providerChoice = choices.find(({ entry }) => entry.instanceId === pick?.instanceId);
@@ -141,9 +143,10 @@ function RoleModelRow({
         ? `option:${pickedEffort.value}`
         : "";
   const coordinatorDecides = gt("Coordinator decides");
+  const unsetProvider = level === undefined ? gt("Use thread model") : coordinatorDecides;
   const providerName = provider
     ? resolveProviderInstanceDisplayName(provider)
-    : (pick?.instanceId ?? coordinatorDecides);
+    : (pick?.instanceId ?? unsetProvider);
   const providerIcon = provider ? (
     <ProviderInstanceIcon
       driverKind={provider.driver}
@@ -166,19 +169,27 @@ function RoleModelRow({
   };
   return (
     <div className="col-span-full grid grid-cols-subgrid items-center">
-      <div className="text-muted-foreground text-xs">{levelLabel}</div>
+      {levelLabel === undefined ? (
+        <div className="text-xs font-medium">{roleLabel}</div>
+      ) : (
+        <div className="text-muted-foreground text-xs">{levelLabel}</div>
+      )}
       <RoleSelect
-        label={gt("{role} ({level}) provider: {provider}", {
-          role: roleLabel,
-          level: levelLabel,
-          provider: providerName,
-        })}
+        label={
+          levelLabel === undefined
+            ? gt("{role} provider: {provider}", { role: roleLabel, provider: providerName })
+            : gt("{role} ({level}) provider: {provider}", {
+                role: roleLabel,
+                level: levelLabel,
+                provider: providerName,
+              })
+        }
         value={pick?.instanceId ?? ""}
         disabled={disabled}
         selectedLabel={providerName}
         selectedIcon={providerIcon}
         choices={[
-          { id: "", label: coordinatorDecides },
+          { id: "", label: unsetProvider },
           ...choices.map(({ entry }) => ({ id: entry.instanceId, label: entry.displayName })),
         ]}
         onPick={(id) => {
@@ -192,13 +203,17 @@ function RoleModelRow({
             save({
               instanceId: next.entry.instanceId,
               model: nextModel.slug,
-              effort: "orchestrator",
+              ...(level === undefined ? {} : { effort: "orchestrator" }),
             });
         }}
       />
       {pick ? (
         <RoleSelect
-          label={gt("{role} ({level}) model", { role: roleLabel, level: levelLabel })}
+          label={
+            levelLabel === undefined
+              ? gt("{role} model", { role: roleLabel })
+              : gt("{role} ({level}) model", { role: roleLabel, level: levelLabel })
+          }
           value={pick.model}
           disabled={disabled || models.length === 0}
           {...(unavailable
@@ -213,19 +228,25 @@ function RoleModelRow({
               instanceId: pick.instanceId,
               model,
               // Another model's effort values may not apply; a model default choice still does.
-              ...(pick.effort === undefined ? {} : { effort: "orchestrator" }),
+              ...(level !== undefined && pick.effort !== undefined
+                ? { effort: "orchestrator" }
+                : {}),
             })
           }
         />
       ) : null}
       {pick && selected ? (
         <RoleSelect
-          label={gt("{role} ({level}) effort", { role: roleLabel, level: levelLabel })}
+          label={
+            levelLabel === undefined
+              ? gt("{role} effort", { role: roleLabel })
+              : gt("{role} ({level}) effort", { role: roleLabel, level: levelLabel })
+          }
           value={effortValue}
           disabled={disabled}
           choices={[
             { id: "", label: gt("Model default") },
-            { id: "orchestrator", label: coordinatorDecides },
+            ...(level === undefined ? [] : [{ id: "orchestrator", label: coordinatorDecides }]),
             ...effortChoices.map(({ id, label }) => ({ id: `option:${id}`, label })),
           ]}
           onPick={(id) => {
@@ -266,6 +287,7 @@ function RoleModelsEditor({
   const pickerSettings = useMergedSettings(settings ?? DEFAULT_SERVER_SETTINGS);
   const choices = settings ? roleModelChoices(pickerSettings, providers) : [];
   const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const picksReadOnly = readOnly || !canWrite || settings === null;
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
   return (
     <>
@@ -279,6 +301,21 @@ function RoleModelsEditor({
           <div className="ps-3">
             {gt("Effort", { $context: "heading for reasoning effort levels" })}
           </div>
+        </div>
+        <div className="col-span-full grid grid-cols-subgrid py-1">
+          <RoleModelRow
+            roleLabel={gt("Coordinator", { $context: "role that receives a Start fresh handoff" })}
+            providers={providers}
+            choices={choices}
+            pick={settings?.roleModels.coordinator}
+            readOnly={picksReadOnly}
+            onSave={(pick, onSettled) =>
+              updateSettings(
+                { roleModels: { coordinator: pick } },
+                { onSaved: onSettled, onFailed: onSettled },
+              )
+            }
+          />
         </div>
         {DelegationModelRole.literals.map((role) => {
           const roleLabel = messages(sidebarRoleLabels[role]);
@@ -298,7 +335,7 @@ function RoleModelsEditor({
                   providers={providers}
                   choices={choices}
                   pick={settings?.roleModels[role]?.[level]}
-                  readOnly={readOnly || !canWrite || settings === null}
+                  readOnly={picksReadOnly}
                   onSave={(pick, onSettled) =>
                     updateSettings(
                       { roleModels: { [role]: { [level]: pick } } },

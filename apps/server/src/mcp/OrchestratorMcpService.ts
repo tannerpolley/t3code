@@ -1766,7 +1766,7 @@ const make = Effect.gen(function* () {
     settings: ServerSettingsShape,
     providers: ReadonlyArray<ServerProvider>,
   ) => {
-    const roleModels = { ...settings.roleModels };
+    const { coordinator: _coordinator, ...roleModels } = settings.roleModels;
     for (const role of DelegationModelRole.literals) {
       if (roleModels[role] === undefined) continue;
       const levels = { ...roleModels[role] };

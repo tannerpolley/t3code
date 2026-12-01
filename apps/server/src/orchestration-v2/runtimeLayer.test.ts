@@ -42,6 +42,7 @@ import {
   ProviderTurnId,
   RunId,
   ScheduledTaskId,
+  type ServerProvider,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -98,6 +99,7 @@ import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
 import * as RuntimeLayer from "./runtimeLayer.ts";
 import { shellStreamItemFromThreadShell } from "./ShellStream.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as PendingSettleScripts from "./PendingSettleScripts.ts";
 import * as ThreadSettlementService from "./ThreadSettlementService.ts";
@@ -215,6 +217,22 @@ const antigravityProviderInstance = {
   driverKind: antigravityDriver,
   continuationIdentity: { driverKind: antigravityDriver, continuationKey: "antigravity:test" },
   displayName: "Antigravity test",
+  snapshot: {
+    ...providerInstance.snapshot,
+    getSnapshot: Effect.succeed({
+      instanceId: antigravityInstanceId,
+      driver: antigravityDriver,
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-09-07T00:00:00.000Z",
+      models: [],
+      slashCommands: [],
+      skills: [],
+    }),
+  },
   orchestrationAdapter: {
     ...orchestrationAdapter,
     instanceId: antigravityInstanceId,
@@ -227,29 +245,25 @@ const antigravityProviderInstance = {
   },
 } satisfies ProviderInstance;
 
-const layerTestProviderInstanceRegistry = Layer.merge(
-  ModelManifest.layerTest,
-  Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
-    getInstance: (instanceId) =>
-      Effect.succeed(
-        [
-          providerInstance,
-          alternateProviderInstance,
-          claudeProviderInstance,
-          antigravityProviderInstance,
-        ].find((instance) => instanceId === instance.instanceId),
-      ),
-    listInstances: Effect.succeed([
-      providerInstance,
-      alternateProviderInstance,
-      claudeProviderInstance,
-      antigravityProviderInstance,
-    ]),
-    listUnavailable: Effect.succeed([]),
-    streamChanges: Stream.empty,
-    subscribeChanges: Effect.never,
-  }),
-);
+const makeLayerTestProviderInstanceRegistry = (instances: ReadonlyArray<ProviderInstance>) =>
+  Layer.merge(
+    ModelManifest.layerTest,
+    Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
+      getInstance: (instanceId) =>
+        Effect.succeed(instances.find((instance) => instanceId === instance.instanceId)),
+      listInstances: Effect.succeed(instances),
+      listUnavailable: Effect.succeed([]),
+      streamChanges: Stream.empty,
+      subscribeChanges: Effect.never,
+    }),
+  );
+
+const layerTestProviderInstanceRegistry = makeLayerTestProviderInstanceRegistry([
+  providerInstance,
+  alternateProviderInstance,
+  claudeProviderInstance,
+  antigravityProviderInstance,
+]);
 
 const watchedPullRequestDetail = (input: {
   readonly projectId: ProjectId;
@@ -389,7 +403,7 @@ const layerProjectionReplayTest = ProjectionReplay.layer.pipe(
   ),
 );
 
-const layerTest = Layer.mergeAll(
+const layerTestRuntime = Layer.mergeAll(
   RuntimeLayer.layer,
   RuntimeLayer.layerProviderEventIngestorProvided,
   ProviderContinuationRequests.layer,
@@ -405,12 +419,93 @@ const layerTest = Layer.mergeAll(
   Layer.provide(SqlitePersistence.layerMemory),
   Layer.provide(layerCheckpointStoreTest),
   Layer.provide(layerServerConfig),
-  Layer.provide(ServerSettings.layerTest()),
-  Layer.provide(layerTestProviderInstanceRegistry),
+  Layer.provideMerge(ServerSettings.layerTest()),
   Layer.provide(layerGitWorkflowTest),
   Layer.provide(layerProjectServiceTest),
   Layer.provide(layerPlatformTest),
 );
+const layerTest = layerTestRuntime.pipe(Layer.provide(layerTestProviderInstanceRegistry));
+
+const makeStartFreshProvider = (instance: ProviderInstance, version: string | null) => {
+  const { instanceId, driverKind: driver } = instance;
+  const snapshot = Effect.succeed({
+    instanceId,
+    driver,
+    enabled: true,
+    installed: true,
+    version,
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: "2026-09-07T00:00:00.000Z",
+    models: [],
+    slashCommands: [],
+    skills: [],
+  } satisfies ServerProvider);
+  const startTurn = vi.fn((_input: ProviderAdapter.ProviderAdapterV2TurnInput) => Effect.void);
+  const openSession = vi.fn((input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const capabilities = yield* instance.orchestrationAdapter.getCapabilities();
+      return {
+        instanceId,
+        driver,
+        providerSessionId: input.providerSessionId,
+        providerSession: {
+          id: input.providerSessionId,
+          driver,
+          providerInstanceId: instanceId,
+          status: "ready",
+          cwd: input.runtimePolicy.cwd ?? process.cwd(),
+          model: input.modelSelection.model,
+          capabilities,
+          createdAt: now,
+          updatedAt: now,
+          lastError: null,
+        },
+        events: Stream.never,
+        ensureThread: ({ threadId, existingProviderThread }) =>
+          Effect.succeed({
+            id: existingProviderThread?.id ?? ProviderThreadId.make(`provider-thread:${threadId}`),
+            driver,
+            providerInstanceId: instanceId,
+            providerSessionId: input.providerSessionId,
+            appThreadId: threadId,
+            ownerNodeId: null,
+            nativeThreadRef: existingProviderThread?.nativeThreadRef ?? {
+              driver,
+              nativeId: `native-session:${threadId}`,
+              strength: "strong",
+            },
+            nativeConversationHeadRef: null,
+            status: "idle",
+            firstRunOrdinal: null,
+            lastRunOrdinal: null,
+            handoffIds: [],
+            forkedFrom: null,
+            createdAt: now,
+            updatedAt: now,
+          }),
+        resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+        startTurn,
+        steerTurn: () => Effect.die("unused steerTurn"),
+        interruptTurn: () => Effect.die("unused interruptTurn"),
+        respondToRuntimeRequest: () => Effect.die("unused respondToRuntimeRequest"),
+        readThreadSnapshot: () => Effect.die("unused readThreadSnapshot"),
+        rollbackThread: () => Effect.die("unused rollbackThread"),
+        forkThread: () => Effect.die("unused forkThread"),
+      } satisfies ProviderAdapter.ProviderAdapterV2SessionRuntime;
+    }),
+  );
+  return {
+    instance: {
+      ...instance,
+      snapshot: { ...instance.snapshot, getSnapshot: snapshot, refresh: snapshot },
+      orchestrationAdapter: { ...instance.orchestrationAdapter, openSession },
+    } satisfies ProviderInstance,
+    openSession,
+    startTurn,
+  };
+};
 
 const layerLegacyImportTest = Layer.merge(RuntimeLayer.layer, layerProjectionReplayTest).pipe(
   Layer.provide(McpSessionRegistryTestkit.layer),
@@ -9659,13 +9754,17 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       }),
   );
 
-  const createStartFreshSource = Effect.fnUntraced(function* (threadId: ThreadId) {
+  const createStartFreshSource = Effect.fnUntraced(function* (
+    threadId: ThreadId,
+    selection: ModelSelection = modelSelection,
+    workspaceRoot = process.cwd(),
+  ) {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const projectId = ProjectId.make(`${threadId}:project`);
     yield* seedProject({
       projectId,
       title: "Start fresh",
-      workspaceRoot: process.cwd(),
+      workspaceRoot,
       defaultModelSelection: null,
       createdAt: "2026-09-07T00:00:00.000Z",
     });
@@ -9677,13 +9776,144 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       threadId,
       projectId,
       title: "Start fresh",
-      modelSelection,
+      modelSelection: selection,
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
     });
   });
+
+  it.effect.each(["Antigravity", "Codex", "unset", "disabled", "unavailable", "broken"] as const)(
+    "opens a fresh native session and sends the handoff with the expected selection (Coordinator: %s)",
+    (state) => {
+      const claude = makeStartFreshProvider(
+        {
+          ...claudeProviderInstance,
+          orchestrationAdapter: {
+            ...claudeProviderInstance.orchestrationAdapter,
+            getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
+          },
+        },
+        null,
+      );
+      const antigravity = makeStartFreshProvider(antigravityProviderInstance, null);
+      const codex = makeStartFreshProvider(
+        providerInstance,
+        state === "broken" ? "0.144.3" : "0.159.0",
+      );
+      const sourceSelection = {
+        instanceId: claudeInstanceId,
+        model: "claude-test",
+        options: [{ id: "effort", value: "medium" }],
+      } satisfies ModelSelection;
+      const coordinator =
+        state === "Codex" || state === "broken"
+          ? { ...modelSelection, effort: { id: "reasoningEffort", value: "high" } }
+          : {
+              instanceId:
+                state === "unavailable"
+                  ? ProviderInstanceId.make("missing-provider")
+                  : antigravityInstanceId,
+              model: "gemini-4-neon",
+              effort: { id: "thought_level", value: "high" },
+            };
+      const destination =
+        state === "Antigravity" ? antigravity : state === "Codex" ? codex : claude;
+      const expected =
+        destination === claude
+          ? sourceSelection
+          : {
+              instanceId: coordinator.instanceId,
+              model: coordinator.model,
+              options: [coordinator.effort],
+            };
+      return Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        const management = yield* ThreadManagementService.ThreadManagementService;
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const threadId = ThreadId.make(`start-fresh-coordinator-${state}`);
+        const workspaceRoot = yield* fileSystem.makeTempDirectoryScoped();
+        yield* settings.updateSettings({
+          ...(state === "unset" ? {} : { roleModels: { coordinator } }),
+          projectSettingsOverrides: {
+            [ProjectId.make(`${threadId}:project`)]: {
+              providerInstances: {
+                [claudeInstanceId]: { enabled: true },
+                [coordinator.instanceId]: { enabled: state !== "disabled" },
+              },
+            },
+          },
+        });
+        yield* createStartFreshSource(threadId, sourceSelection, workspaceRoot);
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make(`${threadId}:first`),
+          threadId,
+          messageId: MessageId.make(`${threadId}:first`),
+          text: "Begin on Claude.",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+        yield* worker.drain();
+        assert.lengthOf(claude.startTurn.mock.calls, 1);
+        const sourceTurn = claude.startTurn.mock.calls[0]![0];
+        claude.openSession.mockClear();
+        claude.startTurn.mockClear();
+
+        const handoff = "Continue the migration from the same checkout.";
+        const { successorThreadId } = yield* management.startFresh({
+          threadId,
+          handoff,
+        });
+        yield* worker.drain();
+
+        const successor = yield* orchestrator.getThreadProjection(successorThreadId);
+        assert.deepEqual(successor.thread.modelSelection, expected);
+        assert.lengthOf(destination.openSession.mock.calls, 1);
+        const opened = destination.openSession.mock.calls[0]![0];
+        assert.equal(opened.threadId, successorThreadId);
+        assert.deepEqual(opened.modelSelection, expected);
+        assert.notEqual(opened.providerSessionId, sourceTurn.providerThread.providerSessionId);
+        assert.isUndefined(opened.resumeFromSession);
+        assert.isUndefined(opened.initialNativeThreadId);
+
+        assert.lengthOf(destination.startTurn.mock.calls, 1);
+        const firstTurn = destination.startTurn.mock.calls[0]![0];
+        assert.equal(firstTurn.threadId, successorThreadId);
+        assert.equal(firstTurn.providerThread.providerSessionId, opened.providerSessionId);
+        assert.equal(
+          firstTurn.providerThread.nativeThreadRef?.nativeId,
+          `native-session:${successorThreadId}`,
+        );
+        assert.notEqual(
+          firstTurn.providerThread.nativeThreadRef?.nativeId,
+          sourceTurn.providerThread.nativeThreadRef?.nativeId,
+        );
+        assert.deepEqual(firstTurn.modelSelection, expected);
+        assert.include(firstTurn.message.text, handoff);
+      }).pipe(
+        Effect.provide(
+          Layer.fresh(
+            layerTestRuntime.pipe(
+              Layer.provide(
+                makeLayerTestProviderInstanceRegistry([
+                  claude.instance,
+                  antigravity.instance,
+                  codex.instance,
+                ]),
+              ),
+              Layer.provideMerge(NodeServices.layer),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 
   it.effect.each([false, true])(
     "the settlement sweep archives a retired parent after task cancellation only when the queue is empty (user follow-up: %s)",
