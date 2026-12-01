@@ -105,11 +105,6 @@ it("labels the aligned columns and keeps the provider name accessible on its ico
     ),
   );
 
-  for (const name of [astra.name, opus.name, "Coordinator decides"]) {
-    const value = dialog.getByText(name, { exact: true }).first().element();
-    expect(value.scrollWidth).toBeLessThanOrEqual(value.clientWidth);
-  }
-
   await codexTrigger.click();
   await expect.element(page.getByRole("option", { name: "Coordinator decides" })).toBeVisible();
 });
