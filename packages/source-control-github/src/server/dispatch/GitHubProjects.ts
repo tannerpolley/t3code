@@ -32,7 +32,7 @@ import {
   type DispatchPullRequest,
   type DispatchStatus,
   type DispatchProjectTargetRepositoryProjectsV2NodesProjectV2,
-  type NodesProjectV2Item,
+  type ItemsNodesProjectV2Item,
   type ProjectV2View,
 } from "./projects.graphql.ts";
 
@@ -135,7 +135,11 @@ function pullRequest(pr: DispatchPullRequest) {
   };
 }
 
-function toItem(item: NodesProjectV2Item, scope: string, projectUrl: string): ProjectBoardItem[] {
+function toItem(
+  item: ItemsNodesProjectV2Item,
+  scope: string,
+  projectUrl: string,
+): ProjectBoardItem[] {
   const { content } = item;
   if (content === null || !("title" in content)) return [];
   const fields = present(item.fieldValues.nodes).flatMap((field) => {
@@ -264,13 +268,17 @@ export const make = Effect.gen(function* () {
   const read = Effect.fn("GitHubProjects.read")(function* (scope: string, includePending = false) {
     let cursor: string | null = null;
     let board: ProjectBoard | undefined;
-    let setupField: ReturnType<typeof statusField>;
     const items: ProjectBoardItem[] = [];
     let cost = 0;
     let partial = false;
     do {
       const response: import("./projects.graphql.ts").DispatchBoard.Result = yield* client
-        .DispatchBoard({ ...repo(scope), cursor, metadata: board === undefined })
+        .DispatchBoard({
+          ...repo(scope),
+          cursor,
+          metadata: board === undefined && !includePending,
+          ...(includePending ? { setup: true } : {}),
+        })
         .pipe(call("projectBoard"));
       const repository = response.repository;
       if (repository === null)
@@ -291,18 +299,13 @@ export const make = Effect.gen(function* () {
         return yield* boardError("projectBoard", "The linked Project changed during refresh.");
       cost += response.rateLimit?.cost ?? 0;
       if (board === undefined) {
-        const fields = present(project.fields?.nodes);
-        if (includePending) {
-          const field = fields.find((field) => "name" in field && field.name === "Status");
-          if (field && "options" in field) setupField = field;
-        }
         board = {
           id: project.id,
           title: project.title,
           url: project.url,
           viewer: response.viewer.login,
           cost: 0,
-          fields: fields.flatMap(toField),
+          fields: present(project.fields?.nodes).flatMap(toField),
           items,
           views: present(project.views?.nodes).map(toView),
           labels: present(repository.labels?.nodes),
@@ -318,7 +321,10 @@ export const make = Effect.gen(function* () {
           !item ||
           item.content === null ||
           !("title" in item.content) ||
-          item.fieldValues.nodes === null
+          item.fieldValues.nodes === null ||
+          (includePending &&
+            (item.fieldValues.pageInfo?.hasNextPage !== false ||
+              item.fieldValues.nodes.includes(null)))
         )
           partial = true;
         if (item) items.push(...toItem(item, scope, project.url));
@@ -333,7 +339,6 @@ export const make = Effect.gen(function* () {
     return {
       status: "ready",
       board: { ...board, cost, ...(partial ? { partial } : {}) },
-      setupField,
     } as const;
   });
 
@@ -389,7 +394,7 @@ export const make = Effect.gen(function* () {
 
   const target = Effect.fn("GitHubProjects.target")(function* (
     scope: string,
-    { strict = false, fields = false } = {},
+    { strict = false, fields = false, includePending = false } = {},
   ) {
     const result = yield* client
       .DispatchProjectTarget({
@@ -404,13 +409,16 @@ export const make = Effect.gen(function* () {
         ),
         Effect.mapError(mutationError("projectTarget")),
       );
-    if (strict && (!result?.repository || result.repository.projectsV2.nodes === null))
+    const nodes = result?.repository?.projectsV2.nodes;
+    if (strict && (!nodes || nodes.includes(null)))
       return yield* boardError(
         "projectTarget",
         "GitHub could not read the linked Projects for this repository.",
       );
-    const project = present(result?.repository?.projectsV2.nodes)[0];
-    return project && pendingTemplate(scope, project.title) === undefined ? project : undefined;
+    const project = nodes?.[0] ?? undefined;
+    return project && (includePending || pendingTemplate(scope, project.title) === undefined)
+      ? project
+      : undefined;
   });
 
   const projectResult = (
@@ -454,6 +462,32 @@ export const make = Effect.gen(function* () {
     yield* writeStatus(projectId, itemId, fieldId, optionId);
   });
 
+  const findIssueItem = Effect.fn("GitHubProjects.findIssueItem")(function* (
+    issueId: string,
+    projectId: string,
+  ) {
+    let cursor: string | null = null;
+    do {
+      const response: import("./projects.graphql.ts").DispatchIssueProjectItems.Result =
+        yield* client
+          .DispatchIssueProjectItems({ issueId, cursor })
+          .pipe(call("findProjectItem"), Effect.mapError(mutationError("findProjectItem")));
+      const items =
+        response.node && "projectItems" in response.node ? response.node.projectItems : null;
+      if (!items?.nodes || items.nodes.includes(null))
+        return yield* boardError(
+          "findProjectItem",
+          "GitHub returned incomplete issue Project items.",
+        );
+      const item = items.nodes.find((item) => item?.project.id === projectId);
+      if (item) return item.id;
+      const { hasNextPage, endCursor } = items.pageInfo;
+      if (hasNextPage && (!endCursor || endCursor === cursor))
+        return yield* boardError("findProjectItem", "GitHub did not return the next page cursor.");
+      cursor = hasNextPage ? endCursor : null;
+    } while (cursor !== null);
+  });
+
   const setRole = Effect.fn("GitHubProjects.setRole")(function* (
     scope: string,
     issueId: string,
@@ -465,19 +499,24 @@ export const make = Effect.gen(function* () {
       fields: Object.keys(workflows).length > 0,
     });
     const workflow = project && workflowFor(project, workflows);
+    const fieldId = workflow?.fieldId;
+    const optionId = workflow?.roles[expected.role].optionId;
     if (
       !project ||
       project.id !== expected.boardId ||
-      workflow?.fieldId !== expected.fieldId ||
-      workflow.roles[expected.role].optionId !== expected.optionId
+      fieldId !== expected.fieldId ||
+      optionId !== expected.optionId
     )
       return yield* boardError(
         "setProjectStatus",
         "The Dispatch workflow changed. Read the board and try again.",
       );
-    yield* put(project.id, issueId, expected.fieldId, expected.optionId).pipe(
-      Effect.ensuring(invalidate(scope, project.id)),
-    );
+    const refreshBoard = Effect.ensuring(invalidate(scope, project.id));
+    if (expected.role !== "done")
+      return yield* put(project.id, issueId, fieldId, optionId).pipe(refreshBoard);
+    const itemId = yield* findIssueItem(issueId, project.id);
+    if (!itemId) return;
+    yield* writeStatus(project.id, itemId, fieldId, optionId).pipe(refreshBoard);
   });
 
   const writeStatus = Effect.fn("GitHubProjects.writeStatus")(function* (
@@ -601,28 +640,17 @@ export const make = Effect.gen(function* () {
     (effect) => withGrant(effect, "configureProject"),
   );
 
-  const seed = Effect.fn("GitHubProjects.seed")(function* (
-    scope: string,
-    projectId: string,
-    existingItems: ReadonlyArray<ProjectBoardItem>,
-    fieldId: string,
-    seedOptionId: string,
-  ) {
-    const byUrl = new Map(existingItems.map((item) => [item.url.toLowerCase(), item]));
+  const readOpenIssues = Effect.fn("GitHubProjects.readOpenIssues")(function* (scope: string) {
+    const openIssues: Array<{ readonly id: string; readonly url: string }> = [];
     let cursor: string | null = null;
     do {
       const page: import("./projects.graphql.ts").DispatchProjectOpenIssues.Result = yield* client
         .DispatchProjectOpenIssues({ ...repo(scope), cursor })
         .pipe(call("projectOpenIssues"), Effect.mapError(mutationError("projectOpenIssues")));
       const issues = page.repository?.issues;
-      if (!issues)
-        return yield* boardError("projectOpenIssues", "GitHub could not read the open issues.");
-      for (const { id, url } of present(issues.nodes)) {
-        const item = byUrl.get(url.toLowerCase());
-        if (item?.fields.some((value) => value.fieldId === fieldId && value.values.length > 0))
-          continue;
-        yield* put(projectId, id, fieldId, seedOptionId, item?.id);
-      }
+      if (!issues?.nodes || issues.nodes.includes(null))
+        return yield* boardError("projectOpenIssues", "GitHub returned incomplete open issues.");
+      openIssues.push(...present(issues.nodes));
       const { hasNextPage, endCursor } = issues.pageInfo;
       if (hasNextPage && (!endCursor || endCursor === cursor))
         return yield* boardError(
@@ -631,6 +659,24 @@ export const make = Effect.gen(function* () {
         );
       cursor = hasNextPage ? endCursor : null;
     } while (cursor !== null);
+    return openIssues;
+  });
+
+  const seed = Effect.fn("GitHubProjects.seed")(function* (
+    scope: string,
+    projectId: string,
+    existingItems: ReadonlyArray<ProjectBoardItem>,
+    openIssues: ReadonlyArray<{ readonly id: string; readonly url: string }>,
+    fieldId: string,
+    seedOptionId: string,
+  ) {
+    const byUrl = new Map(existingItems.map((item) => [item.url.toLowerCase(), item]));
+    for (const { id, url } of openIssues) {
+      const item = byUrl.get(url.toLowerCase());
+      if (item?.fields.some((value) => value.fieldId === fieldId && value.values.length > 0))
+        continue;
+      yield* put(projectId, id, fieldId, seedOptionId, item?.id);
+    }
     const title = repo(scope).name;
     const response = yield* client
       .DispatchFinishProject({ input: { projectId, title } })
@@ -661,7 +707,10 @@ export const make = Effect.gen(function* () {
         "createProject",
         "Creating a board requires write access to this repository.",
       );
-    const existing = present(repository.projectsV2.nodes)[0];
+    const projects = repository.projectsV2.nodes;
+    if (!projects || projects.includes(null))
+      return yield* boardError("createProject", "GitHub returned incomplete linked Projects.");
+    const existing = projects[0];
     if (existing && !pendingTemplate(scope, existing.title)) return { status: "created" } as const;
     let template = requested;
     let project: Pick<DispatchStatus, "id" | "url">;
@@ -673,10 +722,28 @@ export const make = Effect.gen(function* () {
         return yield* boardError("createProject", "The linked Project changed during setup.");
       const pending = pendingTemplate(scope, result.board.title);
       if (!pending) return { status: "created" } as const;
+      if (result.board.partial)
+        return yield* boardError(
+          "createProject",
+          "GitHub returned an incomplete Project board. Retry Create board to resume setup.",
+        );
       template = pending;
-      project = result.board;
-      field = result.setupField;
       existingItems = result.board.items;
+    }
+    const openIssues = yield* readOpenIssues(scope);
+    if (existing) {
+      const live = yield* target(scope, { strict: true, includePending: true });
+      if (!live || live.id !== existing.id)
+        return yield* boardError("createProject", "The linked Project changed during setup.");
+      const pending = pendingTemplate(scope, live.title);
+      if (!pending) return { status: "created" } as const;
+      if (pending !== template)
+        return yield* boardError(
+          "createProject",
+          "The setup template changed. Retry Create board.",
+        );
+      project = live;
+      field = statusField(live);
     } else {
       const response = yield* client
         .DispatchCreateProject({
@@ -711,7 +778,7 @@ export const make = Effect.gen(function* () {
           "GitHub did not return the selected workflow options.",
         );
       yield* save(project.id, settings);
-      yield* seed(scope, project.id, existingItems, configured.id, seedOptionId);
+      yield* seed(scope, project.id, existingItems, openIssues, configured.id, seedOptionId);
     }).pipe(
       Effect.mapError((error) =>
         boardError(

@@ -64,7 +64,13 @@ fragment DispatchPullRequest on PullRequest {
   }
 }
 
-query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata: Boolean!) {
+query DispatchBoard(
+  $owner: String!
+  $name: String!
+  $cursor: String
+  $metadata: Boolean!
+  $setup: Boolean! = false
+) {
   viewer {
     login
   }
@@ -145,6 +151,9 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
             createdAt
             updatedAt
             fieldValues(first: 100) {
+              pageInfo @include(if: $setup) {
+                hasNextPage
+              }
               nodes {
                 ... on ProjectV2ItemFieldValueCommon {
                   field {
@@ -309,6 +318,25 @@ query DispatchProjectTarget($owner: String!, $name: String!, $workflow: Boolean!
   }
   viewer {
     id
+  }
+}
+
+query DispatchIssueProjectItems($issueId: ID!, $cursor: String) {
+  node(id: $issueId) {
+    ... on Issue {
+      projectItems(first: 100, after: $cursor, includeArchived: false) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          id
+          project {
+            id
+          }
+        }
+      }
+    }
   }
 }
 

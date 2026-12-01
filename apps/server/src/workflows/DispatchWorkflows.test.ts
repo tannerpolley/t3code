@@ -15,6 +15,12 @@ import {
   type ProjectBoardResult,
 } from "@t3tools/contracts";
 
+import {
+  dispatchBoardReply,
+  dispatchFixture,
+  dispatchIssueCard,
+} from "../../../../packages/source-control-github/src/server/GitHubIssueTracker.testkit.ts";
+
 type WorkflowBody = (
   payload: unknown,
   run: { readonly id: string },
@@ -63,6 +69,22 @@ const board: ProjectBoard = {
     },
   ],
 };
+
+function recordPipeline(recorded: Map<string, unknown>) {
+  for (const [name, value] of Object.entries({
+    repository: { repository: "acme/repo", base: "main", number: "42", baseHead: "base" },
+    admission: detail,
+    "find-worktree": "/worktree",
+    "review-snapshot": { head: "reviewed", patch: "patch" },
+    checks: "",
+    "submit-reviewed-head": "merged",
+    "verify-reviewed-merge": undefined,
+  }))
+    recorded.set(name, value);
+  execFile.mockImplementation(async (file: string, args: string[]) => ({
+    stdout: file === "git" ? "https://github.com/acme/repo.git" : args[1] === "list" ? "[]" : pr,
+  }));
+}
 
 const mappedBoard = (roles: { done?: string; review?: string | null }): ProjectBoard => ({
   ...board,
@@ -206,45 +228,137 @@ it.effect("keeps the poll and worker out of a project with a coordinator", () =>
   }),
 );
 
-it.effect(
-  "closes an issue independently of moving its Project card to the mapped done option",
-  () =>
-    Effect.gen(function* () {
-      try {
-        const { run, projectBoard, setState, setProjectRole, recorded } =
-          yield* Effect.promise(loadWorkflows);
+it.effect.each([
+  { workflow: "issue-pipeline", scenario: "the card was removed within the board cache window" },
+  { workflow: "merge-cleanup", scenario: "Done is mapped on a board with no card" },
+])("$workflow skips Project writes when $scenario", ({ workflow }) =>
+  Effect.gen(function* () {
+    try {
+      const { run, projectBoard, setState, setProjectRole, recorded } =
+        yield* Effect.promise(loadWorkflows);
+      const pipeline = workflow === "issue-pipeline";
+      let hasCard = pipeline;
+      const field = {
+        __typename: "ProjectV2SingleSelectField",
+        id: "F",
+        name: "Status",
+        dataType: "SINGLE_SELECT",
+        options: [
+          { id: "D", name: "Done", color: "GREEN", description: "" },
+          { id: "V", name: "In review", color: "BLUE", description: "" },
+        ],
+      };
+      const { tracker, requests } = dispatchFixture((operation, { metadata }) => {
+        switch (operation) {
+          case "DispatchBoard":
+            return dispatchBoardReply(
+              board,
+              metadata ? [field] : undefined,
+              hasCard ? [dispatchIssueCard(url, field.id, "V")] : [],
+            );
+          case "DispatchProjectTarget":
+            return {
+              data: {
+                viewer: { id: "U_1" },
+                repository: {
+                  id: "R_1",
+                  viewerPermission: "ADMIN",
+                  projectsV2: {
+                    nodes: [{ id: board.id, title: board.title, url: board.url, field }],
+                  },
+                },
+              },
+            };
+          case "IssueNodeId":
+            return {
+              data: { repository: { issue: { id: "I_42", state: "OPEN", stateReason: null } } },
+            };
+          case "DispatchIssueProjectItems":
+            return {
+              data: {
+                node: {
+                  __typename: "Issue",
+                  projectItems: {
+                    nodes: hasCard ? [{ id: "CARD_42", project: { id: board.id } }] : [],
+                    pageInfo: { hasNextPage: false, endCursor: null },
+                  },
+                },
+              },
+            };
+          case "DispatchAddIssue":
+            hasCard = true;
+            return { data: { addProjectV2ItemById: { item: { id: "CARD_42" } } } };
+          case "DispatchMoveIssue":
+            return {
+              data: { updateProjectV2ItemFieldValue: { projectV2Item: { id: "CARD_42" } } },
+            };
+          default:
+            throw new Error(`Unexpected request: ${operation}`);
+        }
+      });
+      const api = (yield* tracker).projectBoard;
+      const readBoard = api.get("acme/repo");
+      let completionStart = 0;
+      projectBoard.mockReturnValue(readBoard);
+      setProjectRole.mockImplementation((_issue, move) =>
+        api
+          .setRole({
+            cwd: project,
+            host: "github.com",
+            scope: "acme/repo",
+            key: "42",
+            move,
+            dispatchWorkflows: {},
+          })
+          .pipe(
+            Effect.tap(() =>
+              move.role === "review"
+                ? readBoard.pipe(
+                    Effect.tap(() =>
+                      Effect.sync(() => {
+                        completionStart = requests.length;
+                        hasCard = false;
+                      }),
+                    ),
+                  )
+                : Effect.void,
+            ),
+            Effect.mapError(String),
+          ),
+      );
+      if (pipeline) {
+        recordPipeline(recorded);
+        expect(yield* run(workflow, { project, url })).toEqual({ pr, head: "reviewed" });
+        expect(setState).not.toHaveBeenCalled();
+        expect(completionStart).toBeGreaterThan(0);
+      } else {
         recorded.set("clean up creator", {
           worktree: project,
           issueUrls: [url],
           deleteBranch: false,
         });
-        projectBoard.mockReturnValue(
-          Effect.succeed({ status: "ready", board: mappedBoard({ done: "D" }) }),
-        );
-        yield* run("merge-cleanup", {
-          projectId: project,
-          repository: "acme/repo",
-          host: "github.com",
-        });
+        yield* run(workflow, { projectId: project, repository: "acme/repo", host: "github.com" });
         expect(setState.mock.calls.map(([, state, options]) => [state, options])).toEqual([
           ["Completed", { projectStatus: false }],
         ]);
-        expect(setProjectRole).toHaveBeenCalledWith(
-          { project, url },
-          { role: "done", boardId: "P", fieldId: "F", optionId: "D" },
-        );
-      } finally {
-        vi.unstubAllGlobals();
-        vi.unstubAllEnvs();
       }
-    }),
+      const completion = requests.slice(completionStart).map(([operation]) => operation);
+      expect(completion).not.toContain("DispatchAddIssue");
+      expect(completion).not.toContain("DispatchMoveIssue");
+      expect(completion).toContain("DispatchIssueProjectItems");
+      if (pipeline) expect(completion).not.toContain("DispatchBoard");
+      expect(hasCard).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  }),
 );
 
 it.effect.each([
   { scenario: "the review move failed", mode: "failed", moves: ["review", "done"] },
   { scenario: "review is unmapped", mode: "unmapped", moves: ["done"] },
   { scenario: "the review move succeeded", mode: "mapped", moves: ["review", "done"] },
-  { scenario: "the owner removed the card during review", mode: "removed", moves: ["review"] },
 ])(
   "only completes an existing card after the pipeline PR merges when $scenario",
   ({ mode, moves }) =>
@@ -252,16 +366,7 @@ it.effect.each([
       try {
         const { run, ask, setProjectRole, setState, projectBoard, recorded } =
           yield* Effect.promise(loadWorkflows);
-        for (const [name, value] of Object.entries({
-          repository: { repository: "acme/repo", base: "main", number: "42", baseHead: "base" },
-          admission: detail,
-          "find-worktree": "/worktree",
-          "review-snapshot": { head: "reviewed", patch: "patch" },
-          checks: "",
-          "submit-reviewed-head": "merged",
-          "verify-reviewed-merge": undefined,
-        }))
-          recorded.set(name, value);
+        recordPipeline(recorded);
         const liveBoard: ProjectBoard = {
           ...mappedBoard({ review: mode === "unmapped" ? null : "V", done: "D" }),
           items: [
@@ -286,30 +391,18 @@ it.effect.each([
             },
           ],
         };
-        projectBoard
-          .mockReturnValueOnce(Effect.succeed({ status: "ready", board: liveBoard }))
-          .mockReturnValue(
-            Effect.succeed({
-              status: "ready",
-              board: mode === "removed" ? { ...liveBoard, items: [] } : liveBoard,
-            }),
-          );
+        projectBoard.mockReturnValue(Effect.succeed({ status: "ready", board: liveBoard }));
         setProjectRole.mockImplementation((_issue, move) =>
           mode === "failed" && move.role === "review"
             ? Effect.fail("Projects write denied")
             : Effect.void,
         );
-        execFile.mockImplementation(async (file: string, args: string[]) => ({
-          stdout:
-            file === "git" ? "https://github.com/acme/repo.git" : args[1] === "list" ? "[]" : pr,
-        }));
         expect(yield* run("issue-pipeline", { project, url })).toEqual({ pr, head: "reviewed" });
         expect(setProjectRole.mock.calls.map(([, move]) => move.role)).toEqual(moves);
-        if (mode !== "removed")
-          expect(setProjectRole).toHaveBeenLastCalledWith(
-            { project, url },
-            { role: "done", boardId: "P", fieldId: "F", optionId: "D" },
-          );
+        expect(setProjectRole).toHaveBeenLastCalledWith(
+          { project, url },
+          { role: "done", boardId: "P", fieldId: "F", optionId: "D" },
+        );
         expect(setState).not.toHaveBeenCalled();
         expect(ask).not.toHaveBeenCalled();
       } finally {
