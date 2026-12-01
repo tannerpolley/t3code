@@ -1,5 +1,9 @@
 import {
+  type AddSidebarFolderProjectsInput,
+  type AddSidebarFolderProjectsResult,
+  CommandId,
   EMPTY_SIDEBAR_LAYOUT,
+  ProjectId,
   SidebarLayout,
   SidebarLayoutError,
   type SidebarLayoutMutation,
@@ -13,8 +17,11 @@ import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as ProjectService from "../project/ProjectService.ts";
 import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.ts";
+import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 
 function applyMutation(layout: SidebarLayout, mutation: SidebarLayoutMutation): SidebarLayout {
   const sections = layout.sidebarProjectSections;
@@ -50,13 +57,17 @@ function applyMutation(layout: SidebarLayout, mutation: SidebarLayoutMutation): 
         ),
       };
     case "color":
+    case "linkFolder":
       return {
         ...layout,
         sidebarProjectSections: sections.map((section) => {
           if (section.id !== mutation.sectionId) return section;
           const next = { ...section };
-          if (mutation.color === null) delete next.color;
-          else next.color = mutation.color;
+          if (mutation.type === "color") {
+            if (mutation.color === null) delete next.color;
+            else next.color = mutation.color;
+          } else if (mutation.folderPath === null) delete next.folderPath;
+          else next.folderPath = mutation.folderPath;
           return next;
         }),
       };
@@ -152,6 +163,13 @@ export class SidebarLayoutService extends Context.Service<
     readonly update: (
       input: SidebarLayoutUpdate,
     ) => Effect.Effect<SidebarLayoutRecord, SidebarLayoutError>;
+    readonly addFolderProjects: (
+      input: AddSidebarFolderProjectsInput,
+    ) => Effect.Effect<
+      AddSidebarFolderProjectsResult,
+      SidebarLayoutError,
+      ProjectService.ProjectService | WorkspaceFolders.WorkspaceFolders | SecureRandom.SecureRandom
+    >;
     readonly stream: Stream.Stream<SidebarLayoutRecord, SidebarLayoutError>;
   }
 >()("t3/dispatch/sidebarLayout/SidebarLayoutService") {}
@@ -184,6 +202,14 @@ const make = Effect.gen(function* () {
     },
     Effect.mapError((cause) => new SidebarLayoutError({ reason: "read", cause })),
   );
+  const persist = Effect.fn("SidebarLayout.persist")(function* (record: SidebarLayoutRecord) {
+    const encoded = yield* encode(record.layout);
+    yield* sql`
+      INSERT INTO sidebar_layout (id, revision, layout_json)
+      VALUES (1, ${record.revision}, ${encoded})
+      ON CONFLICT(id) DO UPDATE SET revision = excluded.revision, layout_json = excluded.layout_json
+    `;
+  });
   const update = Effect.fn("SidebarLayout.update")(
     function* ({ revision, mutation }: SidebarLayoutUpdate) {
       const current = yield* get();
@@ -220,12 +246,7 @@ const make = Effect.gen(function* () {
           return yield* new SidebarLayoutError({ reason: "missing-thread" });
       }
       const next = { revision: revision + 1, layout: applyMutation(current.layout, mutation) };
-      const encoded = yield* encode(next.layout);
-      yield* sql`
-      INSERT INTO sidebar_layout (id, revision, layout_json)
-      VALUES (1, ${next.revision}, ${encoded})
-      ON CONFLICT(id) DO UPDATE SET revision = excluded.revision, layout_json = excluded.layout_json
-    `;
+      yield* persist(next);
       return next;
     },
     (write) =>
@@ -241,12 +262,68 @@ const make = Effect.gen(function* () {
         ),
       ),
   );
+  const addFolderProjects = Effect.fn("SidebarLayout.addFolderProjects")(
+    function* ({ sectionId, folderPath, paths }: AddSidebarFolderProjectsInput) {
+      const projectService = yield* ProjectService.ProjectService;
+      const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
+      const random = yield* SecureRandom.SecureRandom;
+      let current = yield* get();
+      const section = current.layout.sidebarProjectSections.find(({ id }) => id === sectionId);
+      if (!section) return yield* new SidebarLayoutError({ reason: "missing-section" });
+      if (section.folderPath !== folderPath)
+        return yield* new SidebarLayoutError({ reason: "folder-changed" });
+
+      const requested = new Set(paths);
+      const { projects } = yield* workspaceFolders.scanSidebarProjects({
+        workspaceRoot: folderPath,
+      });
+      let added = 0;
+      let failed = 0;
+      for (const project of projects) {
+        if (!requested.has(project.path)) continue;
+        const projectId = ProjectId.make(yield* random.uuidV4());
+        const next = {
+          revision: current.revision + 1,
+          layout: applyMutation(current.layout, {
+            type: "move",
+            sectionId,
+            projectIds: [projectId],
+          }),
+        };
+        const saved = yield* Effect.gen(function* () {
+          const result = yield* projectService
+            .create(
+              {
+                commandId: CommandId.make(yield* random.uuidV4()),
+                projectId,
+                title: project.name,
+                workspaceRoot: project.path,
+              },
+              persist(next),
+            )
+            .pipe(Effect.result);
+          // A failure while reading the created project can follow its committed write.
+          const committed = result._tag === "Success" || (yield* get()).revision === next.revision;
+          if (committed) yield* PubSub.publish(changes, next);
+          return committed;
+        }).pipe(Effect.uninterruptible);
+        if (saved) {
+          current = next;
+          added++;
+        } else {
+          failed++;
+        }
+      }
+      return { added, failed };
+    },
+    (effect) => mutex.withPermits(1)(effect),
+  );
   const stream = Stream.unwrap(
     subscribeBeforeSnapshot(changes, get(), mutex).pipe(
       Effect.map(({ latest, changes }) => Stream.concat(Stream.succeed(latest), changes)),
     ),
   );
-  return SidebarLayoutService.of({ get: get(), update, stream });
+  return SidebarLayoutService.of({ get: get(), update, addFolderProjects, stream });
 });
 
 export const layer = Layer.effect(SidebarLayoutService, make);

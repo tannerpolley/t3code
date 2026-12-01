@@ -26,6 +26,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.projectArtifactsUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectArtifactsRemove]: AuthOrchestrationOperateScope,
   [WS_METHODS.sidebarLayoutUpdate]: AuthSettingsWriteScope,
+  [WS_METHODS.sidebarAddFolderProjects]: AuthOrchestrationOperateScope,
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
   // An MCP sign-in stores a credential for the agent, as an account sign-in does.
   [WS_METHODS.providerMcpSignInStart]: AuthProvidersManageScope,
@@ -128,6 +129,9 @@ export function clientRpcRequiredScopes(
   method: string,
   input: unknown,
 ): readonly AuthEnvironmentScope[] {
+  if (method === WS_METHODS.sidebarAddFolderProjects) {
+    return [AuthOrchestrationOperateScope, AuthSettingsWriteScope, AuthFilesystemReadScope];
+  }
   if (
     method === WS_METHODS.projectArtifactsAdd ||
     method === WS_METHODS.projectArtifactsUpdate ||

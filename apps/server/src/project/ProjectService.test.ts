@@ -28,6 +28,7 @@ import { TestClock } from "effect/testing";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
+import * as SidebarLayout from "../dispatch/sidebarLayout.ts";
 import {
   orchestrationCommandDuration,
   orchestrationCommandsTotal,
@@ -43,6 +44,8 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
+import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
+import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as ProjectEnrichmentService from "./ProjectEnrichmentService.ts";
 import * as ProjectFaviconResolver from "./ProjectFaviconResolver.ts";
 import * as ProjectService from "./ProjectService.ts";
@@ -121,6 +124,88 @@ const layerTestFor = (
   );
 
 const layerTest = layerTestFor(layerMetadata);
+
+it.effect("creates and places only confirmed folder offers and rolls back failed placement", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const sql = yield* SqlClient.SqlClient;
+    const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+    const workspace = yield* WorkspaceFolders.WorkspaceFolders;
+    const layout = yield* SidebarLayout.SidebarLayoutService;
+    const projectService = yield* ProjectService.ProjectService;
+    const sectionId = "folder";
+    const workspaceRoot = path.join(root, "new-project");
+    const existingRoot = path.join(root, "existing");
+    yield* fs.makeDirectory(workspaceRoot);
+    yield* fs.writeFileString(path.join(workspaceRoot, "t3.json"), "{}");
+    yield* fs.makeDirectory(path.join(existingRoot, ".git"), { recursive: true });
+    yield* projectService.create({
+      commandId: CommandId.make("command:existing"),
+      projectId: ProjectId.make("existing"),
+      title: "Existing",
+      workspaceRoot: existingRoot,
+    });
+    const section = yield* layout.update({
+      revision: 0,
+      mutation: { type: "add", sectionId, name: "Folder" },
+    });
+    yield* layout.update({
+      revision: section.revision,
+      mutation: { type: "linkFolder", sectionId, folderPath: root },
+    });
+
+    const offer = yield* workspace.scanSidebarProjects({ workspaceRoot: root });
+    assert.deepStrictEqual(
+      offer.projects.map(({ path }) => path),
+      [workspaceRoot],
+    );
+    assert.isTrue(Option.isNone(yield* projectService.getByWorkspaceRoot(workspaceRoot)));
+    const lateRoot = path.join(root, "late");
+    yield* fs.makeDirectory(path.join(lateRoot, ".git"), { recursive: true });
+
+    const request = { sectionId, folderPath: root, paths: [workspaceRoot, existingRoot] };
+    yield* sql`CREATE TRIGGER reject_placement BEFORE UPDATE ON sidebar_layout
+      BEGIN SELECT RAISE(ABORT, 'placement failure'); END`;
+    assert.deepStrictEqual(yield* layout.addFolderProjects(request), { added: 0, failed: 1 });
+    assert.isTrue(Option.isNone(yield* projectService.getByWorkspaceRoot(workspaceRoot)));
+    yield* sql`DROP TRIGGER reject_placement`;
+
+    assert.deepStrictEqual(yield* layout.addFolderProjects(request), { added: 1, failed: 0 });
+    const project = Option.getOrThrow(yield* projectService.getByWorkspaceRoot(workspaceRoot));
+    const placed = yield* layout.get;
+    assert.deepStrictEqual(placed.layout.sidebarProjectSections[0]?.projectKeys, [project.id]);
+    assert.deepStrictEqual(yield* layout.addFolderProjects(request), { added: 0, failed: 0 });
+    assert.deepStrictEqual(
+      (yield* workspace.scanSidebarProjects({ workspaceRoot: root })).projects.map(
+        ({ path }) => path,
+      ),
+      [lateRoot],
+    );
+    const unlinked = yield* layout.update({
+      revision: placed.revision,
+      mutation: { type: "linkFolder", sectionId, folderPath: null },
+    });
+    assert.isUndefined(unlinked.layout.sidebarProjectSections[0]?.folderPath);
+    assert.deepStrictEqual(unlinked.layout.sidebarProjectSections[0]?.projectKeys, [project.id]);
+    const stale = yield* layout
+      .addFolderProjects({ ...request, paths: [lateRoot] })
+      .pipe(Effect.flip);
+    assert.equal(stale.reason, "folder-changed");
+    assert.isTrue(Option.isNone(yield* projectService.getByWorkspaceRoot(lateRoot)));
+  }).pipe(
+    Effect.provide(
+      Layer.merge(
+        SidebarLayout.layer,
+        WorkspaceFolders.layer.pipe(
+          Layer.provide(Layer.merge(ProjectStore.layer, TaskFolderStore.layer)),
+        ),
+      ),
+    ),
+    Effect.provide(layerTest),
+    Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+  ),
+);
 
 it.effect("resolves only the requested active project page in creation order", () =>
   Effect.gen(function* () {

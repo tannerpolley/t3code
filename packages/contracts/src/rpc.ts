@@ -52,6 +52,10 @@ import {
 } from "./providerSetup.ts";
 import * as Schema from "effect/Schema";
 import {
+  AddSidebarFolderProjectsInput,
+  AddSidebarFolderProjectsResult,
+  SidebarFolderProjects,
+  SidebarFolderProjectsInput,
   SidebarLayoutError,
   SidebarLayoutRecord,
   SidebarLayoutUpdate,
@@ -796,6 +800,8 @@ export const WS_METHODS = {
   subscribeServerConfig: "subscribeServerConfig",
   subscribeSidebarLayout: "sidebarLayout.subscribe",
   sidebarLayoutUpdate: "sidebarLayout.update",
+  sidebarFolderProjects: "sidebarLayout.folderProjects",
+  sidebarAddFolderProjects: "sidebarLayout.addFolderProjects",
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
   subscribeResourceTelemetry: "subscribeResourceTelemetry",
@@ -2492,6 +2498,18 @@ const WsSidebarLayoutUpdateRpc = Rpc.make(WS_METHODS.sidebarLayoutUpdate, {
   error: SidebarLayoutError,
 });
 
+const WsSidebarFolderProjectsRpc = Rpc.make(WS_METHODS.sidebarFolderProjects, {
+  payload: SidebarFolderProjectsInput,
+  success: SidebarFolderProjects,
+  error: SidebarLayoutError,
+});
+
+const WsSidebarAddFolderProjectsRpc = Rpc.make(WS_METHODS.sidebarAddFolderProjects, {
+  payload: AddSidebarFolderProjectsInput,
+  success: AddSidebarFolderProjectsResult,
+  error: SidebarLayoutError,
+});
+
 export const WsSubscribeServerConfigRpc = Rpc.make(WS_METHODS.subscribeServerConfig, {
   payload: Schema.Struct({
     /** Skip keybinding rules and updates for clients without a keybinding UI. */
@@ -2928,6 +2946,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeDeviceStateRpc,
   WsSubscribeServerConfigRpc,
   WsSubscribeSidebarLayoutRpc,
+  WsSidebarFolderProjectsRpc,
+  WsSidebarAddFolderProjectsRpc,
   WsSidebarLayoutUpdateRpc,
   WsSubscribeServerLifecycleRpc,
   WsSubscribeAuthAccessRpc,

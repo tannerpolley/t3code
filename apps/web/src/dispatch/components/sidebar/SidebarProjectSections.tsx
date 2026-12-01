@@ -10,7 +10,7 @@ import {
 import type { ContextMenuSource, ProjectIconColor } from "@t3tools/contracts";
 import { ChevronDownIcon, FolderIcon, FolderOpenIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
-import { memo, useRef, useState } from "react";
+import { memo, type ReactNode, useRef, useState } from "react";
 
 import { cn } from "../../../lib/utils";
 import { contextMenuSourceOf } from "../../../contextMenuSource";
@@ -41,6 +41,7 @@ export function SidebarProjectSectionHeader(props: {
   parent?: string | undefined;
   depth: number;
   collapsed: boolean;
+  folderOffer?: ReactNode;
   // Threads in a closed section's projects; empty while it is open.
   hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: () => void;
@@ -89,6 +90,7 @@ export function SidebarProjectSectionHeader(props: {
           )}
         />
       </button>
+      {props.folderOffer}
     </li>
   );
 }

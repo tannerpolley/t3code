@@ -21,6 +21,7 @@ const layerFor = (project?: {
   WorkspaceFolders.layer.pipe(
     Layer.provide(
       Layer.mock(ProjectStore.ProjectStoreV2)({
+        list: () => Effect.succeed([]),
         get: () =>
           project === undefined
             ? Effect.succeedNone
@@ -64,6 +65,31 @@ it("matches reopened submodule sections by their decoded, case-sensitive names",
 });
 
 it.layer(NodeServices.layer)("WorkspaceFolders", (it) => {
+  it.effect("offers immediate Git and t3.json project folders", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* makeTempDir;
+      for (const folder of ["repo/.git", "marked", "plain/nested/.git", "fake/t3.json"]) {
+        yield* fs.makeDirectory(path.join(root, folder), { recursive: true });
+      }
+      yield* fs.writeFileString(path.join(root, "marked", "t3.json"), "{}");
+      yield* fs.writeFileString(path.join(root, "t3.json"), "{}");
+      yield* fs.writeFileString(
+        path.join(root, "example.code-workspace"),
+        JSON.stringify({ folders: [{ path: "plain/nested" }] }),
+      );
+      const workspace = yield* WorkspaceFolders.WorkspaceFolders;
+      assert.deepStrictEqual(yield* workspace.scanSidebarProjects({ workspaceRoot: root }), {
+        workspaceRoot: root,
+        projects: [
+          { name: "marked", path: path.join(root, "marked") },
+          { name: "repo", path: path.join(root, "repo") },
+        ],
+      });
+    }).pipe(Effect.provide(layerFor())),
+  );
+
   it.effect("scans child repositories and the folders a code-workspace file lists", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

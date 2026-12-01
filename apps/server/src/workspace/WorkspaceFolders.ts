@@ -2,6 +2,9 @@ import {
   PROJECT_TRACKED_FOLDERS_MAX,
   type ProjectId,
   type ProjectTrackedFolder,
+  type SidebarFolderProjects,
+  type SidebarFolderProjectsInput,
+  SidebarLayoutError,
   type TaskFolder,
   type WorkspaceFolder,
   WorkspaceFoldersError,
@@ -74,6 +77,9 @@ export class WorkspaceFolders extends Context.Service<
     readonly scan: (
       input: WorkspaceScanFoldersInput,
     ) => Effect.Effect<WorkspaceScanFoldersResult, WorkspaceFoldersError>;
+    readonly scanSidebarProjects: (
+      input: SidebarFolderProjectsInput,
+    ) => Effect.Effect<SidebarFolderProjects, SidebarLayoutError>;
   }
 >()("t3/workspace/WorkspaceFolders") {}
 
@@ -223,6 +229,22 @@ const readCodeWorkspaceFolders = Effect.fn("WorkspaceFolders.readCodeWorkspaceFo
   });
 });
 
+const readScanDirectory = Effect.fn("WorkspaceFolders.readScanDirectory")(function* (
+  workspaceRoot: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = path.resolve(expandHomePath(workspaceRoot.trim(), yield* HostProcess.HomeDirectory));
+  const names = (yield* fileSystem
+    .readDirectory(root)
+    .pipe(
+      Effect.mapError(
+        () => new WorkspaceFoldersError({ operation: "scan", detail: `Could not read ${root}.` }),
+      ),
+    )).toSorted();
+  return { root, names };
+});
+
 /**
  * Finds the repositories under `workspaceRoot` and the folders its `.code-workspace` file lists.
  */
@@ -237,16 +259,7 @@ const scanFolders = Effect.fn("WorkspaceFolders.scan")(function* (
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const { exists, realPath, classify, ownsHistory, childFolders } = yield* folderProbes;
-  const root = path.resolve(
-    expandHomePath(input.workspaceRoot.trim(), yield* HostProcess.HomeDirectory),
-  );
-  const names = (yield* fileSystem
-    .readDirectory(root)
-    .pipe(
-      Effect.mapError(
-        () => new WorkspaceFoldersError({ operation: "scan", detail: `Could not read ${root}.` }),
-      ),
-    )).toSorted();
+  const { root, names } = yield* readScanDirectory(input.workspaceRoot);
   const codeWorkspaceFile = names.find((name) => name.endsWith(CODE_WORKSPACE_EXTENSION)) ?? null;
   const listed =
     codeWorkspaceFile === null ? null : yield* readCodeWorkspaceFolders(root, codeWorkspaceFile);
@@ -624,7 +637,59 @@ const make = Effect.gen(function* () {
       Effect.provideService(Path.Path, path),
     );
 
-  return WorkspaceFolders.of({ forThread, submodules, list, scan });
+  const scanSidebarProjects = Effect.fn("WorkspaceFolders.scanSidebarProjects")(
+    function* ({ workspaceRoot }: SidebarFolderProjectsInput) {
+      const { root, names } = yield* readScanDirectory(workspaceRoot).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      );
+      const { exists, realPath } = yield* folderProbes.pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      );
+      const realRoot = yield* realPath(root);
+      const candidates = yield* Effect.forEach(
+        names,
+        (name) =>
+          Effect.gen(function* () {
+            const child = path.join(root, name);
+            const git = yield* exists(path.join(child, ".git"));
+            if (
+              !git &&
+              !(yield* fileSystem.stat(path.join(child, T3_PROJECT_FILE_NAME)).pipe(
+                Effect.map((info) => info.type === "File"),
+                Effect.orElseSucceed(() => false),
+              ))
+            )
+              return [];
+            const real = yield* realPath(child);
+            const title = path.basename(real).trim();
+            return path.dirname(real) === realRoot && real === real.trim() && title !== ""
+              ? [{ path: real, name: title }]
+              : [];
+          }),
+        { concurrency: DETECTION_CONCURRENCY },
+      );
+      if (candidates.every((entries) => entries.length === 0)) {
+        return { workspaceRoot: root, projects: [] };
+      }
+      const existing = yield* Effect.forEach(
+        yield* projects.list(),
+        (project) => realPath(project.workspaceRoot),
+        { concurrency: DETECTION_CONCURRENCY },
+      );
+      const seen = new Set(existing);
+      const offers = candidates.flat().filter((project) => {
+        if (seen.has(project.path)) return false;
+        seen.add(project.path);
+        return true;
+      });
+      return { workspaceRoot: root, projects: offers };
+    },
+    Effect.mapError((cause) => new SidebarLayoutError({ reason: "scan-folder", cause })),
+  );
+
+  return WorkspaceFolders.of({ forThread, submodules, list, scan, scanSidebarProjects });
 });
 
 export const layer = Layer.effect(WorkspaceFolders, make);

@@ -2122,6 +2122,17 @@ export const layerWsRpc = (
           requireDispatch(new SidebarLayoutError({ reason: "dispatch-disabled" })).pipe(
             Effect.andThen(sidebarLayout.update(input)),
           ),
+        [WS_METHODS.sidebarFolderProjects]: (input) =>
+          requireDispatch(new SidebarLayoutError({ reason: "dispatch-disabled" })).pipe(
+            Effect.andThen(workspaceFolders.scanSidebarProjects(input)),
+          ),
+        [WS_METHODS.sidebarAddFolderProjects]: (input) =>
+          requireDispatch(new SidebarLayoutError({ reason: "dispatch-disabled" })).pipe(
+            Effect.andThen(sidebarLayout.addFolderProjects(input)),
+            Effect.provideService(ProjectService.ProjectService, projectService),
+            Effect.provideService(WorkspaceFolders.WorkspaceFolders, workspaceFolders),
+            Effect.provideService(SecureRandom.SecureRandom, random),
+          ),
         [WS_METHODS.issuesList]: (input) => issues.list(input),
         [WS_METHODS.issuesDetail]: (input) => issues.detail(input),
         [WS_METHODS.issuesComments]: (input) => issues.comments(input),

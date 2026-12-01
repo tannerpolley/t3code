@@ -1818,6 +1818,17 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:update-sidebar-layout",
       tag: WS_METHODS.sidebarLayoutUpdate,
     }),
+    sidebarFolderProjects: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:sidebar:folder-projects",
+      tag: WS_METHODS.sidebarFolderProjects,
+      staleTimeMs: 0,
+      refreshIntervalMs: 30_000,
+      idleTtlMs: 0,
+    }),
+    addSidebarFolderProjects: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:sidebar:add-folder-projects",
+      tag: WS_METHODS.sidebarAddFolderProjects,
+    }),
     resourceTelemetry: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:resource-telemetry",
       tag: WS_METHODS.subscribeResourceTelemetry,

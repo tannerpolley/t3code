@@ -62,6 +62,7 @@ import {
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
 import {
+  AuthFilesystemReadScope,
   AuthOrchestrationOperateScope,
   type ContextMenuSource,
   ProjectId,
@@ -285,6 +286,10 @@ import {
 } from "@t3tools/client-runtime/state/sidebar-visibility";
 import { HiddenSidebarItems } from "../dispatch/components/sidebar/SidebarVisibilityMenu";
 import { useSidebarLayout } from "../dispatch/state/sidebarLayout";
+import {
+  SidebarFolderLinkDialog,
+  SidebarFolderProjectsOffer,
+} from "../dispatch/components/sidebar/SidebarFolderProjects";
 import { sectionProjectFolder } from "../dispatch/sectionProjectPath";
 import {
   projectThreadPlacement,
@@ -1622,6 +1627,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     name?: string;
     projectIds?: readonly ProjectId[];
   } | null>(null);
+  const [sectionFolderDialog, setSectionFolderDialog] = useState<{
+    environmentId: EnvironmentId;
+    sectionId: string;
+    initialPath: string;
+  } | null>(null);
   const writableLayouts = [...layoutStates.values()].filter(
     (state) =>
       state.record && state.writable && connectedEnvironmentIds.includes(state.environmentId),
@@ -1979,16 +1989,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const api = readLocalApi();
     if (!api || !canWriteLayout(environmentId)) return;
     const { id: sectionId, name, color } = section;
-    const folder = sectionProjectFolder(
-      serverConfigs.get(environmentId)?.settings?.addProjectBaseDirectory,
-      section,
-      projectLayouts.get(environmentId)?.sidebarProjectSections ?? [],
-    );
+    const folder =
+      section.folderPath ??
+      sectionProjectFolder(
+        serverConfigs.get(environmentId)?.settings?.addProjectBaseDirectory,
+        section,
+        projectLayouts.get(environmentId)?.sidebarProjectSections ?? [],
+      );
+    const canReadFolders = readEnvironmentScope(environmentId, AuthFilesystemReadScope);
     const clicked = await settlePromise(() =>
       api.contextMenu.show(
         [
           { id: "add-project", label: gt("Add project"), disabled: folder === null },
           { id: "new-project", label: gt("New project…"), disabled: folder === null },
+          ...(canReadFolders
+            ? [
+                {
+                  id: "link-folder",
+                  label:
+                    section.folderPath === undefined
+                      ? gt("Link folder…")
+                      : gt("Change linked folder…"),
+                  separatorBefore: true,
+                },
+              ]
+            : []),
+          ...(section.folderPath === undefined
+            ? []
+            : [{ id: "unlink-folder", label: gt("Unlink folder") }]),
           { id: "rename", label: gt("Rename section"), separatorBefore: true },
           {
             id: "color",
@@ -2020,6 +2048,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }
       return;
     }
+    if (clicked.value === "link-folder")
+      setSectionFolderDialog({ environmentId, sectionId, initialPath: folder ?? "" });
+    if (clicked.value === "unlink-folder")
+      void changeLayout(environmentId, { type: "linkFolder", sectionId, folderPath: null });
     if (clicked.value === "hide")
       void changeLayout(environmentId, { type: "hideSection", sectionId, hidden: true });
     if (clicked.value === "rename") setSectionNameDialog({ environmentId, sectionId, name });
@@ -4271,6 +4303,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               }
             />
           ) : null}
+          {sectionFolderDialog ? (
+            <SidebarFolderLinkDialog
+              environmentId={sectionFolderDialog.environmentId}
+              initialPath={sectionFolderDialog.initialPath}
+              onClose={() => setSectionFolderDialog(null)}
+              onSave={(folderPath) =>
+                changeLayout(sectionFolderDialog.environmentId, {
+                  type: "linkFolder",
+                  sectionId: sectionFolderDialog.sectionId,
+                  folderPath,
+                })
+              }
+            />
+          ) : null}
           {!isSearchingThreads ? (
             <DndContext
               sensors={dndSensors}
@@ -4490,6 +4536,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 parent={row.parent}
                                 depth={row.depth}
                                 collapsed={row.collapsed}
+                                folderOffer={
+                                  row.section.folderPath !== undefined &&
+                                  connectedEnvironmentIds.includes(row.environmentId) ? (
+                                    <SidebarFolderProjectsOffer
+                                      key={row.section.folderPath}
+                                      environmentId={row.environmentId}
+                                      sectionId={row.section.id}
+                                      folderPath={row.section.folderPath}
+                                      depth={row.depth}
+                                    />
+                                  ) : null
+                                }
                                 hiddenThreads={hiddenWorkByRow.get(row.id) ?? EMPTY_THREADS}
                                 onContextMenu={(position, source) =>
                                   void openSectionMenu(

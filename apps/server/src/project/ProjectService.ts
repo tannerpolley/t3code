@@ -147,7 +147,10 @@ export type ProjectServiceError =
 export class ProjectService extends Context.Service<
   ProjectService,
   {
-    readonly create: (input: ProjectCreateInput) => Effect.Effect<Project, ProjectServiceError>;
+    readonly create: (
+      input: ProjectCreateInput,
+      writeWithProject?: EventSink.ProjectCommitWrite,
+    ) => Effect.Effect<Project, ProjectServiceError>;
     readonly bootstrap: (
       input: ProjectBootstrapInput,
     ) => Effect.Effect<
@@ -401,6 +404,7 @@ export const make = Effect.gen(function* () {
     // Runs under the same lock only when this call commits, so retries skip it and writes keep
     // the commit order.
     onCommitted?: Effect.Effect<void, ProjectOperationError>,
+    writeWithProject?: EventSink.ProjectCommitWrite,
   ) {
     const { projectId } = initial;
     const dispatchError = (cause: unknown) =>
@@ -440,6 +444,7 @@ export const make = Effect.gen(function* () {
           commandType: command.type,
           acceptedAt: now,
           event: planned.success,
+          ...(writeWithProject === undefined ? {} : { writeWithProject }),
         });
         if (committed && onCommitted !== undefined) yield* onCommitted;
         return { receipt };
@@ -591,7 +596,7 @@ export const make = Effect.gen(function* () {
         );
 
   const create: ProjectService["Service"]["create"] = Effect.fn("ProjectService.create")(
-    function* (input) {
+    function* (input, writeWithProject) {
       yield* rejectWslSharePath(input.projectId, input.workspaceRoot);
       const workspaceRoot = yield* normalizeWorkspaceRoot({
         projectId: input.projectId,
@@ -616,6 +621,7 @@ export const make = Effect.gen(function* () {
         },
         undefined,
         saveProjectSettings(input.projectId, { scripts: input.scripts }),
+        writeWithProject,
       );
       yield* projectEnrichment.invalidate([workspaceRoot]);
       return yield* readCommitted(input.projectId);
