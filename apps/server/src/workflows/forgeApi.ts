@@ -43,6 +43,12 @@ export const issues = {
         all.issues.setProjectRole?.(issue, move) ??
         Effect.fail(new WorkflowForgeError({ reason: "Dispatch workflow roles are unavailable." })),
     ),
+  completeProjectCard: (issue: IssueAddress) =>
+    forge(
+      (all) =>
+        all.issues.completeProjectCard?.(issue) ??
+        Effect.fail(new WorkflowForgeError({ reason: "GitHub Projects are unavailable." })),
+    ),
   list: (query: Parameters<WorkflowForge["Service"]["issues"]["list"]>[0]) => {
     checkOptions("issues.list", query, [
       "project",

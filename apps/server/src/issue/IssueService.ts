@@ -244,6 +244,7 @@ export class IssueService extends Context.Service<
       input: IssueRef,
       move: DispatchRoleMove,
     ) => Effect.Effect<void, IssueError>;
+    readonly completeProjectCard?: (input: IssueRef) => Effect.Effect<boolean, IssueError>;
     readonly startIssue?: (input: IssueRef) => Effect.Effect<void, IssueError>;
     readonly issueProjectStatuses?: (
       input: IssueRef,
@@ -1039,6 +1040,26 @@ const make = Effect.gen(function* () {
     yield* setProjectRole(input, move);
   });
 
+  const completeProjectCard = Effect.fn("IssueService.completeProjectCard")(function* (
+    input: IssueRef,
+  ) {
+    const project = yield* requireWritable(input, "completeProjectCard");
+    if (project.host !== "github.com" || !project.api.projectBoard || !(yield* dispatchEnabled))
+      return false;
+    return yield* project.api.projectBoard
+      .completeCard({
+        cwd: project.project.workspaceRoot,
+        host: project.host,
+        scope: project.scope,
+        key: input.key,
+        dispatchWorkflows: yield* workflowsFor(input.projectId),
+      })
+      .pipe(
+        Effect.mapError(toIssueError("completeProjectCard")),
+        Effect.ensuring(invalidateDetail(project, input.key)),
+      );
+  });
+
   const react: IssueService["Service"]["react"] = (input) =>
     requireWritable(input, "react").pipe(
       Effect.flatMap((project) =>
@@ -1350,6 +1371,7 @@ const make = Effect.gen(function* () {
     ),
     startIssue: interactive(startIssue),
     setProjectRole: interactive(setProjectRole),
+    completeProjectCard: interactive(completeProjectCard),
     issueProjectStatuses: Effect.fn("IssueService.issueProjectStatuses")(function* (
       input: IssueRef,
       url: string,

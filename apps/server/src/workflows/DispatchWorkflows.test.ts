@@ -102,6 +102,9 @@ async function loadWorkflows() {
   const setProjectRole = vi.fn<
     (_issue: unknown, _move: DispatchRoleMove) => Effect.Effect<void, string>
   >(() => Effect.void);
+  const completeProjectCard = vi.fn<(_issue: unknown) => Effect.Effect<boolean, string>>(() =>
+    Effect.succeed(true),
+  );
   const projectBoard = vi.fn<() => Effect.Effect<ProjectBoardResult, Error>>();
   const hasCoordinator = vi.fn((_project: string): Effect.Effect<boolean> => Effect.succeed(false));
   const ask = vi.fn(() => Effect.void);
@@ -130,6 +133,7 @@ async function loadWorkflows() {
       projectBoard,
       setState,
       setProjectRole,
+      completeProjectCard,
       read: () => Effect.succeed(detail),
     },
     pullRequests: { opened: vi.fn(), wait: () => Effect.succeedSome({ state: "merged" }) },
@@ -151,7 +155,17 @@ async function loadWorkflows() {
   ];
   for (const file of files) await import(NodeURL.fileURLToPath(new URL(file, import.meta.url)));
   const run = (name: string, payload: unknown) => definitions.get(name)!(payload, { id: "run" });
-  return { run, ask, start, setState, setProjectRole, projectBoard, hasCoordinator, recorded };
+  return {
+    run,
+    ask,
+    start,
+    setState,
+    setProjectRole,
+    completeProjectCard,
+    projectBoard,
+    hasCoordinator,
+    recorded,
+  };
 }
 
 it.effect("blocks pipeline pickup when Projects permission is missing", () =>
@@ -229,15 +243,29 @@ it.effect("keeps the poll and worker out of a project with a coordinator", () =>
 );
 
 it.effect.each([
-  { workflow: "issue-pipeline", scenario: "the card was removed within the board cache window" },
-  { workflow: "merge-cleanup", scenario: "Done is mapped on a board with no card" },
-])("$workflow skips Project writes when $scenario", ({ workflow }) =>
+  {
+    workflow: "issue-pipeline",
+    scenario: "the card was removed within the board cache window",
+    cache: "removed",
+  },
+  { workflow: "merge-cleanup", scenario: "Done is mapped on a board with no card", cache: "empty" },
+  { workflow: "issue-pipeline", scenario: "the board cache says missing", cache: "missing" },
+  { workflow: "merge-cleanup", scenario: "the board cache says missing", cache: "missing" },
+  {
+    workflow: "issue-pipeline",
+    scenario: "an unrelated redacted card made the board partial",
+    cache: "partial",
+  },
+  { workflow: "issue-pipeline", scenario: "no Project is linked", cache: "unlinked" },
+])("$workflow checks the live card when $scenario", ({ workflow, cache }) =>
   Effect.gen(function* () {
     try {
-      const { run, projectBoard, setState, setProjectRole, recorded } =
+      const { run, projectBoard, setState, setProjectRole, completeProjectCard, recorded } =
         yield* Effect.promise(loadWorkflows);
       const pipeline = workflow === "issue-pipeline";
+      const hasLiveCard = cache === "missing" || cache === "partial";
       let hasCard = pipeline;
+      let completing = false;
       const field = {
         __typename: "ProjectV2SingleSelectField",
         id: "F",
@@ -251,11 +279,21 @@ it.effect.each([
       const { tracker, requests } = dispatchFixture((operation, { metadata }) => {
         switch (operation) {
           case "DispatchBoard":
-            return dispatchBoardReply(
-              board,
-              metadata ? [field] : undefined,
-              hasCard ? [dispatchIssueCard(url, field.id, "V")] : [],
-            );
+            if (completing && cache === "missing")
+              return {
+                data: {
+                  viewer: { login: "octocat" },
+                  rateLimit: null,
+                  repository: { viewerPermission: "ADMIN", projectsV2: { nodes: [] } },
+                },
+              };
+            const cards: unknown[] = hasCard ? [dispatchIssueCard(url, field.id, "V")] : [];
+            if (completing && cache === "partial")
+              cards.push({
+                ...dispatchIssueCard("https://github.com/acme/repo/issues/43", field.id, "V"),
+                content: null,
+              });
+            return dispatchBoardReply(board, metadata ? [field] : undefined, cards);
           case "DispatchProjectTarget":
             return {
               data: {
@@ -264,7 +302,10 @@ it.effect.each([
                   id: "R_1",
                   viewerPermission: "ADMIN",
                   projectsV2: {
-                    nodes: [{ id: board.id, title: board.title, url: board.url, field }],
+                    nodes:
+                      completing && cache === "unlinked"
+                        ? []
+                        : [{ id: board.id, title: board.title, url: board.url, field }],
                   },
                 },
               },
@@ -297,39 +338,41 @@ it.effect.each([
         }
       });
       const api = (yield* tracker).projectBoard;
+      const issueTarget = { cwd: project, host: "github.com", scope: "acme/repo", key: "42" };
       const readBoard = api.get("acme/repo");
       let completionStart = 0;
+      const cacheBeforeCompletion = Effect.gen(function* () {
+        completing = true;
+        const cached = yield* readBoard;
+        if (cache === "missing") expect(cached).toMatchObject({ status: "missing" });
+        if (cache === "partial") expect(cached).toMatchObject({ board: { partial: true } });
+        completionStart = requests.length;
+        hasCard = hasLiveCard;
+      });
       projectBoard.mockReturnValue(readBoard);
       setProjectRole.mockImplementation((_issue, move) =>
         api
           .setRole({
-            cwd: project,
-            host: "github.com",
-            scope: "acme/repo",
-            key: "42",
+            ...issueTarget,
             move,
             dispatchWorkflows: {},
           })
           .pipe(
-            Effect.tap(() =>
-              move.role === "review"
-                ? readBoard.pipe(
-                    Effect.tap(() =>
-                      Effect.sync(() => {
-                        completionStart = requests.length;
-                        hasCard = false;
-                      }),
-                    ),
-                  )
-                : Effect.void,
-            ),
+            Effect.tap(() => (move.role === "review" ? cacheBeforeCompletion : Effect.void)),
             Effect.mapError(String),
           ),
+      );
+      completeProjectCard.mockImplementation(() =>
+        api.completeCard({ ...issueTarget, dispatchWorkflows: {} }).pipe(Effect.mapError(String)),
       );
       if (pipeline) {
         recordPipeline(recorded);
         expect(yield* run(workflow, { project, url })).toEqual({ pr, head: "reviewed" });
-        expect(setState).not.toHaveBeenCalled();
+        if (cache === "unlinked")
+          expect(setState).toHaveBeenCalledExactlyOnceWith({ project, url }, "Done", {
+            projectStatus: false,
+          });
+        else expect(setState).not.toHaveBeenCalled();
         expect(completionStart).toBeGreaterThan(0);
       } else {
         recorded.set("clean up creator", {
@@ -337,6 +380,7 @@ it.effect.each([
           issueUrls: [url],
           deleteBranch: false,
         });
+        yield* cacheBeforeCompletion;
         yield* run(workflow, { projectId: project, repository: "acme/repo", host: "github.com" });
         expect(setState.mock.calls.map(([, state, options]) => [state, options])).toEqual([
           ["Completed", { projectStatus: false }],
@@ -344,10 +388,29 @@ it.effect.each([
       }
       const completion = requests.slice(completionStart).map(([operation]) => operation);
       expect(completion).not.toContain("DispatchAddIssue");
-      expect(completion).not.toContain("DispatchMoveIssue");
-      expect(completion).toContain("DispatchIssueProjectItems");
-      if (pipeline) expect(completion).not.toContain("DispatchBoard");
-      expect(hasCard).toBe(false);
+      if (cache === "unlinked") expect(completion).not.toContain("DispatchIssueProjectItems");
+      else expect(completion).toContain("DispatchIssueProjectItems");
+      expect(completion).not.toContain("DispatchBoard");
+      expect(
+        requests.slice(completionStart).filter(([operation]) => operation === "DispatchMoveIssue"),
+      ).toEqual(
+        hasLiveCard
+          ? [
+              [
+                "DispatchMoveIssue",
+                {
+                  input: {
+                    projectId: "P",
+                    itemId: "CARD_42",
+                    fieldId: "F",
+                    value: { singleSelectOptionId: "D" },
+                  },
+                },
+              ],
+            ]
+          : [],
+      );
+      expect(hasCard).toBe(hasLiveCard);
     } finally {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
@@ -356,15 +419,15 @@ it.effect.each([
 );
 
 it.effect.each([
-  { scenario: "the review move failed", mode: "failed", moves: ["review", "done"] },
-  { scenario: "review is unmapped", mode: "unmapped", moves: ["done"] },
-  { scenario: "the review move succeeded", mode: "mapped", moves: ["review", "done"] },
+  { scenario: "the review move failed", mode: "failed", moves: ["review"] },
+  { scenario: "review is unmapped", mode: "unmapped", moves: [] },
+  { scenario: "the review move succeeded", mode: "mapped", moves: ["review"] },
 ])(
   "only completes an existing card after the pipeline PR merges when $scenario",
   ({ mode, moves }) =>
     Effect.gen(function* () {
       try {
-        const { run, ask, setProjectRole, setState, projectBoard, recorded } =
+        const { run, ask, setProjectRole, completeProjectCard, setState, projectBoard, recorded } =
           yield* Effect.promise(loadWorkflows);
         recordPipeline(recorded);
         const liveBoard: ProjectBoard = {
@@ -399,10 +462,7 @@ it.effect.each([
         );
         expect(yield* run("issue-pipeline", { project, url })).toEqual({ pr, head: "reviewed" });
         expect(setProjectRole.mock.calls.map(([, move]) => move.role)).toEqual(moves);
-        expect(setProjectRole).toHaveBeenLastCalledWith(
-          { project, url },
-          { role: "done", boardId: "P", fieldId: "F", optionId: "D" },
-        );
+        expect(completeProjectCard).toHaveBeenCalledExactlyOnceWith({ project, url });
         expect(setState).not.toHaveBeenCalled();
         expect(ask).not.toHaveBeenCalled();
       } finally {

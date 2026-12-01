@@ -64,13 +64,7 @@ fragment DispatchPullRequest on PullRequest {
   }
 }
 
-query DispatchBoard(
-  $owner: String!
-  $name: String!
-  $cursor: String
-  $metadata: Boolean!
-  $setup: Boolean! = false
-) {
+query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata: Boolean!) {
   viewer {
     login
   }
@@ -151,9 +145,6 @@ query DispatchBoard(
             createdAt
             updatedAt
             fieldValues(first: 100) {
-              pageInfo @include(if: $setup) {
-                hasNextPage
-              }
               nodes {
                 ... on ProjectV2ItemFieldValueCommon {
                   field {
@@ -349,7 +340,6 @@ query DispatchProjectOpenIssues($owner: String!, $name: String!, $cursor: String
       }
       nodes {
         id
-        url
       }
     }
   }
@@ -359,14 +349,6 @@ mutation DispatchCreateProject($input: CreateProjectV2Input!) {
   createProjectV2(input: $input) {
     projectV2 {
       ...DispatchStatus
-    }
-  }
-}
-
-mutation DispatchFinishProject($input: UpdateProjectV2Input!) {
-  updateProjectV2(input: $input) {
-    projectV2 {
-      title
     }
   }
 }

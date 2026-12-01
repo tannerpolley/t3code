@@ -182,6 +182,10 @@ export interface IssueTrackerApi {
         readonly dispatchWorkflows: DispatchWorkflows;
       },
     ) => Effect.Effect<void, IssueTrackerError>;
+    // Returns whether a Project is linked, even if the issue has no card to move.
+    readonly completeCard: (
+      input: IssueTarget & { readonly dispatchWorkflows: DispatchWorkflows },
+    ) => Effect.Effect<boolean, IssueTrackerError>;
 
     readonly addStatuses: (
       scope: string,

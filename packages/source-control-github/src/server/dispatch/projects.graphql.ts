@@ -344,20 +344,13 @@ export const ProjectV2ViewConnection = Schema.Struct({
 export interface ProjectV2ViewConnection extends Schema.Struct.Type<typeof ProjectV2ViewConnection.fields> {}
 
 /** Information about pagination in a connection. */
-export const ItemsPageInfoPageInfo = Schema.Struct({
+export const PageInfo = Schema.Struct({
   /** When paginating forwards, are there more items? */
   hasNextPage: Schema.Boolean,
   /** When paginating forwards, the cursor to continue. */
   endCursor: Schema.NullOr(Schema.String)
 })
-export interface ItemsPageInfoPageInfo extends Schema.Struct.Type<typeof ItemsPageInfoPageInfo.fields> {}
-
-/** Information about pagination in a connection. */
-export const FieldValuesPageInfoPageInfo = Schema.Struct({
-  /** When paginating forwards, are there more items? */
-  hasNextPage: Schema.Boolean
-})
-export interface FieldValuesPageInfoPageInfo extends Schema.Struct.Type<typeof FieldValuesPageInfoPageInfo.fields> {}
+export interface PageInfo extends Schema.Struct.Type<typeof PageInfo.fields> {}
 
 /** The value of a date field in a Project item. */
 export const ProjectV2ItemFieldDateValue = Schema.Struct({
@@ -474,8 +467,6 @@ export interface ProjectV2ItemFieldValueOther extends Schema.Struct.Type<typeof 
 
 /** The connection type for ProjectV2ItemFieldValue. */
 export const ProjectV2ItemFieldValueConnection = Schema.Struct({
-  /** Information to aid in pagination. */
-  pageInfo: Schema.optionalKey(FieldValuesPageInfoPageInfo),
   /** A list of nodes. */
   nodes: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.Union([
     ProjectV2ItemFieldDateValue,
@@ -711,7 +702,7 @@ export interface ItemsNodesProjectV2Item extends Schema.Struct.Type<typeof Items
 /** The connection type for ProjectV2Item. */
 export const ItemsProjectV2ItemConnection = Schema.Struct({
   /** Information to aid in pagination. */
-  pageInfo: ItemsPageInfoPageInfo,
+  pageInfo: PageInfo,
   /** A list of nodes. */
   nodes: Schema.NullOr(Schema.Array(Schema.NullOr(ItemsNodesProjectV2Item)))
 })
@@ -765,13 +756,12 @@ export const DispatchBoard = GraphQL.query("DispatchBoard", {
       { name: "owner", body: "String!" },
       { name: "name", body: "String!" },
       { name: "cursor", body: "String" },
-      { name: "metadata", body: "Boolean!" },
-      { name: "setup", body: "Boolean!=false" }
+      { name: "metadata", body: "Boolean!" }
     ],
     selections: [
       { name: "viewer", body: ["{login}"] },
       { name: "rateLimit", body: ["{cost}"] },
-      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){viewerPermission labels(first:100)@include(if:$", "metadata", "){nodes{name color}}assignableUsers(first:100)@include(if:$", "metadata", "){nodes{login}}milestones(first:100 states:OPEN)@include(if:$", "metadata", "){nodes{title}}issueTypes(first:100)@include(if:$", "metadata", "){nodes{name}}projectsV2(first:1){nodes{id title url fields(first:100)@include(if:$", "metadata", "){nodes{__typename...DispatchField}}views(first:100)@include(if:$", "metadata", "){nodes{id name filter layout fields(first:100){nodes{__typename...DispatchFieldId}}groupByFields(first:1){nodes{__typename...DispatchFieldId}}verticalGroupByFields(first:1){nodes{__typename...DispatchFieldId}}sortByFields(first:10){nodes{direction field{__typename...DispatchFieldId}}}}}items(first:50 after:$", "cursor", " archivedStates:NOT_ARCHIVED){pageInfo{hasNextPage endCursor}nodes{id createdAt updatedAt fieldValues(first:100){pageInfo@include(if:$", "setup", "){hasNextPage}nodes{__typename...on ProjectV2ItemFieldValueCommon{field{__typename...on ProjectV2FieldCommon{id}}}...on ProjectV2ItemFieldTextValue{text}...on ProjectV2ItemFieldDateValue{date}...on ProjectV2ItemFieldNumberValue{number}...on ProjectV2ItemFieldIterationValue{iterationId}...on ProjectV2ItemFieldSingleSelectValue{optionId}...on ProjectV2ItemFieldMultiSelectValue{options{id name color}}}}content{__typename...on DraftIssue{title creator{__typename login}assignees(first:20){nodes{login}}}...on Issue{number title url state stateReason issueDependenciesSummary{blockedBy}createdAt updatedAt closedAt parent{number url}author{__typename login}repository{nameWithOwner}assignees(first:20){nodes{login}}labels(first:100){nodes{name color}}milestone{title}issueType{name}subIssuesSummary{total completed}closedByPullRequestsReferences(first:20 includeClosedPrs:true orderByState:true){nodes{...DispatchPullRequest}}}...on PullRequest{...DispatchPullRequest createdAt updatedAt closedAt reviewRequests(first:20){nodes{requestedReviewer{__typename...on Actor{login}...on Team{slug}...on EnterpriseTeam{slug:combinedSlug}}}}author{__typename login}repository{nameWithOwner}assignees(first:20){nodes{login}}labels(first:100){nodes{name color}}milestone{title}}}}}}}}"] }
+      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){viewerPermission labels(first:100)@include(if:$", "metadata", "){nodes{name color}}assignableUsers(first:100)@include(if:$", "metadata", "){nodes{login}}milestones(first:100 states:OPEN)@include(if:$", "metadata", "){nodes{title}}issueTypes(first:100)@include(if:$", "metadata", "){nodes{name}}projectsV2(first:1){nodes{id title url fields(first:100)@include(if:$", "metadata", "){nodes{__typename...DispatchField}}views(first:100)@include(if:$", "metadata", "){nodes{id name filter layout fields(first:100){nodes{__typename...DispatchFieldId}}groupByFields(first:1){nodes{__typename...DispatchFieldId}}verticalGroupByFields(first:1){nodes{__typename...DispatchFieldId}}sortByFields(first:10){nodes{direction field{__typename...DispatchFieldId}}}}}items(first:50 after:$", "cursor", " archivedStates:NOT_ARCHIVED){pageInfo{hasNextPage endCursor}nodes{id createdAt updatedAt fieldValues(first:100){nodes{__typename...on ProjectV2ItemFieldValueCommon{field{__typename...on ProjectV2FieldCommon{id}}}...on ProjectV2ItemFieldTextValue{text}...on ProjectV2ItemFieldDateValue{date}...on ProjectV2ItemFieldNumberValue{number}...on ProjectV2ItemFieldIterationValue{iterationId}...on ProjectV2ItemFieldSingleSelectValue{optionId}...on ProjectV2ItemFieldMultiSelectValue{options{id name color}}}}content{__typename...on DraftIssue{title creator{__typename login}assignees(first:20){nodes{login}}}...on Issue{number title url state stateReason issueDependenciesSummary{blockedBy}createdAt updatedAt closedAt parent{number url}author{__typename login}repository{nameWithOwner}assignees(first:20){nodes{login}}labels(first:100){nodes{name color}}milestone{title}issueType{name}subIssuesSummary{total completed}closedByPullRequestsReferences(first:20 includeClosedPrs:true orderByState:true){nodes{...DispatchPullRequest}}}...on PullRequest{...DispatchPullRequest createdAt updatedAt closedAt reviewRequests(first:20){nodes{requestedReviewer{__typename...on Actor{login}...on Team{slug}...on EnterpriseTeam{slug:combinedSlug}}}}author{__typename login}repository{nameWithOwner}assignees(first:20){nodes{login}}labels(first:100){nodes{name color}}milestone{title}}}}}}}}"] }
     ],
     fragments: [
       { name: "DispatchField", body: ["on ProjectV2FieldConfiguration{__typename...on ProjectV2FieldCommon{id name dataType}...on ProjectV2SingleSelectField{options{id name color description}}...on ProjectV2IterationField{configuration{iterations{id title startDate duration}completedIterations{id title startDate duration}}}}"] },
@@ -783,9 +773,7 @@ export const DispatchBoard = GraphQL.query("DispatchBoard", {
     owner: Schema.String,
     name: Schema.String,
     cursor: Schema.optional(Schema.NullOr(Schema.String)),
-    metadata: Schema.Boolean,
-    /** @default false */
-    setup: Schema.optional(Schema.Boolean)
+    metadata: Schema.Boolean
   },
   result: Schema.Struct({
     /** The currently authenticated user. */
@@ -888,7 +876,7 @@ export interface ProjectItemsNodesProjectV2Item extends Schema.Struct.Type<typeo
 /** The connection type for ProjectV2Item. */
 export const ProjectItemsProjectV2ItemConnection = Schema.Struct({
   /** Information to aid in pagination. */
-  pageInfo: ItemsPageInfoPageInfo,
+  pageInfo: PageInfo,
   /** A list of nodes. */
   nodes: Schema.NullOr(Schema.Array(Schema.NullOr(ProjectItemsNodesProjectV2Item)))
 })
@@ -940,16 +928,14 @@ export declare namespace DispatchIssueProjectItems {
 /** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
 export const NodesIssue = Schema.Struct({
   /** The Node ID of the Issue object */
-  id: Shared.ID,
-  /** The HTTP URL for this issue */
-  url: Shared.URI
+  id: Shared.ID
 })
 export interface NodesIssue extends Schema.Struct.Type<typeof NodesIssue.fields> {}
 
 /** The connection type for Issue. */
 export const IssueConnection = Schema.Struct({
   /** Information to aid in pagination. */
-  pageInfo: ItemsPageInfoPageInfo,
+  pageInfo: PageInfo,
   /** A list of nodes. */
   nodes: Schema.NullOr(Schema.Array(Schema.NullOr(NodesIssue)))
 })
@@ -971,7 +957,7 @@ export const DispatchProjectOpenIssues = GraphQL.query("DispatchProjectOpenIssue
       { name: "cursor", body: "String" }
     ],
     selections: [
-      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){issues(first:100 after:$", "cursor", " states:OPEN){pageInfo{hasNextPage endCursor}nodes{id url}}}"] }
+      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){issues(first:100 after:$", "cursor", " states:OPEN){pageInfo{hasNextPage endCursor}nodes{id}}}"] }
     ],
     fragments: []
   },
@@ -1021,44 +1007,6 @@ export const DispatchCreateProject = GraphQL.mutation("DispatchCreateProject", {
 export declare namespace DispatchCreateProject {
   export type Variables = typeof DispatchCreateProject.variables.Type
   export type Result = typeof DispatchCreateProject.result.Type
-}
-
-/** New projects that manage issues, pull requests and drafts using tables and boards. */
-export const ProjectV2ProjectV2 = Schema.Struct({
-  /** The project's name. */
-  title: Schema.String
-})
-export interface ProjectV2ProjectV2 extends Schema.Struct.Type<typeof ProjectV2ProjectV2.fields> {}
-
-/** Autogenerated return type of UpdateProjectV2. */
-export const UpdateProjectV2Payload = Schema.Struct({
-  /** The updated Project. */
-  projectV2: Schema.NullOr(ProjectV2ProjectV2)
-})
-export interface UpdateProjectV2Payload extends Schema.Struct.Type<typeof UpdateProjectV2Payload.fields> {}
-
-/** `mutation DispatchFinishProject` */
-export const DispatchFinishProject = GraphQL.mutation("DispatchFinishProject", {
-  document: {
-    variables: [
-      { name: "input", body: "UpdateProjectV2Input!" }
-    ],
-    selections: [
-      { name: "updateProjectV2", body: ["(input:$", "input", "){projectV2{title}}"] }
-    ],
-    fragments: []
-  },
-  variables: {
-    input: Shared.UpdateProjectV2Input
-  },
-  result: Schema.Struct({
-    /** Updates an existing project. */
-    updateProjectV2: Schema.NullOr(UpdateProjectV2Payload)
-  })
-})
-export declare namespace DispatchFinishProject {
-  export type Variables = typeof DispatchFinishProject.variables.Type
-  export type Result = typeof DispatchFinishProject.result.Type
 }
 
 /** Autogenerated return type of UpdateProjectV2Field. */
@@ -1183,13 +1131,6 @@ export const MilestoneMilestone = Schema.Struct({
 })
 export interface MilestoneMilestone extends Schema.Struct.Type<typeof MilestoneMilestone.fields> {}
 
-/** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
-export const RepositoryIssueIssue = Schema.Struct({
-  /** The Node ID of the Issue object */
-  id: Shared.ID
-})
-export interface RepositoryIssueIssue extends Schema.Struct.Type<typeof RepositoryIssueIssue.fields> {}
-
 /** A repository contains the content for a project. */
 export const DispatchIssueOptionsRepositoryRepository = Schema.Struct({
   /** The Node ID of the Repository object */
@@ -1199,7 +1140,7 @@ export const DispatchIssueOptionsRepositoryRepository = Schema.Struct({
   /** Returns a single milestone from the current repository by number. */
   milestone: Schema.optionalKey(Schema.NullOr(MilestoneMilestone)),
   /** Returns a single issue from the current repository by number. */
-  issue: Schema.optionalKey(Schema.NullOr(RepositoryIssueIssue))
+  issue: Schema.optionalKey(Schema.NullOr(NodesIssue))
 })
 export interface DispatchIssueOptionsRepositoryRepository extends Schema.Struct.Type<typeof DispatchIssueOptionsRepositoryRepository.fields> {}
 
@@ -1242,7 +1183,7 @@ export declare namespace DispatchIssueOptions {
 }
 
 /** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
-export const CreateIssueIssueIssue = Schema.Struct({
+export const IssueIssue = Schema.Struct({
   /** The Node ID of the Issue object */
   id: Shared.ID,
   /** Identifies the issue number. */
@@ -1250,12 +1191,12 @@ export const CreateIssueIssueIssue = Schema.Struct({
   /** The HTTP URL for this issue */
   url: Shared.URI
 })
-export interface CreateIssueIssueIssue extends Schema.Struct.Type<typeof CreateIssueIssueIssue.fields> {}
+export interface IssueIssue extends Schema.Struct.Type<typeof IssueIssue.fields> {}
 
 /** Autogenerated return type of CreateIssue. */
 export const CreateIssuePayload = Schema.Struct({
   /** The new issue. */
-  issue: Schema.NullOr(CreateIssueIssueIssue)
+  issue: Schema.NullOr(IssueIssue)
 })
 export interface CreateIssuePayload extends Schema.Struct.Type<typeof CreateIssuePayload.fields> {}
 
@@ -1284,4 +1225,4 @@ export declare namespace DispatchCreateIssue {
 }
 
 /** Every operation in projects.graphql. */
-export const ProjectsGraphQLGroup = GraphQLGroup.make(DispatchBoard, DispatchProjectTarget, DispatchIssueProjectItems, DispatchProjectOpenIssues, DispatchCreateProject, DispatchFinishProject, DispatchConfigureStatus, DispatchAddIssue, DispatchMoveIssue, DispatchIssueOptions, DispatchCreateIssue)
+export const ProjectsGraphQLGroup = GraphQLGroup.make(DispatchBoard, DispatchProjectTarget, DispatchIssueProjectItems, DispatchProjectOpenIssues, DispatchCreateProject, DispatchConfigureStatus, DispatchAddIssue, DispatchMoveIssue, DispatchIssueOptions, DispatchCreateIssue)

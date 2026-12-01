@@ -294,6 +294,9 @@ export class WorkflowForge extends Context.Service<
         issue: IssueAddress,
         move: DispatchRoleMove,
       ) => Effect.Effect<void, WorkflowForgeError>;
+      readonly completeProjectCard?: (
+        issue: IssueAddress,
+      ) => Effect.Effect<boolean, WorkflowForgeError>;
       readonly list: (query: IssueQuery) => Effect.Effect<ReadonlyArray<Issue>, WorkflowForgeError>;
       readonly read: (issue: IssueAddress) => Effect.Effect<IssueDetail, WorkflowForgeError>;
       readonly comment: (
@@ -468,6 +471,18 @@ export const layer = Layer.effect(
             .pipe(Effect.mapError(failed("Could not move the Project card")));
           yield* issueTouched(ref, issue);
         }),
+        completeProjectCard: Effect.fn("WorkflowForge.issues.completeProjectCard")(
+          function* (issue) {
+            const ref = yield* issueRef(issue);
+            if (!issues.completeProjectCard)
+              return yield* new WorkflowForgeError({ reason: "GitHub Projects are unavailable." });
+            const linked = yield* issues
+              .completeProjectCard(ref)
+              .pipe(Effect.mapError(failed("Could not complete the Project card")));
+            if (linked) yield* issueTouched(ref, issue);
+            return linked;
+          },
+        ),
         list: Effect.fn("WorkflowForge.issues.list")(function* (query) {
           const result = yield* issues
             .list({

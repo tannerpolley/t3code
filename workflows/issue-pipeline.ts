@@ -495,10 +495,8 @@ ${patch}`,
       "done",
       { returns: Schema.Void },
       Effect.gen(function* () {
-        const board = yield* linkedBoard(project);
-        if (!board) return yield* issues.setState(issue, "Done", { projectStatus: false });
-        const move = dispatchRoleMove(board, "done");
-        if (move) yield* issues.setProjectRole(issue, move);
+        const linked = yield* issues.completeProjectCard(issue);
+        if (!linked) yield* issues.setState(issue, "Done", { projectStatus: false });
       }),
     );
     return { pr, head };

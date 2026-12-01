@@ -144,6 +144,9 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
       ...(trackers.issues.setProjectRole
         ? { setProjectRole: plain(trackers.issues.setProjectRole) }
         : {}),
+      ...(trackers.issues.completeProjectCard
+        ? { completeProjectCard: plain(trackers.issues.completeProjectCard) }
+        : {}),
       list: plain(trackers.issues.list),
       read: plain(trackers.issues.read),
       comment: plain(trackers.issues.comment),

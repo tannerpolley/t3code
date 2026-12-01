@@ -7,17 +7,7 @@ declare const Effect: typeof T3.Effect;
 declare const Option: typeof T3.Option;
 declare const Schema: typeof T3.Schema;
 
-const {
-  dispatchRoleMove,
-  issues,
-  pullRequests,
-  PullRequest,
-  skip,
-  step,
-  subject,
-  title,
-  workflow,
-} = T3;
+const { issues, pullRequests, PullRequest, skip, step, subject, title, workflow } = T3;
 
 const configured: unknown = JSON.parse(process.env.T3_MERGE_CLEANUP_PROJECTS ?? "[]");
 if (
@@ -108,21 +98,7 @@ export default workflow(
         yield* step.try(
           `complete Project card ${index + 1}`,
           { returns: Schema.Void },
-          Effect.gen(function* () {
-            const issue = { project: pullRequest.projectId, url };
-            const result = yield* issues.projectBoard(issue.project);
-            if (result.status === "missing") return;
-            if (result.status !== "ready")
-              return yield* Effect.fail(
-                new Error(
-                  result.status === "grant-access"
-                    ? "Grant GitHub Projects access to complete the Project card."
-                    : result.detail,
-                ),
-              );
-            const move = dispatchRoleMove(result.board, "done");
-            if (move) yield* issues.setProjectRole(issue, move);
-          }),
+          issues.completeProjectCard({ project: pullRequest.projectId, url }).pipe(Effect.asVoid),
         );
       }
     }

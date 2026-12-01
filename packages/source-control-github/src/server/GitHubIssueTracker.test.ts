@@ -908,6 +908,15 @@ const addProjectIssueReply = { data: { addProjectV2ItemById: { item: { id: "CARD
 const movedProjectIssueReply = {
   data: { updateProjectV2ItemFieldValue: { projectV2Item: { id: "CARD_42" } } },
 };
+const pendingProject = { ...dispatchStatus, title: "T3 Code setup: acme/web" };
+const openIssuesReply = (
+  nodes: ReadonlyArray<{ id: string; url: string }>,
+  endCursor: string | null = null,
+) => ({
+  data: {
+    repository: { issues: { nodes, pageInfo: { hasNextPage: endCursor !== null, endCursor } } },
+  },
+});
 
 function configuredStatusReply(variables: Record<string, unknown>) {
   const { input } = variables as {
@@ -1084,15 +1093,25 @@ describe("Dispatch Projects", () => {
           color: "RED",
           description: "Awaiting a decision",
         };
-        const field = {
+        let field = {
           ...dispatchStatus.field,
-          options: [...dispatchStatus.field.options, custom],
+          options: [
+            ...dispatchStatus.field.options,
+            { id: "ready", name: "Ready", color: "PINK", description: "Ready for pickup" },
+            { id: "review", name: "In Review", color: "BLUE", description: "Needs review" },
+            { id: "done", name: "Done", color: "GREEN", description: "Finished" },
+            custom,
+          ],
         };
+        const existingOptions = field.options;
         const { tracker, requests } = dispatchFixture((operation, variables) => {
           if (operation === "DispatchProjectTarget")
             return apiTarget([{ ...dispatchStatus, field }]);
-          if (operation === "DispatchConfigureStatus")
-            return configuredStatusReply(variables).reply;
+          if (operation === "DispatchConfigureStatus") {
+            const configured = configuredStatusReply(variables);
+            field = configured.field;
+            return configured.reply;
+          }
           throw new Error(`Unexpected request: ${operation}`);
         });
         const api = yield* tracker;
@@ -1103,16 +1122,22 @@ describe("Dispatch Projects", () => {
           "DispatchConfigureStatus",
           {
             input: {
-              singleSelectOptions: [
-                { name: "Triage" },
-                ...field.options,
-                { name: "Ready" },
-                { name: "In review" },
-                { name: "Done" },
-              ],
+              singleSelectOptions: [{ name: "Triage" }, ...existingOptions],
             },
           },
         ]);
+        const save = vi.fn(() => Effect.void);
+        expect(yield* api.projectBoard.create("acme/web", "bugs", save)).toEqual({
+          status: "created",
+        });
+        expect(yield* api.projectBoard.addStatuses("acme/web", "PV_1")).toEqual({
+          status: "created",
+        });
+        expect(requests.slice(2).map(([operation]) => operation)).toEqual([
+          "DispatchProjectTarget",
+          "DispatchProjectTarget",
+        ]);
+        expect(save).not.toHaveBeenCalled();
       }),
   );
 
@@ -1667,7 +1692,7 @@ describe("Dispatch Projects", () => {
             return apiTarget([{ ...pending, field: { ...field, options: liveOptions } }]);
           case "DispatchBoard":
             if (paged && variables.cursor === "page-two") {
-              liveOptions = [...liveOptions, expedite];
+              if (!liveOptions.includes(expedite)) liveOptions = [...liveOptions, expedite];
               assignedOption = expedite.id;
               return dispatchBoardReply(pending, undefined, [issueCard()]);
             }
@@ -1716,11 +1741,8 @@ describe("Dispatch Projects", () => {
         }
       });
       const api = yield* tracker;
-      expect(yield* api.projectBoard.get("acme/web")).toEqual({
-        status: "missing",
-        canCreate: true,
-        pendingTemplate: "dispatch",
-      });
+      yield* api.projectBoard.get("acme/web");
+      const setupStart = requests.length;
       const saved = vi.fn(() => Effect.void);
       expect(yield* api.projectBoard.create("acme/web", "bugs", saved)).toEqual({
         status: "created",
@@ -1738,110 +1760,191 @@ describe("Dispatch Projects", () => {
         },
         limits: {},
       });
-      expect(requests.filter(([operation]) => operation === "DispatchAddIssue")).toEqual([
-        ["DispatchAddIssue", { input: { projectId: "PV_1", contentId: "I_99" } }],
+      expect(requests.slice(setupStart).map(([operation]) => operation)).toEqual([
+        "DispatchProjectTarget",
+        "DispatchConfigureStatus",
       ]);
-      expect(requests.filter(([operation]) => operation === "DispatchMoveIssue")).toEqual([
-        [
-          "DispatchMoveIssue",
-          {
-            input: {
-              projectId: "PV_1",
-              fieldId: "FIELD_1",
-              itemId: "CARD_99",
-              value: { singleSelectOptionId: "backlog" },
-            },
-          },
-        ],
-      ]);
-      expect(requests.at(-1)?.[0]).toBe("DispatchFinishProject");
     }),
   );
 
-  it.effect(
-    "stops pending setup before any writes when a Ready card has partial field values",
-    () =>
-      Effect.gen(function* () {
-        const pending = { ...dispatchStatus, title: "T3 Code setup: acme/web" };
-        const field = {
-          ...dispatchStatus.field,
-          name: "Status",
-          dataType: "SINGLE_SELECT",
-          options: [
-            ...dispatchStatus.field.options,
-            { id: "ready", name: "Ready", color: "BLUE", description: "" },
-          ],
-        };
-        const issueUrl = "https://github.com/acme/web/issues/42";
-        let status = "ready";
-        const { tracker, requests } = dispatchFixture((operation, variables) => {
-          switch (operation) {
-            case "DispatchProjectTarget":
-              return apiTarget([{ ...pending, field }]);
-            case "DispatchBoard":
-              return dispatchBoardReply(
-                pending,
-                [field],
-                [
-                  {
-                    ...dispatchIssueCard(issueUrl, field.id, status),
-                    fieldValues: { nodes: null },
-                  },
-                ],
-              );
-            case "DispatchConfigureStatus":
-              return configuredStatusReply(variables).reply;
-            case "DispatchProjectOpenIssues":
-              return {
-                data: {
-                  repository: {
-                    issues: {
-                      pageInfo: { hasNextPage: false, endCursor: null },
-                      nodes: [{ id: "I_42", url: issueUrl }],
-                    },
+  it.effect.each([
+    { scenario: "a Ready card has partial field values", hidden: false },
+    { scenario: "a card stays redacted", hidden: true },
+  ])("adds only options to a pending board when $scenario", ({ hidden }) =>
+    Effect.gen(function* () {
+      const pending = { ...dispatchStatus, title: "T3 Code setup: acme/web" };
+      let field = {
+        ...dispatchStatus.field,
+        name: "Status",
+        dataType: "SINGLE_SELECT",
+        options: [
+          ...dispatchStatus.field.options,
+          { id: "ready", name: "Ready", color: "BLUE", description: "" },
+        ],
+      };
+      const issueUrl = "https://github.com/acme/web/issues/42";
+      let status = "ready";
+      const { tracker, requests } = dispatchFixture((operation, variables) => {
+        switch (operation) {
+          case "DispatchProjectTarget":
+            return apiTarget([{ ...pending, field }]);
+          case "DispatchBoard":
+            return dispatchBoardReply(
+              pending,
+              [field],
+              [
+                {
+                  ...dispatchIssueCard(issueUrl, field.id, status),
+                  ...(hidden ? { content: null } : { fieldValues: { nodes: null } }),
+                },
+              ],
+            );
+          case "DispatchConfigureStatus": {
+            const configured = configuredStatusReply(variables);
+            field = { ...field, options: configured.field.options };
+            return configured.reply;
+          }
+          case "DispatchProjectOpenIssues":
+            return {
+              data: {
+                repository: {
+                  issues: {
+                    pageInfo: { hasNextPage: false, endCursor: null },
+                    nodes: [{ id: "I_42", url: issueUrl }],
                   },
                 },
-              };
-            case "DispatchMoveIssue": {
-              const { input } = variables as { input: { value: { singleSelectOptionId: string } } };
-              status = input.value.singleSelectOptionId;
-              return movedProjectIssueReply;
-            }
-            case "DispatchFinishProject":
-              return { data: { updateProjectV2: { projectV2: { title: "web" } } } };
-            default:
-              throw new Error(`Unexpected request: ${operation}`);
+              },
+            };
+          case "DispatchMoveIssue": {
+            const { input } = variables as { input: { value: { singleSelectOptionId: string } } };
+            status = input.value.singleSelectOptionId;
+            return movedProjectIssueReply;
           }
-        });
-        const api = yield* tracker;
-        const save = vi.fn(() => Effect.void);
-        const result = yield* Effect.result(api.projectBoard.create("acme/web", "dispatch", save));
-        expect(status).toBe("ready");
-        expect(result).toMatchObject({
-          _tag: "Failure",
-          failure: { detail: expect.stringContaining("incomplete") },
-        });
-        expect(save).not.toHaveBeenCalled();
-        expect(requests.map(([operation]) => operation)).toEqual([
-          "DispatchProjectTarget",
-          "DispatchBoard",
-        ]);
-      }),
+          case "DispatchFinishProject":
+            return { data: { updateProjectV2: { projectV2: { title: "web" } } } };
+          default:
+            throw new Error(`Unexpected request: ${operation}`);
+        }
+      });
+      const api = yield* tracker;
+      expect(yield* api.projectBoard.get("acme/web")).toMatchObject({
+        status: "missing",
+        pendingTemplate: "dispatch",
+      });
+      const save = vi.fn(() => Effect.void);
+      const result = yield* api.projectBoard.create("acme/web", "dispatch", save);
+      expect(status).toBe("ready");
+      expect(result).toEqual({ status: "created" });
+      expect(save).toHaveBeenCalledOnce();
+      expect(requests.map(([operation]) => operation)).toEqual([
+        "DispatchBoard",
+        "DispatchProjectTarget",
+        "DispatchConfigureStatus",
+      ]);
+      expect(yield* api.projectBoard.get("acme/web")).toMatchObject({
+        status: "ready",
+        board: { partial: true, title: pending.title },
+      });
+    }),
   );
 
-  it.effect("replaces GitHub's starter statuses with the exact Bug tracker template", () =>
+  it.effect.each([
+    { scenario: "a card moved during open-issue pagination", archived: false },
+    { scenario: "an archived Ready card", archived: true },
+  ])("pending board setup never writes $scenario", ({ archived }) =>
     Effect.gen(function* () {
+      const url = "https://github.com/acme/web/issues/42";
+      let status = archived ? "ready" : null;
+      const { tracker, requests } = dispatchFixture((operation, variables) => {
+        switch (operation) {
+          case "DispatchProjectTarget":
+            return apiTarget([pendingProject]);
+          case "DispatchBoard":
+            return dispatchBoardReply(
+              pendingProject,
+              undefined,
+              archived ? [] : [dispatchIssueCard(url, pendingProject.field.id, status)],
+            );
+          case "DispatchProjectOpenIssues":
+            if (!variables.cursor) return openIssuesReply([], "page-two");
+            status = "ready";
+            return openIssuesReply([{ id: "I_42", url }]);
+          case "DispatchConfigureStatus":
+            status = "ready";
+            return configuredStatusReply(variables).reply;
+          case "DispatchAddIssue":
+            return addProjectIssueReply;
+          case "DispatchMoveIssue":
+            status = "backlog";
+            return movedProjectIssueReply;
+          case "DispatchFinishProject":
+            return { data: { updateProjectV2: { projectV2: { title: "web" } } } };
+          default:
+            throw new Error(`Unexpected request: ${operation}`);
+        }
+      });
+      const api = yield* tracker;
+      expect(yield* api.projectBoard.create("acme/web")).toEqual({ status: "created" });
+      expect(status).toBe("ready");
+      expect(requests.map(([operation]) => operation)).toEqual([
+        "DispatchProjectTarget",
+        "DispatchConfigureStatus",
+      ]);
+    }),
+  );
+
+  it.effect("uses the owner's link when a board is linked during open-issue pagination", () =>
+    Effect.gen(function* () {
+      let ownerLinkedBoard = false;
+      const { tracker, requests } = dispatchFixture((operation, variables) => {
+        switch (operation) {
+          case "DispatchProjectTarget":
+            return apiTarget(ownerLinkedBoard ? [dispatchStatus] : []);
+          case "DispatchProjectOpenIssues":
+            if (!variables.cursor) return openIssuesReply([], "page-two");
+            ownerLinkedBoard = true;
+            return openIssuesReply([]);
+          case "DispatchCreateProject":
+            return { data: { createProjectV2: { projectV2: pendingProject } } };
+          case "DispatchConfigureStatus":
+            return configuredStatusReply(variables).reply;
+          case "DispatchFinishProject":
+            return { data: { updateProjectV2: { projectV2: { title: "web" } } } };
+          default:
+            throw new Error(`Unexpected request: ${operation}`);
+        }
+      });
+      const api = yield* tracker;
+      const save = vi.fn(() => Effect.void);
+      expect(yield* api.projectBoard.create("acme/web", "dispatch", save)).toEqual({
+        status: "created",
+      });
+      expect(ownerLinkedBoard).toBe(true);
+      expect(requests.map(([operation]) => operation)).toEqual([
+        "DispatchProjectTarget",
+        "DispatchProjectOpenIssues",
+        "DispatchProjectOpenIssues",
+        "DispatchProjectTarget",
+      ]);
+      expect(save).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("configures the exact Bug tracker template and preserves an owner's rename", () =>
+    Effect.gen(function* () {
+      let title = "";
       const { tracker, requests } = dispatchFixture((operation, variables) => {
         switch (operation) {
           case "DispatchProjectTarget":
             return apiTarget([]);
           case "DispatchCreateProject":
+            title = (variables.input as { title: string }).title;
             return {
               data: {
                 createProjectV2: {
                   projectV2: {
                     ...dispatchStatus,
-                    title: "T3 Code setup: acme/web (bugs)",
+                    title,
                     field: {
                       ...dispatchStatus.field,
                       options: ["Todo", "In Progress", "Done"].map((name) => ({
@@ -1856,6 +1959,7 @@ describe("Dispatch Projects", () => {
               },
             };
           case "DispatchConfigureStatus":
+            title = "Owner's Project";
             return configuredStatusReply(variables).reply;
           case "DispatchProjectOpenIssues":
             return {
@@ -1866,13 +1970,15 @@ describe("Dispatch Projects", () => {
               },
             };
           case "DispatchFinishProject":
-            return { data: { updateProjectV2: { projectV2: { title: "web" } } } };
+            title = (variables.input as { title: string }).title;
+            return { data: { updateProjectV2: { projectV2: { title } } } };
           default:
             throw new Error(`Unexpected request: ${operation}`);
         }
       });
       const api = yield* tracker;
       expect(yield* api.projectBoard.create("acme/web", "bugs")).toEqual({ status: "created" });
+      expect(title).toBe("Owner's Project");
       expect(requests.find(([operation]) => operation === "DispatchConfigureStatus")).toMatchObject(
         [
           "DispatchConfigureStatus",
@@ -1907,7 +2013,7 @@ describe("Dispatch Projects", () => {
               return {
                 data: {
                   createProjectV2: {
-                    projectV2: { ...dispatchStatus, title: "T3 Code setup: acme/web" },
+                    projectV2: dispatchStatus,
                   },
                 },
               };
@@ -1927,8 +2033,6 @@ describe("Dispatch Projects", () => {
                   },
                 },
               };
-            case "DispatchFinishProject":
-              return { data: { updateProjectV2: { projectV2: { title: "web" } } } };
             case "DispatchIssueOptions":
               return {
                 data: {
@@ -1959,11 +2063,12 @@ describe("Dispatch Projects", () => {
         const api = yield* tracker;
         yield* api.projectBoard.create("acme/web");
         expect(requests[1]?.[0]).toBe("DispatchProjectOpenIssues");
-        expect(requests[2]).toEqual([
+        expect(requests[2]?.[0]).toBe("DispatchProjectTarget");
+        expect(requests[3]).toEqual([
           "DispatchCreateProject",
-          { input: { ownerId: "U_1", repositoryId: "R_1", title: "T3 Code setup: acme/web" } },
+          { input: { ownerId: "U_1", repositoryId: "R_1", title: "web" } },
         ]);
-        expect(requests[3]?.[1]).toMatchObject({
+        expect(requests[4]?.[1]).toMatchObject({
           input: {
             singleSelectOptions: [
               { name: "Triage", color: "GRAY" },
@@ -1980,11 +2085,11 @@ describe("Dispatch Projects", () => {
             ],
           },
         });
-        expect(requests[4]).toEqual([
+        expect(requests[5]).toEqual([
           "DispatchAddIssue",
           { input: { projectId: "PV_1", contentId: "I_42" } },
         ]);
-        expect(requests[5]).toMatchObject([
+        expect(requests[6]).toMatchObject([
           "DispatchMoveIssue",
           { input: { value: { singleSelectOptionId: "backlog" } } },
         ]);
