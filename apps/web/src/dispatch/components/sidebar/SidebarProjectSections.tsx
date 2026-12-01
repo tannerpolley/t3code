@@ -30,8 +30,9 @@ import {
   DialogTitle,
 } from "../../../components/ui/dialog";
 import { Input } from "../../../components/ui/input";
+import { SidebarGroup } from "../../../components/ui/sidebar";
 import { SidebarCollapsibleSection } from "./SidebarCollapsibleSection";
-import { TopStatusIcon } from "../../../components/sidebar/SidebarThreadRow";
+import { SidebarRunningCount } from "../../../components/sidebar/SidebarRunningCount";
 
 export function SidebarProjectSectionHeader(props: {
   id: string;
@@ -102,13 +103,7 @@ export function SidebarStateSummary(props: {
   if (!working && !details) return null;
   return (
     <span className={cn("flex min-w-0 items-center gap-1 tabular-nums", props.className)}>
-      {working && (
-        <span className="flex shrink-0 items-center gap-1">
-          <span className="sr-only">{working.label}</span>
-          <TopStatusIcon icon="working" className="size-3.5 text-info-foreground" />
-          <span aria-hidden>{working.count}</span>
-        </span>
-      )}
+      {working && <SidebarRunningCount kind="agent" count={working.count} label={working.label} />}
       {working && details && <span aria-hidden>·</span>}
       {details && <span className="truncate">{details}</span>}
     </span>
@@ -132,6 +127,30 @@ export function useSidebarAgentStateSummary(
     }),
   );
   return formatSidebarAgentStates(counts, messages, short);
+}
+
+export function SidebarRunningTotal({ threads }: { threads: readonly EnvironmentThreadShell[] }) {
+  const gt = useGT();
+  const { working } = useSidebarAgentStateSummary(
+    threads.filter(
+      (thread) => !thread.archivedAt && !thread.lineage.sideChat && !thread.lineage.workflowStep,
+    ),
+  );
+  const count = working?.count ?? 0;
+  const label = gt("{count, plural, one {{count} running agent} other {{count} running agents}}", {
+    count,
+  });
+  return (
+    <SidebarGroup className="shrink-0">
+      <div role="status" className="flex justify-end pe-(--sidebar-row-content-inset)">
+        <SidebarStateSummary
+          working={{ count, label }}
+          details=""
+          className="me-5.5 text-xs text-sidebar-muted-foreground"
+        />
+      </div>
+    </SidebarGroup>
+  );
 }
 
 export const SidebarAgentSectionHeader = memo(function SidebarAgentSectionHeader(props: {
