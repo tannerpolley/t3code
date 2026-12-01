@@ -200,10 +200,11 @@ it.effect("creates and places only confirmed folder offers and rolls back failed
         WorkspaceFolders.layer.pipe(
           Layer.provide(Layer.merge(ProjectStore.layer, TaskFolderStore.layer)),
         ),
+      ).pipe(
+        Layer.provideMerge(layerTest),
+        Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
       ),
     ),
-    Effect.provide(layerTest),
-    Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
   ),
 );
 
