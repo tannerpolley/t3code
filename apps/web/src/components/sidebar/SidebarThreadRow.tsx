@@ -57,7 +57,6 @@ import {
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
-  LoaderCircleIcon,
   MessageCircleQuestionIcon,
   PinIcon,
   PinOffIcon,
@@ -158,6 +157,7 @@ import {
 } from "./sidebarRowLayout";
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
+import { SidebarRunningCount, SidebarWorkingSpinner } from "./SidebarRunningCount";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { ThreadDetailsIssueRows } from "../chat/ThreadDetailsIssueRows";
 import { IssueGlyph, issueStatePresentation } from "../issue/issuePresentation";
@@ -457,9 +457,11 @@ function SidebarThreadTooltip({
               aria-hidden
               className={cn("size-3 shrink-0", terminalStatus.colorClass)}
             />
-            <div className="min-w-0 truncate text-foreground/75">
-              {terminalProcessLabel(terminalProcessCount, m)}
-            </div>
+            <SidebarRunningCount
+              kind="task"
+              count={terminalProcessCount}
+              label={terminalProcessLabel(terminalProcessCount, m)}
+            />
           </div>
         ) : null}
         {thread.runtime?.lastError ? (
@@ -608,21 +610,12 @@ const TOP_STATUS_ICONS = {
   woke: AlarmClockIcon,
 } as const;
 
-export function TopStatusIcon(props: {
+function TopStatusIcon(props: {
   icon: keyof typeof TOP_STATUS_ICONS | "working" | "done";
   className: string;
 }) {
   if (props.icon === "working") {
-    return (
-      <LoaderCircleIcon
-        aria-hidden
-        ref={observeVisibleAnimation}
-        className={cn(
-          "motion-safe:visible-animate-spin shrink-0 [--animate-spin:spin_1s_steps(8)_infinite]",
-          props.className,
-        )}
-      />
-    );
+    return <SidebarWorkingSpinner className={props.className} />;
   }
   if (props.icon === "done") {
     return <span aria-hidden className="size-2 shrink-0 rounded-full bg-success" />;
@@ -1553,7 +1546,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           />
         }
         side="top"
-        label={subagentsLabel}
+        label={
+          <span className="inline-flex items-center gap-1">
+            <BotIcon aria-hidden className="size-3.5 shrink-0" />
+            <SidebarRunningCount kind="agent" count={runningSubagents} />
+          </span>
+        }
       >
         <BotIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
         {runningSubagents}
