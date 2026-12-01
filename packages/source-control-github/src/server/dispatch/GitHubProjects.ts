@@ -17,9 +17,11 @@ import { GitHubRest } from "../GitHubRest.ts";
 import {
   ProjectsGraphQLGroup,
   type DispatchField,
+  type DispatchFieldId,
   type DispatchPullRequest,
   type DispatchStatus,
   type NodesProjectV2Item,
+  type ProjectV2View,
 } from "./projects.graphql.ts";
 
 const host = "github.com";
@@ -65,12 +67,34 @@ function toField(field: DispatchField): ProjectBoard["fields"][number][] {
   return [{ id: field.id, name: field.name, type: field.dataType, options }];
 }
 
+function toView(view: ProjectV2View): ProjectBoard["views"][number] {
+  const fieldIds = (nodes: readonly (DispatchFieldId | null)[] | null | undefined) =>
+    present(nodes).flatMap((field) => ("id" in field ? [field.id] : []));
+  const groupBy = fieldIds(view.groupByFields?.nodes)[0] ?? null;
+  const verticalGroupBy = fieldIds(view.verticalGroupByFields?.nodes)[0] ?? null;
+  const isBoard = view.layout === "BOARD_LAYOUT";
+  return {
+    id: view.id,
+    name: view.name,
+    filter: view.filter,
+    settings: {
+      fields: view.fields === null ? null : fieldIds(view.fields.nodes),
+      columnBy: isBoard ? verticalGroupBy : groupBy,
+      swimlanes: isBoard ? groupBy : null,
+      sortBy: present(view.sortByFields?.nodes).flatMap(({ field, direction }) =>
+        "id" in field ? [{ field: field.id, descending: direction === "DESC" }] : [],
+      ),
+    },
+  };
+}
+
 function pullRequest(pr: DispatchPullRequest) {
   return {
     number: pr.number,
     url: pr.url,
     title: pr.title,
     state: pr.pullRequestState,
+    ...(pr.isDraft ? { isDraft: true } : {}),
     checks: pr.statusCheckRollup?.state ?? null,
   };
 }
@@ -97,7 +121,17 @@ function toItem(item: NodesProjectV2Item, scope: string, projectUrl: string): Pr
   const draft = content.__typename === "DraftIssue";
   const issue = content.__typename === "Issue";
   if (!draft && content.repository.nameWithOwner.toLowerCase() !== scope.toLowerCase()) return [];
-  const linked = issue ? present(content.closedByPullRequestsReferences?.nodes)[0] : undefined;
+  const linked = issue
+    ? present(content.closedByPullRequestsReferences?.nodes).map(pullRequest)
+    : [];
+  const reviewers =
+    content.__typename === "PullRequest"
+      ? present(content.reviewRequests?.nodes).flatMap(({ requestedReviewer }) => {
+          if (!requestedReviewer) return [];
+          if ("login" in requestedReviewer) return [requestedReviewer.login];
+          return "slug" in requestedReviewer ? [requestedReviewer.slug] : [];
+        })
+      : [];
   const state = draft ? "OPEN" : issue ? content.state : content.pullRequestState;
   return [
     {
@@ -107,6 +141,12 @@ function toItem(item: NodesProjectV2Item, scope: string, projectUrl: string): Pr
       url: draft ? projectUrl : content.url,
       number: draft ? null : content.number,
       state: state === "OPEN" ? "open" : state === "MERGED" ? "merged" : "closed",
+      ...(issue && state === "CLOSED" && content.stateReason
+        ? { closeReason: content.stateReason.toLowerCase().replace("_", "-") }
+        : {}),
+      ...(issue && state === "OPEN" && content.issueDependenciesSummary.blockedBy > 0
+        ? { blocked: true }
+        : {}),
       repository: draft ? scope : content.repository.nameWithOwner,
       author: (draft ? content.creator : content.author)?.login ?? null,
       labels: draft ? [] : present(content.labels?.nodes),
@@ -115,13 +155,13 @@ function toItem(item: NodesProjectV2Item, scope: string, projectUrl: string): Pr
       issueType: issue ? (content.issueType?.name ?? null) : null,
       subIssues: issue ? content.subIssuesSummary : null,
       pullRequest:
-        content.__typename === "PullRequest"
-          ? pullRequest(content)
-          : linked
-            ? pullRequest(linked)
-            : null,
-      createdAt: item.createdAt,
-      updatedAt: item.updatedAt,
+        content.__typename === "PullRequest" ? pullRequest(content) : (linked[0] ?? null),
+      ...(linked.length > 1 ? { linkedPullRequests: linked } : {}),
+      ...(reviewers.length > 0 ? { reviewers } : {}),
+      ...(issue && content.parent ? { parentIssue: content.parent } : {}),
+      ...(!draft && content.closedAt ? { closedAt: content.closedAt } : {}),
+      createdAt: draft ? item.createdAt : content.createdAt,
+      updatedAt: draft ? item.updatedAt : content.updatedAt,
       fields,
     },
   ];
@@ -203,7 +243,7 @@ export const make = Effect.gen(function* () {
           cost: 0,
           fields: present(project.fields?.nodes).flatMap(toField),
           items,
-          views: present(project.views?.nodes),
+          views: present(project.views?.nodes).map(toView),
           labels: present(repository.labels?.nodes),
           assignees: present(repository.assignableUsers?.nodes).map(({ login }) => login),
           milestones: present(repository.milestones?.nodes).map(({ title }) => title),

@@ -1732,7 +1732,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             [
               { id: "new-thread", label: gt("New thread") },
               ...(issueProject
-                ? [{ id: "repo-issue-board", label: gt("Open repository issue board") }]
+                ? [{ id: "repo-issue-board", label: gt("Open repository Projects board") }]
                 : []),
               ...moveMenus,
               ...(canHide ? [{ id: "hide-project", label: gt("Hide") }] : []),

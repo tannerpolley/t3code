@@ -921,8 +921,8 @@ const dispatchStatus = {
     __typename: "ProjectV2SingleSelectField",
     id: "FIELD_1",
     options: [
-      { id: "backlog", name: "Backlog", color: "GRAY" },
-      { id: "progress", name: "In progress", color: "YELLOW" },
+      { id: "backlog", name: "Backlog", color: "GREEN", description: "Waiting to start" },
+      { id: "progress", name: "In progress", color: "ORANGE", description: "Work has started" },
     ],
   },
 };
@@ -1070,6 +1070,12 @@ describe("Dispatch Projects", () => {
                   __typename: "Issue",
                   number: 42,
                   state: "OPEN",
+                  stateReason: null,
+                  issueDependenciesSummary: { blockedBy: 1 },
+                  createdAt: "2026-11-24T00:00:00Z",
+                  updatedAt: "2026-11-25T00:00:00Z",
+                  closedAt: null,
+                  parent: { number: 40, url: "https://github.com/acme/web/issues/40" },
                   title: "Move this card",
                   url: "https://github.com/acme/web/issues/42",
                   repository: { nameWithOwner: "acme/web" },
@@ -1085,6 +1091,7 @@ describe("Dispatch Projects", () => {
                         title: "Fix",
                         number: 5,
                         pullRequestState: "OPEN",
+                        isDraft: true,
                         url: "https://github.com/acme/web/pull/5",
                         statusCheckRollup: { state: "SUCCESS" },
                       },
@@ -1116,7 +1123,50 @@ describe("Dispatch Projects", () => {
                                   ],
                                 },
                                 views: {
-                                  nodes: [{ id: "view", name: "My work", filter: "assignee:@me" }],
+                                  nodes: [
+                                    {
+                                      id: "view",
+                                      name: "Priority board",
+                                      filter: "assignee:@me",
+                                      layout: "BOARD_LAYOUT",
+                                      fields: { nodes: [null, dispatchStatus.field] },
+                                      groupByFields: {
+                                        nodes: [
+                                          {
+                                            __typename: "ProjectV2SingleSelectField",
+                                            id: "PRIORITY",
+                                          },
+                                        ],
+                                      },
+                                      verticalGroupByFields: { nodes: [dispatchStatus.field] },
+                                      sortByFields: {
+                                        nodes: [
+                                          {
+                                            direction: "DESC",
+                                            field: { __typename: "ProjectV2Field", id: "PRIORITY" },
+                                          },
+                                          { direction: "ASC", field: dispatchStatus.field },
+                                        ],
+                                      },
+                                    },
+                                    {
+                                      id: "table",
+                                      name: "Priority table",
+                                      filter: null,
+                                      layout: "TABLE_LAYOUT",
+                                      fields: null,
+                                      groupByFields: {
+                                        nodes: [
+                                          {
+                                            __typename: "ProjectV2SingleSelectField",
+                                            id: "PRIORITY",
+                                          },
+                                        ],
+                                      },
+                                      verticalGroupByFields: null,
+                                      sortByFields: null,
+                                    },
+                                  ],
                                 },
                               }
                             : {}),
@@ -1129,6 +1179,16 @@ describe("Dispatch Projects", () => {
                               : {
                                   pageInfo: { hasNextPage: false, endCursor: null },
                                   nodes: [
+                                    {
+                                      ...issue,
+                                      id: "CARD_43",
+                                      content: {
+                                        ...issue.content,
+                                        number: 43,
+                                        state: "CLOSED",
+                                        stateReason: "NOT_PLANNED",
+                                      },
+                                    },
                                     {
                                       ...issue,
                                       id: "outside",
@@ -1157,15 +1217,43 @@ describe("Dispatch Projects", () => {
           board: {
             cost: 4,
             viewer: "octocat",
-            views: [{ name: "My work", filter: "assignee:@me" }],
+            fields: [
+              {
+                id: "FIELD_1",
+                options: [{ color: "GREEN", description: "Waiting to start" }, { color: "ORANGE" }],
+              },
+            ],
+            views: [
+              {
+                name: "Priority board",
+                filter: "assignee:@me",
+                settings: {
+                  fields: ["FIELD_1"],
+                  columnBy: "FIELD_1",
+                  swimlanes: "PRIORITY",
+                  sortBy: [
+                    { field: "PRIORITY", descending: true },
+                    { field: "FIELD_1", descending: false },
+                  ],
+                },
+              },
+              {
+                name: "Priority table",
+                settings: { columnBy: "PRIORITY", swimlanes: null },
+              },
+            ],
             items: [
               {
                 id: "CARD_42",
+                blocked: true,
                 issueType: "Task",
+                createdAt: "2026-11-24T00:00:00Z",
+                parentIssue: { number: 40 },
                 subIssues: { total: 4, completed: 1 },
-                pullRequest: { checks: "SUCCESS" },
+                pullRequest: { checks: "SUCCESS", isDraft: true },
                 fields: [{ fieldId: "FIELD_1", values: ["backlog"] }],
               },
+              { id: "CARD_43", state: "closed", closeReason: "not-planned" },
             ],
           },
         });
@@ -1193,7 +1281,7 @@ describe("Dispatch Projects", () => {
           ],
         ]);
         expect(yield* api.projectBoard.get("acme/web")).toMatchObject({
-          board: { items: [{ fields: [{ values: ["progress"] }] }] },
+          board: { items: [{ fields: [{ values: ["progress"] }] }, { id: "CARD_43" }] },
         });
       }),
   );
@@ -1368,7 +1456,13 @@ describe("Dispatch Projects", () => {
                                 __typename: "Issue",
                                 number: 42,
                                 state: "OPEN",
+                                stateReason: null,
+                                issueDependenciesSummary: { blockedBy: 0 },
                                 title: "Already seeded",
+                                createdAt: "2026-11-26T00:00:00Z",
+                                updatedAt: "2026-11-26T00:00:00Z",
+                                closedAt: null,
+                                parent: null,
                                 url: issueUrl,
                                 repository: { nameWithOwner: "acme/web" },
                                 author: null,

@@ -5,6 +5,7 @@ const Option = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   color: Schema.NullOr(Schema.String),
+  description: Schema.optionalKey(Schema.String),
   starts: Schema.optional(Schema.String),
   duration: Schema.optional(Schema.Number),
 });
@@ -20,6 +21,7 @@ const PullRequest = Schema.Struct({
   url: Schema.String,
   title: Schema.String,
   state: Schema.String,
+  isDraft: Schema.optionalKey(Schema.Boolean),
   checks: Schema.NullOr(Schema.String),
 });
 
@@ -30,6 +32,8 @@ const Item = Schema.Struct({
   url: Schema.String,
   number: Schema.NullOr(Schema.Number),
   state: Schema.Literals(["open", "closed", "merged"]),
+  closeReason: Schema.optionalKey(Schema.String),
+  blocked: Schema.optionalKey(Schema.Boolean),
   repository: Schema.String,
   author: Schema.NullOr(Schema.String),
   labels: Schema.Array(Label),
@@ -38,6 +42,12 @@ const Item = Schema.Struct({
   issueType: Schema.NullOr(Schema.String),
   subIssues: Schema.NullOr(Schema.Struct({ total: Schema.Number, completed: Schema.Number })),
   pullRequest: Schema.NullOr(PullRequest),
+  linkedPullRequests: Schema.optionalKey(Schema.Array(PullRequest)),
+  reviewers: Schema.optionalKey(Schema.Array(Schema.String)),
+  parentIssue: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ number: Schema.Number, url: Schema.String })),
+  ),
+  closedAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
   createdAt: Schema.String,
   updatedAt: Schema.String,
   fields: Schema.Array(FieldValue),
@@ -59,7 +69,19 @@ export const ProjectBoard = Schema.Struct({
   ),
   items: Schema.Array(Item),
   views: Schema.Array(
-    Schema.Struct({ id: Schema.String, name: Schema.String, filter: Schema.NullOr(Schema.String) }),
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      filter: Schema.NullOr(Schema.String),
+      settings: Schema.optionalKey(
+        Schema.Struct({
+          fields: Schema.NullOr(Schema.Array(Schema.String)),
+          columnBy: Schema.NullOr(Schema.String),
+          swimlanes: Schema.NullOr(Schema.String),
+          sortBy: Schema.Array(Schema.Struct({ field: Schema.String, descending: Schema.Boolean })),
+        }),
+      ),
+    }),
   ),
   labels: Schema.Array(Label),
   assignees: Schema.Array(Schema.String),

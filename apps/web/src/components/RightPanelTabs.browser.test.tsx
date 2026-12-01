@@ -402,7 +402,7 @@ describe("add surface launcher", () => {
     expect(page.getByRole("menu").query()).toBeNull();
   });
 
-  it("offers Issues on the I key only where the project has an issue board", async () => {
+  it("offers Projects on the I key only where the project has an issue board", async () => {
     const onAddIssues = vi.fn();
     const tabs = (offered: boolean) => (
       <RightPanelTabs
@@ -422,12 +422,12 @@ describe("add surface launcher", () => {
       });
     await using screen = await render(tabs(false));
     await expect.element(screen.getByText("Linked items", { exact: true })).toBeVisible();
-    expect(screen.getByText("Issues", { exact: true }).query()).toBeNull();
+    expect(screen.getByText("Projects", { exact: true }).query()).toBeNull();
     await pressI();
     expect(onAddIssues).not.toHaveBeenCalled();
 
     await screen.rerender(tabs(true));
-    await expect.element(screen.getByText("Issues", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("Projects", { exact: true })).toBeVisible();
     await pressI();
     expect(onAddIssues).toHaveBeenCalledOnce();
   });

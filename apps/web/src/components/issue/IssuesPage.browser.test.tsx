@@ -15,7 +15,7 @@ import {
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { act, render } from "../../../test/render";
@@ -33,6 +33,7 @@ const selectedIssue = {
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
   useBoardFixture: false,
+  dispatchEnabled: true,
   move: vi.fn(),
   loadPage:
     vi.fn<
@@ -69,7 +70,10 @@ vi.mock(import("~/state/environments"), async (original) => ({
       {
         environmentId: "env-1",
         label: "Local",
-        serverConfig: { environment: { capabilities: { issues: true } } },
+        serverConfig: {
+          settings: { dispatchEnabled: state.dispatchEnabled },
+          environment: { capabilities: { issues: true } },
+        },
       },
     ],
   })) as never,
@@ -290,6 +294,7 @@ function setup() {
   state.registry = registry;
   state.navigate.mockReset();
   state.useBoardFixture = false;
+  state.dispatchEnabled = true;
   state.move.mockReset();
   useRightPanelStore.setState({ byThreadKey: {}, userActionRevisionByThreadKey: {} });
   return { registry, [Symbol.dispose]: () => registry.dispose() };
@@ -328,6 +333,7 @@ function boardFixture(id: ProjectId): ProjectBoardResult {
       viewer: "octocat",
       cost: 2,
       fields: [
+        { id: "github-labels", name: "Labels", type: "LABELS", options: [] },
         {
           id: "status",
           name: "Status",
@@ -338,7 +344,19 @@ function boardFixture(id: ProjectId): ProjectBoardResult {
           ],
         },
       ],
-      views: [{ id: "only-bugs", name: "Bugs", filter: "label:bug" }],
+      views: [
+        {
+          id: "only-bugs",
+          name: "Bugs",
+          filter: "label:bug",
+          settings: {
+            fields: ["github-labels", "status"],
+            columnBy: "status",
+            swimlanes: null,
+            sortBy: [],
+          },
+        },
+      ],
       labels: [
         { name: "bug", color: "d73a4a" },
         { name: "docs", color: "0000ff" },
@@ -372,6 +390,15 @@ function boardFixture(id: ProjectId): ProjectBoardResult {
 }
 
 describe("GitHub Project board", () => {
+  it("keeps the Issues page name when Dispatch is off", async () => {
+    setup();
+    state.dispatchEnabled = false;
+    await using screen = await render(<IssuesPage />);
+    await expect
+      .element(screen.getByRole("heading", { name: "Issues", exact: true }))
+      .toBeVisible();
+  });
+
   it("selects a repository from Issues and preserves the list filters", async () => {
     using _setup = setup();
     state.useBoardFixture = true;
@@ -384,6 +411,9 @@ describe("GitHub Project board", () => {
       },
     );
     await expect
+      .element(screen.getByRole("heading", { name: "Projects", exact: true }))
+      .toBeVisible();
+    await expect
       .element(screen.getByRole("button", { name: /#7 Restore saved issue filters/ }))
       .toBeVisible();
     await screen.getByRole("button", { name: "Issues and Projects" }).click();
@@ -394,9 +424,30 @@ describe("GitHub Project board", () => {
       .element(screen.getByRole("textbox", { name: "Filter Project items" }))
       .toHaveValue("label:bug");
     await expect.element(screen.getByText("Update contributor docs")).not.toBeInTheDocument();
-    await expect
-      .element(screen.getByRole("link", { name: /#7 Restore saved issue filters/ }))
-      .toHaveAttribute("href", "https://github.com/owner/repo/issues/7");
+    const issue = screen.getByRole("button", { name: /#9 Refresh issues when a tab opens/ });
+    await expect.element(issue.getByText("bug", { exact: true })).toBeVisible();
+    const viewMenu = screen.getByRole("button", { name: "View", exact: true });
+    await viewMenu.click();
+    await page.getByRole("menuitem", { name: /^Fields/ }).hover();
+    const labels = page.getByRole("menuitemcheckbox", { name: "Labels", exact: true });
+    await labels.click();
+    await expect.element(labels).toHaveAttribute("aria-checked", "false");
+    await userEvent.keyboard("{Escape}{Escape}");
+    await expect.element(issue.getByText("bug", { exact: true })).not.toBeInTheDocument();
+    await viewMenu.click();
+    await page.getByRole("menuitem", { name: "Reset to view", exact: true }).click();
+    await expect.element(issue.getByText("bug", { exact: true })).toBeVisible();
+    await issue.click();
+    expect(panelSurfaces()).toContainEqual(
+      expect.objectContaining({
+        kind: "issue",
+        environmentId,
+        projectId,
+        tracker: "github",
+        scope: "owner/repo",
+        key: "9",
+      }),
+    );
     await screen.getByRole("button", { name: "Issues and Projects" }).click();
     await page.getByRole("menuitemradio", { name: "Issue list" }).click();
     await expect
@@ -418,7 +469,7 @@ describe("GitHub Project board", () => {
         </div>
       </AppAtomRegistryProvider>,
     );
-    const issue = screen.getByRole("link", { name: /#7 Restore saved issue filters/ });
+    const issue = screen.getByRole("button", { name: /#7 Restore saved issue filters/ });
     await expect.element(issue).toBeVisible();
     const heading = screen.getByRole("button", { name: "Backlog 2", exact: true });
     const groups = [
@@ -434,13 +485,17 @@ describe("GitHub Project board", () => {
     await expect.element(issue).not.toBeInTheDocument();
     await heading.click();
     await expect.element(issue).toBeVisible();
-    await screen.getByRole("button", { name: "docs", exact: true }).click();
+    await screen.getByRole("button", { name: "Show details for Update contributor docs" }).click();
+    await expect
+      .element(page.getByRole("dialog").getByRole("link", { name: "Open on GitHub" }))
+      .toHaveAttribute("href", "https://github.com/owner/repo/issues/10");
+    await page.getByRole("button", { name: "docs", exact: true }).click();
     await expect
       .element(screen.getByRole("textbox", { name: "Filter Project items" }))
       .toHaveValue("label:docs");
     await expect.element(issue).not.toBeInTheDocument();
     await expect
-      .element(screen.getByRole("link", { name: /Update contributor docs/ }))
+      .element(screen.getByRole("button", { name: /#\d+ Update contributor docs/ }))
       .toBeVisible();
     expect(state.move).not.toHaveBeenCalled();
   });
