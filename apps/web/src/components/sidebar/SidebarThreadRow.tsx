@@ -156,6 +156,7 @@ import {
   type SidebarRowLine,
   type SidebarRowToken,
 } from "./sidebarRowLayout";
+import { sidebarThreadLifeRingColor } from "./sidebarThreadLifeRing.logic";
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { SidebarRunningCount, SidebarWorkingSpinner } from "./SidebarRunningCount";
@@ -1471,17 +1472,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{familyLabel}</span>
     ) : null;
   const lifeIndicator = lifeRing ? (
-    <span
-      data-testid="sidebar-life-ring"
-      className={cn(
-        "shrink-0 text-2xs tabular-nums",
-        lifeRing.warning ? "text-warning-foreground" : "text-muted-foreground",
-      )}
-    >
+    <span data-testid="sidebar-life-ring" className="shrink-0 text-2xs tabular-nums">
       <span
         aria-hidden
         className="inline-block size-2.5 rounded-full [mask:radial-gradient(transparent_45%,black_55%)]"
         style={{
+          color: sidebarThreadLifeRingColor(lifeRing.fill),
           background: `conic-gradient(currentColor ${lifeRing.fill}%, color-mix(in srgb, currentColor 25%, transparent) 0)`,
         }}
       />
