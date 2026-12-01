@@ -401,7 +401,7 @@ export const make = Effect.gen(function* () {
   });
 
   const pathIdentity = (workspaceRoot: string) =>
-    WorkspacePaths.workspacePathIdentity(fileSystem, workspaceRoot);
+    WorkspacePaths.workspacePathIdentity(fileSystem, path, workspaceRoot);
 
   const findByWorkspaceIdentity = Effect.fn("ProjectService.findByWorkspaceIdentity")(function* (
     workspaceRoot: string,

@@ -181,7 +181,8 @@ const folderProbes = Effect.gen(function* () {
     fileSystem.exists(target).pipe(Effect.orElseSucceed(() => false));
 
   // Sandboxes and containment checks work on what a path resolves to, not on a symlink's name.
-  const realPath = (target: string) => workspacePathIdentity(fileSystem, target);
+  const realPath = (target: string) =>
+    fileSystem.realPath(target).pipe(Effect.orElseSucceed(() => target));
 
   // A repository is a folder with its own `.git`; a folder deeper inside one is plain files.
   // Untraced: it runs once per folder inside the calling operation's span.
@@ -666,8 +667,8 @@ const make = Effect.gen(function* () {
         name === ""
       )
         return null;
-      const identity = yield* realPath(child);
-      if (path.dirname(identity) !== realRoot) return null;
+      const resolved = yield* realPath(child);
+      if (path.dirname(resolved) !== realRoot) return null;
       const git = yield* fileSystem.lstat(path.join(child, ".git")).pipe(
         Effect.as(true),
         Effect.catchIf(
@@ -698,19 +699,16 @@ const make = Effect.gen(function* () {
       ) {
         return null;
       }
-      return { identity, path: child, name };
+      return { path: child, name };
     });
     const candidates = yield* Effect.forEach(paths, inspect, {
       concurrency: DETECTION_CONCURRENCY,
     });
-    return [
-      ...new Map(
-        candidates.flatMap((candidate) =>
-          candidate === null ? [] : [[candidate.identity, candidate] as const],
-        ),
-      ).values(),
-    ];
+    return candidates.filter((candidate) => candidate !== null);
   });
+
+  const pathIdentity = (workspaceRoot: string) =>
+    workspacePathIdentity(fileSystem, path, workspaceRoot);
 
   const scanSidebarProjects = Effect.fn("WorkspaceFolders.scanSidebarProjects")(
     function* ({ workspaceRoot }: SidebarFolderProjectsInput) {
@@ -724,15 +722,18 @@ const make = Effect.gen(function* () {
       const existing = new Set(
         yield* Effect.forEach(
           yield* projects.list(),
-          (project) => realPath(project.workspaceRoot),
+          (project) => pathIdentity(project.workspaceRoot),
           { concurrency: DETECTION_CONCURRENCY },
         ),
       );
-      return candidates.map(({ identity, path, name }) => ({
-        path,
-        name,
-        alreadyAdded: existing.has(identity),
-      }));
+      return yield* Effect.forEach(
+        candidates,
+        (candidate) =>
+          pathIdentity(candidate.path).pipe(
+            Effect.map((identity) => ({ ...candidate, alreadyAdded: existing.has(identity) })),
+          ),
+        { concurrency: DETECTION_CONCURRENCY },
+      );
     },
     Effect.mapError((cause) => new SidebarLayoutError({ reason: "scan-folder", cause })),
   );
@@ -745,8 +746,7 @@ const make = Effect.gen(function* () {
     paths: readonly string[];
   }) {
     const root = yield* resolveRoot(workspaceRoot);
-    const candidates = yield* inspectSidebarProjects(root, [...new Set(paths)]);
-    return candidates.map(({ path, name }) => ({ path, name }));
+    return yield* inspectSidebarProjects(root, paths);
   });
 
   return WorkspaceFolders.of({

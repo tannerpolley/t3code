@@ -8,8 +8,16 @@ import * as Schema from "effect/Schema";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
-export const workspacePathIdentity = (fileSystem: FileSystem.FileSystem, workspaceRoot: string) =>
-  fileSystem.realPath(workspaceRoot).pipe(Effect.orElseSucceed(() => workspaceRoot));
+// An explicitly registered symlink can be its own project. Aliases of its parent share an identity.
+export const workspacePathIdentity = (
+  fileSystem: FileSystem.FileSystem,
+  path: Path.Path,
+  workspaceRoot: string,
+) =>
+  fileSystem.realPath(path.dirname(workspaceRoot)).pipe(
+    Effect.map((parent) => path.join(parent, path.basename(workspaceRoot))),
+    Effect.orElseSucceed(() => workspaceRoot),
+  );
 
 export class WorkspaceRootNotExistsError extends Schema.TaggedError<WorkspaceRootNotExistsError>()(
   "WorkspaceRootNotExistsError",
