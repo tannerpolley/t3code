@@ -1019,17 +1019,14 @@ const make = Effect.gen(function* () {
 
   const startIssue = Effect.fn("IssueService.startDispatchIssue")(function* (input: IssueRef) {
     const result = yield* issueBoard(input);
-    if (result.status === "missing" && !result.pendingTemplate)
-      return yield* setState({ ...input, state: "In progress" });
+    if (result.status === "missing") return yield* setState({ ...input, state: "In progress" });
     if (result.status !== "ready")
       return yield* new IssueOperationError({
         operation: "setProjectRole",
         detail:
           result.status === "grant-access"
             ? "Grant GitHub Projects access before starting the issue."
-            : result.status === "missing"
-              ? "Finish setting up the GitHub Project before starting the issue."
-              : result.detail,
+            : result.detail,
       });
     const move = dispatchRoleMove(result.board, "active");
     if (!move)

@@ -54,6 +54,7 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "~/components/ui/preview-card";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { toastManager } from "~/components/ui/toast";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useLocalStorage, writeLocalStorageValue } from "~/hooks/useLocalStorage";
 import { useNowMinute } from "~/hooks/useNowMinute";
@@ -158,7 +159,7 @@ export function GitHubProjectBoard({
   const watch = projectBoard.watch({ environmentId, input: { projectId } });
   const query = useEnvironmentQuery(visible ? watch : null);
   const canCreate = useAtomValue(projectBoard.create.permissionAtom(environmentId));
-  const create = useAtomCommand(projectBoard.create);
+  const create = useAtomCommand(projectBoard.create, { reportFailure: false });
   const [creating, setCreating] = useState(false);
   const [template, setTemplate] = useState<DispatchTemplate>("dispatch");
   const [writeGrant, setWriteGrant] = useState<ProjectBoardGrant | null>(null);
@@ -208,18 +209,14 @@ export function GitHubProjectBoard({
     return (
       <div className="space-y-3 rounded-lg border p-4">
         <p className="text-sm text-muted-foreground">
-          {data.pendingTemplate ? (
-            <T>Finish setting up the linked GitHub Project.</T>
-          ) : (
-            <T>No GitHub Project is linked to this repository.</T>
-          )}
+          <T>No GitHub Project is linked to this repository.</T>
         </p>
         {canCreate && data.canCreate && (
           <div className="flex flex-col items-start gap-3">
             <WorkflowTemplatePicker
-              template={data.pendingTemplate ?? template}
+              template={template}
               onChange={setTemplate}
-              disabled={creating || data.pendingTemplate !== undefined}
+              disabled={creating}
             />
             <Button
               size="sm"
@@ -229,8 +226,16 @@ export function GitHubProjectBoard({
                 // useAtomCommand settles to a Result; it never throws.
                 const response = await create({ environmentId, input: { projectId, template } });
                 setCreating(false);
-                if (response._tag === "Success" && response.value.status === "grant-access")
+                if (response._tag === "Failure") {
+                  const title = gt("Projects unavailable");
+                  toastManager.add({
+                    type: "error",
+                    title,
+                    description: readableFailure(squashAtomCommandFailure(response), title),
+                  });
+                } else if (response.value.status === "grant-access") {
                   setWriteGrant(response.value);
+                }
               }}
             >
               <T>Create board</T>

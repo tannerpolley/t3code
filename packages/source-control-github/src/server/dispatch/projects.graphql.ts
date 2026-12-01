@@ -540,7 +540,7 @@ export const PullRequestConnection = Schema.Struct({
 export interface PullRequestConnection extends Schema.Struct.Type<typeof PullRequestConnection.fields> {}
 
 /** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
-export const ContentIssue = Schema.Struct({
+export const NodesContentIssue = Schema.Struct({
   __typename: Schema.Literal("Issue"),
   /** Identifies the issue number. */
   number: Shared.Int,
@@ -579,7 +579,7 @@ export const ContentIssue = Schema.Struct({
   /** List of open pull requests referenced from this issue */
   closedByPullRequestsReferences: Schema.NullOr(PullRequestConnection)
 })
-export interface ContentIssue extends Schema.Struct.Type<typeof ContentIssue.fields> {}
+export interface NodesContentIssue extends Schema.Struct.Type<typeof NodesContentIssue.fields> {}
 
 /** A special type of user which takes actions on behalf of GitHub Apps. */
 export const Bot = Schema.Struct({
@@ -649,7 +649,7 @@ export const ReviewRequestConnection = Schema.Struct({
 export interface ReviewRequestConnection extends Schema.Struct.Type<typeof ReviewRequestConnection.fields> {}
 
 /** A repository pull request. */
-export const PullRequest = Schema.Struct({
+export const NodesContentPullRequest = Schema.Struct({
   __typename: Schema.Literal("PullRequest"),
   ...DispatchPullRequest.fields,
   /** Identifies the date and time when the object was created. */
@@ -671,13 +671,13 @@ export const PullRequest = Schema.Struct({
   /** Identifies the milestone associated with the pull request. */
   milestone: Schema.NullOr(NodesMilestone)
 })
-export interface PullRequest extends Schema.Struct.Type<typeof PullRequest.fields> {}
+export interface NodesContentPullRequest extends Schema.Struct.Type<typeof NodesContentPullRequest.fields> {}
 
 /** Types that can be inside Project Items. */
-export const ProjectV2ItemContentOther = Schema.Struct({
+export const NodesContentProjectV2ItemContentOther = Schema.Struct({
   __typename: GraphQL.otherTypename<Shared.Typename.ProjectV2ItemContent>()(["DraftIssue", "Issue", "PullRequest"])
 })
-export interface ProjectV2ItemContentOther extends Schema.Struct.Type<typeof ProjectV2ItemContentOther.fields> {}
+export interface NodesContentProjectV2ItemContentOther extends Schema.Struct.Type<typeof NodesContentProjectV2ItemContentOther.fields> {}
 
 /** An item within a Project. */
 export const ItemsNodesProjectV2Item = Schema.Struct({
@@ -692,9 +692,9 @@ export const ItemsNodesProjectV2Item = Schema.Struct({
   /** The content of the referenced draft issue, issue, pull request */
   content: Schema.NullOr(Schema.Union([
     DraftIssue,
-    ContentIssue,
-    PullRequest,
-    ProjectV2ItemContentOther
+    NodesContentIssue,
+    NodesContentPullRequest,
+    NodesContentProjectV2ItemContentOther
   ]))
 })
 export interface ItemsNodesProjectV2Item extends Schema.Struct.Type<typeof ItemsNodesProjectV2Item.fields> {}
@@ -890,9 +890,49 @@ export const NodeIssue = Schema.Struct({
 })
 export interface NodeIssue extends Schema.Struct.Type<typeof NodeIssue.fields> {}
 
+/** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
+export const NodeContentIssue = Schema.Struct({
+  __typename: Schema.Literal("Issue"),
+  /** The repository associated with this node. */
+  repository: ContentRepositoryRepository
+})
+export interface NodeContentIssue extends Schema.Struct.Type<typeof NodeContentIssue.fields> {}
+
+/** A repository pull request. */
+export const NodeContentPullRequest = Schema.Struct({
+  __typename: Schema.Literal("PullRequest"),
+  /** The repository associated with this node. */
+  repository: ContentRepositoryRepository
+})
+export interface NodeContentPullRequest extends Schema.Struct.Type<typeof NodeContentPullRequest.fields> {}
+
+/** Types that can be inside Project Items. */
+export const NodeContentProjectV2ItemContentOther = Schema.Struct({
+  __typename: GraphQL.otherTypename<Shared.Typename.ProjectV2ItemContent>()(["Issue", "PullRequest"])
+})
+export interface NodeContentProjectV2ItemContentOther extends Schema.Struct.Type<typeof NodeContentProjectV2ItemContentOther.fields> {}
+
+/** An item within a Project. */
+export const NodeProjectV2Item = Schema.Struct({
+  __typename: Schema.Literal("ProjectV2Item"),
+  /** The Node ID of the ProjectV2Item object */
+  id: Shared.ID,
+  /** Whether the item is archived. */
+  isArchived: Schema.Boolean,
+  /** The project that contains this item. */
+  project: ProjectProjectV2,
+  /** The content of the referenced draft issue, issue, pull request */
+  content: Schema.NullOr(Schema.Union([
+    NodeContentIssue,
+    NodeContentPullRequest,
+    NodeContentProjectV2ItemContentOther
+  ]))
+})
+export interface NodeProjectV2Item extends Schema.Struct.Type<typeof NodeProjectV2Item.fields> {}
+
 /** An object with an ID. */
 export const NodeOther = Schema.Struct({
-  __typename: GraphQL.otherTypename<Shared.Typename.Node>()(["Issue"])
+  __typename: GraphQL.otherTypename<Shared.Typename.Node>()(["Issue", "ProjectV2Item"])
 })
 export interface NodeOther extends Schema.Struct.Type<typeof NodeOther.fields> {}
 
@@ -900,22 +940,23 @@ export interface NodeOther extends Schema.Struct.Type<typeof NodeOther.fields> {
 export const DispatchIssueProjectItems = GraphQL.query("DispatchIssueProjectItems", {
   document: {
     variables: [
-      { name: "issueId", body: "ID!" },
+      { name: "nodeId", body: "ID!" },
       { name: "cursor", body: "String" }
     ],
     selections: [
-      { name: "node", body: ["(id:$", "issueId", "){__typename...on Issue{projectItems(first:100 after:$", "cursor", " includeArchived:false){pageInfo{hasNextPage endCursor}nodes{id project{id}}}}}"] }
+      { name: "node", body: ["(id:$", "nodeId", "){__typename...on Issue{projectItems(first:100 after:$", "cursor", " includeArchived:false){pageInfo{hasNextPage endCursor}nodes{id project{id}}}}...on ProjectV2Item{id isArchived project{id}content{__typename...on Issue{repository{nameWithOwner}}...on PullRequest{repository{nameWithOwner}}}}}"] }
     ],
     fragments: []
   },
   variables: {
-    issueId: Shared.ID,
+    nodeId: Shared.ID,
     cursor: Schema.optional(Schema.NullOr(Schema.String))
   },
   result: Schema.Struct({
     /** Fetches an object given its ID. */
     node: Schema.NullOr(Schema.Union([
       NodeIssue,
+      NodeProjectV2Item,
       NodeOther
     ]))
   })

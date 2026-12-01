@@ -312,8 +312,8 @@ query DispatchProjectTarget($owner: String!, $name: String!, $workflow: Boolean!
   }
 }
 
-query DispatchIssueProjectItems($issueId: ID!, $cursor: String) {
-  node(id: $issueId) {
+query DispatchIssueProjectItems($nodeId: ID!, $cursor: String) {
+  node(id: $nodeId) {
     ... on Issue {
       projectItems(first: 100, after: $cursor, includeArchived: false) {
         pageInfo {
@@ -324,6 +324,26 @@ query DispatchIssueProjectItems($issueId: ID!, $cursor: String) {
           id
           project {
             id
+          }
+        }
+      }
+    }
+    ... on ProjectV2Item {
+      id
+      isArchived
+      project {
+        id
+      }
+      content {
+        __typename
+        ... on Issue {
+          repository {
+            nameWithOwner
+          }
+        }
+        ... on PullRequest {
+          repository {
+            nameWithOwner
           }
         }
       }

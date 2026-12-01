@@ -159,7 +159,6 @@ export const ProjectBoardResult = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("missing"),
     canCreate: Schema.Boolean,
-    pendingTemplate: Schema.optionalKey(DispatchTemplate),
   }),
   ProjectBoardGrant,
   Schema.Struct({

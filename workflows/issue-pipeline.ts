@@ -103,13 +103,7 @@ const linkedBoard = Effect.fn(function* (project: string) {
       return yield* Effect.fail(new Error("GitHub returned an incomplete Project board."));
     return result.board;
   }
-  if (result.status === "missing") {
-    if (result.pendingTemplate)
-      return yield* Effect.fail(
-        new Error("Finish setting up the GitHub Project before running the issue pipeline."),
-      );
-    return null;
-  }
+  if (result.status === "missing") return null;
   return yield* Effect.fail(
     new Error(
       result.status === "grant-access"

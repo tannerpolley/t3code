@@ -550,9 +550,13 @@ export const make = Effect.gen(function* () {
         if (project) {
           const option = projects.namedOption(project, input.state, workflows);
           if (option)
-            return yield* projects
-              .put(project.id, id, option.fieldId, option.optionId)
-              .pipe(Effect.ensuring(projects.invalidate(input.scope)));
+            return yield* projects.moveIssueCard(
+              input.scope,
+              id,
+              project.id,
+              option.fieldId,
+              option.optionId,
+            );
           const state = input.state.toLowerCase();
           if (state === "open" || state === "closed") lifecycle = state;
         }
