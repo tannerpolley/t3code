@@ -1082,7 +1082,7 @@ function ProjectItem({
                   <SharedTooltipTrigger
                     label={item.repository}
                     render={
-                      <span className="flex min-w-0 items-baseline gap-1 text-xs tabular-nums text-muted-foreground" />
+                      <span className="flex shrink-0 items-baseline gap-1 text-xs tabular-nums text-muted-foreground" />
                     }
                   >
                     {showRepository && <span className="max-w-28 truncate">{item.repository}</span>}
