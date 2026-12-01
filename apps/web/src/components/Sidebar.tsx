@@ -285,6 +285,7 @@ import {
 } from "@t3tools/client-runtime/state/sidebar-visibility";
 import { HiddenSidebarItems } from "../dispatch/components/sidebar/SidebarVisibilityMenu";
 import { useSidebarLayout } from "../dispatch/state/sidebarLayout";
+import { sectionProjectFolder } from "../dispatch/sectionProjectPath";
 import {
   projectThreadPlacement,
   sectionProjectIds,
@@ -1978,10 +1979,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const api = readLocalApi();
     if (!api || !canWriteLayout(environmentId)) return;
     const { id: sectionId, name, color } = section;
+    const folder = sectionProjectFolder(
+      serverConfigs.get(environmentId)?.settings?.addProjectBaseDirectory,
+      section,
+      projectLayouts.get(environmentId)?.sidebarProjectSections ?? [],
+    );
     const clicked = await settlePromise(() =>
       api.contextMenu.show(
         [
-          { id: "rename", label: gt("Rename section") },
+          { id: "add-project", label: gt("Add project"), disabled: folder === null },
+          { id: "new-project", label: gt("New project…"), disabled: folder === null },
+          { id: "rename", label: gt("Rename section"), separatorBefore: true },
           {
             id: "color",
             label: gt("Section color"),
@@ -2002,6 +2010,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ),
     );
     if (clicked._tag === "Failure") return;
+    if (clicked.value === "add-project" || clicked.value === "new-project") {
+      if (folder !== null) {
+        openCommandPalette({
+          open: "section-project",
+          action: clicked.value,
+          section: { environmentId, sectionId, folder },
+        });
+      }
+      return;
+    }
     if (clicked.value === "hide")
       void changeLayout(environmentId, { type: "hideSection", sectionId, hidden: true });
     if (clicked.value === "rename") setSectionNameDialog({ environmentId, sectionId, name });
