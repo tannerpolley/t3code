@@ -202,7 +202,7 @@ const make = Effect.gen(function* () {
         const projectStatus = yield* (
           issues
             .issueProjectStatuses?.(refOf(target), detail.url)
-            .pipe(Effect.catch(() => Effect.succeed(undefined))) ?? Effect.succeed(undefined)
+            .pipe(Effect.orElseSucceed(() => undefined)) ?? Effect.undefined
         );
         return {
           ...identityOf(target),

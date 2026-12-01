@@ -109,9 +109,9 @@ function detailCacheKey(project: ProjectTrackerBinding, key: string): string {
 }
 
 const interactive =
-  <I, A>(call: (input: I) => Effect.Effect<A, IssueError>) =>
-  (input: I) =>
-    call(input).pipe(Effect.provideService(SourceControlRateLimit.Interactive, true));
+  <Args extends readonly unknown[], A>(call: (...args: Args) => Effect.Effect<A, IssueError>) =>
+  (...args: Args) =>
+    call(...args).pipe(Effect.provideService(SourceControlRateLimit.Interactive, true));
 
 const traced =
   <I, A>(operation: string, call: (input: I) => Effect.Effect<A, IssueError>) =>
@@ -1256,17 +1256,11 @@ const make = Effect.gen(function* () {
     create: interactive(traced("create", create)),
     comment: interactive(traced("comment", comment)),
     update: interactive(traced("update", update)),
-    projectBoard: Effect.fn("IssueService.projectBoard")((projectId: ProjectId) =>
-      projectBoardTarget(projectId).pipe(
-        Effect.flatMap((target) =>
-          target
-            ? workflowsFor(projectId).pipe(
-                Effect.flatMap((workflows) => target.api.get(target.scope, workflows)),
-              )
-            : Effect.succeed({ status: "missing", canCreate: false } as const),
-        ),
-      ),
-    ),
+    projectBoard: Effect.fn("IssueService.projectBoard")(function* (projectId: ProjectId) {
+      const target = yield* projectBoardTarget(projectId);
+      if (!target) return { status: "missing", canCreate: false } as const;
+      return yield* target.api.get(target.scope, yield* workflowsFor(projectId));
+    }),
     watchProjectBoard: (projectId) =>
       Stream.unwrap(
         Effect.gen(function* () {
@@ -1279,7 +1273,7 @@ const make = Effect.gen(function* () {
             changes.pipe(
               Stream.map((current) => current.dispatchProjectWorkflows[projectId] ?? {}),
             ),
-          ).pipe(Stream.changesWith(Equal.equals));
+          ).pipe(Stream.changes);
           return api.subscribe(scope, workflows);
         }),
       ),

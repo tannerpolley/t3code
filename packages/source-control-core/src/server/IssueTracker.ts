@@ -164,10 +164,10 @@ export interface IssueTrackerApi {
       scope: string,
       workflows?: DispatchWorkflows,
     ) => Effect.Effect<ProjectBoardResult>;
-    readonly subscribe: (
+    readonly subscribe: <E>(
       scope: string,
-      workflows?: Stream.Stream<DispatchWorkflows, IssueTrackerError>,
-    ) => Stream.Stream<ProjectBoardResult, IssueTrackerError>;
+      workflows?: Stream.Stream<DispatchWorkflows, E>,
+    ) => Stream.Stream<ProjectBoardResult, E>;
     readonly create: (
       scope: string,
       template?: DispatchTemplate,

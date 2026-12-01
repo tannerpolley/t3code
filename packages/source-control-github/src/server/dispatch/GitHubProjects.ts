@@ -803,9 +803,9 @@ export const make = Effect.gen(function* () {
   return {
     get: (scope: string, workflows: DispatchWorkflows = {}) =>
       getRaw(scope).pipe(Effect.map((result) => projectResult(scope, result, workflows))),
-    subscribe: (
+    subscribe: <E>(
       scope: string,
-      workflows: Stream.Stream<DispatchWorkflows, IssueTrackerError> = Stream.make({}),
+      workflows: Stream.Stream<DispatchWorkflows, E> = Stream.make({}),
     ) =>
       Stream.zipLatestWith(subscribeRaw(scope), workflows, (result, settings) =>
         projectResult(scope, result, settings),
