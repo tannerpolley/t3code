@@ -28,7 +28,13 @@ import {
 
 const host = "github.com";
 const decodeNodeId = Schema.decodeUnknownEffect(Schema.Struct({ node_id: Schema.String }));
-const colors = ["GRAY", "BLUE", "YELLOW", "PURPLE", "GREEN"] as const;
+const statusColors = {
+  Backlog: "GREEN",
+  Ready: "BLUE",
+  "In progress": "YELLOW",
+  "In review": "PURPLE",
+  Done: "ORANGE",
+} as const;
 const isResponseError = Schema.is(Policy.GitHubApiResponseError);
 const grantsRequired = (error: unknown) =>
   isResponseError(error) &&
@@ -408,9 +414,9 @@ export const make = Effect.gen(function* () {
       .DispatchConfigureStatus({
         input: {
           fieldId: field.id,
-          singleSelectOptions: PROJECT_STATUS.map((name, index) => ({
+          singleSelectOptions: PROJECT_STATUS.map((name) => ({
             name,
-            color: colors[index] ?? "GRAY",
+            color: statusColors[name],
             description: "",
             id: statusOption(field, name)?.id,
           })),

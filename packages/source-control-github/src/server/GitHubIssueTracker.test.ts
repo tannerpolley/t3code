@@ -1648,9 +1648,13 @@ describe("Dispatch Projects", () => {
         ]);
         expect(requests[2]?.[1]).toMatchObject({
           input: {
-            singleSelectOptions: ["Backlog", "Ready", "In progress", "In review", "Done"].map(
-              (name) => expect.objectContaining({ name }),
-            ),
+            singleSelectOptions: [
+              { name: "Backlog", color: "GREEN" },
+              { name: "Ready", color: "BLUE" },
+              { name: "In progress", color: "YELLOW" },
+              { name: "In review", color: "PURPLE" },
+              { name: "Done", color: "ORANGE" },
+            ],
           },
         });
         expect(requests[4]).toEqual([

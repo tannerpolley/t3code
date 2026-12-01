@@ -32,7 +32,7 @@ import {
   CircleCheckIcon,
   ClockIcon,
   Columns3Icon,
-  KanbanIcon,
+  SquareKanbanIcon,
   LayersIcon,
   PenLineIcon,
   Plug2Icon,
@@ -727,7 +727,7 @@ export function IssuesPage() {
               <WorkspaceBreadcrumbItem current>
                 {capableEnvironments.length > 0 ? (
                   <h1 className="flex min-w-0 items-center gap-1.5">
-                    <KanbanIcon className="size-4 shrink-0" aria-hidden />
+                    <SquareKanbanIcon className="size-4 shrink-0" aria-hidden />
                     <span className="truncate">
                       <T>Projects</T>
                     </span>

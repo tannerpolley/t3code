@@ -56,7 +56,7 @@ import {
   FileDiff,
   Files,
   Globe2,
-  KanbanIcon,
+  SquareKanbanIcon,
   MessagesSquare,
   Plus,
   TerminalSquare,
@@ -445,7 +445,7 @@ function RightPanelEmptyState(props: {
       ? [
           {
             label: msg("Projects"),
-            icon: KanbanIcon,
+            icon: SquareKanbanIcon,
             shortcut: "I",
             available: true,
             disabledReason: "",
@@ -770,7 +770,7 @@ function SurfaceIcon({
     case "pull-requests":
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
     case "issues":
-      return <KanbanIcon className="size-3 shrink-0" />;
+      return <SquareKanbanIcon className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -1372,7 +1372,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       ? [
           {
             label: msg("Projects"),
-            icon: KanbanIcon,
+            icon: SquareKanbanIcon,
             shortcut: "I",
             available: true,
             disabledReason: "",

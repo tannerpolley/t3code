@@ -1,6 +1,7 @@
 import {
   EnvironmentId,
   ProjectId,
+  ThreadId,
   type ProjectBoard,
   type ProjectBoardMoveResult,
 } from "@t3tools/contracts";
@@ -29,7 +30,8 @@ vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => runMove }));
 vi.mock("~/state/query", () => ({
   useEnvironmentQuery: () => query,
 }));
-vi.mock("~/state/entities", () => ({ useVisibleThreadShells: () => [] }));
+vi.mock("~/state/entities", () => ({ useVisibleThreadShells: () => [waitingThread] }));
+vi.mock("~/hooks/useNowMinute", () => ({ useNowMinute: () => "2026-11-24T03:00" }));
 vi.mock("~/hooks/useSettings", () => ({
   useClientSettings: (select: (settings: { timestampFormat: string }) => string) =>
     select({ timestampFormat: "locale" }),
@@ -70,9 +72,28 @@ const board = {
       issueType: null,
       subIssues: null,
       pullRequest: null,
-      createdAt: "2026-11-24T00:00:00Z",
+      createdAt: "2026-11-22T00:00:00Z",
       updatedAt: "2026-11-24T00:00:00Z",
       fields: [{ fieldId: "status", values: ["backlog"] }],
+    },
+    {
+      id: "old-card",
+      kind: "draft",
+      title: "Old draft",
+      url: "https://github.com/users/acme/projects/1",
+      number: null,
+      state: "open",
+      repository: "acme/web",
+      author: null,
+      labels: [],
+      assignees: [],
+      milestone: null,
+      issueType: null,
+      subIssues: null,
+      pullRequest: null,
+      createdAt: "2026-11-22T00:00:00Z",
+      updatedAt: "2026-11-22T00:00:00Z",
+      fields: [{ fieldId: "status", values: ["Removed status"] }],
     },
   ],
   views: [{ id: "saved", name: "Saved view", filter: null }],
@@ -81,6 +102,16 @@ const board = {
   milestones: [],
   types: [],
 } satisfies ProjectBoard;
+const waitingThread = {
+  environmentId,
+  id: ThreadId.make("waiting-thread"),
+  title: "Board agent",
+  archivedAt: null,
+  hasPendingUserInput: true,
+  modelSelection: { model: "test-model" },
+  pullRequests: [],
+  issues: [{ host: "github.com", scope: "acme/web", key: "42" }],
+};
 const query = { data: { status: "ready", board }, error: null };
 const storageKey = 'dispatch.board.view.["acme","board",null]';
 
@@ -109,57 +140,98 @@ it("switches layouts and remembers the choice only for the current view", async 
       await expect.element(screen.getByText("Fix persistence", { exact: true })).toBeVisible();
       await chooseHorizontal();
       const card = screen.getByRole("region", { name: "Backlog" }).getByRole("listitem");
-      await expect.element(card).toHaveTextContent("#42");
+      await expect.element(card.getByText("#42", { exact: true })).toBeVisible();
+      await expect.element(card.getByText("3h", { exact: true })).toBeVisible();
       await expect.element(card).not.toHaveTextContent("Fix persistence");
       await userEvent.click(screen.getByRole("button", { name: "Saved view" }));
       await expect.element(screen.getByText("Fix persistence", { exact: true })).toBeVisible();
     }
     await using screen = await mount();
-    await expect.element(screen.getByRole("region", { name: "Backlog" })).toBeVisible();
+    await expect
+      .element(screen.getByText("Fix persistence", { exact: true }))
+      .not.toBeInTheDocument();
   } finally {
     localStorage.removeItem(storageKey);
   }
 });
 
-it("moves a card on drop, rolls it back on scope denial, and offers the same move by keyboard", async () => {
-  localStorage.setItem(storageKey, JSON.stringify({ layout: "horizontal" }));
-  runMove.mockReset();
-  const denied = Promise.withResolvers<{ _tag: "Success"; value: ProjectBoardMoveResult }>();
-  runMove.mockReturnValueOnce(denied.promise);
-  runMove.mockResolvedValue({ _tag: "Success", value: { status: "moved" } });
+it.each(["vertical", "horizontal"])(
+  "moves and rolls back a %s card and offers the same move by keyboard",
+  async (layout) => {
+    localStorage.setItem(storageKey, JSON.stringify({ layout }));
+    runMove.mockReset();
+    const denied = Promise.withResolvers<{ _tag: "Success"; value: ProjectBoardMoveResult }>();
+    runMove.mockReturnValueOnce(denied.promise);
+    runMove.mockResolvedValue({ _tag: "Success", value: { status: "moved" } });
+    try {
+      await using screen = await mount();
+      const backlog = screen.getByRole("region", { name: "Backlog" });
+      const ready = screen.getByRole("region", { name: "Ready" });
+      const cardName = { name: /^(?:Open #42 )?Fix persistence/ };
+      const unknown = screen.getByRole("region", { name: "Removed status" });
+      await userEvent.dragAndDrop(backlog.getByRole("button", cardName), unknown);
+      expect(runMove).not.toHaveBeenCalled();
+      await userEvent.dragAndDrop(backlog.getByRole("button", cardName), ready);
+      await expect.element(ready.getByRole("button", cardName)).toBeVisible();
+      const payload = {
+        environmentId,
+        input: { projectId, boardId: board.id, itemId: "card", optionId: "ready" },
+      };
+      expect(runMove).toHaveBeenCalledExactlyOnceWith(payload);
+
+      await act(() =>
+        denied.resolve({ _tag: "Success", value: { status: "grant-access", credential: "gh" } }),
+      );
+      await expect.element(backlog.getByRole("button", cardName)).toBeVisible();
+      const alert = screen.getByRole("alert");
+      await expect.element(alert).toBeVisible();
+      expect(alert.element().textContent).toContain("gh auth refresh -h github.com -s project");
+
+      const details = backlog.getByRole("button", { name: "Show details for Fix persistence" });
+      (details.element() as HTMLElement).focus();
+      await userEvent.keyboard("{Enter}");
+      const moveTo = page.getByRole("button", { name: "Move to…" });
+      await expect.element(moveTo).toBeVisible();
+      (moveTo.element() as HTMLElement).focus();
+      await userEvent.keyboard("{Enter}");
+      await expect.element(page.getByRole("menuitem", { name: "Ready" })).toBeVisible();
+      await userEvent.keyboard("{ArrowDown}{Enter}");
+      await expect.element(ready.getByRole("button", cardName)).toBeVisible();
+      expect(runMove).toHaveBeenCalledTimes(2);
+      expect(runMove).toHaveBeenLastCalledWith(payload);
+    } finally {
+      localStorage.removeItem(storageKey);
+    }
+  },
+);
+
+it("shows issue update time by default and puts inline thread indicators behind a view toggle", async () => {
+  localStorage.removeItem(storageKey);
   try {
     await using screen = await mount();
-    const backlog = screen.getByRole("region", { name: "Backlog" });
-    const ready = screen.getByRole("region", { name: "Ready" });
-    const cardName = { name: "Fix persistence" };
-    await userEvent.dragAndDrop(backlog.getByRole("button", cardName), ready);
-    await expect.element(ready.getByRole("button", cardName)).toBeVisible();
-    const payload = {
-      environmentId,
-      input: { projectId, boardId: board.id, itemId: "card", optionId: "ready" },
-    };
-    expect(runMove).toHaveBeenCalledExactlyOnceWith(payload);
+    const card = screen.getByRole("region", { name: "Backlog" }).getByRole("listitem");
+    const details = card.getByRole("button", { name: "Show details for Fix persistence" });
+    const threadIcon = card.getByRole("link", { name: "Board agent: Waiting" });
+    await expect.element(card.getByText("3h", { exact: true })).toBeVisible();
+    await expect.element(threadIcon).not.toBeInTheDocument();
+    await userEvent.click(details);
+    await expect.element(page.getByRole("link", { name: "test-model · Waiting" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
 
-    await act(() =>
-      denied.resolve({ _tag: "Success", value: { status: "grant-access", credential: "gh" } }),
-    );
-    await expect.element(backlog.getByRole("button", cardName)).toBeVisible();
-    const alert = screen.getByRole("alert");
-    await expect.element(alert).toBeVisible();
-    expect(alert.element().textContent).toContain("gh auth refresh -h github.com -s project");
+    await userEvent.click(screen.getByRole("button", { name: "View" }));
+    const toggle = page.getByRole("menuitemcheckbox", { name: "Show thread indicators" });
+    await expect.element(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(threadIcon).toBeVisible();
+    await expect.element(card.getByText("3h", { exact: true })).not.toBeInTheDocument();
 
-    const details = backlog.getByRole("button", { name: "Show details for Fix persistence" });
-    (details.element() as HTMLElement).focus();
-    await userEvent.keyboard("{Enter}");
-    await expect.element(page.getByText("Fix persistence", { exact: true })).toBeVisible();
-    const moveTo = page.getByRole("button", { name: "Move to…" });
-    (moveTo.element() as HTMLElement).focus();
-    await userEvent.keyboard("{Enter}");
-    await expect.element(page.getByRole("menuitem", { name: "Ready" })).toBeVisible();
-    await userEvent.keyboard("{ArrowDown}{Enter}");
-    await expect.element(ready.getByRole("button", cardName)).toBeVisible();
-    expect(runMove).toHaveBeenCalledTimes(2);
-    expect(runMove).toHaveBeenLastCalledWith(payload);
+    await userEvent.click(screen.getByRole("button", { name: "View" }));
+    await expect.element(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(card.getByText("3h", { exact: true })).toBeVisible();
+    await expect.element(threadIcon).not.toBeInTheDocument();
   } finally {
     localStorage.removeItem(storageKey);
   }
