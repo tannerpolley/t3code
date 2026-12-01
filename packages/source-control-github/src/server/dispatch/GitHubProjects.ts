@@ -1,6 +1,6 @@
 import {
   IssueTrackerKind,
-  addMissingDispatchStatuses,
+  addMissingTemplateStatuses,
   countProjectStatus,
   dispatchWorkflowKey,
   resolveDispatchWorkflow,
@@ -264,6 +264,7 @@ export const make = Effect.gen(function* () {
   const read = Effect.fn("GitHubProjects.read")(function* (scope: string, includePending = false) {
     let cursor: string | null = null;
     let board: ProjectBoard | undefined;
+    let setupField: ReturnType<typeof statusField>;
     const items: ProjectBoardItem[] = [];
     let cost = 0;
     let partial = false;
@@ -290,13 +291,18 @@ export const make = Effect.gen(function* () {
         return yield* boardError("projectBoard", "The linked Project changed during refresh.");
       cost += response.rateLimit?.cost ?? 0;
       if (board === undefined) {
+        const fields = present(project.fields?.nodes);
+        if (includePending) {
+          const field = fields.find((field) => "name" in field && field.name === "Status");
+          if (field && "options" in field) setupField = field;
+        }
         board = {
           id: project.id,
           title: project.title,
           url: project.url,
           viewer: response.viewer.login,
           cost: 0,
-          fields: present(project.fields?.nodes).flatMap(toField),
+          fields: fields.flatMap(toField),
           items,
           views: present(project.views?.nodes).map(toView),
           labels: present(repository.labels?.nodes),
@@ -324,7 +330,11 @@ export const make = Effect.gen(function* () {
     } while (cursor !== null);
     if (board === undefined)
       return yield* boardError("projectBoard", "GitHub returned an empty board response.");
-    return { status: "ready", board: { ...board, cost, ...(partial ? { partial } : {}) } } as const;
+    return {
+      status: "ready",
+      board: { ...board, cost, ...(partial ? { partial } : {}) },
+      setupField,
+    } as const;
   });
 
   const cache = yield* Cache.makeWith((key: string) => read(key.slice(0, key.indexOf("\0"))), {
@@ -544,12 +554,10 @@ export const make = Effect.gen(function* () {
 
   const configure = Effect.fn("GitHubProjects.configure")(function* (
     field: NonNullable<ReturnType<typeof statusField>>,
-    requestedOptions: NonNullable<
+    options: NonNullable<
       import("./projects.graphql.ts").DispatchConfigureStatus.Variables["input"]["singleSelectOptions"]
     >,
   ) {
-    const included = new Set(requestedOptions.map(({ id }) => id));
-    const options = [...requestedOptions, ...field.options.filter(({ id }) => !included.has(id))];
     if (
       options.length === field.options.length &&
       options.every((option, index) => Equal.equals(option, field.options[index]))
@@ -585,7 +593,7 @@ export const make = Effect.gen(function* () {
       const field = statusField(project);
       if (!field)
         return yield* boardError("configureProject", "The linked Project has no Status field.");
-      yield* configure(field, addMissingDispatchStatuses(field.options)).pipe(
+      yield* configure(field, addMissingTemplateStatuses("dispatch", field.options)).pipe(
         Effect.ensuring(invalidate(scope, project.id)),
       );
       return { status: "created" } as const;
@@ -595,7 +603,7 @@ export const make = Effect.gen(function* () {
 
   const seed = Effect.fn("GitHubProjects.seed")(function* (
     scope: string,
-    project: DispatchStatus,
+    projectId: string,
     existingItems: ReadonlyArray<ProjectBoardItem>,
     fieldId: string,
     seedOptionId: string,
@@ -613,7 +621,7 @@ export const make = Effect.gen(function* () {
         const item = byUrl.get(url.toLowerCase());
         if (item?.fields.some((value) => value.fieldId === fieldId && value.values.length > 0))
           continue;
-        yield* put(project.id, id, fieldId, seedOptionId, item?.id);
+        yield* put(projectId, id, fieldId, seedOptionId, item?.id);
       }
       const { hasNextPage, endCursor } = issues.pageInfo;
       if (hasNextPage && (!endCursor || endCursor === cursor))
@@ -625,7 +633,7 @@ export const make = Effect.gen(function* () {
     } while (cursor !== null);
     const title = repo(scope).name;
     const response = yield* client
-      .DispatchFinishProject({ input: { projectId: project.id, title } })
+      .DispatchFinishProject({ input: { projectId, title } })
       .pipe(call("finishProject"), Effect.mapError(mutationError("finishProject")));
     if (response.updateProjectV2?.projectV2?.title !== title)
       return yield* boardError("finishProject", "GitHub did not confirm board setup.");
@@ -654,17 +662,20 @@ export const make = Effect.gen(function* () {
         "Creating a board requires write access to this repository.",
       );
     const existing = present(repository.projectsV2.nodes)[0];
-    const previousTemplate = existing && pendingTemplate(scope, existing.title);
-    if (existing && !previousTemplate) return { status: "created" } as const;
-    const template = previousTemplate ?? requested;
-    let project: DispatchStatus;
+    if (existing && !pendingTemplate(scope, existing.title)) return { status: "created" } as const;
+    let template = requested;
+    let project: Pick<DispatchStatus, "id" | "url">;
+    let field: ReturnType<typeof statusField>;
     let existingItems: ReadonlyArray<ProjectBoardItem> = [];
     if (existing) {
       const result = yield* read(scope, true).pipe(Effect.mapError(mutationError("createProject")));
       if (result.status !== "ready" || result.board.id !== existing.id)
         return yield* boardError("createProject", "The linked Project changed during setup.");
-      if (!pendingTemplate(scope, result.board.title)) return { status: "created" } as const;
-      project = existing;
+      const pending = pendingTemplate(scope, result.board.title);
+      if (!pending) return { status: "created" } as const;
+      template = pending;
+      project = result.board;
+      field = result.setupField;
       existingItems = result.board.items;
     } else {
       const response = yield* client
@@ -680,12 +691,15 @@ export const make = Effect.gen(function* () {
       if (!created)
         return yield* boardError("createProject", "GitHub did not return the created Project.");
       project = created;
+      field = statusField(created);
     }
     yield* Effect.gen(function* () {
-      const field = statusField(project);
       if (!field)
         return yield* boardError("configureProject", "GitHub did not create a Status field.");
-      const configured = yield* configure(field, templateStatusOptions(template, field.options));
+      const options = existing
+        ? addMissingTemplateStatuses(template, field.options)
+        : templateStatusOptions(template, field.options);
+      const configured = yield* configure(field, options);
       const settings = templateWorkflow(template, configured);
       const seedOptionId =
         template === "dispatch"
@@ -697,7 +711,7 @@ export const make = Effect.gen(function* () {
           "GitHub did not return the selected workflow options.",
         );
       yield* save(project.id, settings);
-      yield* seed(scope, project, existingItems, configured.id, seedOptionId);
+      yield* seed(scope, project.id, existingItems, configured.id, seedOptionId);
     }).pipe(
       Effect.mapError((error) =>
         boardError(

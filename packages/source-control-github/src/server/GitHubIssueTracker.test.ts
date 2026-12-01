@@ -1683,7 +1683,13 @@ describe("Dispatch Projects", () => {
       }),
   );
 
-  it.effect("resumes setup on the linked Project without changing cards that have a Status", () =>
+  it.effect.each([
+    { change: "preserves an owner option added between reads", addedBetweenReads: true },
+    {
+      change: "preserves existing option names, colors, and descriptions",
+      addedBetweenReads: false,
+    },
+  ])("resumes setup and $change", ({ addedBetweenReads }) =>
     Effect.gen(function* () {
       const expedite = {
         id: "expedite",
@@ -1691,10 +1697,22 @@ describe("Dispatch Projects", () => {
         color: "RED",
         description: "Owner's urgent lane",
       };
+      const existingOptions = [
+        ...dispatchStatus.field.options,
+        { id: "ready", name: "Ready", color: "PINK", description: "Ready for pickup" },
+        { id: "review", name: "In Review", color: "BLUE", description: "Needs review" },
+        { id: "done", name: "Done", color: "GREEN", description: "Finished" },
+      ];
+      const liveField = {
+        ...dispatchStatus.field,
+        name: "Status",
+        dataType: "SINGLE_SELECT",
+        options: [...existingOptions, expedite],
+      };
       const pending = {
         ...dispatchStatus,
-        title: "T3 Code setup: acme/web (simple)",
-        field: { ...dispatchStatus.field, options: [...dispatchStatus.field.options, expedite] },
+        title: "T3 Code setup: acme/web",
+        field: { ...liveField, options: addedBetweenReads ? existingOptions : liveField.options },
       };
       const issueUrl = "https://github.com/acme/web/issues/42";
       const { tracker, requests } = dispatchFixture((operation, variables) => {
@@ -1712,6 +1730,7 @@ describe("Dispatch Projects", () => {
                     nodes: [
                       {
                         ...pending,
+                        fields: { nodes: [liveField] },
                         items: {
                           pageInfo: { hasNextPage: false, endCursor: null },
                           nodes: [
@@ -1791,7 +1810,7 @@ describe("Dispatch Projects", () => {
       expect(yield* api.projectBoard.get("acme/web")).toEqual({
         status: "missing",
         canCreate: true,
-        pendingTemplate: "simple",
+        pendingTemplate: "dispatch",
       });
       const saved = vi.fn(() => Effect.void);
       expect(yield* api.projectBoard.create("acme/web", "bugs", saved)).toEqual({
@@ -1801,15 +1820,20 @@ describe("Dispatch Projects", () => {
         requests.find(([operation]) => operation === "DispatchConfigureStatus")?.[1],
       ).toMatchObject({
         input: {
-          singleSelectOptions: expect.arrayContaining([
-            expedite,
-            ...dispatchStatus.field.options.map(({ id }) => expect.objectContaining({ id })),
-          ]),
+          singleSelectOptions: expect.arrayContaining(
+            addedBetweenReads ? [expedite] : liveField.options,
+          ),
         },
       });
       expect(saved).toHaveBeenCalledWith("PV_1", {
         fieldId: "FIELD_1",
-        roles: { intake: "todo", ready: "todo", active: "progress", review: null, done: "done" },
+        roles: {
+          intake: "triage",
+          ready: "ready",
+          active: "progress",
+          review: "review",
+          done: "done",
+        },
         limits: {},
       });
       expect(requests.filter(([operation]) => operation === "DispatchAddIssue")).toEqual([
@@ -1823,12 +1847,75 @@ describe("Dispatch Projects", () => {
               projectId: "PV_1",
               fieldId: "FIELD_1",
               itemId: "CARD_44",
-              value: { singleSelectOptionId: "todo" },
+              value: { singleSelectOptionId: "backlog" },
             },
           },
         ],
       ]);
       expect(requests.at(-1)?.[0]).toBe("DispatchFinishProject");
+    }),
+  );
+
+  it.effect("replaces GitHub's starter statuses with the exact Bug tracker template", () =>
+    Effect.gen(function* () {
+      const { tracker, requests } = dispatchFixture((operation, variables) => {
+        switch (operation) {
+          case "DispatchProjectTarget":
+            return apiTarget([]);
+          case "DispatchCreateProject":
+            return {
+              data: {
+                createProjectV2: {
+                  projectV2: {
+                    ...dispatchStatus,
+                    title: "T3 Code setup: acme/web (bugs)",
+                    field: {
+                      ...dispatchStatus.field,
+                      options: ["Todo", "In Progress", "Done"].map((name) => ({
+                        id: name.toLowerCase(),
+                        name,
+                        color: "GRAY",
+                        description: "",
+                      })),
+                    },
+                  },
+                },
+              },
+            };
+          case "DispatchConfigureStatus":
+            return configuredStatusReply(variables).reply;
+          case "DispatchProjectOpenIssues":
+            return {
+              data: {
+                repository: {
+                  issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
+                },
+              },
+            };
+          case "DispatchFinishProject":
+            return { data: { updateProjectV2: { projectV2: { title: "web" } } } };
+          default:
+            throw new Error(`Unexpected request: ${operation}`);
+        }
+      });
+      const api = yield* tracker;
+      expect(yield* api.projectBoard.create("acme/web", "bugs")).toEqual({ status: "created" });
+      expect(requests.find(([operation]) => operation === "DispatchConfigureStatus")).toMatchObject(
+        [
+          "DispatchConfigureStatus",
+          {
+            input: {
+              singleSelectOptions: [
+                { name: "New", color: "BLUE" },
+                { name: "Triaged", color: "PURPLE" },
+                { name: "Confirmed", color: "YELLOW" },
+                { name: "Fixed", color: "ORANGE" },
+                { name: "Verified", color: "GREEN" },
+              ],
+            },
+          },
+        ],
+      );
     }),
   );
 

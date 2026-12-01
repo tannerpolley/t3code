@@ -497,6 +497,12 @@ ${patch}`,
       Effect.gen(function* () {
         const board = yield* linkedBoard(project);
         if (!board) return yield* issues.setState(issue, "Done", { projectStatus: false });
+        if (
+          !board.items.some(
+            (item) => item.kind === "issue" && item.url.toLowerCase() === url.toLowerCase(),
+          )
+        )
+          return;
         const move = dispatchRoleMove(board, "done");
         if (move) yield* issues.setProjectRole(issue, move);
       }),

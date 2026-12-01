@@ -95,14 +95,24 @@ export function templateWorkflow(
   return { fieldId: field.id, roles, limits: {} };
 }
 
-export function missingDispatchStatuses(existing: readonly Pick<NamedOption, "name">[]) {
+function missingTemplateStatuses(
+  template: DispatchTemplate,
+  existing: readonly Pick<NamedOption, "name">[],
+) {
   const names = new Set(existing.map(({ name }) => name.toLowerCase()));
-  return dispatchTemplates.dispatch.statuses.filter((name) => !names.has(name.toLowerCase()));
+  return dispatchTemplates[template].statuses.filter((name) => !names.has(name.toLowerCase()));
 }
 
-export function addMissingDispatchStatuses<A extends Option>(existing: readonly A[]) {
+export function missingDispatchStatuses(existing: readonly Pick<NamedOption, "name">[]) {
+  return missingTemplateStatuses("dispatch", existing);
+}
+
+export function addMissingTemplateStatuses<A extends NamedOption>(
+  template: DispatchTemplate,
+  existing: readonly A[],
+) {
   const options: Array<A | ReturnType<typeof statusOption>> = [...existing];
-  for (const name of missingDispatchStatuses(existing)) {
+  for (const name of missingTemplateStatuses(template, existing)) {
     const backlog =
       name === "Triage" ? existing.findIndex(({ name }) => name.toLowerCase() === "backlog") : -1;
     options.splice(

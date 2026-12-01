@@ -240,12 +240,17 @@ it.effect(
     }),
 );
 
-it.effect.each(["failed", "unmapped", "mapped"] as const)(
-  "completes the mapped card after the pipeline PR merges when the review move is %s",
-  (mode) =>
+it.effect.each([
+  { scenario: "the review move failed", mode: "failed", moves: ["review", "done"] },
+  { scenario: "review is unmapped", mode: "unmapped", moves: ["done"] },
+  { scenario: "the review move succeeded", mode: "mapped", moves: ["review", "done"] },
+  { scenario: "the owner removed the card during review", mode: "removed", moves: ["review"] },
+])(
+  "only completes an existing card after the pipeline PR merges when $scenario",
+  ({ mode, moves }) =>
     Effect.gen(function* () {
       try {
-        const { run, ask, setProjectRole, projectBoard, recorded } =
+        const { run, ask, setProjectRole, setState, projectBoard, recorded } =
           yield* Effect.promise(loadWorkflows);
         for (const [name, value] of Object.entries({
           repository: { repository: "acme/repo", base: "main", number: "42", baseHead: "base" },
@@ -257,12 +262,38 @@ it.effect.each(["failed", "unmapped", "mapped"] as const)(
           "verify-reviewed-merge": undefined,
         }))
           recorded.set(name, value);
-        projectBoard.mockReturnValue(
-          Effect.succeed({
-            status: "ready",
-            board: mappedBoard({ review: mode === "unmapped" ? null : "V", done: "D" }),
-          }),
-        );
+        const liveBoard: ProjectBoard = {
+          ...mappedBoard({ review: mode === "unmapped" ? null : "V", done: "D" }),
+          items: [
+            {
+              id: "CARD_42",
+              kind: "issue",
+              title: detail.title,
+              url,
+              number: 42,
+              state: "open",
+              repository: "acme/repo",
+              author: null,
+              labels: [],
+              assignees: [],
+              milestone: null,
+              issueType: null,
+              subIssues: null,
+              pullRequest: null,
+              createdAt: "2026-11-26T00:00:00Z",
+              updatedAt: "2026-11-26T00:00:00Z",
+              fields: [],
+            },
+          ],
+        };
+        projectBoard
+          .mockReturnValueOnce(Effect.succeed({ status: "ready", board: liveBoard }))
+          .mockReturnValue(
+            Effect.succeed({
+              status: "ready",
+              board: mode === "removed" ? { ...liveBoard, items: [] } : liveBoard,
+            }),
+          );
         setProjectRole.mockImplementation((_issue, move) =>
           mode === "failed" && move.role === "review"
             ? Effect.fail("Projects write denied")
@@ -273,13 +304,13 @@ it.effect.each(["failed", "unmapped", "mapped"] as const)(
             file === "git" ? "https://github.com/acme/repo.git" : args[1] === "list" ? "[]" : pr,
         }));
         expect(yield* run("issue-pipeline", { project, url })).toEqual({ pr, head: "reviewed" });
-        expect(setProjectRole.mock.calls.map(([, move]) => move.role)).toEqual(
-          mode === "unmapped" ? ["done"] : ["review", "done"],
-        );
-        expect(setProjectRole).toHaveBeenLastCalledWith(
-          { project, url },
-          { role: "done", boardId: "P", fieldId: "F", optionId: "D" },
-        );
+        expect(setProjectRole.mock.calls.map(([, move]) => move.role)).toEqual(moves);
+        if (mode !== "removed")
+          expect(setProjectRole).toHaveBeenLastCalledWith(
+            { project, url },
+            { role: "done", boardId: "P", fieldId: "F", optionId: "D" },
+          );
+        expect(setState).not.toHaveBeenCalled();
         expect(ask).not.toHaveBeenCalled();
       } finally {
         vi.unstubAllGlobals();
