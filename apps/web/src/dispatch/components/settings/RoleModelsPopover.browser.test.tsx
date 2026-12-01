@@ -1,0 +1,110 @@
+import { RegistryContext } from "@effect/atom-react";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  EnvironmentId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+  type ServerSettings,
+} from "@t3tools/contracts";
+import { AtomRegistry } from "effect/reactivity";
+import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
+
+import "~/index.css";
+import { Button } from "~/components/ui/button";
+import { SharedTooltipProvider } from "~/components/ui/shared-tooltip";
+import { providersIgnoringCheckedAtAtom, serverEnvironment } from "~/state/server";
+import { render } from "../../../../test/render";
+import { RoleModelsPopover } from "./RoleModelsPopover";
+
+vi.mock(import("~/state/session"), async (original) => ({
+  ...(await original()),
+  useEnvironmentScope: () => true,
+}));
+
+const codexId = ProviderInstanceId.make("codex");
+const claudeId = ProviderInstanceId.make("claudeAgent");
+const astra = { slug: "gpt-6.2-astra", name: "GPT-6.2-Astra", isCustom: false, capabilities: null };
+const opus = {
+  slug: "claude-opus-5-5",
+  name: "Claude Opus 5.5",
+  isCustom: false,
+  capabilities: null,
+};
+
+function provider(
+  instanceId: ProviderInstanceId,
+  driver: string,
+  model: ServerProvider["models"][number],
+): ServerProvider {
+  return {
+    instanceId,
+    driver: ProviderDriverKind.make(driver),
+    enabled: true,
+    installed: true,
+    version: "1.0.0",
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: "2026-12-01T00:00:00Z",
+    models: [model],
+    slashCommands: [],
+    skills: [],
+  };
+}
+
+it("labels the aligned columns and keeps the provider name accessible on its icon-only trigger", async () => {
+  await page.viewport(1280, 800);
+  const environmentId = EnvironmentId.make("role-models");
+  const codex = { instanceId: codexId, model: astra.slug, effort: "orchestrator" } as const;
+  const claude = { instanceId: claudeId, model: opus.slug };
+  const settings: ServerSettings = {
+    ...DEFAULT_SERVER_SETTINGS,
+    roleModels: {
+      implementation: { routine: codex, complex: claude },
+      research: { complex: codex },
+    },
+  };
+  const initialValues = [
+    [serverEnvironment.configValueAtom(environmentId), null, { skipInitialRun: true }],
+    [serverEnvironment.settingsValueAtom(environmentId), settings, { skipInitialRun: true }],
+    [
+      providersIgnoringCheckedAtAtom(environmentId),
+      [provider(codexId, "codex", astra), provider(claudeId, "claudeAgent", opus)],
+      { skipInitialRun: true },
+    ],
+  ] as const;
+  using resources = new DisposableStack();
+  const registry = resources.adopt(AtomRegistry.make({ initialValues }), (registry) =>
+    registry.dispose(),
+  );
+  for (const [atom] of initialValues) resources.defer(registry.mount<unknown>(atom));
+  await using screen = await render(
+    <RegistryContext.Provider value={registry}>
+      <SharedTooltipProvider>
+        <RoleModelsPopover environmentId={environmentId} trigger={<Button>Configure</Button>} />
+      </SharedTooltipProvider>
+    </RegistryContext.Provider>,
+  );
+  await screen.getByRole("button", { name: "Role models" }).click();
+  const dialog = page.getByRole("dialog", { name: "Role models" });
+  for (const header of ["Provider", "Model", "Effort"]) {
+    await expect.element(dialog.getByText(header, { exact: true })).toBeVisible();
+  }
+
+  const codexTrigger = dialog.getByRole("combobox", {
+    name: "Implementor (Routine) provider: Codex",
+  });
+  await expect.element(codexTrigger).toBeVisible();
+  expect(codexTrigger.element().textContent).toBe("");
+  expect(codexTrigger.element().querySelector("svg, img")).not.toBeNull();
+  await codexTrigger.hover();
+  await vi.waitFor(() =>
+    expect(document.querySelector('[data-slot="tooltip-popup"][data-open]')).toHaveTextContent(
+      "Codex",
+    ),
+  );
+
+  await codexTrigger.click();
+  await expect.element(page.getByRole("option", { name: "Coordinator decides" })).toBeVisible();
+});

@@ -16,6 +16,7 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
+import { CircleHelpIcon, WorkflowIcon } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import { useMergedSettings, useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { roleModelChoices } from "~/modelSelection";
@@ -44,7 +45,7 @@ function RoleSelect({
   choices,
   disabled,
   selectedLabel,
-  leadingIcon,
+  selectedIcon,
   onPick,
 }: {
   label: string;
@@ -52,11 +53,16 @@ function RoleSelect({
   choices: ReadonlyArray<{ id: string; label: string }>;
   disabled: boolean;
   selectedLabel?: string;
-  leadingIcon?: ReactElement | undefined;
+  selectedIcon?: ReactElement;
   onPick: (value: string) => void;
 }) {
   const displayLabel =
     selectedLabel ?? choices.find((choice) => choice.id === value)?.label ?? value;
+  const trigger = (
+    <SelectTrigger size="compact" variant="ghost" aria-label={label} icon={selectedIcon}>
+      {selectedIcon ? null : <SelectValue title={displayLabel}>{displayLabel}</SelectValue>}
+    </SelectTrigger>
+  );
   return (
     <Select
       value={value}
@@ -65,10 +71,16 @@ function RoleSelect({
         if (next !== null && next !== value) onPick(next);
       }}
     >
-      <SelectTrigger size="compact" variant="ghost" aria-label={label} className="min-w-0">
-        {leadingIcon}
-        <SelectValue title={displayLabel}>{displayLabel}</SelectValue>
-      </SelectTrigger>
+      {selectedIcon ? (
+        <SharedTooltipTrigger
+          render={<span className="flex justify-self-center" />}
+          label={displayLabel}
+        >
+          {trigger}
+        </SharedTooltipTrigger>
+      ) : (
+        <div className="grid min-w-0 grid-cols-1">{trigger}</div>
+      )}
       <SelectPopup alignItemWithTrigger={false}>
         {choices.map((choice) => (
           <SelectItem key={choice.id} value={choice.id}>
@@ -128,107 +140,113 @@ function RoleModelRow({
       : pickedEffort !== undefined && pickedEffort.id === effort?.id
         ? `option:${pickedEffort.value}`
         : "";
-  const providerChoices = choices.map(({ entry }) => ({
-    id: entry.instanceId,
-    label: entry.displayName,
-  }));
+  const coordinatorDecides = gt("Coordinator decides");
+  const providerName = provider
+    ? resolveProviderInstanceDisplayName(provider)
+    : (pick?.instanceId ?? coordinatorDecides);
+  const providerIcon = provider ? (
+    <ProviderInstanceIcon
+      driverKind={provider.driver}
+      displayName={providerName}
+      accentColor={providerChoice?.entry.accentColor}
+      acpRegistryAgentId={providerChoice?.entry.acpRegistryAgentId}
+      acpRegistryIconUrl={providerChoice?.entry.acpRegistryIconUrl}
+      showBadge={Boolean(providerChoice?.entry.accentColor)}
+      size="compact"
+    />
+  ) : pick ? (
+    <CircleHelpIcon aria-hidden />
+  ) : (
+    <WorkflowIcon aria-hidden />
+  );
   const disabled = readOnly || saving;
   const save = (next: RoleModel | null) => {
     setSaving(true);
     onSave(next, () => setSaving(false));
   };
   return (
-    <div className="grid grid-cols-[minmax(0,4rem)_minmax(0,1fr)] items-center gap-1">
+    <div className="col-span-full grid grid-cols-subgrid items-center">
       <div className="text-muted-foreground text-xs">{levelLabel}</div>
-      <div className={pick ? "grid grid-cols-[1fr_1fr_1.25fr] items-center gap-1" : "flex"}>
-        <RoleSelect
-          label={gt("{role} ({level}) provider", { role: roleLabel, level: levelLabel })}
-          value={pick?.instanceId ?? ""}
-          disabled={disabled}
-          {...(provider && !providerChoices.some((entry) => entry.id === provider.instanceId)
-            ? { selectedLabel: resolveProviderInstanceDisplayName(provider) }
-            : {})}
-          leadingIcon={
-            provider ? (
-              <ProviderInstanceIcon
-                driverKind={provider.driver}
-                displayName={resolveProviderInstanceDisplayName(provider)}
-                accentColor={providerChoice?.entry.accentColor}
-                acpRegistryAgentId={providerChoice?.entry.acpRegistryAgentId}
-                acpRegistryIconUrl={providerChoice?.entry.acpRegistryIconUrl}
-                showBadge={Boolean(providerChoice?.entry.accentColor)}
-                size="compact"
-              />
-            ) : undefined
+      <RoleSelect
+        label={gt("{role} ({level}) provider: {provider}", {
+          role: roleLabel,
+          level: levelLabel,
+          provider: providerName,
+        })}
+        value={pick?.instanceId ?? ""}
+        disabled={disabled}
+        selectedLabel={providerName}
+        selectedIcon={providerIcon}
+        choices={[
+          { id: "", label: coordinatorDecides },
+          ...choices.map(({ entry }) => ({ id: entry.instanceId, label: entry.displayName })),
+        ]}
+        onPick={(id) => {
+          if (id === "") {
+            save(null);
+            return;
           }
-          choices={[{ id: "", label: gt("Coordinator decides") }, ...providerChoices]}
+          const next = choices.find(({ entry }) => entry.instanceId === id);
+          const nextModel = next?.models.find((model) => model.isDefault) ?? next?.models[0];
+          if (next && nextModel)
+            save({
+              instanceId: next.entry.instanceId,
+              model: nextModel.slug,
+              effort: "orchestrator",
+            });
+        }}
+      />
+      {pick ? (
+        <RoleSelect
+          label={gt("{role} ({level}) model", { role: roleLabel, level: levelLabel })}
+          value={pick.model}
+          disabled={disabled || models.length === 0}
+          {...(unavailable
+            ? { selectedLabel: `${model?.name ?? pick.model} · ${gt("Unavailable")}` }
+            : {})}
+          choices={models.map((entry) => ({
+            id: entry.slug,
+            label: entry.name,
+          }))}
+          onPick={(model) =>
+            save({
+              instanceId: pick.instanceId,
+              model,
+              // Another model's effort values may not apply; a model default choice still does.
+              ...(pick.effort === undefined ? {} : { effort: "orchestrator" }),
+            })
+          }
+        />
+      ) : null}
+      {pick && selected ? (
+        <RoleSelect
+          label={gt("{role} ({level}) effort", { role: roleLabel, level: levelLabel })}
+          value={effortValue}
+          disabled={disabled}
+          choices={[
+            { id: "", label: gt("Model default") },
+            { id: "orchestrator", label: coordinatorDecides },
+            ...effortChoices.map(({ id, label }) => ({ id: `option:${id}`, label })),
+          ]}
           onPick={(id) => {
-            if (id === "") {
-              save(null);
-              return;
-            }
-            const next = choices.find(({ entry }) => entry.instanceId === id);
-            const nextModel = next?.models.find((model) => model.isDefault) ?? next?.models[0];
-            if (next && nextModel)
-              save({
-                instanceId: next.entry.instanceId,
-                model: nextModel.slug,
-                effort: "orchestrator",
-              });
+            const option = effortChoices.find((choice) => `option:${choice.id}` === id);
+            const nextEffort =
+              id === "orchestrator"
+                ? id
+                : effort && option
+                  ? {
+                      id: effort.id,
+                      value: effort.type === "boolean" ? option.id === "true" : option.id,
+                    }
+                  : undefined;
+            save({
+              instanceId: pick.instanceId,
+              model: pick.model,
+              ...(nextEffort === undefined ? {} : { effort: nextEffort }),
+            });
           }}
         />
-        {pick ? (
-          <RoleSelect
-            label={gt("{role} ({level}) model", { role: roleLabel, level: levelLabel })}
-            value={pick.model}
-            disabled={disabled || models.length === 0}
-            {...(unavailable
-              ? { selectedLabel: `${model?.name ?? pick.model} · ${gt("Unavailable")}` }
-              : {})}
-            choices={models.map((entry) => ({
-              id: entry.slug,
-              label: entry.name,
-            }))}
-            onPick={(model) =>
-              save({
-                instanceId: pick.instanceId,
-                model,
-                // Another model's effort values may not apply; a model default choice still does.
-                ...(pick.effort === undefined ? {} : { effort: "orchestrator" }),
-              })
-            }
-          />
-        ) : null}
-        {pick && selected ? (
-          <RoleSelect
-            label={gt("{role} ({level}) effort", { role: roleLabel, level: levelLabel })}
-            value={effortValue}
-            disabled={disabled}
-            choices={[
-              { id: "", label: gt("Model default") },
-              { id: "orchestrator", label: gt("Coordinator decides") },
-              ...effortChoices.map(({ id, label }) => ({ id: `option:${id}`, label })),
-            ]}
-            onPick={(id) => {
-              const option = effortChoices.find((choice) => `option:${choice.id}` === id);
-              const nextEffort =
-                id === "orchestrator"
-                  ? id
-                  : effort && option
-                    ? {
-                        id: effort.id,
-                        value: effort.type === "boolean" ? option.id === "true" : option.id,
-                      }
-                    : undefined;
-              save({
-                instanceId: pick.instanceId,
-                model: pick.model,
-                ...(nextEffort === undefined ? {} : { effort: nextEffort }),
-              });
-            }}
-          />
-        ) : null}
-      </div>
+      ) : null}
     </div>
   );
 }
@@ -240,6 +258,7 @@ function RoleModelsEditor({
   environmentId: EnvironmentId;
   readOnly: boolean;
 }) {
+  const gt = useGT();
   const messages = useMessages();
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const environmentLabel = useEnvironment(environmentId)?.label;
@@ -253,12 +272,24 @@ function RoleModelsEditor({
       {environmentLabel ? (
         <div className="mt-1 truncate text-muted-foreground text-xs">{environmentLabel}</div>
       ) : null}
-      <div className="mt-2 max-h-[min(32rem,calc(var(--available-height)-3rem))] divide-y divide-border/60 overflow-y-auto">
+      <div className="mt-2 grid max-h-[min(32rem,calc(var(--available-height)-3rem))] grid-cols-[max-content_max-content_minmax(0,1.2fr)_minmax(0,1fr)] gap-x-2 divide-y divide-border/60 overflow-y-auto">
+        <div className="col-span-full grid grid-cols-subgrid pb-1 text-xs font-medium text-muted-foreground">
+          <div className="col-start-2 px-1 text-center">{gt("Provider")}</div>
+          <div className="ps-3">{gt("Model")}</div>
+          <div className="ps-3">
+            {gt("Effort", { $context: "heading for reasoning effort levels" })}
+          </div>
+        </div>
         {DelegationModelRole.literals.map((role) => {
           const roleLabel = messages(sidebarRoleLabels[role]);
           return (
-            <div key={role} role="group" aria-label={roleLabel} className="py-1.5">
-              <div className="text-xs font-medium">{roleLabel}</div>
+            <div
+              key={role}
+              role="group"
+              aria-label={roleLabel}
+              className="col-span-full grid grid-cols-subgrid py-1"
+            >
+              <div className="col-span-full text-xs font-medium">{roleLabel}</div>
               {DelegationComplexity.literals.map((level) => (
                 <RoleModelRow
                   key={level}
