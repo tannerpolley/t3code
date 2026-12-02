@@ -64,6 +64,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
   const sentStates: DesktopUpdateState[] = [];
   const installSteps: string[] = [];
   const serverDrainCommands: boolean[] = [];
+  const serverDrainCommandsRef = Effect.runSync(SubscriptionRef.make<readonly boolean[]>([]));
   const serverDrainStatusesRef = Effect.runSync(
     SubscriptionRef.make<{
       readonly revision: number;
@@ -75,6 +76,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
       yield* Effect.sync(() => {
         serverDrainCommands.push(draining);
       });
+      yield* SubscriptionRef.update(serverDrainCommandsRef, (commands) => [...commands, draining]);
     }),
     latestServerDrainStatuses: SubscriptionRef.get(serverDrainStatusesRef).pipe(
       Effect.map((current) => current.statuses),
@@ -367,6 +369,12 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
       ),
     sentStates,
     serverDrainCommands,
+    awaitServerDrainCommands: (count: number) =>
+      SubscriptionRef.changes(serverDrainCommandsRef).pipe(
+        Stream.filter((commands) => commands.length >= count),
+        Stream.runHead,
+        Effect.asVoid,
+      ),
     reportServerDrainStatus: (
       sourceId: string,
       status: DesktopTelemetryPublisher.DesktopServerDrainStatus,

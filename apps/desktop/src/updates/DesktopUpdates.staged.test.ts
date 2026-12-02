@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -15,7 +16,7 @@ import type { RelaunchOptions } from "electron";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
-import { flushCallbacks, makeHarness } from "./updatesTestHarness.ts";
+import { makeHarness } from "./updatesTestHarness.ts";
 
 const installed = "0.1.0-v2.12.9";
 const offered = "0.1.0-v2.12.10";
@@ -27,6 +28,7 @@ const fixture = Effect.gen(function* () {
   const pending = path.join(root, "pending");
   const launcher = path.join(root, "t3-code");
   const handoff: (RelaunchOptions | "quit")[] = [];
+  const quitCalled = yield* Deferred.make<void>();
   const harness = makeHarness({
     platform: "linux",
     appVersion: installed,
@@ -40,7 +42,10 @@ const fixture = Effect.gen(function* () {
     stagedFileSystem: { readDirectory: fs.readDirectory, stat: fs.stat },
     electronApp: {
       relaunch: (options) => Effect.sync(() => void handoff.push(options)),
-      quit: Effect.sync(() => void handoff.push("quit")),
+      quit: Effect.sync(() => void handoff.push("quit")).pipe(
+        Effect.andThen(Deferred.succeed(quitCalled, undefined)),
+        Effect.asVoid,
+      ),
     },
   });
   const image = (version: string) => path.join(pending, `T3-Code-${version}-x86_64.AppImage`);
@@ -49,7 +54,7 @@ const fixture = Effect.gen(function* () {
       .makeDirectory(pending, { recursive: true })
       .pipe(Effect.andThen(fs.writeFileString(image(version), data)));
   yield* fs.writeFileString(launcher, "#!/bin/sh\nexit 0\n", { mode: 0o600 });
-  return { fs, path, pending, launcher, handoff, harness, image, stage };
+  return { fs, path, pending, launcher, handoff, quitCalled, harness, image, stage };
 });
 
 describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("staged AppImage updates", () => {
@@ -196,7 +201,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("staged AppImag
     "updates drain targetVersion when a newer staged AppImage appears mid-drain and installs it when idle",
     () =>
       Effect.gen(function* () {
-        const { fs, launcher, handoff, harness, stage } = yield* fixture;
+        const { fs, launcher, handoff, quitCalled, harness, stage } = yield* fixture;
         yield* stage(offered);
         yield* fs.chmod(launcher, 0o700);
         const newer = "0.1.0-v2.12.11";
@@ -205,20 +210,35 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("staged AppImag
             const updates = yield* DesktopUpdates.DesktopUpdates;
             yield* updates.configure;
             yield* updates.check("manual");
+            const { changes } = yield* updates.subscribe;
 
             const started = yield* updates.drainAndInstall(offered);
             assert.isTrue(started.accepted);
             assert.deepEqual(started.state.drain, { targetVersion: offered, activeCount: 0 });
+            const activeObserved = yield* changes.pipe(
+              Stream.filter(
+                (state) => state.drain?.targetVersion === offered && state.drain.activeCount === 1,
+              ),
+              Stream.runHead,
+              Effect.forkScoped,
+            );
             yield* harness.reportServerDrainStatus(DesktopBackendPool.PRIMARY_INSTANCE_ID, {
               draining: true,
               activeCount: 1,
             });
-            yield* flushCallbacks;
+            assert.isTrue(Option.isSome(yield* Fiber.join(activeObserved)));
 
             // A newer build arrives while draining; the staged poller picks it up and retargets drain.
+            const retargeted = yield* changes.pipe(
+              Stream.filter(
+                (state) => state.drain?.targetVersion === newer && state.drain.activeCount === 1,
+              ),
+              Stream.runHead,
+              Effect.forkScoped,
+            );
             yield* stage(newer);
             yield* TestClock.adjust("3 minutes");
-            for (let i = 0; i < 10; i += 1) yield* flushCallbacks;
+            assert.isTrue(Option.isSome(yield* Fiber.join(retargeted)));
             assert.deepEqual((yield* updates.getState).drain, {
               targetVersion: newer,
               activeCount: 1,
@@ -228,7 +248,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("staged AppImag
               draining: true,
               activeCount: 0,
             });
-            for (let i = 0; i < 10; i += 1) yield* flushCallbacks;
+            yield* Deferred.await(quitCalled);
             assert.deepEqual(handoff, [
               { execPath: launcher, args: ["--update-from-pid", String(process.pid)] },
               "quit",
@@ -252,14 +272,20 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("staged AppImag
           const updates = yield* DesktopUpdates.DesktopUpdates;
           yield* updates.configure;
           yield* updates.check("manual");
+          const { changes } = yield* updates.subscribe;
 
           yield* updates.drainAndInstall(offered);
+          const preflightFailed = yield* changes.pipe(
+            Stream.filter((state) => state.errorContext === "install" && state.drain === undefined),
+            Stream.runHead,
+            Effect.forkScoped,
+          );
           yield* harness.reportServerDrainStatus(DesktopBackendPool.PRIMARY_INSTANCE_ID, {
             draining: true,
             activeCount: 0,
           });
-          for (let i = 0; i < 10; i += 1) yield* flushCallbacks;
-          const state = yield* updates.getState;
+          const state = Option.getOrThrow(yield* Fiber.join(preflightFailed));
+          yield* harness.awaitServerDrainCommands(2);
           assert.equal(state.errorContext, "install");
           assert.isUndefined(state.drain);
           assert.deepEqual(handoff, []);
