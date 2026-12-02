@@ -5887,6 +5887,348 @@ describe("OrchestratorMcpService provider resolution", () => {
       }),
     );
   });
+
+  describe("delegateTask verify", () => {
+    const baseSha = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+
+    it.effect(
+      "rejects explicit verify: true on shared checkouts, remote targets, and non-Git projects, strips verify on remote forwarding, and ignores verify when Dispatch is off",
+      () =>
+        Effect.gen(function* () {
+          const remoteEnvId = EnvironmentId.make("environment:remote-peer");
+          const forwardedInputs: Array<Record<string, unknown>> = [];
+          const dispatched: Array<Record<string, unknown>> = [];
+          const taskRecord = {
+            id: taskId,
+            threadId: parentThreadId,
+            origin: "app_owned",
+            childThreadId,
+            providerInstanceId: codexInstanceId,
+            model: "gpt-5.4",
+            status: "running",
+            result: null,
+          };
+          const makeLayer = (isNonGit: boolean) => {
+            const deps = Layer.mergeAll(
+              NodeServices.layer,
+              NodeCrypto.layer,
+              Layer.mock(ThreadManagementService.ThreadManagementService)({
+                hasReceipt: () => Effect.succeed(false),
+                assertProviderInstanceEnabled: () => Effect.void,
+                isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+                getThreadRecords: (threadId) =>
+                  Effect.succeed(
+                    threadId === parentThreadId
+                      ? ({
+                          ...parentProjection([taskRecord]),
+                          thread: { ...parentProjection([]).thread, worktreePath: null },
+                        } as OrchestrationV2ThreadProjection)
+                      : childProjection,
+                  ),
+                dispatch: (command) =>
+                  Effect.sync(() => {
+                    dispatched.push(command as unknown as Record<string, unknown>);
+                    return {
+                      sequence: 1,
+                      storedEvents: [{ event: { type: "subagent.updated", payload: taskRecord } }],
+                    } as never;
+                  }),
+              }),
+              ServerSettings.layerTest({ dispatchEnabled: true }),
+              providerRegistryLayer([
+                providerSnapshot({
+                  instanceId: codexInstanceId,
+                  driver: ProviderDriverKind.make("codex"),
+                  model: "gpt-5.4",
+                }),
+              ]),
+              adapterRegistryLayer([codexInstanceId]),
+              Layer.mock(ProjectService.ProjectService)({
+                getById: () =>
+                  Effect.succeedSome({
+                    id: projectId,
+                    title: "Repo",
+                    workspaceRoot: "/repo",
+                  } as never),
+              }),
+              Layer.mock(SecretRequests.SecretRequests)({}),
+              Layer.mock(RemoteDelegation.RemoteDelegation)({
+                delegate: (_scope, remoteInput) =>
+                  Effect.sync(() => {
+                    forwardedInputs.push(remoteInput as unknown as Record<string, unknown>);
+                    return { taskId };
+                  }),
+                runStatus: () => Effect.succeed(null),
+              }),
+              Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+            );
+            return OrchestratorMcpService.layer.pipe(
+              Layer.provide(layerUnusedIssueServices),
+              Layer.provide(
+                Layer.mock(ThreadLaunchService.ThreadLaunchService)({
+                  isNonGitProject: () => Effect.succeed(isNonGit),
+                }),
+              ),
+              Layer.provide(
+                Layer.mock(GitVcsDriver.GitVcsDriver)({
+                  resolveCommit: () => Effect.succeed({ commitSha: baseSha }),
+                }),
+              ),
+              Layer.provide(deps),
+            );
+          };
+
+          yield* Effect.gen(function* () {
+            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+
+            for (const isolation of [undefined, "shared"] as const) {
+              const sharedErr = yield* service
+                .delegateTask(scope, {
+                  task: "Implement fix.",
+                  ...(isolation === undefined ? {} : { isolation }),
+                  verify: true,
+                  mode: "async",
+                })
+                .pipe(Effect.flip);
+              assert.equal(sharedErr.code, "invalid_request");
+            }
+
+            const remoteErr = yield* service
+              .delegateTask(scope, {
+                task: "Implement fix.",
+                isolation: "worktree",
+                verify: true,
+                target: { environmentId: remoteEnvId },
+                mode: "async",
+              })
+              .pipe(Effect.flip);
+            assert.equal(remoteErr.code, "invalid_request");
+            assert.lengthOf(forwardedInputs, 0);
+
+            yield* service.delegateTask(scope, {
+              task: "Remote false verify.",
+              verify: false,
+              target: { environmentId: remoteEnvId },
+              mode: "async",
+              clientRequestId: "remote-verify-false",
+            });
+            yield* service.delegateTask(scope, {
+              task: "Remote omitted verify.",
+              target: { environmentId: remoteEnvId },
+              mode: "async",
+              clientRequestId: "remote-verify-omitted",
+            });
+            assert.lengthOf(forwardedInputs, 2);
+            assert.isFalse("verify" in forwardedInputs[0]!);
+            assert.isFalse("verify" in forwardedInputs[1]!);
+
+            // When Dispatch is off on the caller scope, verify is ignored rather than rejected.
+            yield* service.delegateTask(
+              { ...scope, dispatchEnabled: false },
+              {
+                task: "Shared task while Dispatch is off.",
+                verify: true,
+                mode: "async",
+                clientRequestId: "dispatch-off-verify",
+              },
+            );
+            assert.isUndefined(dispatched.at(-1)?.verify);
+          }).pipe(Effect.provide(makeLayer(false)));
+
+          const nonGitErr = yield* Effect.gen(function* () {
+            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+            return yield* service
+              .delegateTask(scope, {
+                task: "Non-git worktree.",
+                isolation: "worktree",
+                verify: true,
+                mode: "async",
+              })
+              .pipe(Effect.flip);
+          }).pipe(Effect.provide(makeLayer(true)));
+          assert.equal(nonGitErr.code, "invalid_request");
+        }),
+    );
+
+    it.effect(
+      "applies verifyDelegatedTasks project default to Git worktrees, skips shared/review/orchestrator tasks, respects verify: false, and reports held tasks as working",
+      () =>
+        Effect.gen(function* () {
+          const dispatched: Array<Record<string, unknown>> = [];
+          let heldTask = false;
+          const makeTask = () => ({
+            id: taskId,
+            threadId: parentThreadId,
+            origin: "app_owned",
+            childThreadId,
+            providerInstanceId: codexInstanceId,
+            driver: ProviderDriverKind.make("codex"),
+            model: "gpt-5.4",
+            status: "running",
+            result: null,
+            ...(heldTask
+              ? {
+                  verification: {
+                    state: "pending" as const,
+                    round: 0 as const,
+                    baseSha,
+                  },
+                }
+              : {}),
+          });
+          const completedChildProjection = {
+            ...childProjection,
+            runs: [
+              {
+                id: RunId.make("run:verified-child-done"),
+                ordinal: 1,
+                status: "completed",
+                startedAt: DateTime.makeUnsafe("2026-10-03T10:00:00Z"),
+                completedAt: DateTime.makeUnsafe("2026-10-03T10:05:00Z"),
+              },
+            ],
+            messages: [
+              {
+                id: MessageId.make("msg:verified-child-done"),
+                runId: RunId.make("run:verified-child-done"),
+                role: "assistant",
+                text: "Author finished turn.",
+                streaming: false,
+                createdAt: DateTime.makeUnsafe("2026-10-03T10:05:00Z"),
+                updatedAt: DateTime.makeUnsafe("2026-10-03T10:05:00Z"),
+              },
+            ],
+          } as unknown as OrchestrationV2ThreadProjection;
+
+          const deps = Layer.mergeAll(
+            NodeServices.layer,
+            NodeCrypto.layer,
+            Layer.mock(ThreadManagementService.ThreadManagementService)({
+              hasReceipt: () => Effect.succeed(false),
+              assertProviderInstanceEnabled: () => Effect.void,
+              isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+              delegatedTaskResultPending: () => Effect.succeed(false),
+              getThreadRecords: (threadId) =>
+                Effect.sync(() =>
+                  threadId === parentThreadId
+                    ? ({
+                        ...parentProjection(dispatched.length > 0 || heldTask ? [makeTask()] : []),
+                        thread: {
+                          ...parentProjection([]).thread,
+                          worktreePath: null,
+                          branch: "main",
+                        },
+                      } as OrchestrationV2ThreadProjection)
+                    : heldTask
+                      ? completedChildProjection
+                      : childProjection,
+                ),
+              dispatch: (command) =>
+                Effect.sync(() => {
+                  dispatched.push(command as unknown as Record<string, unknown>);
+                  return {
+                    sequence: 1,
+                    storedEvents: [{ event: { type: "subagent.updated", payload: makeTask() } }],
+                  } as never;
+                }),
+            }),
+            ServerSettings.layerTest({
+              dispatchEnabled: true,
+              projectSettingsOverrides: {
+                [projectId]: {
+                  verifyDelegatedTasks: true,
+                },
+              },
+            }),
+            providerRegistryLayer([
+              providerSnapshot({
+                instanceId: codexInstanceId,
+                driver: ProviderDriverKind.make("codex"),
+                model: "gpt-5.4",
+              }),
+            ]),
+            adapterRegistryLayer([codexInstanceId]),
+            Layer.mock(ProjectService.ProjectService)({
+              getById: () =>
+                Effect.succeedSome({
+                  id: projectId,
+                  title: "Repo",
+                  workspaceRoot: "/repo",
+                } as never),
+            }),
+            Layer.mock(SecretRequests.SecretRequests)({}),
+            Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+            Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+          );
+
+          const layerService = OrchestratorMcpService.layer.pipe(
+            Layer.provide(layerUnusedIssueServices),
+            Layer.provide(
+              Layer.mock(ThreadLaunchService.ThreadLaunchService)({
+                isNonGitProject: () => Effect.succeed(false),
+              }),
+            ),
+            Layer.provide(
+              Layer.mock(GitVcsDriver.GitVcsDriver)({
+                resolveCommit: () => Effect.succeed({ commitSha: baseSha }),
+              }),
+            ),
+            Layer.provide(deps),
+          );
+
+          yield* Effect.gen(function* () {
+            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+
+            // 1. Default verifyDelegatedTasks: true on Git worktree sets verify: { baseSha }.
+            yield* service.delegateTask(scope, {
+              task: "Implement feature.",
+              isolation: "worktree",
+              role: "implementation",
+              mode: "async",
+              clientRequestId: "verify-default-wt",
+            });
+            assert.deepEqual(dispatched.at(-1)?.verify, { baseSha });
+
+            // 2. Shared checkout silently skips verifyDelegatedTasks.
+            yield* service.delegateTask(scope, {
+              task: "Shared research.",
+              mode: "async",
+              clientRequestId: "verify-default-shared",
+            });
+            assert.isUndefined(dispatched.at(-1)?.verify);
+
+            // 3. role: "review" and role: "orchestrator" skip default verification even on worktree.
+            for (const skippedRole of ["review", "orchestrator"] as const) {
+              yield* service.delegateTask(scope, {
+                task: `Run ${skippedRole}.`,
+                isolation: "worktree",
+                role: skippedRole,
+                mode: "async",
+                clientRequestId: `verify-skip-${skippedRole}`,
+              });
+              assert.isUndefined(dispatched.at(-1)?.verify, skippedRole);
+            }
+
+            // 4. Explicit verify: false overrides verifyDelegatedTasks: true.
+            yield* service.delegateTask(scope, {
+              task: "Unverified prototype.",
+              isolation: "worktree",
+              verify: false,
+              mode: "async",
+              clientRequestId: "verify-explicit-false",
+            });
+            assert.isUndefined(dispatched.at(-1)?.verify);
+
+            // 5. Held verified task reports workState: "working" and status: "running" via taskStatus.
+            heldTask = true;
+            const status = yield* service.taskStatus(scope, taskId);
+            assert.equal(status.status, "running");
+            assert.equal(status.workState, "working");
+            assert.isNull(status.summary);
+          }).pipe(Effect.provide(layerService));
+        }),
+    );
+  });
 });
 
 describe("OrchestratorMcpService thread lookup", () => {

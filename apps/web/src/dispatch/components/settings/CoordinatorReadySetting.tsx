@@ -39,6 +39,22 @@ export function CoordinatorReadySetting() {
           />
         }
       />
+      <SettingsRow
+        title={gt("Verify delegated tasks")}
+        description={gt(
+          "Review each worktree task's committed result against its prompt before waking the coordinator, with up to 2 fix rounds.",
+        )}
+        serverScoped
+        settingKeys={["verifyDelegatedTasks"]}
+        control={
+          <ScopedSwitch
+            settingKeys={["verifyDelegatedTasks"]}
+            checked={settings.verifyDelegatedTasks}
+            onCheckedChange={(verifyDelegatedTasks) => updateSettings({ verifyDelegatedTasks })}
+            aria-label={gt("Verify delegated tasks")}
+          />
+        }
+      />
     </SettingsSection>
   );
 }

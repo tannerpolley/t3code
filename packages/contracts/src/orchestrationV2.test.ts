@@ -418,6 +418,59 @@ describe("orchestration V2 contracts", () => {
     },
   );
 
+  it("preserves forward and backward compatibility for subagent verification", () => {
+    const legacySubagentSchema = OrchestrationV2SubagentJson.mapFields(
+      ({ verification: _verification, ...rest }) => rest,
+    );
+    const decodeLegacy = Schema.decodeUnknownSync(legacySubagentSchema);
+    const decodeCurrent = Schema.decodeUnknownSync(OrchestrationV2SubagentJson);
+
+    const withoutVerification = decodeOrchestrationV2Subagent({
+      id: "task-legacy",
+      threadId: "thread-1",
+      runId: "run-1",
+      parentNodeId: "node-root-1",
+      origin: "app_owned",
+      createdBy: "agent",
+      driver: "codex",
+      providerInstanceId: "codex",
+      providerThreadId: null,
+      childThreadId: "thread-child-1",
+      nativeTaskRef: null,
+      prompt: "Implement feature",
+      title: "Feature",
+      model: "gpt-5.4",
+      status: "running",
+      result: null,
+      startedAt: now,
+      completedAt: null,
+      updatedAt: now,
+    });
+    const encodedWithout = encodeOrchestrationV2SubagentJson(withoutVerification);
+    expect(decodeCurrent(encodedWithout).verification).toBeUndefined();
+
+    const withVerification = {
+      ...withoutVerification,
+      verification: {
+        state: "pending" as const,
+        round: 1 as const,
+        baseSha: "abc123def456",
+        verifierThreadId: ThreadId.make("verifier:1"),
+        reviewedSha: "fedcba654321",
+        authorLatestRunId: RunId.make("author:run:2"),
+        attempt: 2,
+        note: "Verifier: Approve at fedcba654321.",
+      },
+    };
+    const encodedWith: unknown = JSON.parse(
+      JSON.stringify(encodeOrchestrationV2SubagentJson(withVerification)),
+    );
+    expect(decodeCurrent(encodedWith).verification).toEqual(withVerification.verification);
+    const decodedByOlderClient = decodeLegacy(encodedWith);
+    expect("verification" in decodedByOlderClient).toBe(false);
+    expect(decodedByOlderClient.id).toBe("task-legacy");
+  });
+
   it.each([" leading.ts", "src/trailing.ts "])(
     "decodes the checkpoint file path %j exactly",
     (path) => {

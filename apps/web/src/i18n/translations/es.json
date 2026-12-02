@@ -13521,5 +13521,7 @@
   "03db6f1c3fdbcfc9": "Edit memory entry",
   "d42f1b846c2b32ea": "Entry title",
   "8bd248811909c277": "Memory entry",
-  "40d0ec9d10cd6098": "Delete memory entry?"
+  "40d0ec9d10cd6098": "Delete memory entry?",
+  "28966e7e964d390d": "Verify delegated tasks",
+  "2a5b7fbe2a430307": "Review each worktree task's committed result against its prompt before waking the coordinator, with up to 2 fix rounds."
 }

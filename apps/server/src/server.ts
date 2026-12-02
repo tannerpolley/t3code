@@ -252,6 +252,8 @@ import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
 import * as ThreadSettlementService from "./orchestration-v2/ThreadSettlementService.ts";
 import * as DelegatedRoleRestore from "./dispatch/orchestration-v2/DelegatedRoleRestore.ts";
+import * as DelegatedStallMonitor from "./dispatch/orchestration-v2/DelegatedStallMonitor.ts";
+import * as DelegatedTaskVerifier from "./dispatch/orchestration-v2/DelegatedTaskVerifier.ts";
 import * as IdleCompactionService from "./orchestration-v2/IdleCompactionService.ts";
 import * as ThreadPullRequestService from "./orchestration-v2/ThreadPullRequestService.ts";
 import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
@@ -808,6 +810,16 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       yield* service.start();
     }),
   ).pipe(Layer.provide(DelegatedTaskQuestionReactor.layer), Layer.provide(ProjectionStoreV2.layer)),
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      yield* (yield* DelegatedTaskVerifier.DelegatedTaskVerifier).start();
+      yield* (yield* DelegatedStallMonitor.DelegatedStallMonitor).start();
+    }),
+  ).pipe(
+    Layer.provide(DelegatedStallMonitor.layer),
+    Layer.provide(DelegatedTaskVerifier.layer),
+    Layer.provide(ProjectionStoreV2.layer),
+  ),
   Layer.effectDiscard(
     Effect.gen(function* () {
       yield* (yield* OrchestrationMilestones.OrchestrationMilestones).start();

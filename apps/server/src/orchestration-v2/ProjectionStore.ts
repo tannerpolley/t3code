@@ -398,6 +398,7 @@ export interface ProjectionRecordFilter {
   readonly delegatedTaskMessagesOnly?: true;
   readonly turnItemRunId?: RunId;
   readonly messageIds?: ReadonlyArray<MessageId>;
+  readonly messageIdPrefix?: string;
   readonly messageRunIds?: ReadonlyArray<RunId>;
   readonly turnItemRunIds?: ReadonlyArray<RunId | null>;
   readonly turnItemNodeIds?: ReadonlyArray<NodeId>;
@@ -734,6 +735,18 @@ export interface ProjectionStoreV2Shape {
    */
   readonly getOpenRemoteDelegatedTasks: Effect.Effect<
     ReadonlyArray<{ readonly parentThreadId: ThreadId; readonly taskId: NodeId }>,
+    ProjectionStoreV2Error
+  >;
+  readonly getOpenLocalDelegatedTasks: Effect.Effect<
+    ReadonlyArray<{
+      readonly parentThreadId: ThreadId;
+      readonly taskId: NodeId;
+      readonly childThreadId: ThreadId;
+    }>,
+    ProjectionStoreV2Error
+  >;
+  readonly getUncleanDelegatedVerifierThreads: Effect.Effect<
+    ReadonlyArray<ThreadId>,
     ProjectionStoreV2Error
   >;
   readonly getTurnStartContext: (
@@ -4681,6 +4694,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 WHERE ${recentRunIds === null ? threadColumn(filter?.messageIds) : sql.literal("thread_id")} = ${threadId}
                   ${inRecentRuns("run_id")}
                   ${filter?.messageIds === undefined ? sql`` : sql`AND message_id IN (SELECT value FROM json_each(${encodeIdList(filter.messageIds)}))`}
+                  ${filter?.messageIdPrefix === undefined ? sql`` : sql`AND substr(message_id, 1, ${filter.messageIdPrefix.length}) = ${filter.messageIdPrefix}`}
                   ${filter?.messageRoles === undefined ? sql`` : sql`AND role IN (SELECT value FROM json_each(${encodeIdList(filter.messageRoles)}))`}
                   ${filter?.monitorNotificationsOnly === true ? sql`AND json_extract(payload_json, '$.notification.source.kind') = 'monitor'` : sql``}
                   ${filter?.delegatedTaskMessagesOnly === true ? sql`AND ${sql.literal(DELEGATED_TASK_MESSAGE_CONDITION)}` : sql``}
@@ -9503,6 +9517,62 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
     );
 
+    const getOpenLocalDelegatedTasks: ProjectionStoreV2Shape["getOpenLocalDelegatedTasks"] = sql<{
+      readonly thread_id: string;
+      readonly subagent_id: string;
+      readonly child_thread_id: string;
+    }>`
+      SELECT thread_id, subagent_id, child_thread_id FROM orchestration_v2_projection_subagents
+      WHERE origin = 'app_owned'
+        AND child_thread_id IS NOT NULL
+        AND status IN ('idle', 'pending', 'running', 'waiting')
+    `.pipe(
+      Effect.map((rows) =>
+        rows.map((row) => ({
+          parentThreadId: ThreadId.make(row.thread_id),
+          taskId: NodeId.make(row.subagent_id),
+          childThreadId: ThreadId.make(row.child_thread_id),
+        })),
+      ),
+      Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
+    );
+
+    const getUncleanDelegatedVerifierThreads = sql<{ readonly thread_id: string }>`
+      SELECT DISTINCT reviewer.thread_id
+      FROM orchestration_v2_projection_subagents task
+      JOIN orchestration_v2_projection_threads reviewer
+        ON reviewer.thread_id = json_extract(task.payload_json, '$.verification.verifierThreadId')
+      WHERE task.origin = 'app_owned'
+        AND (task.status IN ('completed', 'failed', 'cancelled', 'interrupted')
+          OR json_extract(task.payload_json, '$.cancelledRunId') IS NOT NULL
+          OR json_extract(task.payload_json, '$.completionDelivery.state') = 'disposed')
+        AND reviewer.deleted_at IS NULL
+        AND (reviewer.archived_at IS NULL
+          OR json_extract(reviewer.payload_json, '$.worktreePath') IS NOT NULL
+          OR json_extract(reviewer.payload_json, '$.branch') IS NOT NULL)
+      UNION
+      SELECT DISTINCT reviewer.thread_id
+      FROM orchestration_v2_projection_threads reviewer
+      WHERE reviewer.thread_id LIKE 'verifier:%'
+        AND reviewer.deleted_at IS NULL
+        AND (reviewer.archived_at IS NULL
+          OR json_extract(reviewer.payload_json, '$.worktreePath') IS NOT NULL
+          OR json_extract(reviewer.payload_json, '$.branch') IS NOT NULL)
+        AND NOT EXISTS (
+          SELECT 1
+          FROM orchestration_v2_projection_subagents task
+          WHERE task.origin = 'app_owned'
+            AND task.status IN ('idle', 'pending', 'running', 'waiting')
+            AND json_extract(task.payload_json, '$.cancelledRunId') IS NULL
+            AND COALESCE(json_extract(task.payload_json, '$.completionDelivery.state'), '') != 'disposed'
+            AND json_extract(task.payload_json, '$.verification.state') = 'pending'
+            AND json_extract(task.payload_json, '$.verification.verifierThreadId') = reviewer.thread_id
+        )
+    `.pipe(
+      Effect.map((rows) => rows.map((row) => ThreadId.make(row.thread_id))),
+      Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
+    );
+
     // The minute sweeps reread mostly unchanged rows; reuse a thread's decode while its payload digest matches.
     const textEncoder = new TextEncoder();
     const decodedPullRequestThreads = new Map<
@@ -10497,6 +10567,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getThreadLinkMetadata: readOnReader(getThreadLinkMetadata),
       getThreadWorktreePaths: readOnReader(getThreadWorktreePaths),
       getOpenRemoteDelegatedTasks: getOpenRemoteDelegatedTasks.pipe(NodeSqliteClient.readOnly),
+      getOpenLocalDelegatedTasks: getOpenLocalDelegatedTasks.pipe(NodeSqliteClient.readOnly),
+      getUncleanDelegatedVerifierThreads: getUncleanDelegatedVerifierThreads.pipe(
+        NodeSqliteClient.readOnly,
+      ),
       getThreadProjection: readOnReader(getThreadProjection),
       getTurnStartContext: readOnReader(getTurnStartContext),
       getTurnStartHistory: readOnReader(getTurnStartHistory),
