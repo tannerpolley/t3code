@@ -55,6 +55,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "~/components/ui/preview-card";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { toastManager } from "~/components/ui/toast";
+import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useLocalStorage, writeLocalStorageValue } from "~/hooks/useLocalStorage";
 import { useNowMinute } from "~/hooks/useNowMinute";
@@ -93,6 +94,7 @@ import {
   viewOverrides,
 } from "./projectBoardView";
 import { ProjectBoardViewMenu } from "./ProjectBoardViewMenu";
+import { ProjectOverview } from "./ProjectOverview";
 
 type OpenIssue = (target: NonNullable<ReturnType<typeof boardIssueTarget>>) => void;
 
@@ -116,13 +118,7 @@ export function RepoIssuesPanel({
   const project = useProject(
     projectId === null ? null : scopeProjectRef(threadRef.environmentId, projectId),
   );
-  const binding = repoIssueBoardBinding(project?.repositoryIdentity);
-  if (
-    projectId === null ||
-    !isDispatchEnabled(config) ||
-    !config?.environment.capabilities.issues ||
-    !binding
-  ) {
+  if (projectId === null || !isDispatchEnabled(config)) {
     return (
       <PullRequestsUnavailableState
         title={gt("Projects unavailable")}
@@ -131,14 +127,80 @@ export function RepoIssuesPanel({
     );
   }
   return (
-    <div className="min-h-0 min-w-0 flex-1 overflow-auto p-3">
-      <GitHubProjectBoard
-        key={`${threadRef.environmentId}/${projectId}`}
-        environmentId={threadRef.environmentId}
-        projectId={projectId}
-        scope={binding.scope}
-        onOpenIssue={(target) => useRightPanelStore.getState().openIssue(threadRef, target)}
-      />
+    <RepoIssuesViews
+      key={`${threadRef.environmentId}/${projectId}`}
+      threadRef={threadRef}
+      projectId={projectId}
+      boardScope={
+        config?.environment.capabilities.issues
+          ? repoIssueBoardBinding(project?.repositoryIdentity)?.scope
+          : undefined
+      }
+    />
+  );
+}
+
+function RepoIssuesViews({
+  threadRef,
+  projectId,
+  boardScope,
+}: {
+  threadRef: ScopedThreadRef;
+  projectId: ProjectId;
+  boardScope: string | undefined;
+}) {
+  const gt = useGT();
+  const [selection, setSelection] = useState<"board" | "overview">(
+    boardScope === undefined ? "overview" : "board",
+  );
+  const [showOlder, setShowOlder] = useState(false);
+  const view = boardScope === undefined ? "overview" : selection;
+  const [boardOpened, setBoardOpened] = useState(view === "board");
+  if (view === "board" && !boardOpened) setBoardOpened(true);
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="border-b px-3 py-2">
+        {boardScope === undefined ? (
+          <h2 className="text-sm font-medium">
+            <T>Overview</T>
+          </h2>
+        ) : (
+          <ToggleGroup
+            aria-label={gt("Project view")}
+            value={[view]}
+            onValueChange={(next) => {
+              if (next[0] === "board" || next[0] === "overview") setSelection(next[0]);
+            }}
+          >
+            <Toggle value="board">
+              <T>Board</T>
+            </Toggle>
+            <Toggle value="overview">
+              <T>Overview</T>
+            </Toggle>
+          </ToggleGroup>
+        )}
+      </div>
+      {boardScope !== undefined && boardOpened && (
+        <div hidden={view !== "board"} className="min-h-0 min-w-0 flex-1 overflow-auto p-3">
+          <GitHubProjectBoard
+            environmentId={threadRef.environmentId}
+            projectId={projectId}
+            scope={boardScope}
+            active={view === "board"}
+            onOpenIssue={(target) => useRightPanelStore.getState().openIssue(threadRef, target)}
+          />
+        </div>
+      )}
+      {view === "overview" && (
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto p-3">
+          <ProjectOverview
+            project={scopeProjectRef(threadRef.environmentId, projectId)}
+            showOlder={showOlder}
+            onToggleOlder={() => setShowOlder((previous) => !previous)}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -148,16 +210,18 @@ export function GitHubProjectBoard({
   projectId,
   scope,
   onOpenIssue,
+  active = true,
 }: {
   environmentId: EnvironmentId;
   projectId: ProjectId;
   scope: string;
   onOpenIssue: OpenIssue;
+  active?: boolean;
 }) {
   const gt = useGT();
   const visible = useSyncExternalStore(watchVisibility, isVisible, () => true);
   const watch = projectBoard.watch({ environmentId, input: { projectId } });
-  const query = useEnvironmentQuery(visible ? watch : null);
+  const query = useEnvironmentQuery(active && visible ? watch : null);
   const canCreate = useAtomValue(projectBoard.create.permissionAtom(environmentId));
   const create = useAtomCommand(projectBoard.create, { reportFailure: false });
   const [creating, setCreating] = useState(false);

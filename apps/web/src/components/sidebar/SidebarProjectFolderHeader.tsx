@@ -17,6 +17,7 @@ import {
   SidebarStateSummary,
   useSidebarAgentStateSummary,
 } from "../../dispatch/components/sidebar/SidebarProjectSections";
+import { ProjectWaitingDot } from "../../dispatch/components/sidebar/ProjectWaitingDot";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const FOLDER_DOT_CLASS_NAME = {
@@ -47,6 +48,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   group: SidebarProjectSnapshot;
   sectionColor?: ProjectIconColor | undefined;
   collapsed: boolean;
+  waiting?: boolean;
   parent?: string | undefined;
   depth?: number | undefined;
   hiddenThreads: readonly EnvironmentThreadShell[];
@@ -119,7 +121,9 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         <span className="min-w-0 flex-1 truncate text-(length:--sidebar-project-text-size,var(--text-sm)) leading-tight font-medium text-sidebar-foreground/90">
           {group.displayName}
         </span>
-        {dot && dot !== "working" ? (
+        {props.waiting ? (
+          <ProjectWaitingDot />
+        ) : dot && dot !== "working" ? (
           <span className={cn("size-1.5 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])}>
             <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
           </span>

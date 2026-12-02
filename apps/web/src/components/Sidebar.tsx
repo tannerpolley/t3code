@@ -58,6 +58,7 @@ import {
 import {
   parseScopedThreadKey,
   scopeProjectRef,
+  scopedProjectKey,
   scopeThreadRef,
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
@@ -149,6 +150,8 @@ import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib
 import { useClientSettings } from "../hooks/useSettings";
 import { useRightPanelStore } from "../rightPanelStore";
 import { repoIssueBoardBinding } from "../state/issues";
+import { waitingProjectsAtom } from "../dispatch/state/projectOverview";
+import { ProjectWaitingDot } from "../dispatch/components/sidebar/ProjectWaitingDot";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -1355,6 +1358,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (group) => !group.memberProjectRefs.every(visibility.isProjectHidden),
   );
   const sidebarProjectGroupKeys = new Set(sidebarProjectGroups.map((group) => group.projectKey));
+  const waitingProjects = useAtomValue(waitingProjectsAtom);
+  const waitingProjectGroups = new Set(
+    sidebarProjectGroups
+      .filter((group) =>
+        group.memberProjectRefs.some((ref) => waitingProjects.has(scopedProjectKey(ref))),
+      )
+      .map((group) => group.projectKey),
+  );
 
   const queuePendingFileDrop = useSidebarPendingFileDropStore((s) => s.queuePendingFileDrop);
   const clearPendingFileDrop = useSidebarPendingFileDropStore((s) => s.clearPendingFileDrop);
@@ -1717,11 +1728,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       void (async () => {
         const activeProjectId =
           routeDraftThread?.projectId ?? newThreadContext.activeThread?.projectId;
-        const issueProjects = group.memberProjects.filter(
-          (project) =>
-            isDispatchEnabled(serverConfigs.get(project.environmentId)) &&
-            serverConfigs.get(project.environmentId)?.environment.capabilities.issues === true &&
-            repoIssueBoardBinding(project.repositoryIdentity) !== undefined,
+        const issueProjects = group.memberProjects.filter((project) =>
+          isDispatchEnabled(serverConfigs.get(project.environmentId)),
         );
         const currentIssueProject = issueProjects.find(
           (project) =>
@@ -1729,6 +1737,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             project.id === activeProjectId,
         );
         const issueProject = currentIssueProject ?? issueProjects[0];
+        const hasBoard =
+          issueProject !== undefined &&
+          serverConfigs.get(issueProject.environmentId)?.environment.capabilities.issues === true &&
+          repoIssueBoardBinding(issueProject.repositoryIdentity) !== undefined;
         const placementActions = new Map<string, () => void>();
         const moveMenus = writableLayouts.flatMap(({ environmentId, record }) => {
           const projectIds = sectionProjectIds(group, environmentId);
@@ -1798,7 +1810,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             [
               { id: "new-thread", label: gt("New thread") },
               ...(issueProject
-                ? [{ id: "repo-issue-board", label: gt("Open repository Projects board") }]
+                ? [
+                    {
+                      id: "repo-issue-board",
+                      label: hasBoard
+                        ? gt("Open repository Projects board")
+                        : gt("Open project overview"),
+                    },
+                  ]
                 : []),
               ...moveMenus,
               ...(canHide ? [{ id: "hide-project", label: gt("Hide") }] : []),
@@ -4058,6 +4077,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               )}
                             </ProjectScopeRowIcon>
                             <span className="min-w-0 truncate text-sm">{item.label}</span>
+                            {project && waitingProjectGroups.has(project.projectKey) && (
+                              <ProjectWaitingDot />
+                            )}
                             {project && showProjectEnvironments ? (
                               <ProjectEnvironmentBadge
                                 group={project}
@@ -4530,6 +4552,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 parent={row.parent}
                                 depth={row.depth}
                                 collapsed={row.collapsed}
+                                waiting={
+                                  row.collapsed &&
+                                  row.folders.some(({ group }) =>
+                                    waitingProjectGroups.has(group.projectKey),
+                                  )
+                                }
                                 hiddenThreads={hiddenWorkByRow.get(row.id) ?? EMPTY_THREADS}
                                 onContextMenu={(position, source) =>
                                   void openSectionMenu(
@@ -4594,6 +4622,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               parent={row.parent}
                               depth={row.depth}
                               collapsed={folder.collapsed}
+                              waiting={waitingProjectGroups.has(folder.group.projectKey)}
                               hiddenThreads={folder.hiddenThreads}
                               hiddenWork={hiddenWorkByRow.get(folderRow) ?? EMPTY_THREADS}
                               onToggle={toggleProjectFolder}

@@ -5,6 +5,7 @@ import {
   type EnvironmentId,
   type ThreadId,
   type OrchestrationV2ThreadLinkMetadata,
+  type OrchestrationV2ThreadFamily,
   type OrchestrationGetTurnDiffResult,
   type OrchestrationV2GetTurnItemInput,
 } from "@t3tools/contracts";
@@ -33,7 +34,9 @@ import type { EnvironmentRegistry } from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import * as ManagedRelayDpopSigner from "../relay/managedRelay.ts";
-import { EnvironmentRpcUnavailableError, request } from "../rpc/client.ts";
+import { EnvironmentRpcUnavailableError, request, subscribe } from "../rpc/client.ts";
+import { isProjectOverviewChild } from "../dispatch/state/projectOverview.ts";
+import { ShellSnapshotLoader } from "./shellSnapshotHttp.ts";
 import type { EnvironmentShellState } from "./shell.ts";
 import { fetchEnvironmentThreadTranscript } from "./threadTranscriptHttp.ts";
 
@@ -241,6 +244,43 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       tag: ORCHESTRATION_V2_WS_METHODS.searchThreads,
       staleTimeMs: 0,
       idleTtlMs: 0,
+    }),
+    delegatedShellSnapshot: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:orchestration:delegated-shell-snapshot",
+      staleTimeMs: Number.POSITIVE_INFINITY,
+      execute: Effect.fn("orchestration.delegatedShellSnapshot")(function* (_input: {
+        readonly generation: number;
+      }) {
+        const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
+        const prepared = yield* SubscriptionRef.get(supervisor.prepared);
+        const loader = yield* Effect.serviceOption(ShellSnapshotLoader);
+        if (Option.isSome(loader) && Option.isSome(prepared)) {
+          const answer = yield* loader.value.load(prepared.value);
+          if (Option.isSome(answer) && !("resumable" in answer.value)) {
+            const { threads, snapshotSequence, loadPullRequests } = answer.value;
+            const links = loadPullRequests === undefined ? undefined : yield* loadPullRequests;
+            return {
+              snapshotSequence,
+              threads: threads.filter(isProjectOverviewChild).map((thread) => {
+                const pullRequests = links?.get(thread.id);
+                return pullRequests === undefined ? thread : { ...thread, pullRequests };
+              }),
+            } satisfies OrchestrationV2ThreadFamily;
+          }
+        }
+        const answer = yield* subscribe(ORCHESTRATION_V2_WS_METHODS.subscribeShell, {}).pipe(
+          Stream.filter((item) => item.kind === "snapshot"),
+          Stream.runHead,
+        );
+        if (Option.isSome(answer)) {
+          const { threads, snapshotSequence } = answer.value.snapshot;
+          return { snapshotSequence, threads: threads.filter(isProjectOverviewChild) };
+        }
+        return yield* new EnvironmentRpcUnavailableError({
+          environmentId: supervisor.target.environmentId,
+          ...translatableMessage(msg("The environment is not connected.")),
+        });
+      }),
     }),
     archivedShellSnapshot: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:orchestration:archived-shell-snapshot",

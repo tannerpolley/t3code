@@ -1,6 +1,8 @@
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
 import appCss from "../index.css?inline";
-import { Atom } from "effect/reactivity";
+import { RegistryContext } from "@effect/atom-react";
+import * as Option from "effect/Option";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import * as Effect from "effect/Effect";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import {
@@ -11,7 +13,11 @@ import {
 import * as shelfHooks from "../state/olderSettledShelf";
 import * as sidebarLayout from "../dispatch/state/sidebarLayout";
 import { createWorkspaceFocusController, workspaceAreaProps } from "../lib/workspaceFocus";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  EMPTY_SHELL_STATE,
+  type EnvironmentShellState,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
 import {
   DEFAULT_CLIENT_SETTINGS,
   EMPTY_SIDEBAR_LAYOUT,
@@ -47,6 +53,9 @@ import * as entities from "../state/entities";
 import { useProjects, useServerConfigs, useQuietThreadShells } from "../state/entities";
 import * as session from "../state/session";
 import { serverEnvironment } from "../state/server";
+import { environmentCatalog } from "../connection/catalog";
+import { environmentPresentations } from "../state/presentation";
+import { environmentShell } from "../state/shell";
 import {
   useConnectedEnvironmentIds,
   useEnvironmentIdentities,
@@ -112,6 +121,109 @@ function project(id: string): Project {
     scripts: [],
   };
 }
+
+it.each([false, true])(
+  "marks the project of a blocked child (folder layout: %s)",
+  async (boringSidebarEnabled) => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled });
+    const blockedProject = project("blocked-project");
+    const otherProject = project("other-project");
+    const { environmentId, id: projectId } = blockedProject;
+    const parent = ThreadId.make("coordinator");
+    const blocked = makeThreadFixture({
+      environmentId,
+      projectId,
+      lineage: { rootThreadId: parent, parentThreadId: parent, relationshipToParent: "subagent" },
+      goal: { objective: "Ship the fix", status: "blocked" },
+    });
+    const other = makeThreadFixture({
+      environmentId,
+      projectId: otherProject.id,
+      id: ThreadId.make("other"),
+    });
+    vi.mocked(useProjects).mockReturnValue([blockedProject, otherProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([blocked, other]);
+    using _route = vi
+      .spyOn(await import("../hooks/useThreadRouteTarget"), "useThreadRouteTarget")
+      .mockReturnValue(null);
+    const configs = new Map<EnvironmentId, EnvironmentServerConfig>([
+      [
+        environmentId,
+        {
+          environment: { capabilities: {} },
+          settings: DEFAULT_SERVER_SETTINGS,
+        } as EnvironmentServerConfig,
+      ],
+    ]);
+    const shellState: EnvironmentShellState = {
+      ...EMPTY_SHELL_STATE,
+      snapshot: Option.some({
+        schemaVersion: 1,
+        snapshotSequence: 1,
+        projects: [],
+        archivedThreads: [],
+        threads: [
+          { ...blocked.source, goal: { objective: "Ship the fix", status: "blocked" } },
+          other.source,
+        ],
+      }),
+    };
+    const registry = stack.adopt(
+      AtomRegistry.make({
+        initialValues: [
+          Atom.initialValue(
+            environmentCatalog.catalogAtom,
+            AsyncResult.success({
+              isReady: false,
+              primaryEnvironmentId: null,
+              entries: new Map(),
+            }),
+            { skipInitialRun: true },
+          ),
+          Atom.initialValue(environmentPresentations.serverConfigsAtom, configs),
+          Atom.initialValue(
+            environmentShell.stateAtom(environmentId),
+            AsyncResult.success(shellState),
+            { skipInitialRun: true },
+          ),
+        ],
+      }),
+      (value) => value.dispose(),
+    );
+    await using screen = await render(
+      <RegistryContext.Provider value={registry}>
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>
+      </RegistryContext.Provider>,
+    );
+    if (boringSidebarEnabled) {
+      const folder = screen
+        .getByTestId("sidebar-project-folder")
+        .filter({ hasText: "blocked-project" });
+      await expect.element(folder.getByText("Waiting on you", { exact: true })).toBeInTheDocument();
+      return;
+    }
+    await screen.getByRole("combobox", { name: "Projects", exact: true }).click();
+    await expect
+      .element(
+        page
+          .getByRole("option", { name: /blocked-project/ })
+          .getByText("Waiting on you", { exact: true }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page
+          .getByRole("option", { name: /other-project/ })
+          .getByText("Waiting on you", { exact: true }),
+      )
+      .not.toBeInTheDocument();
+  },
+);
 
 describe("sidebar header new thread", () => {
   it.each([

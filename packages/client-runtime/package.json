@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./state/project-overview": {
+      "types": "./src/dispatch/state/projectOverview.ts",
+      "default": "./src/dispatch/state/projectOverview.ts"
+    },
     "./state/project-tasks": {
       "types": "./src/dispatch/state/project-tasks.ts",
       "default": "./src/dispatch/state/project-tasks.ts"
