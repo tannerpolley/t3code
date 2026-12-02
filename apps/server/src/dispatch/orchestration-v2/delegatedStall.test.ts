@@ -124,7 +124,6 @@ describe("delegatedStall", () => {
     );
     expect(outcome.kind).toBe("stalled");
     if (outcome.kind !== "stalled") return;
-    expect(outcome.dedupKey).toBe("task:1:run:thread:child:1");
     expect(outcome.tasks).toHaveLength(1);
     expect(outcome.tasks[0]?.backgroundTaskCount).toBe(1);
     expect(outcome.tasks[0]?.subTaskCount).toBe(0);
@@ -246,6 +245,44 @@ describe("delegatedStall", () => {
         AFTER_GRACE_MS,
       ),
     ).toEqual([]);
+
+    const nestedTask = makeTask({
+      id: NodeId.make("sub:nested"),
+      threadId: childId,
+      childThreadId: grandchildId,
+    });
+    for (const nested of [
+      { task: { ...nestedTask, childThreadId: null }, queued: new Set<NodeId>() },
+      { task: nestedTask, queued: new Set([nestedTask.id]) },
+      {
+        task: {
+          ...nestedTask,
+          verification: {
+            state: "pending" as const,
+            round: 0 as const,
+            baseSha: "base",
+            verifierThreadId: verifierId,
+          },
+        },
+        queued: new Set<NodeId>(),
+      },
+    ]) {
+      expect(
+        stalledTasks(
+          makeParent(),
+          {
+            threads: new Map([
+              [childId, makeNode(childId, { subagents: [nested.task] })],
+              [grandchildId, makeNode(grandchildId)],
+              [verifierId, makeNode(verifierId, { runs: [makeRun("nested-review", "running")] })],
+            ]),
+            defaultLastEventAt: T0_MS,
+            queuedVerifierTaskIds: nested.queued,
+          },
+          AFTER_GRACE_MS,
+        ),
+      ).toEqual([]);
+    }
 
     // Running review thread (verification.verifierThreadId)
     expect(

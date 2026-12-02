@@ -457,6 +457,8 @@ describe("orchestration V2 contracts", () => {
         baseSha: "abc123def456",
         verifierThreadId: ThreadId.make("verifier:1"),
         reviewedSha: "fedcba654321",
+        authorLatestRunId: RunId.make("author:run:2"),
+        attempt: 2,
         note: "Verifier: Approve at fedcba654321.",
       },
     };

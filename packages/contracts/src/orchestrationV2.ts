@@ -1114,9 +1114,11 @@ export type OrchestrationV2RemoteTaskChild = typeof OrchestrationV2RemoteTaskChi
 export const OrchestrationV2SubagentVerification = Schema.Struct({
   state: Schema.Literals(["pending", "passed", "escalated"]),
   round: Schema.Literals([0, 1, 2]),
+  attempt: Schema.optional(NonNegativeInt),
   baseSha: Schema.String,
   verifierThreadId: Schema.optional(ThreadId),
   reviewedSha: Schema.optional(Schema.String),
+  authorLatestRunId: Schema.optional(RunId),
   note: Schema.optional(Schema.String),
 });
 export type OrchestrationV2SubagentVerification = typeof OrchestrationV2SubagentVerification.Type;
@@ -3773,6 +3775,7 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("message.dispatch"),
+    expectedAuthorRunId: Schema.optional(RunId),
     notification: Schema.optional(OrchestrationV2Notification),
     /** Sends this pending guest message; the server uses the guest's text, not `text`. */
     guestMessageId: Schema.optional(GuestMessageId),

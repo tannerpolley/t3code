@@ -19,18 +19,15 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 
 import { CodexProviderCapabilitiesV2 } from "../../orchestration-v2/Adapters/CodexAdapterV2.ts";
-import * as CommandReceiptStore from "../../orchestration-v2/CommandReceiptStore.ts";
 import * as EventSink from "../../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "../../orchestration-v2/testkit/ProviderReplayHarness.ts";
-import * as ThreadManagementService from "../../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as DelegatedStallMonitor from "./DelegatedStallMonitor.ts";
@@ -51,25 +48,9 @@ const adapter = {
 
 function makeTestLayer(options?: { readonly dispatchEnabled?: boolean }) {
   const layerDatabase = SqlitePersistence.layerMemory;
-  const layerReceipts = CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase));
-  const layerThreadManagement = Layer.effect(
-    ThreadManagementService.ThreadManagementService,
-    Effect.gen(function* () {
-      const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
-      return {
-        hasReceipt: (commandId: CommandId) =>
-          receipts.getByCommandId(commandId).pipe(
-            Effect.orElseSucceed(() => Option.none()),
-            Effect.map(Option.isSome),
-          ),
-      } as ThreadManagementService.ThreadManagementService["Service"];
-    }),
-  ).pipe(Layer.provide(layerReceipts));
-
   return Layer.mergeAll(
     layerDatabase,
     ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(layerDatabase)),
-    layerThreadManagement,
     ServerSettings.layerTest({
       dispatchEnabled: options?.dispatchEnabled ?? true,
     }),
@@ -310,7 +291,7 @@ const startMonitorScoped = Effect.gen(function* () {
 
 describe("DelegatedStallMonitor", () => {
   it.effect(
-    "wakes at 10m (not 9m), deduplicates repeat checks, keeps sibling settlements single-wake, and survives restarts via receipts",
+    "wakes at 10m (not 9m), deduplicates repeat checks, keeps sibling settlements single-wake, and survives restarts via persisted wakes",
     () =>
       Effect.gen(function* () {
         const { scope: monitorScope1, monitor: monitor1 } = yield* startMonitorScoped;
@@ -375,7 +356,7 @@ describe("DelegatedStallMonitor", () => {
         yield* monitor1.drain;
         expect(yield* harness.stallMessages).toHaveLength(1);
 
-        // Restart: close first monitor and start a fresh instance over the same persisted receipt.
+        // Restart: close first monitor and start a fresh instance over the same persisted wake.
         yield* Scope.close(monitorScope1, Exit.void);
         const { scope: monitorScope2, monitor: monitor2 } = yield* startMonitorScoped;
         yield* TestClock.adjust("10 minutes");
@@ -407,7 +388,135 @@ describe("DelegatedStallMonitor", () => {
       }).pipe(Effect.provide(makeTestLayer())),
   );
 
-  it.effect("does nothing when Dispatch is disabled", () =>
+  it.effect("does not repeat a grouped stall wake when just one sibling settles", () =>
+    Effect.gen(function* () {
+      const { scope, monitor } = yield* startMonitorScoped;
+      const harness = yield* seedCoordinatorAndTasks({ includeRunningSibling: true });
+      yield* harness.endStalledChildAndParent;
+      const sibling = harness.sibling!;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const sink = yield* EventSink.EventSinkV2;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const { providerThreads } = yield* projections.getThreadRecords(harness.child1ThreadId, [
+        "providerThreads",
+      ]);
+      const { runs } = yield* projections.getThreadRecords(sibling.childThreadId, ["runs"]);
+      const run = runs.find((run) => run.id === sibling.childRunId)!;
+      const now = yield* DateTime.now;
+      const siblingProvider = {
+        ...providerThreads[0]!,
+        id: ProviderThreadId.make("pt:child:2"),
+        appThreadId: sibling.childThreadId,
+        pendingBackgroundTasks: [
+          { taskId: "bg:2", kind: "command", awaited: true, runId: run.id } as const,
+        ],
+        nativeThreadRef: { driver, nativeId: "native:child2", strength: "strong" as const },
+      };
+      yield* sink.write({
+        commandId: CommandId.make("cmd:sibling:stalled"),
+        events: [
+          {
+            id: EventId.make("ev:sibling:bg"),
+            type: "provider-thread.updated",
+            threadId: sibling.childThreadId,
+            runId: run.id,
+            occurredAt: now,
+            payload: siblingProvider,
+          },
+          {
+            id: EventId.make("ev:sibling:stalled"),
+            type: "run.updated",
+            threadId: sibling.childThreadId,
+            runId: run.id,
+            occurredAt: now,
+            payload: {
+              ...run,
+              status: "completed",
+              providerThreadId: siblingProvider.id,
+              completedAt: now,
+            },
+          },
+        ],
+      });
+      yield* monitor.drain;
+      yield* TestClock.adjust("10 minutes");
+      yield* monitor.drain;
+      const original = yield* harness.stallMessages;
+      expect(original).toHaveLength(1);
+      expect(original[0]?.notification?.source).toMatchObject({
+        kind: "delegated_task",
+        taskIds: expect.arrayContaining([harness.task1Id, sibling.taskId]),
+      });
+      yield* Scope.close(scope, Exit.void);
+
+      const later = yield* DateTime.now;
+      yield* sink.write({
+        commandId: CommandId.make("cmd:sibling:bg-finished"),
+        events: [
+          {
+            id: EventId.make("ev:sibling:bg-finished"),
+            type: "provider-thread.updated",
+            threadId: sibling.childThreadId,
+            occurredAt: later,
+            payload: { ...siblingProvider, pendingBackgroundTasks: [], updatedAt: later },
+          },
+        ],
+      });
+      yield* orchestrator.recoverDelegatedTask(sibling.childThreadId);
+      const { subagents } = yield* projections.getThreadRecords(harness.parentThreadId, [
+        "subagents",
+      ]);
+      expect(subagents.find((task) => task.id === sibling.taskId)?.status).toBe("completed");
+      yield* harness.finishLatestParentRun("grouped-wake");
+      yield* harness.finishLatestParentRun("sibling-completion");
+      const restarted = yield* startMonitorScoped;
+      yield* TestClock.adjust("10 minutes");
+      yield* restarted.monitor.drain;
+      expect(yield* harness.stallMessages).toEqual(original);
+      yield* Scope.close(restarted.scope, Exit.void);
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("drops a stall notification when a named child has resumed by dispatch", () =>
+    Effect.gen(function* () {
+      const harness = yield* seedCoordinatorAndTasks();
+      yield* harness.endStalledChildAndParent;
+      const engine = yield* Orchestrator.OrchestratorV2;
+      yield* engine.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("cmd:resume-child"),
+        threadId: harness.child1ThreadId,
+        messageId: MessageId.make("msg:resume-child"),
+        text: "Continue the background job.",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "agent",
+        creationSource: "mcp",
+      });
+      const receipt = yield* engine.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("cmd:stale-stall-wake"),
+        threadId: harness.parentThreadId,
+        messageId: MessageId.make("message:delegated-stall:resumed"),
+        text: "The delegated task appears stalled.",
+        notification: {
+          source: { kind: "delegated_task", taskIds: [harness.task1Id] },
+          outcome: "updated",
+          summary: "Delegated task stalled",
+        },
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "agent",
+        creationSource: "server",
+      });
+      expect(receipt.storedEvents.every((entry) => entry.event.type !== "message.updated")).toBe(
+        true,
+      );
+      expect(yield* harness.stallMessages).toHaveLength(0);
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("wakes an already stalled task when Dispatch is re-enabled", () =>
     Effect.gen(function* () {
       const { scope: monitorScope, monitor } = yield* startMonitorScoped;
       const harness = yield* seedCoordinatorAndTasks();
@@ -417,6 +526,10 @@ describe("DelegatedStallMonitor", () => {
       yield* TestClock.adjust("15 minutes");
       yield* monitor.drain;
       expect(yield* harness.stallMessages).toHaveLength(0);
+      const settings = yield* ServerSettings.ServerSettingsService;
+      yield* settings.updateSettings({ dispatchEnabled: true });
+      yield* monitor.drain;
+      expect(yield* harness.stallMessages).toHaveLength(1);
       yield* Scope.close(monitorScope, Exit.void);
     }).pipe(Effect.provide(makeTestLayer({ dispatchEnabled: false }))),
   );

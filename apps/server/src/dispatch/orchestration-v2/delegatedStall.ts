@@ -17,7 +17,7 @@ import * as Duration from "effect/Duration";
 
 export const DELEGATED_STALL_GRACE = Duration.minutes(10);
 export const DELEGATED_STALL_GRACE_MS = Duration.toMillis(DELEGATED_STALL_GRACE);
-export const DELEGATED_STALL_MAX_DEPTH = 5;
+export const DELEGATED_STALL_MESSAGE_PREFIX = "message:delegated-stall:";
 
 export interface DelegatedStallParent {
   readonly thread: Pick<OrchestrationV2AppThread, "id" | "archivedAt" | "deletedAt">;
@@ -36,7 +36,14 @@ export interface DelegatedStallThreadNode {
   readonly subagents: ReadonlyArray<
     Pick<
       OrchestrationV2Subagent,
-      "id" | "origin" | "status" | "childThreadId" | "completionDelivery" | "verification"
+      | "id"
+      | "origin"
+      | "status"
+      | "childThreadId"
+      | "completionDelivery"
+      | "verification"
+      | "result"
+      | "cancelledRunId"
     >
   >;
   readonly runtimeRequests: ReadonlyArray<Pick<OrchestrationV2RuntimeRequest, "id" | "status">>;
@@ -68,7 +75,6 @@ export type DelegatedStallEvaluation =
   | {
       readonly kind: "stalled";
       readonly tasks: ReadonlyArray<StalledDelegatedTask>;
-      readonly dedupKey: string;
     };
 
 export function isExecutingRun(run: Pick<OrchestrationV2Run, "status" | "queueHeld">): boolean {
@@ -84,7 +90,12 @@ export function isOpenTaskStatus(status: OrchestrationV2Subagent["status"]): boo
   return status === "idle" || status === "pending" || status === "running" || status === "waiting";
 }
 
-export function isOpenDelegatedTask(task: OrchestrationV2Subagent): boolean {
+export function isOpenDelegatedTask(
+  task: Pick<
+    OrchestrationV2Subagent,
+    "origin" | "status" | "result" | "cancelledRunId" | "completionDelivery"
+  >,
+): boolean {
   return (
     task.origin === "app_owned" &&
     task.result === null &&
@@ -92,40 +103,6 @@ export function isOpenDelegatedTask(task: OrchestrationV2Subagent): boolean {
     task.cancelledRunId === undefined &&
     task.completionDelivery?.state !== "disposed"
   );
-}
-
-function collectTaskSubtreeThreadIds(
-  task: Pick<OrchestrationV2Subagent, "childThreadId" | "verification">,
-  threads: ReadonlyMap<ThreadId, DelegatedStallThreadNode>,
-): ReadonlySet<ThreadId> {
-  const visited = new Set<ThreadId>();
-  if (task.verification?.verifierThreadId !== undefined) {
-    visited.add(task.verification.verifierThreadId);
-  }
-  if (task.childThreadId === null) {
-    return visited;
-  }
-  const queue: Array<{ readonly threadId: ThreadId; readonly depth: number }> = [
-    { threadId: task.childThreadId, depth: 1 },
-  ];
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    if (visited.has(current.threadId)) continue;
-    visited.add(current.threadId);
-    if (current.depth >= DELEGATED_STALL_MAX_DEPTH) continue;
-    const node = threads.get(current.threadId);
-    if (node === undefined) continue;
-    for (const sub of node.subagents) {
-      if (!isOrchestrationV2WorkActive(sub.status) && sub.status !== "idle") continue;
-      if (sub.verification?.verifierThreadId !== undefined) {
-        visited.add(sub.verification.verifierThreadId);
-      }
-      if (sub.childThreadId !== null && !visited.has(sub.childThreadId)) {
-        queue.push({ threadId: sub.childThreadId, depth: current.depth + 1 });
-      }
-    }
-  }
-  return visited;
 }
 
 function summarizeStalledTask(
@@ -184,25 +161,32 @@ export function evaluateDelegatedStall(
   }
 
   const watchedThreads = new Set<ThreadId>([parent.thread.id]);
+  const descendants: Array<Pick<OrchestrationV2Subagent, "id" | "childThreadId" | "verification">> =
+    [...openTasks];
   for (const task of openTasks) {
+    if (task.childThreadId !== null && !tree.threads.has(task.childThreadId)) {
+      return { kind: "inactive" };
+    }
+  }
+  const isLive = (node: DelegatedStallThreadNode) =>
+    node.runs.some(isExecutingRun) ||
+    node.runtimeRequests.some((request) => request.status === "pending");
+  for (const task of descendants) {
     if (task.childThreadId === null || tree.queuedVerifierTaskIds?.has(task.id)) {
       return { kind: "live" };
     }
-    if (!tree.threads.has(task.childThreadId)) {
-      return { kind: "inactive" };
+    const reviewId = task.verification?.verifierThreadId;
+    if (reviewId !== undefined) {
+      watchedThreads.add(reviewId);
+      const review = tree.threads.get(reviewId);
+      if (review !== undefined && isLive(review)) return { kind: "live" };
     }
-    const subtree = collectTaskSubtreeThreadIds(task, tree.threads);
-    for (const threadId of subtree) {
-      watchedThreads.add(threadId);
-      const node = tree.threads.get(threadId);
-      if (node === undefined) continue;
-      if (
-        node.runs.some(isExecutingRun) ||
-        node.runtimeRequests.some((request) => request.status === "pending")
-      ) {
-        return { kind: "live" };
-      }
-    }
+    if (watchedThreads.has(task.childThreadId)) continue;
+    watchedThreads.add(task.childThreadId);
+    const child = tree.threads.get(task.childThreadId);
+    if (child === undefined) continue;
+    if (isLive(child)) return { kind: "live" };
+    descendants.push(...child.subagents.filter(isOpenDelegatedTask));
   }
 
   let latestEventAt = -Infinity;
@@ -224,20 +208,11 @@ export function evaluateDelegatedStall(
       tree.threads.get(task.childThreadId!)!,
     ),
   );
-  const lastEnded = tasks.toSorted((left, right) => {
-    const leftMs =
-      left.lastTurnEndedAt === null ? -Infinity : DateTime.toEpochMillis(left.lastTurnEndedAt);
-    const rightMs =
-      right.lastTurnEndedAt === null ? -Infinity : DateTime.toEpochMillis(right.lastTurnEndedAt);
-    if (rightMs !== leftMs) return rightMs - leftMs;
-    return right.task.id.localeCompare(left.task.id);
-  })[0]!;
+  return { kind: "stalled", tasks };
+}
 
-  return {
-    kind: "stalled",
-    tasks,
-    dedupKey: `${lastEnded.task.id}:${lastEnded.latestRunId ?? "none"}`,
-  };
+export function stallRunKey(task: StalledDelegatedTask): string {
+  return `${encodeURIComponent(task.task.id)}:${encodeURIComponent(task.latestRunId ?? "")}`;
 }
 
 export function stalledTasks(

@@ -26,6 +26,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -141,6 +142,7 @@ const revParse = (cwd: string, rev = "HEAD") =>
 
 function makeVerifierTestLayer(options?: {
   readonly hasReviewRoleModel?: boolean;
+  readonly unavailableComplexReviewer?: boolean;
   readonly dispatchEnabled?: boolean;
 }) {
   const runSetup = vi.fn(() => Effect.succeed({ status: "no-script" as const }));
@@ -175,7 +177,12 @@ function makeVerifierTestLayer(options?: {
             : {
                 review: {
                   routine: { instanceId, model: authorModelSelection.model },
-                  complex: { instanceId, model: reviewModel },
+                  complex: {
+                    instanceId: options?.unavailableComplexReviewer
+                      ? ProviderInstanceId.make("missing-reviewer")
+                      : instanceId,
+                    model: reviewModel,
+                  },
                 },
               },
       };
@@ -508,6 +515,7 @@ const completeChildTurn = (input: {
   readonly suffix: string;
   readonly report: string;
   readonly status?: "completed" | "failed";
+  readonly awaitBackground?: boolean;
 }) =>
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -523,6 +531,47 @@ const completeChildTurn = (input: {
     yield* eventSink.write({
       commandId: CommandId.make(`cmd:child-finish:${input.childThreadId}:${input.suffix}`),
       events: [
+        ...(input.awaitBackground
+          ? [
+              {
+                id: EventId.make(`ev:child-bg:${input.childThreadId}`),
+                type: "provider-thread.updated" as const,
+                threadId: input.childThreadId,
+                driver,
+                providerInstanceId: instanceId,
+                occurredAt: now,
+                payload: {
+                  id: ptId,
+                  driver,
+                  providerInstanceId: instanceId,
+                  providerSessionId: null,
+                  appThreadId: input.childThreadId,
+                  ownerNodeId: null,
+                  nativeThreadRef: {
+                    driver,
+                    nativeId: "native:author",
+                    strength: "strong" as const,
+                  },
+                  nativeConversationHeadRef: null,
+                  status: "idle" as const,
+                  firstRunOrdinal: latestRun.ordinal,
+                  lastRunOrdinal: latestRun.ordinal,
+                  handoffIds: [],
+                  forkedFrom: null,
+                  pendingBackgroundTasks: [
+                    {
+                      taskId: "build",
+                      kind: "command",
+                      awaited: true,
+                      runId: latestRun.id,
+                    } as const,
+                  ],
+                  createdAt: now,
+                  updatedAt: now,
+                },
+              },
+            ]
+          : []),
         {
           id: EventId.make(`ev:child-msg:${input.childThreadId}:${input.suffix}`),
           type: "message.updated",
@@ -658,7 +707,447 @@ const completionWakes = (parentThreadId: ThreadId) =>
     );
   });
 
+const prepareAuthor = (
+  coord: Effect.Success<ReturnType<typeof createCoordinator>>,
+  suffix: string,
+) =>
+  Effect.gen(function* () {
+    const worktree = yield* createAuthorWorktree(suffix);
+    const head = yield* commitFile(
+      worktree.worktreePath,
+      "change.ts",
+      "export const first = 1;\n",
+      "first",
+    );
+    const task = yield* delegateVerifiedTask({ ...coord, ...worktree, suffix });
+    return { ...worktree, ...task, head };
+  });
+
+const sendFollowup = (projectId: ProjectId, threadId: ThreadId, suffix: string) =>
+  Effect.gen(function* () {
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    yield* threads.sendToThread({
+      projectId,
+      threadId,
+      commandId: CommandId.make(`cmd:author-followup:${suffix}`),
+      messageId: MessageId.make(`msg:author-followup:${suffix}`),
+      text: "Update the implementation report.",
+      attachments: [],
+      mode: "queue",
+      createdBy: "agent",
+      creationSource: "mcp",
+    });
+  });
+
+const cancelAuthor = (
+  coord: Effect.Success<ReturnType<typeof createCoordinator>>,
+  taskId: NodeId,
+) =>
+  Effect.gen(function* () {
+    const engine = yield* Orchestrator.OrchestratorV2;
+    yield* engine.dispatch({
+      type: "subagent.stop",
+      commandId: CommandId.make(`cmd:cancel:${taskId}`),
+      threadId: coord.parentThreadId,
+      runId: coord.parentRunId,
+      subagentId: taskId,
+    });
+  });
+
+const expectRetiredReview = (threadId: ThreadId) =>
+  Effect.gen(function* () {
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const review = yield* store.getThreadRecords(threadId, ["runs"]);
+    expect(review.thread.archivedAt).not.toBeNull();
+    expect(review.thread.worktreePath).toBeNull();
+    expect(review.thread.branch).toBeNull();
+    expect(review.runs.every((run) => ThreadManagement.isTerminalRunStatus(run.status))).toBe(true);
+  });
+
 describe("DelegatedTaskVerifier & Orchestrator verification hold", () => {
+  it.effect.each(["head", "run"] as const)(
+    "discards an approval when the author %s changes after the initial review check",
+    (changed) =>
+      Effect.gen(function* () {
+        const git = yield* GitVcsDriver.GitVcsDriver;
+        const engine = yield* Orchestrator.OrchestratorV2;
+        const coord = yield* createCoordinator();
+        const author = yield* prepareAuthor(coord, "stale-approve");
+        const reachedDecision = yield* Deferred.make<void>();
+        const resume = yield* Deferred.make<void>();
+        let intercept = false;
+        const pause = Effect.gen(function* () {
+          intercept = false;
+          yield* Deferred.succeed(reachedDecision, undefined);
+          yield* Deferred.await(resume);
+        });
+        const { scope, verifier } = yield* startVerifierScoped.pipe(
+          Effect.provideService(GitVcsDriver.GitVcsDriver, {
+            ...git,
+            resolveCommit: (input) =>
+              git
+                .resolveCommit(input)
+                .pipe(
+                  Effect.tap(() =>
+                    intercept && changed === "head" && input.cwd === author.worktreePath
+                      ? pause
+                      : Effect.void,
+                  ),
+                ),
+          }),
+          Effect.provideService(Orchestrator.OrchestratorV2, {
+            ...engine,
+            dispatch: (command) =>
+              Effect.suspend(() =>
+                intercept &&
+                changed === "run" &&
+                command.type === "delegated_task.verification.update" &&
+                command.verification.state === "passed"
+                  ? pause.pipe(Effect.andThen(engine.dispatch(command)))
+                  : engine.dispatch(command),
+              ),
+          }),
+        );
+        yield* completeChildTurn({ ...author, suffix: "first", report: "First report." });
+        yield* verifier.drain;
+        const first = (yield* readTaskRecord(coord.parentThreadId, author.taskId)).verification!;
+        expect(first.verifierThreadId).toBeDefined();
+
+        intercept = true;
+        yield* completeReviewWithVerdict(
+          first.verifierThreadId!,
+          { verdict: "approve", findings: "" },
+          "first",
+        );
+        yield* Deferred.await(reachedDecision);
+        yield* sendFollowup(coord.projectId, author.childThreadId, "new-report");
+        const expectedHead =
+          changed === "head"
+            ? yield* commitFile(
+                author.worktreePath,
+                "change.ts",
+                "export const second = 2;\n",
+                "second",
+              )
+            : author.head;
+        yield* completeChildTurn({ ...author, suffix: "new-report", report: "Second report." });
+        yield* Deferred.succeed(resume, undefined);
+        yield* verifier.drain;
+
+        const held = yield* readTaskRecord(coord.parentThreadId, author.taskId);
+        expect(held.result).toBeNull();
+        expect(held.verification?.state).toBe("pending");
+        expect(held.verification?.reviewedSha).toBe(expectedHead);
+        expect(held.verification?.authorLatestRunId).not.toBe(first.authorLatestRunId);
+        expect(held.verification?.verifierThreadId).not.toBe(first.verifierThreadId);
+        expect(yield* completionWakes(coord.parentThreadId)).toHaveLength(0);
+
+        yield* completeReviewWithVerdict(
+          held.verification!.verifierThreadId!,
+          { verdict: "approve", findings: "" },
+          "second",
+        );
+        yield* verifier.drain;
+        expect((yield* readTaskRecord(coord.parentThreadId, author.taskId)).result).toBe(
+          `Second report.\n\nVerifier: Approve at ${expectedHead}.`,
+        );
+        yield* Scope.close(scope, Exit.void);
+      }).pipe(Effect.provide(makeVerifierTestLayer().layer)),
+  );
+
+  it.effect("launches a fresh review after the author returns from B to A", () =>
+    Effect.gen(function* () {
+      const { scope, verifier } = yield* startVerifierScoped;
+      const coord = yield* createCoordinator();
+      const author = yield* prepareAuthor(coord, "return-to-commit");
+      yield* completeChildTurn({ ...author, suffix: "A1", report: "Initial A." });
+      yield* verifier.drain;
+      const first = (yield* readTaskRecord(coord.parentThreadId, author.taskId)).verification!;
+      expect(first.reviewedSha).toBe(author.head);
+
+      yield* sendFollowup(coord.projectId, author.childThreadId, "to-B");
+      const otherHead = yield* commitFile(
+        author.worktreePath,
+        "other.ts",
+        "export const b = 2;\n",
+        "B",
+      );
+      yield* completeChildTurn({ ...author, suffix: "B", report: "Switched to B." });
+      yield* verifier.drain;
+      const second = (yield* readTaskRecord(coord.parentThreadId, author.taskId)).verification!;
+      expect(second.reviewedSha).toBe(otherHead);
+
+      yield* sendFollowup(coord.projectId, author.childThreadId, "to-A");
+      yield* runGit(author.worktreePath, ["reset", "--hard", author.head]);
+      yield* completeChildTurn({
+        ...author,
+        suffix: "A2",
+        report: "Returned to A with updated evidence.",
+      });
+      yield* verifier.drain;
+      const third = (yield* readTaskRecord(coord.parentThreadId, author.taskId)).verification!;
+      expect(third.reviewedSha).toBe(author.head);
+      expect(third.round).toBe(0);
+      expect(
+        new Set([first.verifierThreadId, second.verifierThreadId, third.verifierThreadId]).size,
+      ).toBe(3);
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const { messages } = yield* store.getThreadRecords(third.verifierThreadId!, ["messages"]);
+      expect(messages[0]?.text).toContain("Returned to A with updated evidence.");
+      yield* Scope.close(scope, Exit.void);
+    }).pipe(Effect.provide(makeVerifierTestLayer().layer)),
+  );
+
+  it.effect("reviews the author result when its awaited background work leaves the roster", () =>
+    Effect.gen(function* () {
+      const { scope, verifier } = yield* startVerifierScoped;
+      const coord = yield* createCoordinator();
+      const author = yield* prepareAuthor(coord, "awaited-bg");
+      yield* completeChildTurn({
+        ...author,
+        suffix: "awaited",
+        report: "Waiting for build.",
+        awaitBackground: true,
+      });
+      yield* verifier.drain;
+      expect(
+        (yield* readTaskRecord(coord.parentThreadId, author.taskId)).verification?.verifierThreadId,
+      ).toBeUndefined();
+
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const sink = yield* EventSink.EventSinkV2;
+      const { providerThreads } = yield* store.getThreadRecords(author.childThreadId, [
+        "providerThreads",
+      ]);
+      const now = yield* DateTime.now;
+      yield* sink.write({
+        commandId: CommandId.make("cmd:bg-finished"),
+        events: [
+          {
+            id: EventId.make("ev:bg-finished"),
+            type: "provider-thread.updated",
+            threadId: author.childThreadId,
+            providerInstanceId: instanceId,
+            occurredAt: now,
+            payload: { ...providerThreads[0]!, pendingBackgroundTasks: [], updatedAt: now },
+          },
+        ],
+      });
+      yield* verifier.drain;
+      const reviewId = (yield* readTaskRecord(coord.parentThreadId, author.taskId)).verification
+        ?.verifierThreadId;
+      expect(reviewId).toBeDefined();
+      yield* Scope.close(scope, Exit.void);
+    }).pipe(Effect.provide(makeVerifierTestLayer().layer)),
+  );
+
+  it.effect(
+    "stops and detaches a verifier if the task is cancelled between launch and recording",
+    () =>
+      Effect.gen(function* () {
+        const engine = yield* Orchestrator.OrchestratorV2;
+        const coord = yield* createCoordinator();
+        const author = yield* prepareAuthor(coord, "cancel-during-record");
+        let launched: ThreadId | undefined;
+        const { scope, verifier } = yield* startVerifierScoped.pipe(
+          Effect.provideService(Orchestrator.OrchestratorV2, {
+            ...engine,
+            dispatch: (command) =>
+              Effect.gen(function* () {
+                if (
+                  command.type === "delegated_task.verification.update" &&
+                  command.verification.verifierThreadId !== undefined &&
+                  launched === undefined
+                ) {
+                  launched = command.verification.verifierThreadId;
+                  yield* cancelAuthor(coord, author.taskId);
+                }
+                return yield* engine.dispatch(command);
+              }),
+          }),
+        );
+        yield* completeChildTurn({ ...author, suffix: "cancel", report: "Ready for review." });
+        yield* verifier.drain;
+        expect(launched).toBeDefined();
+        expect((yield* readTaskRecord(coord.parentThreadId, author.taskId)).status).toBe(
+          "cancelled",
+        );
+        yield* expectRetiredReview(launched!);
+        yield* Scope.close(scope, Exit.void);
+      }).pipe(Effect.provide(makeVerifierTestLayer().layer)),
+  );
+
+  it.effect("cleans up an outstanding reviewer when the server restarts after cancellation", () =>
+    Effect.gen(function* () {
+      const { scope, verifier } = yield* startVerifierScoped;
+      const coord = yield* createCoordinator();
+      const author = yield* prepareAuthor(coord, "cancel-before-restart");
+      yield* completeChildTurn({ ...author, suffix: "cancel", report: "Ready for review." });
+      yield* verifier.drain;
+      const review = (yield* readTaskRecord(coord.parentThreadId, author.taskId)).verification!
+        .verifierThreadId!;
+      yield* Scope.close(scope, Exit.void);
+      yield* cancelAuthor(coord, author.taskId);
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      expect((yield* store.findThread(review))?.archivedAt).toBeNull();
+      expect((yield* readTaskRecord(coord.parentThreadId, author.taskId)).status).toBe("cancelled");
+
+      const restarted = yield* startVerifierScoped;
+      yield* expectRetiredReview(review);
+      yield* Scope.close(restarted.scope, Exit.void);
+    }).pipe(Effect.provide(makeVerifierTestLayer().layer)),
+  );
+
+  it.effect("enforces the review deadline while the author is running another turn", () =>
+    Effect.gen(function* () {
+      const { scope, verifier } = yield* startVerifierScoped;
+      const coord = yield* createCoordinator();
+      const author = yield* prepareAuthor(coord, "timeout-active-author");
+      yield* completeChildTurn({ ...author, suffix: "first", report: "Ready for review." });
+      yield* verifier.drain;
+      const review = (yield* readTaskRecord(coord.parentThreadId, author.taskId)).verification!
+        .verifierThreadId!;
+      yield* TestClock.adjust("14 minutes");
+      yield* sendFollowup(coord.projectId, author.childThreadId, "keep-working");
+      yield* verifier.drain;
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      expect((yield* store.findThread(review))?.archivedAt).toBeNull();
+
+      yield* TestClock.adjust("1 minute");
+      yield* verifier.drain;
+      yield* expectRetiredReview(review);
+      const held = yield* readTaskRecord(coord.parentThreadId, author.taskId);
+      expect(held.verification?.state).toBe("pending");
+      expect(held.result).toBeNull();
+      yield* Scope.close(scope, Exit.void);
+    }).pipe(Effect.provide(makeVerifierTestLayer().layer)),
+  );
+
+  it.effect("reconciles an author that finished with Dispatch off when it is re-enabled", () =>
+    Effect.gen(function* () {
+      const { scope, verifier } = yield* startVerifierScoped;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const coord = yield* createCoordinator();
+      const author = yield* prepareAuthor(coord, "reenable-verifier");
+      yield* settings.updateSettings({ dispatchEnabled: false });
+      yield* completeChildTurn({ ...author, suffix: "first", report: "Ready for review." });
+      yield* verifier.drain;
+      expect(
+        (yield* readTaskRecord(coord.parentThreadId, author.taskId)).verification?.verifierThreadId,
+      ).toBeUndefined();
+
+      yield* settings.updateSettings({ dispatchEnabled: true });
+      yield* verifier.drain;
+      expect(
+        (yield* readTaskRecord(coord.parentThreadId, author.taskId)).verification?.verifierThreadId,
+      ).toBeDefined();
+      yield* Scope.close(scope, Exit.void);
+    }).pipe(Effect.provide(makeVerifierTestLayer().layer)),
+  );
+
+  it.effect.each(["fifo", "projection-error"] as const)(
+    "hands off one slot in FIFO order (%s)",
+    (scenario) =>
+      Effect.gen(function* () {
+        const git = yield* GitVcsDriver.GitVcsDriver;
+        const store = yield* ProjectionStore.ProjectionStoreV2;
+        const coord = yield* createCoordinator();
+        const first = yield* prepareAuthor(coord, "fifo-first");
+        const second = yield* prepareAuthor(coord, "fifo-second");
+        const head = yield* prepareAuthor(coord, "fifo-head");
+        const tail = yield* prepareAuthor(coord, "fifo-tail");
+        const enteredHead = yield* Deferred.make<void>();
+        const resume = yield* Deferred.make<void>();
+        let pause = false;
+        let failRead = false;
+        let injectedFailure = false;
+
+        const { scope, verifier } = yield* startVerifierScoped.pipe(
+          Effect.provideService(GitVcsDriver.GitVcsDriver, {
+            ...git,
+            resolveCommit: (input) =>
+              git.resolveCommit(input).pipe(
+                Effect.tap(() =>
+                  Effect.gen(function* () {
+                    if (!pause || input.cwd !== head.worktreePath) return;
+                    pause = false;
+                    yield* Deferred.succeed(enteredHead, undefined);
+                    yield* Deferred.await(resume);
+                  }),
+                ),
+              ),
+          }),
+          Effect.provideService(ProjectionStore.ProjectionStoreV2, {
+            ...store,
+            getThreadRecords: (threadId, fields, filter) =>
+              Effect.suspend(() => {
+                if (
+                  failRead &&
+                  threadId === head.childThreadId &&
+                  fields.some((field) => field === "turnItems")
+                ) {
+                  failRead = false;
+                  injectedFailure = true;
+                  return Effect.fail(new ProjectionStore.ProjectionStoreReadError({ threadId }));
+                }
+                return store.getThreadRecords(threadId, fields, filter);
+              }),
+          }),
+        );
+
+        for (const author of [first, second, head, tail]) {
+          yield* completeChildTurn({ ...author, suffix: "work", report: "Ready for review." });
+          yield* verifier.drain;
+        }
+        expect([...verifier.queuedTaskIds()]).toEqual([head.taskId, tail.taskId]);
+        const firstReview = (yield* readTaskRecord(coord.parentThreadId, first.taskId))
+          .verification!.verifierThreadId!;
+        pause = true;
+        failRead = scenario === "projection-error";
+        yield* completeReviewWithVerdict(
+          firstReview,
+          { verdict: "approve", findings: "" },
+          "release",
+        );
+        yield* Deferred.await(enteredHead);
+        const tailWasQueued = verifier.queuedTaskIds().has(tail.taskId);
+        yield* Deferred.succeed(resume, undefined);
+        yield* verifier.drain;
+
+        const headRecord = yield* readTaskRecord(coord.parentThreadId, head.taskId);
+        const tailRecord = yield* readTaskRecord(coord.parentThreadId, tail.taskId);
+        if (scenario === "fifo") {
+          expect(tailWasQueued).toBe(true);
+          expect(headRecord.verification?.verifierThreadId).toBeDefined();
+          expect(tailRecord.verification?.verifierThreadId).toBeUndefined();
+        } else {
+          expect(injectedFailure).toBe(true);
+          expect(headRecord.verification?.verifierThreadId).toBeUndefined();
+          expect(tailRecord.verification?.verifierThreadId).toBeDefined();
+        }
+        yield* Scope.close(scope, Exit.void);
+      }).pipe(Effect.provide(makeVerifierTestLayer().layer)),
+  );
+
+  it.effect("uses the routine Review model when the complex provider is unavailable", () =>
+    Effect.gen(function* () {
+      const { scope, verifier } = yield* startVerifierScoped;
+      const coord = yield* createCoordinator();
+      const author = yield* prepareAuthor(coord, "routine-review-fallback");
+      yield* completeChildTurn({ ...author, suffix: "first", report: "Ready for review." });
+      yield* verifier.drain;
+      const task = yield* readTaskRecord(coord.parentThreadId, author.taskId);
+      expect(task.verification?.state).toBe("pending");
+      expect(task.verification?.verifierThreadId).toBeDefined();
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const { runs } = yield* store.getThreadRecords(task.verification!.verifierThreadId!, [
+        "runs",
+      ]);
+      expect(runs[0]?.modelSelection).toEqual(authorModelSelection);
+      yield* Scope.close(scope, Exit.void);
+    }).pipe(Effect.provide(makeVerifierTestLayer({ unavailableComplexReviewer: true }).layer)),
+  );
+
   it.effect(
     "holds completed verified tasks without waking parent, settles failed tasks immediately, appends verification notes on settle, and clears verification on follow-up tasks",
     () => {

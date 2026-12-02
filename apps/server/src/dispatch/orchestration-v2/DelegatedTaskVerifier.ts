@@ -5,6 +5,7 @@ import {
   type ModelSelection,
   type NodeId,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2SubagentVerification,
   resolveProjectProviderInstanceEnabled,
   ThreadId,
 } from "@t3tools/contracts";
@@ -141,7 +142,7 @@ const make = Effect.gen(function* () {
   >();
   const tasksByChild = new Map<ThreadId, Set<NodeId>>();
   const taskByVerifier = new Map<ThreadId, NodeId>();
-  const activeReviews = new Set<NodeId>();
+  const activeReviews = new Map<NodeId, ThreadId | null>();
   const reviewQueue: Array<NodeId> = [];
 
   const registerTask = (input: {
@@ -165,6 +166,17 @@ const make = Effect.gen(function* () {
     }
   };
 
+  const unregisterTask = (taskId: NodeId, verifierThreadId?: ThreadId) => {
+    const entry = tasksById.get(taskId);
+    if (entry !== undefined) {
+      const byChild = tasksByChild.get(entry.childThreadId);
+      byChild?.delete(taskId);
+      if (byChild?.size === 0) tasksByChild.delete(entry.childThreadId);
+      tasksById.delete(taskId);
+    }
+    if (verifierThreadId !== undefined) taskByVerifier.delete(verifierThreadId);
+  };
+
   const idOf = Effect.fnUntraced(function* (prefix: string, key: string) {
     const hash = yield* digest.digest(Digest.sha256, new TextEncoder().encode(key));
     return `${prefix}:${Hex.encode(hash).slice(0, 32)}`;
@@ -179,11 +191,14 @@ const make = Effect.gen(function* () {
     trackBackground(Effect.suspend(() => advance(taskId)));
 
   const releaseSlot = Effect.fnUntraced(function* (taskId: NodeId) {
+    const verifierThreadId = activeReviews.get(taskId);
+    if (verifierThreadId != null) taskByVerifier.delete(verifierThreadId);
     activeReviews.delete(taskId);
     removeFromQueue(taskId);
     yield* FiberMap.remove(reviewTimers, taskId);
     while (activeReviews.size < MAX_CONCURRENT_REVIEWS && reviewQueue.length > 0) {
       const next = reviewQueue.shift()!;
+      activeReviews.set(next, null);
       yield* scheduleAdvance(next);
     }
   });
@@ -263,12 +278,47 @@ const make = Effect.gen(function* () {
     yield* archiveReviewThread(verifierThreadId);
   });
 
+  const readReview = (threadId: ThreadId) =>
+    projections
+      .getThreadRecords(threadId, ["runs", "runtimeRequests"])
+      .pipe(Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }));
+
+  const checkReviewRun = Effect.fnUntraced(function* (
+    taskId: NodeId,
+    threadId: ThreadId,
+    review: Effect.Success<ReturnType<typeof readReview>>,
+  ) {
+    const run = review?.runs.toSorted((a, b) => b.ordinal - a.ordinal)[0];
+    if (
+      review === null ||
+      review.thread.deletedAt !== null ||
+      run === undefined ||
+      ThreadManagement.isTerminalRunStatus(run.status)
+    ) {
+      return "ended" as const;
+    }
+    const now = yield* Clock.currentTimeMillis;
+    const startedMs = DateTime.toEpochMillis(run.startedAt ?? run.requestedAt);
+    const remaining = REVIEW_TIMEOUT_MS - (now - startedMs);
+    const hasPendingRequest = review.runtimeRequests.some((req) => req.status === "pending");
+    if (remaining <= 0 || hasPendingRequest) {
+      yield* stopAndArchiveReview(
+        threadId,
+        `timeout-or-request:${threadId}`,
+        hasPendingRequest
+          ? "Verifier requested interactive input or approval."
+          : "Verifier timed out after 15 minutes.",
+      );
+      yield* releaseSlot(taskId);
+      return "stopped" as const;
+    }
+    activeReviews.set(taskId, threadId);
+    yield* armReviewTimer(taskId, remaining);
+    return "waiting" as const;
+  });
+
   const advanceUnlocked: (taskId: NodeId) => Effect.Effect<void> = Effect.fnUntraced(
     function* (taskId: NodeId) {
-      const initialSettings = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
-      if (initialSettings === null || !isDispatchEnabled({ settings: initialSettings })) {
-        return;
-      }
       const entry = tasksById.get(taskId);
       if (entry === undefined) return;
 
@@ -295,15 +345,11 @@ const make = Effect.gen(function* () {
           );
         }
         yield* releaseSlot(taskId);
+        unregisterTask(taskId, task?.verification?.verifierThreadId);
         return;
       }
 
       const { verification, childThreadId } = task;
-      if (verification.state !== "pending") {
-        yield* releaseSlot(taskId);
-        return;
-      }
-
       if (
         task.cancelledRunId !== undefined ||
         task.completionDelivery?.state === "disposed" ||
@@ -317,6 +363,17 @@ const make = Effect.gen(function* () {
           );
         }
         yield* releaseSlot(taskId);
+        unregisterTask(taskId, verification.verifierThreadId);
+        return;
+      }
+
+      if (verification.state !== "pending") {
+        yield* releaseSlot(taskId);
+        unregisterTask(taskId, verification.verifierThreadId);
+        return;
+      }
+      const initialSettings = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
+      if (initialSettings === null || !isDispatchEnabled({ settings: initialSettings })) {
         return;
       }
 
@@ -337,29 +394,52 @@ const make = Effect.gen(function* () {
         return;
       }
 
+      const update = (commandId: string, next: OrchestrationV2SubagentVerification) =>
+        engine.dispatch({
+          type: "delegated_task.verification.update",
+          commandId: CommandId.make(commandId),
+          parentThreadId: task.threadId,
+          taskId: task.id,
+          verification: next,
+        });
+
+      const { baseSha, round, verifierThreadId, reviewedSha, authorLatestRunId } = verification;
+      const attempt = verification.attempt ?? 0;
+      const fixKey = yield* idOf(
+        "verifier-fix",
+        authorLatestRunId === undefined
+          ? `${task.id}:${round}`
+          : `${task.id}:${round}:${verifierThreadId}`,
+      );
+      const pending = { state: "pending", round, baseSha } as const;
+      const discard = Effect.fnUntraced(function* (reviewId: ThreadId) {
+        yield* stopAndArchiveReview(
+          reviewId,
+          `stale:${reviewId}`,
+          "Author work changed; discarding stale review.",
+        );
+        yield* releaseSlot(taskId);
+        yield* update(`server:verifier:discard:${reviewId}`, { ...pending, attempt: attempt + 1 });
+      });
+      const finishFix = Effect.fnUntraced(function* (reviewId: ThreadId) {
+        yield* archiveReviewThread(reviewId);
+        yield* releaseSlot(taskId);
+        yield* update(`${fixKey}:update`, { ...pending, round: (round + 1) as 1 | 2 });
+      });
+      if (
+        verifierThreadId !== undefined &&
+        round < MAX_VERIFIER_ROUNDS &&
+        childControls.messages.some((message) => message.id === fixKey)
+      ) {
+        return yield* finishFix(verifierThreadId);
+      }
+
       const progress = delegatedTaskProgress(childControls, { unsettled: true });
       if (progress.state !== "result_available" || progress.resultRun === undefined) {
-        if (verification.verifierThreadId !== undefined) {
-          const review = yield* projections
-            .getThreadRecords(verification.verifierThreadId, ["runs", "runtimeRequests"])
-            .pipe(
-              Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }),
-            );
-          const reviewRun = review?.runs.toSorted((a, b) => b.ordinal - a.ordinal)[0];
-          if (
-            review === null ||
-            review.thread.deletedAt !== null ||
-            reviewRun === undefined ||
-            ThreadManagement.isTerminalRunStatus(reviewRun.status)
-          ) {
-            yield* archiveReviewThread(verification.verifierThreadId);
-            yield* releaseSlot(taskId);
-          } else if (review.runtimeRequests.some((req) => req.status === "pending")) {
-            yield* stopAndArchiveReview(
-              verification.verifierThreadId,
-              `approval:${taskId}:${verification.round}:${verification.verifierThreadId}`,
-              "Verifier requested interactive input or approval.",
-            );
+        if (verifierThreadId !== undefined) {
+          const review = yield* readReview(verifierThreadId);
+          if ((yield* checkReviewRun(taskId, verifierThreadId, review)) === "ended") {
+            yield* archiveReviewThread(verifierThreadId);
             yield* releaseSlot(taskId);
           }
         }
@@ -368,45 +448,65 @@ const make = Effect.gen(function* () {
 
       const resultRun = progress.resultRun;
       if (runOutcome(resultRun) !== "completed") {
+        if (verifierThreadId !== undefined) {
+          yield* stopAndArchiveReview(
+            verifierThreadId,
+            `author-ended:${verifierThreadId}`,
+            "Author run ended without a result.",
+          );
+        }
         yield* releaseSlot(taskId);
         return;
       }
-      if (yield* engine.restartContinuationPending(resultRun)) {
-        return;
-      }
-
-      const settle = Effect.fnUntraced(function* (state: "passed" | "escalated", note: string) {
-        yield* releaseSlot(taskId);
-        yield* engine.dispatch({
-          type: "delegated_task.verification.update",
-          commandId: CommandId.make(`server:verifier:settle:${task.id}`),
-          parentThreadId: task.threadId,
-          taskId: task.id,
-          verification: {
-            state,
-            round: verification.round,
-            baseSha: verification.baseSha,
-            note,
-          },
-        });
-        yield* threads.recoverDelegatedTask(childThreadId);
-      });
+      if (yield* engine.restartContinuationPending(resultRun)) return;
 
       const worktreePath = childControls.thread.worktreePath;
+      const resolveHead =
+        worktreePath === null
+          ? Effect.succeedNone
+          : git.resolveCommit({ cwd: worktreePath, revision: "HEAD" }).pipe(Effect.option);
+      const headMatches = (sha: string) =>
+        resolveHead.pipe(
+          Effect.map((result) => Option.isSome(result) && result.value.commitSha === sha),
+        );
+
+      const settle = Effect.fnUntraced(function* (
+        state: "passed" | "escalated",
+        note: string,
+        expectedHead?: string,
+      ) {
+        if (expectedHead !== undefined && !(yield* headMatches(expectedHead))) {
+          if (verifierThreadId !== undefined) yield* discard(verifierThreadId);
+          else yield* scheduleAdvance(taskId);
+          return;
+        }
+        const key = `server:verifier:settle:${task.id}:${resultRun.id}:${round}:${attempt}:${expectedHead ?? "none"}`;
+        const result = yield* update(key, {
+          ...pending,
+          state,
+          note,
+          authorLatestRunId: resultRun.id,
+          ...(expectedHead === undefined ? {} : { reviewedSha: expectedHead }),
+        });
+        if (result.storedEvents.length === 0) {
+          if (verifierThreadId !== undefined) return yield* discard(verifierThreadId);
+          yield* update(`${key}:retry`, { ...pending, attempt: attempt + 1 });
+        }
+        yield* releaseSlot(taskId);
+      });
+
       if (worktreePath === null) {
         return yield* settle("escalated", "Verifier did not return a verdict.");
       }
 
-      if (verification.verifierThreadId === undefined) {
-        const headResolved = yield* git
-          .resolveCommit({ cwd: worktreePath, revision: "HEAD" })
-          .pipe(Effect.option);
+      if (verifierThreadId === undefined) {
+        const headResolved = yield* resolveHead;
         if (Option.isNone(headResolved)) {
           return yield* settle("escalated", "Verifier did not return a verdict.");
         }
         const head = headResolved.value.commitSha;
         if (head === verification.baseSha) {
-          return yield* settle("passed", "Verifier: skipped, nothing committed.");
+          return yield* settle("passed", "Verifier: skipped, nothing committed.", head);
         }
 
         const diffResult = yield* git
@@ -426,37 +526,39 @@ const make = Effect.gen(function* () {
           })
           .pipe(Effect.option);
         if (Option.isNone(diffResult)) {
-          return yield* settle("escalated", "Verifier did not return a verdict.");
+          return yield* settle("escalated", "Verifier did not return a verdict.", head);
         }
         const patch = diffResult.value.stdout;
         if (diffResult.value.stdoutTruncated || patch.length > MAX_PATCH_CHARS) {
-          return yield* settle("escalated", "Verifier: skipped, patch too large.");
+          return yield* settle("escalated", "Verifier: skipped, patch too large.", head);
         }
 
         const currentSettings = yield* settings.getSettings;
         const currentProviders = yield* providers.getProviders;
         const reviewLevels = availableRoleModels(currentSettings, currentProviders).review;
-        const pick = reviewLevels?.complex ?? reviewLevels?.routine;
-        if (
-          pick === undefined ||
-          !resolveProjectProviderInstanceEnabled(
-            currentSettings,
-            childControls.thread.projectId,
-            pick.instanceId,
-          ) ||
-          !currentProviders.some((p) => p.instanceId === pick.instanceId && p.enabled)
-        ) {
-          return yield* settle("escalated", "Verifier: skipped, no Review role model.");
+        const pick = [reviewLevels?.complex, reviewLevels?.routine].find(
+          (candidate) =>
+            candidate !== undefined &&
+            resolveProjectProviderInstanceEnabled(
+              currentSettings,
+              childControls.thread.projectId,
+              candidate.instanceId,
+            ) &&
+            currentProviders.some(
+              (provider) => provider.instanceId === candidate.instanceId && provider.enabled,
+            ),
+        );
+        if (pick === undefined) {
+          return yield* settle("escalated", "Verifier: skipped, no Review role model.", head);
         }
 
-        if (!activeReviews.has(taskId) && activeReviews.size >= MAX_CONCURRENT_REVIEWS) {
-          if (!reviewQueue.includes(taskId)) {
-            reviewQueue.push(taskId);
+        if (!activeReviews.has(taskId)) {
+          if (activeReviews.size >= MAX_CONCURRENT_REVIEWS || reviewQueue.length > 0) {
+            if (!reviewQueue.includes(taskId)) reviewQueue.push(taskId);
+            return;
           }
-          return;
+          activeReviews.set(taskId, null);
         }
-        activeReviews.add(taskId);
-        removeFromQueue(taskId);
 
         const reportRuns = delegatedTaskReportRuns(childControls, resultRun);
         const resultRecords = yield* projections.getThreadRecords(
@@ -474,9 +576,11 @@ const make = Effect.gen(function* () {
           resultRun,
         ).text;
 
-        const reviewKey = yield* idOf("verifier", `${task.id}:${verification.round}:${head}`);
+        const reviewKey = yield* idOf(
+          "verifier",
+          `${task.id}:${round}:${attempt}:${resultRun.id}:${head}`,
+        );
         const reviewThreadId = ThreadId.make(reviewKey);
-        taskByVerifier.set(reviewThreadId, task.id);
 
         const target = roleModelTarget(pick, undefined);
         const modelSelection: ModelSelection = {
@@ -487,164 +591,105 @@ const make = Effect.gen(function* () {
             : {}),
         };
 
-        const launched = yield* launches
-          .launch({
-            commandId: CommandId.make(reviewKey),
-            threadId: reviewThreadId,
-            projectId: childControls.thread.projectId,
-            title: `Verify: ${task.title?.trim() || childControls.thread.title}`,
-            titleRenamed: true,
-            modelSelection,
-            runtimeMode: "approval-required",
-            interactionMode: "default",
-            // Omit `branch` so temporary author branches (`t3code/...`) are not renamed, and use
-            // `createdBy: "agent"` under `approval-required` so setup scripts do not re-run.
-            workspaceStrategy: {
-              type: "existing_worktree",
-              worktreePath,
-            },
-            initialMessage: {
-              messageId: MessageId.make(reviewKey),
-              text: buildVerifierPrompt({
-                taskPrompt: task.prompt,
-                authorReport,
-                baseSha: verification.baseSha,
-                headSha: head,
-                patch,
-              }),
-              attachments: [],
-              outputSchema: VERIFIER_OUTPUT_SCHEMA,
-            },
-            createdBy: "agent",
-            creationSource: "server",
-          })
-          .pipe(
-            Effect.tapCause((cause) =>
-              Effect.logWarning("launching delegated task verifier thread failed", {
-                taskId: task.id,
-                cause,
-              }),
+        yield* Effect.gen(function* () {
+          const launched = yield* launches
+            .launch({
+              commandId: CommandId.make(reviewKey),
+              threadId: reviewThreadId,
+              projectId: childControls.thread.projectId,
+              title: `Verify: ${task.title?.trim() || childControls.thread.title}`,
+              titleRenamed: true,
+              modelSelection,
+              runtimeMode: "approval-required",
+              interactionMode: "default",
+              // Omit `branch` so temporary author branches (`t3code/...`) are not renamed, and use
+              // `createdBy: "agent"` under `approval-required` so setup scripts do not re-run.
+              workspaceStrategy: {
+                type: "existing_worktree",
+                worktreePath,
+              },
+              initialMessage: {
+                messageId: MessageId.make(reviewKey),
+                text: buildVerifierPrompt({
+                  taskPrompt: task.prompt,
+                  authorReport,
+                  baseSha: verification.baseSha,
+                  headSha: head,
+                  patch,
+                }),
+                attachments: [],
+                outputSchema: VERIFIER_OUTPUT_SCHEMA,
+              },
+              createdBy: "agent",
+              creationSource: "server",
+            })
+            .pipe(
+              Effect.tapCause((cause) =>
+                Effect.logWarning("launching delegated task verifier thread failed", {
+                  taskId: task.id,
+                  cause,
+                }),
+              ),
+              Effect.option,
+            );
+
+          if (Option.isNone(launched)) {
+            return yield* settle("escalated", "Verifier did not return a verdict.", head);
+          }
+          const recorded = (yield* headMatches(head))
+            ? (yield* update(`${reviewKey}:record`, {
+                ...pending,
+                attempt,
+                verifierThreadId: reviewThreadId,
+                reviewedSha: head,
+                authorLatestRunId: resultRun.id,
+              })).storedEvents.length > 0
+            : false;
+          if (!recorded) {
+            return yield* discard(reviewThreadId);
+          }
+          activeReviews.set(taskId, reviewThreadId);
+          taskByVerifier.set(reviewThreadId, task.id);
+          yield* armReviewTimer(taskId, REVIEW_TIMEOUT_MS);
+          yield* scheduleAdvance(taskId);
+        }).pipe(
+          Effect.ensuring(
+            Effect.suspend(() =>
+              activeReviews.get(taskId) === reviewThreadId
+                ? Effect.void
+                : stopAndArchiveReview(
+                    reviewThreadId,
+                    `untracked:${reviewThreadId}`,
+                    "Verifier launch was not recorded.",
+                  ),
             ),
-            Effect.option,
-          );
-
-        if (Option.isNone(launched)) {
-          yield* archiveReviewThread(reviewThreadId);
-          return yield* settle("escalated", "Verifier did not return a verdict.");
-        }
-
-        yield* engine.dispatch({
-          type: "delegated_task.verification.update",
-          commandId: CommandId.make(`${reviewKey}:record`),
-          parentThreadId: task.threadId,
-          taskId: task.id,
-          verification: {
-            state: "pending",
-            round: verification.round,
-            baseSha: verification.baseSha,
-            verifierThreadId: launched.value.threadId,
-            reviewedSha: head,
-          },
-        });
-        yield* armReviewTimer(taskId, REVIEW_TIMEOUT_MS);
-        // Re-check immediately in case a synchronous test adapter finished the review during launch.
-        const launchedRun = launched.value.projection.runs.toSorted(
-          (a, b) => b.ordinal - a.ordinal,
-        )[0];
-        if (launchedRun !== undefined && ThreadManagement.isTerminalRunStatus(launchedRun.status)) {
-          return yield* advanceUnlocked(taskId);
-        }
+          ),
+        );
         return;
       }
 
-      const verifierThreadId = verification.verifierThreadId;
-      const reviewedSha = verification.reviewedSha;
       taskByVerifier.set(verifierThreadId, task.id);
-
-      const fixKey = yield* idOf("verifier-fix", `${task.id}:${verification.round}`);
-      if (
-        verification.round < MAX_VERIFIER_ROUNDS &&
-        (yield* threads.hasReceipt(CommandId.make(fixKey)))
-      ) {
-        yield* archiveReviewThread(verifierThreadId);
-        yield* releaseSlot(taskId);
-        const nextRound = (verification.round + 1) as 1 | 2;
-        yield* engine.dispatch({
-          type: "delegated_task.verification.update",
-          commandId: CommandId.make(`${fixKey}:update`),
-          parentThreadId: task.threadId,
-          taskId: task.id,
-          verification: {
-            state: "pending",
-            round: nextRound,
-            baseSha: verification.baseSha,
-          },
-        });
-        return yield* advanceUnlocked(taskId);
+      if (authorLatestRunId !== resultRun.id) {
+        return yield* discard(verifierThreadId);
       }
-
-      const currentHead = yield* git
-        .resolveCommit({ cwd: worktreePath, revision: "HEAD" })
-        .pipe(Effect.option);
+      const currentHead = yield* resolveHead;
       if (Option.isNone(currentHead)) {
         yield* stopAndArchiveReview(
           verifierThreadId,
-          `head-missing:${task.id}:${verifierThreadId}`,
+          `head-missing:${verifierThreadId}`,
           "Author worktree HEAD could not be resolved.",
         );
         return yield* settle("escalated", "Verifier did not return a verdict.");
       }
-      if (reviewedSha !== undefined && currentHead.value.commitSha !== reviewedSha) {
-        yield* stopAndArchiveReview(
-          verifierThreadId,
-          `stale-head:${task.id}:${verifierThreadId}:${currentHead.value.commitSha}`,
-          "Author worktree HEAD advanced; discarding stale review.",
-        );
-        yield* releaseSlot(taskId);
-        yield* engine.dispatch({
-          type: "delegated_task.verification.update",
-          commandId: CommandId.make(
-            `server:verifier:discard:${task.id}:${verification.round}:${verifierThreadId}:${currentHead.value.commitSha}`,
-          ),
-          parentThreadId: task.threadId,
-          taskId: task.id,
-          verification: {
-            state: "pending",
-            round: verification.round,
-            baseSha: verification.baseSha,
-          },
-        });
-        return yield* advanceUnlocked(taskId);
+      if (currentHead.value.commitSha !== reviewedSha) {
+        return yield* discard(verifierThreadId);
       }
 
-      const review = yield* projections
-        .getThreadRecords(verifierThreadId, ["runs", "runtimeRequests"])
-        .pipe(Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }));
-      const reviewRun = review?.runs.toSorted((a, b) => b.ordinal - a.ordinal)[0];
-
-      if (
-        review !== null &&
-        review.thread.deletedAt === null &&
-        reviewRun !== undefined &&
-        !ThreadManagement.isTerminalRunStatus(reviewRun.status)
-      ) {
-        activeReviews.add(taskId);
-        const now = yield* Clock.currentTimeMillis;
-        const startedMs = DateTime.toEpochMillis(reviewRun.startedAt ?? reviewRun.requestedAt);
-        const elapsed = now - startedMs;
-        const hasPendingRequest = review.runtimeRequests.some((req) => req.status === "pending");
-        if (hasPendingRequest || elapsed >= REVIEW_TIMEOUT_MS) {
-          yield* stopAndArchiveReview(
-            verifierThreadId,
-            `timeout-or-request:${task.id}:${verification.round}:${verifierThreadId}`,
-            hasPendingRequest
-              ? "Verifier requested interactive input or approval."
-              : "Verifier timed out after 15 minutes.",
-          );
-          return yield* settle("escalated", "Verifier did not return a verdict.");
-        }
-        yield* armReviewTimer(taskId, REVIEW_TIMEOUT_MS - elapsed);
-        return;
+      const review = yield* readReview(verifierThreadId);
+      const reviewState = yield* checkReviewRun(taskId, verifierThreadId, review);
+      if (reviewState === "waiting") return;
+      if (reviewState === "stopped") {
+        return yield* settle("escalated", "Verifier did not return a verdict.", reviewedSha);
       }
 
       yield* archiveReviewThread(verifierThreadId);
@@ -655,17 +700,16 @@ const make = Effect.gen(function* () {
         .pipe(Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }));
       const finalReviewRun = finalReview?.runs.toSorted((a, b) => b.ordinal - a.ordinal)[0];
       if (finalReviewRun?.status !== "completed" || finalReviewRun.output === undefined) {
-        return yield* settle("escalated", "Verifier did not return a verdict.");
+        return yield* settle("escalated", "Verifier did not return a verdict.", reviewedSha);
       }
       const decoded = decodeVerifierVerdict(finalReviewRun.output.value);
       if (Option.isNone(decoded)) {
-        return yield* settle("escalated", "Verifier did not return a verdict.");
+        return yield* settle("escalated", "Verifier did not return a verdict.", reviewedSha);
       }
       const verdict = decoded.value;
 
       if (verdict.verdict === "approve") {
-        const sha = reviewedSha ?? currentHead.value.commitSha;
-        return yield* settle("passed", `Verifier: Approve at ${sha}.`);
+        return yield* settle("passed", `Verifier: Approve at ${reviewedSha}.`, reviewedSha);
       }
 
       if (verdict.verdict === "block") {
@@ -673,15 +717,18 @@ const make = Effect.gen(function* () {
         return yield* settle(
           "escalated",
           findings.length > 0 ? `Verifier: Block.\n${findings}` : "Verifier: Block.",
+          reviewedSha,
         );
       }
 
-      if (verification.round < MAX_VERIFIER_ROUNDS) {
-        const nextRound = (verification.round + 1) as 1 | 2;
+      if (round < MAX_VERIFIER_ROUNDS) {
+        if (!(yield* headMatches(reviewedSha))) return yield* discard(verifierThreadId);
+        const nextRound = round + 1;
         const sent = yield* threads
           .sendToThread({
             projectId: childControls.thread.projectId,
             commandId: CommandId.make(fixKey),
+            expectedAuthorRunId: resultRun.id,
             threadId: childThreadId,
             messageId: MessageId.make(fixKey),
             text: buildAuthorFixPrompt(nextRound, verdict.findings),
@@ -698,20 +745,10 @@ const make = Effect.gen(function* () {
             findings.length > 0
               ? `Verifier: Revise.\n${findings}`
               : "Verifier did not return a verdict.",
+            reviewedSha,
           );
         }
-        yield* engine.dispatch({
-          type: "delegated_task.verification.update",
-          commandId: CommandId.make(`${fixKey}:update`),
-          parentThreadId: task.threadId,
-          taskId: task.id,
-          verification: {
-            state: "pending",
-            round: nextRound,
-            baseSha: verification.baseSha,
-          },
-        });
-        return;
+        return yield* finishFix(verifierThreadId);
       }
 
       const findings = verdict.findings.trim();
@@ -720,10 +757,16 @@ const make = Effect.gen(function* () {
         findings.length > 0
           ? `Verifier: Revise still open after 2 fix rounds.\n${findings}`
           : "Verifier: Revise still open after 2 fix rounds.",
+        reviewedSha,
       );
     },
     (effect, taskId) =>
       effect.pipe(
+        Effect.ensuring(
+          Effect.suspend(() =>
+            activeReviews.get(taskId) === null ? releaseSlot(taskId) : Effect.void,
+          ),
+        ),
         Effect.catchCause((cause) =>
           Effect.logWarning("advancing delegated task verification failed", { taskId, cause }),
         ),
@@ -738,6 +781,9 @@ const make = Effect.gen(function* () {
 
   const handleEvent = Effect.fnUntraced(function* (event: OrchestrationV2DomainEvent) {
     if (event.type === "subagent.updated") {
+      if (!isOpenTaskStatus(event.payload.status)) {
+        for (const taskId of tasksByChild.get(event.threadId) ?? []) yield* scheduleAdvance(taskId);
+      }
       const task = event.payload;
       if (
         task.origin !== "app_owned" ||
@@ -778,6 +824,13 @@ const make = Effect.gen(function* () {
       return;
     }
 
+    if (event.type === "provider-thread.updated") {
+      for (const taskId of tasksByChild.get(event.threadId) ?? []) {
+        yield* scheduleAdvance(taskId);
+      }
+      return;
+    }
+
     if (event.type === "run.output-submitted") {
       const verifierTaskId = taskByVerifier.get(event.threadId);
       if (verifierTaskId !== undefined) {
@@ -796,6 +849,7 @@ const make = Effect.gen(function* () {
 
   type VerifierWorkItem =
     | { readonly type: "startup"; readonly scope: Scope.Scope }
+    | { readonly type: "reconcile" }
     | {
         readonly type: "event";
         readonly sequence?: number;
@@ -835,6 +889,17 @@ const make = Effect.gen(function* () {
             ).pipe(Effect.forkIn(item.scope, { startImmediately: true }));
           }
 
+          yield* ServerSettings.onDispatchReenabled(
+            settings,
+            Effect.suspend(() => enqueue({ type: "reconcile" })),
+            item.scope,
+          );
+          for (const threadId of yield* projections.getUncleanDelegatedVerifierThreads) {
+            yield* stopAndArchiveReview(threadId, `recovery:${threadId}`, "Delegated task ended.");
+          }
+        }
+
+        if (item.type === "startup" || item.type === "reconcile") {
           const open = yield* projections.getOpenLocalDelegatedTasks;
           const byParent = Map.groupBy(open, (row) => row.parentThreadId);
           const toAdvance: Array<NodeId> = [];
@@ -864,7 +929,7 @@ const make = Effect.gen(function* () {
                 verifierThreadId: task.verification.verifierThreadId,
               });
               if (task.verification.verifierThreadId !== undefined) {
-                activeReviews.add(task.id);
+                activeReviews.set(task.id, task.verification.verifierThreadId);
               }
               toAdvance.push(task.id);
             }
@@ -934,7 +999,11 @@ const make = Effect.gen(function* () {
   return DelegatedTaskVerifier.of({
     start,
     advance,
-    queuedTaskIds: () => new Set(reviewQueue),
+    queuedTaskIds: () =>
+      new Set([
+        ...reviewQueue,
+        ...[...activeReviews].flatMap(([taskId, threadId]) => (threadId === null ? [taskId] : [])),
+      ]),
     drain,
   });
 });

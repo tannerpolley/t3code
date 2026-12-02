@@ -1,7 +1,6 @@
 import {
   CommandId,
   isDispatchEnabled,
-  isOrchestrationV2WorkActive,
   MessageId,
   type OrchestrationV2DomainEvent,
   ThreadId,
@@ -20,22 +19,23 @@ import * as Stream from "effect/Stream";
 
 import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
-import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import { ServerActivation, withoutParentSpan } from "../../serverActivation.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as DelegatedTaskVerifier from "./DelegatedTaskVerifier.ts";
 import {
   DELEGATED_STALL_GRACE,
-  DELEGATED_STALL_MAX_DEPTH,
+  DELEGATED_STALL_MESSAGE_PREFIX,
   type DelegatedStallThreadNode,
   evaluateDelegatedStall,
   formatStalledTasksWake,
   isExecutingRun,
   isOpenDelegatedTask,
+  stallRunKey,
 } from "./delegatedStall.ts";
 
 type MonitorWorkItem =
   | { readonly type: "startup"; readonly scope: Scope.Scope }
+  | { readonly type: "reconcile" }
   | { readonly type: "event"; readonly event: OrchestrationV2DomainEvent }
   | { readonly type: "check"; readonly parentThreadId: ThreadId };
 
@@ -50,7 +50,6 @@ export class DelegatedStallMonitor extends Context.Service<
 const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
-  const threads = yield* ThreadManagement.ThreadManagementService;
   const settings = yield* ServerSettings.ServerSettingsService;
   const verifier = Option.getOrUndefined(
     yield* Effect.serviceOption(DelegatedTaskVerifier.DelegatedTaskVerifier),
@@ -97,51 +96,33 @@ const make = Effect.gen(function* () {
       if (openTasks.length === 0) return null;
 
       const nodes = new Map<ThreadId, DelegatedStallThreadNode>();
-      const queue: Array<{ readonly threadId: ThreadId; readonly depth: number }> = [];
-      for (const task of openTasks) {
-        if (task.verification?.verifierThreadId !== undefined) {
-          reviewToParent.set(task.verification.verifierThreadId, parentThreadId);
-          queue.push({
-            threadId: task.verification.verifierThreadId,
-            depth: DELEGATED_STALL_MAX_DEPTH,
-          });
+      const queue: ThreadId[] = [];
+      const queued = new Set<ThreadId>([parentThreadId]);
+      const addTask = (task: DelegatedStallThreadNode["subagents"][number], owner: ThreadId) => {
+        const reviewId = task.verification?.verifierThreadId;
+        if (reviewId !== undefined) {
+          reviewToParent.set(reviewId, owner);
+          if (!queued.has(reviewId)) {
+            queued.add(reviewId);
+            queue.push(reviewId);
+          }
         }
-        if (task.childThreadId !== null) {
-          threadToParent.set(task.childThreadId, parentThreadId);
-          queue.push({ threadId: task.childThreadId, depth: 1 });
+        if (task.childThreadId !== null && !queued.has(task.childThreadId)) {
+          threadToParent.set(task.childThreadId, owner);
+          queued.add(task.childThreadId);
+          queue.push(task.childThreadId);
         }
-      }
-
-      while (queue.length > 0) {
-        const current = queue.shift()!;
-        if (nodes.has(current.threadId)) continue;
+      };
+      for (const task of openTasks) addTask(task, parentThreadId);
+      for (const threadId of queue) {
         const records = yield* projections
-          .getThreadRecords(current.threadId, [
-            "runs",
-            "subagents",
-            "runtimeRequests",
-            "providerThreads",
-          ])
+          .getThreadRecords(threadId, ["runs", "subagents", "runtimeRequests", "providerThreads"])
           .pipe(
             Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }),
           );
         if (records === null) continue;
-        nodes.set(current.threadId, records);
-        if (current.depth >= DELEGATED_STALL_MAX_DEPTH) continue;
-        for (const sub of records.subagents) {
-          if (!isOrchestrationV2WorkActive(sub.status) && sub.status !== "idle") continue;
-          if (sub.verification?.verifierThreadId !== undefined) {
-            reviewToParent.set(sub.verification.verifierThreadId, parentThreadId);
-            queue.push({
-              threadId: sub.verification.verifierThreadId,
-              depth: DELEGATED_STALL_MAX_DEPTH,
-            });
-          }
-          if (sub.childThreadId !== null && !nodes.has(sub.childThreadId)) {
-            threadToParent.set(sub.childThreadId, current.threadId);
-            queue.push({ threadId: sub.childThreadId, depth: current.depth + 1 });
-          }
-        }
+        nodes.set(threadId, records);
+        for (const task of records.subagents.filter(isOpenDelegatedTask)) addTask(task, threadId);
       }
 
       const outcome = evaluateDelegatedStall(
@@ -162,29 +143,36 @@ const make = Effect.gen(function* () {
         return null;
       }
 
-      const commandId = CommandId.make(
-        `server:delegated-stall:${parentThreadId}:${outcome.dedupKey}`,
+      const prefix = `${DELEGATED_STALL_MESSAGE_PREFIX}${parentThreadId}:`;
+      const { messages } = yield* projections.getThreadRecords(parentThreadId, ["messages"], {
+        messageIdPrefix: prefix,
+      });
+      const reported = new Set(
+        messages.flatMap((message) => message.id.slice(prefix.length).split("|")),
       );
-      if (yield* threads.hasReceipt(commandId)) {
-        return null;
-      }
+      const tasks = outcome.tasks.filter(
+        (task) =>
+          !reported.has(stallRunKey(task)) &&
+          !reported.has(`${task.task.id}:${task.latestRunId ?? "none"}`),
+      );
+      if (tasks.length === 0) return null;
 
+      const key = tasks.map(stallRunKey).toSorted().join("|");
       yield* engine.dispatch({
         type: "message.dispatch",
-        commandId,
+        // A stale delivery can be accepted without writing its message. A later check can retry.
+        commandId: CommandId.make(`server:delegated-stall:${parentThreadId}:${key}:${now}`),
         threadId: parentThreadId,
-        messageId: MessageId.make(`message:delegated-stall:${parentThreadId}:${outcome.dedupKey}`),
-        text: formatStalledTasksWake(outcome.tasks),
+        messageId: MessageId.make(`${prefix}${key}`),
+        text: formatStalledTasksWake(tasks),
         notification: {
           source: {
             kind: "delegated_task",
-            taskIds: outcome.tasks.map((entry) => entry.task.id),
-            ...(outcome.tasks.length === 1
-              ? { childThreadId: outcome.tasks[0]!.childThreadId }
-              : {}),
+            taskIds: tasks.map((entry) => entry.task.id),
+            ...(tasks.length === 1 ? { childThreadId: tasks[0]!.childThreadId } : {}),
           },
           outcome: "updated",
-          summary: `${outcome.tasks.length} delegated ${outcome.tasks.length === 1 ? "task" : "tasks"} stalled`,
+          summary: `${tasks.length} delegated ${tasks.length === 1 ? "task" : "tasks"} stalled`,
         },
         attachments: [],
         dispatchMode: { type: "queue_after_active" },
@@ -219,14 +207,11 @@ const make = Effect.gen(function* () {
 
   const armAncestors = Effect.fnUntraced(function* (threadId: ThreadId) {
     const reviewParent = reviewToParent.get(threadId);
-    if (reviewParent !== undefined) {
-      yield* arm(reviewParent);
-    }
-    let current: ThreadId | null = yield* resolveParent(threadId);
-    let depth = 0;
-    while (current !== null && depth < DELEGATED_STALL_MAX_DEPTH) {
+    let current = reviewParent ?? (yield* resolveParent(threadId));
+    const visited = new Set<ThreadId>([threadId]);
+    while (current !== null && !visited.has(current)) {
+      visited.add(current);
       yield* arm(current);
-      depth += 1;
       current = yield* resolveParent(current);
     }
   });
@@ -248,12 +233,21 @@ const make = Effect.gen(function* () {
             ),
           ).pipe(Effect.forkIn(item.scope, { startImmediately: true }));
 
+          yield* ServerSettings.onDispatchReenabled(
+            settings,
+            Effect.suspend(() => enqueue({ type: "reconcile" })),
+            item.scope,
+          );
+        }
+
+        if (item.type === "startup" || item.type === "reconcile") {
           const open = yield* projections.getOpenLocalDelegatedTasks;
           for (const row of open) {
             threadToParent.set(row.childThreadId, row.parentThreadId);
           }
           for (const parentThreadId of new Set(open.map((row) => row.parentThreadId))) {
-            yield* arm(parentThreadId);
+            if (item.type === "startup") yield* arm(parentThreadId);
+            else yield* enqueue({ type: "check", parentThreadId });
           }
           yield* engine
             .getThreadEventSequence(ThreadId.make("monitor:startup"))
@@ -284,6 +278,7 @@ const make = Effect.gen(function* () {
             reviewToParent.set(event.payload.verification.verifierThreadId, event.payload.threadId);
           }
           yield* arm(event.payload.threadId);
+          yield* armAncestors(event.payload.threadId);
           return;
         }
 
