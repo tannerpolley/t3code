@@ -4569,19 +4569,114 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const path = yield* Path.Path;
         const root = yield* fileSystem.makeTempDirectoryScoped();
         const cwd = path.join(root, "workspace");
-        const config = path.join(root, "config");
-        const userRoleWriter = path.join(config, ".agents", "skills", "role-writer");
-        const projectRoleWriter = path.join(cwd, ".claude", "skills", "role-writer");
-        const externalSkill = path.join(config, "skills", "writer-stage");
-        for (const directory of [cwd, userRoleWriter, projectRoleWriter, externalSkill]) {
+        const fakeHome = path.join(root, "home");
+        const overrideConfig = path.join(root, "override-config");
+        const fallbackRoleWriter = path.join(fakeHome, ".agents", "skills", "role-writer");
+        const discoveredRoleWriter = path.join(overrideConfig, "skills", "role-writer");
+        const externalSkill = path.join(overrideConfig, "skills", "writer-stage");
+        for (const directory of [cwd, fallbackRoleWriter, discoveredRoleWriter, externalSkill]) {
           yield* fileSystem.makeDirectory(directory, { recursive: true });
         }
-        yield* fileSystem.writeFileString(path.join(userRoleWriter, "SKILL.md"), "# User role");
         yield* fileSystem.writeFileString(
-          path.join(projectRoleWriter, "SKILL.md"),
-          "# Project role",
+          path.join(fallbackRoleWriter, "SKILL.md"),
+          "# Fallback role",
+        );
+        yield* fileSystem.writeFileString(
+          path.join(discoveredRoleWriter, "SKILL.md"),
+          "# Discovered role",
         );
         yield* fileSystem.writeFileString(path.join(externalSkill, "SKILL.md"), "# External");
+
+        yield* Effect.gen(function* () {
+          const harness = yield* makeWakeHarnessWithOptions({
+            environment: { CLAUDE_CONFIG_DIR: overrideConfig },
+            settings: {
+              ...DEFAULT_CLAUDE_SETTINGS,
+              homePath: "",
+            },
+          });
+          const turn = makeClaudeTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-restricted-leaf-skills"),
+            text: "Write the section.",
+            attachments: [],
+            runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              cwd,
+              approvalPolicy: "never",
+              sandboxPolicy: {
+                type: "readOnly",
+                access: {
+                  type: "restricted",
+                  includePlatformDefaults: false,
+                  readableRoots: [],
+                },
+                networkAccess: false,
+              },
+            }),
+          });
+          yield* harness.runtime.startTurn({
+            ...turn,
+            appThread: { ...turn.appThread, delegatedRole: "writer" },
+          });
+          const options = harness.getOpenedOptions()!;
+          assert.equal(options.permissionMode, "dontAsk");
+          assert.isUndefined(options.allowedTools);
+          const prompt = JSON.stringify(options.systemPrompt);
+          assert.include(
+            prompt,
+            `Read and follow the role skill at \`${path.join(discoveredRoleWriter, "SKILL.md")}\``,
+          );
+          assert.notInclude(prompt, path.join(fallbackRoleWriter, "SKILL.md"));
+        }).pipe(Effect.provideService(HostProcess.HomeDirectory, fakeHome));
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+
+  it.effect(
+    "skips manual-only role skills and does not grant external reads for symlinked project role skills",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fileSystem.makeTempDirectoryScoped();
+        const cwd = path.join(root, "workspace");
+        const config = path.join(root, "config");
+        const outsideWorkspace = path.join(root, "outside-workspace");
+        const projectSkillsDir = path.join(cwd, ".claude", "skills");
+        const manualRoleWriter = path.join(config, "skills", "role-writer");
+        for (const directory of [
+          cwd,
+          config,
+          outsideWorkspace,
+          projectSkillsDir,
+          manualRoleWriter,
+        ]) {
+          yield* fileSystem.makeDirectory(directory, { recursive: true });
+        }
+        yield* fileSystem.writeFileString(
+          path.join(outsideWorkspace, "SKILL.md"),
+          "# Project role outside workspace",
+        );
+        yield* fileSystem.symlink(
+          outsideWorkspace,
+          path.join(projectSkillsDir, "role-implementor"),
+        );
+        yield* fileSystem.writeFileString(
+          path.join(manualRoleWriter, "SKILL.md"),
+          "---\ndisable-model-invocation: true\n---\n# Manual role",
+        );
 
         const harness = yield* makeWakeHarnessWithOptions({
           settings: {
@@ -4589,39 +4684,55 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             homePath: config,
           },
         });
-        const turn = makeClaudeTestTurnInput({
+        const baseTurn = makeClaudeTestTurnInput({
           threadId: harness.threadId,
           providerThread: harness.providerThread,
           now: yield* DateTime.now,
-          attemptId: RunAttemptId.make("attempt-restricted-leaf-skills"),
-          text: "Write the section.",
+          attemptId: RunAttemptId.make("attempt-project-role-containment"),
+          text: "Implement the fix.",
           attachments: [],
           runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
-            runtimeMode: "full-access",
+            runtimeMode: "approval-required",
             interactionMode: "default",
             cwd,
-            approvalPolicy: "never",
-            sandboxPolicy: {
-              type: "readOnly",
-              access: {
-                type: "restricted",
-                includePlatformDefaults: false,
-                readableRoots: [],
-              },
-              networkAccess: false,
-            },
           }),
         });
         yield* harness.runtime.startTurn({
-          ...turn,
-          appThread: { ...turn.appThread, delegatedRole: "writer" },
+          ...baseTurn,
+          appThread: { ...baseTurn.appThread, delegatedRole: "implementation" },
         });
-        const options = harness.getOpenedOptions()!;
-        assert.equal(options.permissionMode, "dontAsk");
-        assert.isUndefined(options.allowedTools);
-        const prompt = JSON.stringify(options.systemPrompt);
-        assert.include(prompt, path.join(projectRoleWriter, "SKILL.md"));
-        assert.notInclude(prompt, path.join(userRoleWriter, "SKILL.md"));
+        const projectRoleOptions = harness.getOpenedOptions()!;
+        assert.isUndefined(projectRoleOptions.allowedTools);
+
+        const manualHarness = yield* makeWakeHarnessWithOptions({
+          settings: {
+            ...DEFAULT_CLAUDE_SETTINGS,
+            homePath: config,
+          },
+        });
+        const manualTurn = makeClaudeTestTurnInput({
+          threadId: manualHarness.threadId,
+          providerThread: manualHarness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-manual-only-role"),
+          text: "Write the section.",
+          attachments: [],
+          runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+            runtimeMode: "approval-required",
+            interactionMode: "default",
+            cwd,
+          }),
+        });
+        yield* manualHarness.runtime.startTurn({
+          ...manualTurn,
+          appThread: { ...manualTurn.appThread, delegatedRole: "writer" },
+        });
+        const manualRoleOptions = manualHarness.getOpenedOptions()!;
+        assert.isUndefined(manualRoleOptions.allowedTools);
+        assert.notInclude(
+          JSON.stringify(manualRoleOptions.systemPrompt),
+          path.join(manualRoleWriter, "SKILL.md"),
+        );
       }).pipe(
         Effect.provide(
           Layer.mergeAll(

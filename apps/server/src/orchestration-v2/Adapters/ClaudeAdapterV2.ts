@@ -6659,21 +6659,24 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
     );
-    const enabled = entries.filter(
-      ({ skill }) =>
-        skill.enabled &&
-        skill.userInvocationOnly !== true &&
-        sdkSettings?.skillOverrides?.[skill.name] !== "off" &&
-        sdkSettings?.skillOverrides?.[skill.name] !== "user-invocable-only",
-    );
+    const isModelInvocable = (
+      name: string,
+      skill?: { enabled: boolean; userInvocationOnly?: boolean },
+    ) =>
+      sdkSettings?.skillOverrides?.[name] !== "off" &&
+      sdkSettings?.skillOverrides?.[name] !== "user-invocable-only" &&
+      (skill === undefined || (skill.enabled && skill.userInvocationOnly !== true));
+    const enabled = entries.filter(({ skill }) => isModelInvocable(skill.name, skill));
     const discoveredRoleEntry = entries.find(({ skill }) => skill.name === canonicalRoleSkill);
     let rolePath: string | undefined;
+    let roleIsProjectScoped = false;
     if (discoveredRoleEntry !== undefined) {
-      rolePath =
-        !discoveredRoleEntry.skill.enabled ||
-        sdkSettings?.skillOverrides?.[canonicalRoleSkill] === "off"
-          ? undefined
-          : discoveredRoleEntry.skill.path;
+      rolePath = isModelInvocable(canonicalRoleSkill, discoveredRoleEntry.skill)
+        ? discoveredRoleEntry.skill.path
+        : undefined;
+      roleIsProjectScoped =
+        discoveredRoleEntry.pluginDirectory === undefined &&
+        discoveredRoleEntry.skill.scope === "project";
     } else {
       const resolvedRolePath = yield* resolveDelegatedLeafSkillPath(delegatedRole, homePath, {
         fileSystem,
@@ -6681,12 +6684,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
       });
       const roleName =
         resolvedRolePath === undefined ? undefined : path.basename(path.dirname(resolvedRolePath));
+      const matchingEntry =
+        roleName === undefined ? undefined : entries.find(({ skill }) => skill.name === roleName);
       rolePath =
-        roleName !== undefined &&
-        (sdkSettings?.skillOverrides?.[roleName] === "off" ||
-          entries.some(({ skill }) => skill.name === roleName && !skill.enabled))
+        roleName !== undefined && !isModelInvocable(roleName, matchingEntry?.skill)
           ? undefined
           : resolvedRolePath;
+      roleIsProjectScoped =
+        matchingEntry !== undefined &&
+        matchingEntry.pluginDirectory === undefined &&
+        matchingEntry.skill.scope === "project";
     }
     const pluginDirectories = new Set(
       enabled.flatMap(({ pluginDirectory }) =>
@@ -6751,7 +6758,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         }
       }
     }
-    if (allowExternalReadRules && rolePath !== undefined) {
+    if (allowExternalReadRules && rolePath !== undefined && !roleIsProjectScoped) {
       const directory = path.dirname(rolePath);
       const resolvedDir = yield* realPath(directory);
       const resolvedFile = yield* realPath(rolePath);
