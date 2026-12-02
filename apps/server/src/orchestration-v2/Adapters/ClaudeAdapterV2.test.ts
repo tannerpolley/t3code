@@ -4421,31 +4421,58 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const cache = path.join(root, "plugin-cache");
       const plugin = path.join(cache, "installed");
       const build = path.join(plugin, "workflows", "build");
+      const sharedRefs = path.join(plugin, "shared-refs");
       const references = path.join(plugin, "references");
       const disabled = path.join(cache, "disabled", "skills", "hidden");
       const writer = path.join(root, "user-skills", "writer-stage");
       const writerAlias = path.join(config, "skills", "writer-stage");
+      const linkedSkillTarget = path.join(root, "user-skills", "linked-target");
+      const linkedSkill = path.join(config, "skills", "linked-skill");
       const roleWriter = path.join(config, "skills", "role-writer");
       const off = path.join(config, "skills", "off");
+      const manualFrontmatter = path.join(config, "skills", "manual-only");
+      const manualOverride = path.join(config, "skills", "override-manual");
       const outsidePlugin = path.join(root, "outside-plugin");
       for (const directory of [
         cwd,
         build,
-        references,
+        sharedRefs,
         disabled,
         writer,
+        linkedSkillTarget,
+        linkedSkill,
         roleWriter,
         off,
+        manualFrontmatter,
+        manualOverride,
         outsidePlugin,
       ]) {
         yield* fileSystem.makeDirectory(directory, { recursive: true });
       }
-      for (const directory of [build, disabled, writer, roleWriter, off, outsidePlugin]) {
+      for (const directory of [
+        build,
+        disabled,
+        writer,
+        linkedSkillTarget,
+        roleWriter,
+        off,
+        manualOverride,
+        outsidePlugin,
+      ]) {
         yield* fileSystem.writeFileString(path.join(directory, "SKILL.md"), "# Skill");
       }
+      yield* fileSystem.writeFileString(
+        path.join(manualFrontmatter, "SKILL.md"),
+        "---\ndisable-model-invocation: true\n---\n# Manual only",
+      );
+      yield* fileSystem.symlink(sharedRefs, references);
       yield* fileSystem.symlink(writer, writerAlias);
+      yield* fileSystem.symlink(
+        path.join(linkedSkillTarget, "SKILL.md"),
+        path.join(linkedSkill, "SKILL.md"),
+      );
       yield* fileSystem.symlink(outsidePlugin, path.join(plugin, "workflows", "escape"));
-      yield* fileSystem.writeFileString(path.join(references, "workflow.md"), "# Reference");
+      yield* fileSystem.writeFileString(path.join(sharedRefs, "workflow.md"), "# Reference");
       yield* fileSystem.makeDirectory(path.join(plugin, ".claude-plugin"));
       yield* fileSystem.writeFileString(
         path.join(plugin, ".claude-plugin", "plugin.json"),
@@ -4462,7 +4489,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       );
       yield* fileSystem.writeFileString(
         path.join(config, "settings.json"),
-        '{"enabledPlugins":{"fixture@shop":true,"disabled@shop":false},"skillOverrides":{"off":"off"}}',
+        JSON.stringify({
+          enabledPlugins: { "fixture@shop": true, "disabled@shop": false },
+          skillOverrides: { off: "off", "override-manual": "user-invocable-only" },
+        }),
       );
 
       const denyRule = `Read(/${path.join(references, "private.md")})`;
@@ -4496,19 +4526,29 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.equal(options.permissionMode, policy.permissionMode);
       assert.includeMembers(options.disallowedTools ?? [], ["Skill", "Agent"]);
       assert.deepInclude(options.settings, { permissions: { deny: [denyRule] } });
-      assert.sameMembers(
-        options.allowedTools ?? [],
-        [build, references, writer, writerAlias, roleWriter].map(
-          (directory) => `Read(/${directory}/**)`,
-        ),
-      );
+      const expectedDirAliases = new Set<string>();
+      for (const directory of [build, references, writerAlias, linkedSkill, roleWriter]) {
+        expectedDirAliases.add(directory);
+        expectedDirAliases.add(yield* fileSystem.realPath(directory));
+      }
+      const realPlugin = yield* fileSystem.realPath(plugin);
+      expectedDirAliases.add(path.join(realPlugin, "references"));
+      const expectedRules = [
+        ...[...expectedDirAliases].map((directory) => `Read(/${directory}/**)`),
+        `Read(/${yield* fileSystem.realPath(path.join(linkedSkillTarget, "SKILL.md"))})`,
+      ];
+      assert.sameMembers(options.allowedTools ?? [], [...new Set(expectedRules)]);
       assert.deepEqual(options.additionalDirectories, [cwd, harness.attachmentsDir]);
       const prompt = JSON.stringify(options.systemPrompt);
       assert.include(prompt, `fixture:build at \`${path.join(build, "SKILL.md")}\``);
       assert.include(prompt, `writer-stage at \`${path.join(writerAlias, "SKILL.md")}\``);
+      assert.include(prompt, `linked-skill at \`${path.join(linkedSkill, "SKILL.md")}\``);
       assert.notInclude(prompt, "installed_plugins.json");
+      assert.notInclude(prompt, "fixture:escape");
       assert.notInclude(prompt, path.join(disabled, "SKILL.md"));
       assert.notInclude(prompt, path.join(off, "SKILL.md"));
+      assert.notInclude(prompt, path.join(manualFrontmatter, "SKILL.md"));
+      assert.notInclude(prompt, path.join(manualOverride, "SKILL.md"));
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -4519,6 +4559,79 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         ),
       ),
     ),
+  );
+
+  it.effect(
+    "omits external leaf skill read grants under restricted read-only policy and aligns role skill precedence",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fileSystem.makeTempDirectoryScoped();
+        const cwd = path.join(root, "workspace");
+        const config = path.join(root, "config");
+        const userRoleWriter = path.join(config, ".agents", "skills", "role-writer");
+        const projectRoleWriter = path.join(cwd, ".claude", "skills", "role-writer");
+        const externalSkill = path.join(config, "skills", "writer-stage");
+        for (const directory of [cwd, userRoleWriter, projectRoleWriter, externalSkill]) {
+          yield* fileSystem.makeDirectory(directory, { recursive: true });
+        }
+        yield* fileSystem.writeFileString(path.join(userRoleWriter, "SKILL.md"), "# User role");
+        yield* fileSystem.writeFileString(
+          path.join(projectRoleWriter, "SKILL.md"),
+          "# Project role",
+        );
+        yield* fileSystem.writeFileString(path.join(externalSkill, "SKILL.md"), "# External");
+
+        const harness = yield* makeWakeHarnessWithOptions({
+          settings: {
+            ...DEFAULT_CLAUDE_SETTINGS,
+            homePath: config,
+          },
+        });
+        const turn = makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-restricted-leaf-skills"),
+          text: "Write the section.",
+          attachments: [],
+          runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            cwd,
+            approvalPolicy: "never",
+            sandboxPolicy: {
+              type: "readOnly",
+              access: {
+                type: "restricted",
+                includePlatformDefaults: false,
+                readableRoots: [],
+              },
+              networkAccess: false,
+            },
+          }),
+        });
+        yield* harness.runtime.startTurn({
+          ...turn,
+          appThread: { ...turn.appThread, delegatedRole: "writer" },
+        });
+        const options = harness.getOpenedOptions()!;
+        assert.equal(options.permissionMode, "dontAsk");
+        assert.isUndefined(options.allowedTools);
+        const prompt = JSON.stringify(options.systemPrompt);
+        assert.include(prompt, path.join(projectRoleWriter, "SKILL.md"));
+        assert.notInclude(prompt, path.join(userRoleWriter, "SKILL.md"));
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
   );
 
   describe("ClaudeAdapterV2 session title sync", () => {
