@@ -4645,7 +4645,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   );
 
   it.effect(
-    "skips manual-only role skills and does not grant external reads for symlinked project role skills",
+    "skips manual-only role skills and preserves project containment for a legacy Scientific skill",
     () =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
@@ -4689,7 +4689,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           providerThread: harness.providerThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-project-role-containment"),
-          text: "Implement the fix.",
+          text: "Validate the model.",
           attachments: [],
           runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
             runtimeMode: "approval-required",
@@ -4697,12 +4697,18 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             cwd,
           }),
         });
-        yield* harness.runtime.startTurn({
-          ...baseTurn,
-          appThread: { ...baseTurn.appThread, delegatedRole: "implementation" },
-        });
+        yield* harness.runtime
+          .startTurn({
+            ...baseTurn,
+            appThread: { ...baseTurn.appThread, delegatedRole: "scientific" },
+          })
+          .pipe(Effect.provideService(HostProcess.HomeDirectory, path.join(root, "home")));
         const projectRoleOptions = harness.getOpenedOptions()!;
         assert.isUndefined(projectRoleOptions.allowedTools);
+        assert.include(
+          JSON.stringify(projectRoleOptions.systemPrompt),
+          `Read and follow the role skill at \`${path.join(projectSkillsDir, "role-implementor", "SKILL.md")}\``,
+        );
 
         const manualHarness = yield* makeWakeHarnessWithOptions({
           settings: {

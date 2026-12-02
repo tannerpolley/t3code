@@ -240,6 +240,7 @@ import {
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
   T3_CODE_VISUAL_INSTRUCTIONS,
   delegatedLeafInstructions,
+  legacyDelegatedLeafSkillName,
   resolveDelegatedLeafSkillPath,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
@@ -6667,34 +6668,28 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
       sdkSettings?.skillOverrides?.[name] !== "user-invocable-only" &&
       (skill === undefined || (skill.enabled && skill.userInvocationOnly !== true));
     const enabled = entries.filter(({ skill }) => isModelInvocable(skill.name, skill));
-    const discoveredRoleEntry = entries.find(({ skill }) => skill.name === canonicalRoleSkill);
-    let rolePath: string | undefined;
-    let roleIsProjectScoped = false;
-    if (discoveredRoleEntry !== undefined) {
-      rolePath = isModelInvocable(canonicalRoleSkill, discoveredRoleEntry.skill)
-        ? discoveredRoleEntry.skill.path
+    const canonicalEntry = entries.find(({ skill }) => skill.name === canonicalRoleSkill);
+    const resolvedRolePath =
+      canonicalEntry === undefined
+        ? yield* resolveDelegatedLeafSkillPath(delegatedRole, homePath, { fileSystem, path })
         : undefined;
-      roleIsProjectScoped =
-        discoveredRoleEntry.pluginDirectory === undefined &&
-        discoveredRoleEntry.skill.scope === "project";
-    } else {
-      const resolvedRolePath = yield* resolveDelegatedLeafSkillPath(delegatedRole, homePath, {
-        fileSystem,
-        path,
-      });
-      const roleName =
-        resolvedRolePath === undefined ? undefined : path.basename(path.dirname(resolvedRolePath));
-      const matchingEntry =
-        roleName === undefined ? undefined : entries.find(({ skill }) => skill.name === roleName);
-      rolePath =
-        roleName !== undefined && !isModelInvocable(roleName, matchingEntry?.skill)
-          ? undefined
-          : resolvedRolePath;
-      roleIsProjectScoped =
-        matchingEntry !== undefined &&
-        matchingEntry.pluginDirectory === undefined &&
-        matchingEntry.skill.scope === "project";
-    }
+    const resolvedRoleName =
+      resolvedRolePath === undefined ? undefined : path.basename(path.dirname(resolvedRolePath));
+    const legacyRoleName = legacyDelegatedLeafSkillName(canonicalRoleSkill);
+    const roleEntry =
+      canonicalEntry ??
+      (resolvedRoleName === canonicalRoleSkill
+        ? undefined
+        : entries.find(({ skill }) => skill.name === legacyRoleName));
+    const roleName = roleEntry?.skill.name ?? resolvedRoleName;
+    const rolePath =
+      roleName !== undefined && isModelInvocable(roleName, roleEntry?.skill)
+        ? (roleEntry?.skill.path ?? resolvedRolePath)
+        : undefined;
+    const roleIsProjectScoped =
+      roleEntry !== undefined &&
+      roleEntry.pluginDirectory === undefined &&
+      roleEntry.skill.scope === "project";
     const pluginDirectories = new Set(
       enabled.flatMap(({ pluginDirectory }) =>
         pluginDirectory === undefined ? [] : [pluginDirectory],

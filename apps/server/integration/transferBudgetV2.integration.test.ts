@@ -24,6 +24,8 @@ import {
   OrchestrationV2GetThreadProjectionError,
   OrchestrationV2GetShellSnapshotError,
   ProviderDriverKind,
+  CLIENT_CAPABILITIES_QUERY_PARAM,
+  SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
   type EnvironmentOrchestrationShellSnapshotQuery,
   type EnvironmentOrchestrationThreadBoundedSnapshotQuery,
   type EnvironmentOrchestrationThreadHistoryQuery,
@@ -100,6 +102,7 @@ import {
 // so an opt-in added to a contract fails typecheck here until this test sends it. An omitted field
 // differs per request (a cursor, or what the client holds), so each scenario sends its own.
 const CLIENT_BOUNDED_OPT_INS = {
+  [CLIENT_CAPABILITIES_QUERY_PARAM]: SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
   compactTurnItems: "1",
   dedupeBodies: "1",
   compactIds: "1",
@@ -109,6 +112,7 @@ const CLIENT_HISTORY_OPT_INS = { compactIds: "1", deferWork: "1" } satisfies Req
   Omit<typeof EnvironmentOrchestrationThreadHistoryQuery.Type, "cursor" | "throughEntryId" | "view">
 >;
 const CLIENT_SHELL_OPT_INS = {
+  [CLIENT_CAPABILITIES_QUERY_PARAM]: SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
   omitIdleSubagents: "1",
   omitOlderSettled: "1",
 } satisfies Required<Omit<typeof EnvironmentOrchestrationShellSnapshotQuery.Type, "resumeFrom">>;

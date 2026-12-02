@@ -1656,8 +1656,8 @@ it("groups orchestrator and orphan agents separately and summarizes collapsed fo
   });
   const waiting = makeThread({
     id: ThreadId.make("waiting"),
-    title: "Review agent",
-    delegatedRole: "review",
+    title: "Scientific agent",
+    delegatedRole: "scientific",
     hasPendingUserInput: true,
     lineage: {
       parentThreadId: root.id,
@@ -1718,7 +1718,7 @@ it("groups orchestrator and orphan agents separately and summarizes collapsed fo
     `agents:${environmentId}:root`,
     roleKey("implementation"),
     `v2-thread:${environmentId}:working`,
-    roleKey("review"),
+    roleKey("scientific"),
     `v2-thread:${environmentId}:waiting`,
     `v2-thread:${environmentId}:settled`,
     `agents:${folderKey}`,
@@ -1735,7 +1735,7 @@ it("groups orchestrator and orphan agents separately and summarizes collapsed fo
     counts: { working: 1, attention: 0, failed: 0 },
   });
   expect(expanded[5]).toMatchObject({
-    role: "review",
+    role: "scientific",
     counts: { working: 0, attention: 1, failed: 0 },
   });
 
@@ -1759,10 +1759,10 @@ it("groups orchestrator and orphan agents separately and summarizes collapsed fo
   });
   expect(threadListV2ListItemsAreEqual(expanded[0]!, collapsed[0]!)).toBe(false);
   expect(
-    rows([roleKey("review")]).some((item) => item.key === `v2-thread:${environmentId}:waiting`),
+    rows([roleKey("scientific")]).some((item) => item.key === `v2-thread:${environmentId}:waiting`),
   ).toBe(false);
   expect(
-    rows([roleKey("review")], `${environmentId}:waiting`).some(
+    rows([roleKey("scientific")], `${environmentId}:waiting`).some(
       (row) => row.key === `v2-thread:${environmentId}:waiting`,
     ),
   ).toBe(true);

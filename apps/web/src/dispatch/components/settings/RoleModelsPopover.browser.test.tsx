@@ -62,6 +62,7 @@ it("labels the aligned columns and keeps the provider name accessible on its ico
     ...DEFAULT_SERVER_SETTINGS,
     roleModels: {
       implementation: { routine: codex, complex: claude },
+      scientific: { routine: claude },
       research: { complex: codex },
       design: { routine: claude },
     },
@@ -98,9 +99,12 @@ it("labels the aligned columns and keeps the provider name accessible on its ico
   await expect
     .element(dialog.getByRole("combobox", { name: "Architect (Routine) provider: Claude" }))
     .toBeVisible();
+  await expect
+    .element(dialog.getByRole("combobox", { name: "Scientific (Routine) provider: Claude" }))
+    .toBeVisible();
 
   const codexTrigger = dialog.getByRole("combobox", {
-    name: "Implementor (Routine) provider: Codex",
+    name: "Software (Routine) provider: Codex",
   });
   await expect.element(codexTrigger).toBeVisible();
   expect(codexTrigger.element().textContent).toBe("");

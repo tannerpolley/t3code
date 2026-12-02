@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import type { OrchestratorMcpTaskRole } from "@t3tools/contracts";
+import { delegatedLeafSkill, type OrchestratorMcpTaskRole } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -68,6 +68,8 @@ it.effect("prefers canonical role skills across roots and supports older install
     const legacyImplementor = yield* writeSkill(agentSkills, "role-implementor");
     for (const [role, legacyPath] of [
       ["design", legacyDesign],
+      ["implementation", legacyImplementor],
+      ["scientific", legacyImplementor],
       ["research", legacyImplementor],
       ["test", legacyImplementor],
     ] as const) {
@@ -76,6 +78,27 @@ it.effect("prefers canonical role skills across roots and supports older install
 
     const architect = yield* writeSkill(agentSkills, "role-architect");
     assert.equal(yield* resolveSkill("design"), architect);
+    assert.include(
+      delegatedLeafInstructions("role-architect", architect),
+      "This supersedes `role-designer` in the task brief.",
+    );
+    for (const [role, skill, instruction] of [
+      ["implementation", "role-software", "software change"],
+      ["scientific", "role-scientific", "numerical model"],
+    ] as const) {
+      assert.equal(delegatedLeafSkill(role), skill);
+      for (const file of [undefined, legacyImplementor]) {
+        assert.include(delegatedLeafInstructions(skill, file), instruction);
+      }
+      const canonical = yield* writeSkill(providerSkills, skill);
+      assert.equal(yield* resolveSkill(role), canonical);
+      if (role === "implementation") {
+        assert.include(
+          delegatedLeafInstructions(skill, canonical),
+          "This supersedes `role-implementor` in the task brief.",
+        );
+      }
+    }
     for (const file of [undefined, legacyImplementor]) {
       assert.include(delegatedLeafInstructions("role-researcher", file), "read-only");
       assert.include(delegatedLeafInstructions("role-tester", file), "authorized scope");

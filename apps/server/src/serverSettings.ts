@@ -155,6 +155,7 @@ const normalizeServerSettings = (
 export interface SettingsClient {
   readonly secretReferences: boolean;
   readonly httpUsageLimitSources?: boolean;
+  readonly scientificDelegatedRole?: boolean;
   readonly canWriteSettings?: boolean;
 }
 
@@ -173,8 +174,10 @@ export function redactServerSettingsForClient(
     : mapSettingsSecretValues(redacted, (value) =>
         isSecretReference(value) ? SECRET_REDACTED : value,
       );
+  const { scientific: _scientific, ...legacyRoleModels } = shaped.roleModels;
   return redactMcpServerSecrets({
     ...shaped,
+    roleModels: client.scientificDelegatedRole ? shaped.roleModels : legacyRoleModels,
     notificationNtfyTopic: client.canWriteSettings ? shaped.notificationNtfyTopic : "",
     secretProviders: withoutUnknownSecretProviderConfigs(shaped),
     // Older clients decode only "cliproxy" sources and reject the whole settings payload otherwise.

@@ -16865,7 +16865,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           });
         }
         const coordinatorPreamble =
-          "You are taking over this thread as its Coordinator. Verify the baseline, keep this thread lean, and delegate substantive implementation, architecture/design, research, testing, review, and writing to T3 children via `delegate_task` (`role-orchestrator`) instead of executing them directly. Wait for the owner before starting unauthorized pending work.\n\n";
+          "You are taking over this thread as its Coordinator. Verify the baseline, keep this thread lean, and delegate substantive software and scientific implementation, design, research, testing, review, and writing to T3 children via `delegate_task` (`role-orchestrator`). Wait for the owner before starting unauthorized pending work.\n\n";
         const initialHandoffText =
           usedCoordinatorPick && !command.handoff.startsWith(coordinatorPreamble)
             ? `${coordinatorPreamble}${command.handoff}`

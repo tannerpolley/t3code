@@ -77,6 +77,7 @@ import {
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
   CLIENT_CAPABILITIES_QUERY_PARAM,
   HTTP_USAGE_LIMIT_SOURCES_CAPABILITY,
+  SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
   SETTINGS_SECRET_REFERENCES_CAPABILITY,
   ORCHESTRATION_PROTOCOL_VERSION,
   OrchestrationV2DispatchCommandError,
@@ -188,6 +189,10 @@ import {
   THREAD_HISTORY_SNAPSHOT_ROW_LIMIT,
 } from "./orchestration-v2/threadHistoryPaging.ts";
 import {
+  downgradeScientificProjection,
+  downgradeScientificShell,
+  downgradeScientificThread,
+  downgradeScientificThreadEvent,
   makeLiveBodyDeduper,
   projectDomainEventForWire,
   projectThreadProjectionForWire,
@@ -848,12 +853,35 @@ function hasCompatibleOrchestrationProtocol(url: URL): boolean {
   );
 }
 
-function readSettingsClient(url: URL) {
+function readClientCapabilities(url: URL) {
   const capabilities = url.searchParams.get(CLIENT_CAPABILITIES_QUERY_PARAM)?.split(",") ?? [];
   return {
     secretReferences: capabilities.includes(SETTINGS_SECRET_REFERENCES_CAPABILITY),
     httpUsageLimitSources: capabilities.includes(HTTP_USAGE_LIMIT_SOURCES_CAPABILITY),
+    scientificDelegatedRole: capabilities.includes(SCIENTIFIC_DELEGATED_ROLE_CAPABILITY),
   };
+}
+
+function downgradeScientificShellItem(item: OrchestrationV2ShellStreamItem) {
+  if (item.kind === "snapshot") {
+    return { ...item, snapshot: downgradeScientificShell(item.snapshot) };
+  }
+  if (item.kind === "thread.updated") {
+    const thread = downgradeScientificThread(item.thread);
+    if (thread !== item.thread) return { ...item, thread };
+  }
+  return item;
+}
+
+function downgradeScientificThreadItem(item: OrchestrationV2ThreadStreamItem) {
+  if (item.kind === "snapshot") {
+    return { ...item, projection: downgradeScientificProjection(item.projection) };
+  }
+  if (item.kind === "event") {
+    const event = downgradeScientificThreadEvent(item.event);
+    if (event !== item.event) return { ...item, event };
+  }
+  return item;
 }
 
 function shouldUseBoundedThreadSnapshot(input: {
@@ -1508,6 +1536,13 @@ export const layerWsRpc = (
         ...clientCapabilities,
         canWriteSettings: currentSession.scopes.includes(AuthSettingsWriteScope),
       };
+      const { scientificDelegatedRole } = clientCapabilities;
+      const projectionForClient = (
+        projection: Parameters<typeof downgradeScientificProjection>[0],
+      ) => (scientificDelegatedRole ? projection : downgradeScientificProjection(projection));
+      const shellForClient = <Snapshot extends Parameters<typeof downgradeScientificShell>[0]>(
+        snapshot: Snapshot,
+      ) => (scientificDelegatedRole ? snapshot : downgradeScientificShell(snapshot));
       const sidebarLayout = yield* SidebarLayout.SidebarLayoutService;
       const sql = yield* SqlClient.SqlClient;
       const threadManagement = yield* ThreadManagementService.ThreadManagementService;
@@ -2109,7 +2144,7 @@ export const layerWsRpc = (
               (cause) => new OrchestrationV2GetShellSnapshotError({ message, cause }),
             ),
           );
-          return { snapshotSequence, threads: threads.threads };
+          return shellForClient({ snapshotSequence, threads: threads.threads });
         },
       );
 
@@ -2271,6 +2306,11 @@ export const layerWsRpc = (
               threadManagement.readShellSnapshot({ location: "active", threadIds }),
             latestSequence: applicationEvents.latestApplicationSequence,
           }).pipe(
+            Effect.map((result) =>
+              !scientificDelegatedRole && "threads" in result && result.threads !== undefined
+                ? downgradeScientificShell({ ...result, threads: result.threads })
+                : result,
+            ),
             Effect.mapError(
               (cause) =>
                 new OrchestrationSearchThreadsError({
@@ -2280,7 +2320,7 @@ export const layerWsRpc = (
             ),
           ),
         [ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot]: (_input) =>
-          getOrchestrationV2ArchivedShellSnapshot,
+          getOrchestrationV2ArchivedShellSnapshot.pipe(Effect.map(shellForClient)),
         [ORCHESTRATION_V2_WS_METHODS.getThreadFamily]: (input) =>
           readOmittableShellRows({ familyOf: input.threadId }, "Failed to load the thread family"),
         [ORCHESTRATION_V2_WS_METHODS.getThreadLinkMetadata]: (input) =>
@@ -2311,6 +2351,7 @@ export const layerWsRpc = (
               threadManagement.readShellSnapshot({ location: "active", threadIds }),
             latestSequence: applicationEvents.latestApplicationSequence,
           }).pipe(
+            Effect.map(shellForClient),
             Effect.mapError(
               (cause) =>
                 new OrchestrationV2GetShellSnapshotError({
@@ -2333,12 +2374,13 @@ export const layerWsRpc = (
                   rowLimit: THREAD_HISTORY_SNAPSHOT_ROW_LIMIT,
                 })
                 .pipe(
-                  Effect.map(
-                    (snapshot) =>
+                  Effect.map((snapshot) =>
+                    projectionForClient(
                       buildBoundedThreadProjection({
                         projection: projectThreadProjectionForWire(snapshot.projection),
                         snapshotSequence: snapshot.snapshotSequence,
                       }).projection,
+                    ),
                   ),
                   Effect.mapError(
                     (cause) =>
@@ -2426,7 +2468,9 @@ export const layerWsRpc = (
                   ),
                   Effect.map((result) => ({
                     ...result,
-                    projection: projectThreadProjectionForWire(result.projection),
+                    projection: projectionForClient(
+                      projectThreadProjectionForWire(result.projection),
+                    ),
                   })),
                   Effect.catchTags({
                     AttachmentClaimError: (cause) =>
@@ -2502,13 +2546,22 @@ export const layerWsRpc = (
               get: Effect.flatMap(dispatchEnabled, (enabled) =>
                 enabled ? sidebarLayout.get : Effect.succeed(null),
               ),
-            }),
+            }).pipe(
+              Effect.map((stream) =>
+                scientificDelegatedRole ? stream : Stream.map(stream, downgradeScientificShellItem),
+              ),
+            ),
           ),
         [ORCHESTRATION_V2_WS_METHODS.subscribeThread]: (input) =>
           Stream.unwrap(
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(threadViewers.view(input.threadId)),
               Effect.andThen(subscribeOrchestrationV2Thread(input)),
+              Effect.map((stream) =>
+                scientificDelegatedRole
+                  ? stream
+                  : Stream.map(stream, downgradeScientificThreadItem),
+              ),
             ),
           ),
         [ORCHESTRATION_V2_WS_METHODS.subscribeCommandOutput]: (input) =>
@@ -4147,7 +4200,7 @@ export const layer = Layer.unwrap(
               clientAnalyticsProps,
               serverBrowser,
               reportProfiles,
-              readSettingsClient(url.value),
+              readClientCapabilities(url.value),
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.

@@ -7,7 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
-import type { SidebarThreadStatus } from "../sidebarRowModel.ts";
+import { sidebarRoleLabels, type SidebarThreadStatus } from "../sidebarRowModel.ts";
 import { scopeThreadRef, scopedThreadKey } from "../../environment/index.ts";
 import { threadRuntimeIsActive } from "../../state/models.ts";
 import type { ProjectThreadLayouts } from "../../state/threadSort.ts";
@@ -191,6 +191,7 @@ export function sidebarFamilyRows(
 
 const SIDEBAR_AGENT_ROLES = [
   "implementation",
+  "scientific",
   "review",
   "design",
   "writer",
@@ -258,7 +259,8 @@ export function countSidebarAgentStates<T>(
 }
 
 export const sidebarRoleSectionLabels: Record<SidebarAgentRole, string> = {
-  implementation: msg("Implementors"),
+  implementation: sidebarRoleLabels.implementation,
+  scientific: sidebarRoleLabels.scientific,
   review: msg("Reviewers"),
   design: msg("Architects"),
   writer: msg("Writers"),

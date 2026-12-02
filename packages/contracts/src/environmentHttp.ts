@@ -44,6 +44,7 @@ import {
 } from "./auth.ts";
 import {
   ExecutionEnvironmentDescriptor,
+  CLIENT_CAPABILITIES_QUERY_PARAM,
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
 } from "./environment.ts";
@@ -738,7 +739,12 @@ const EnvironmentOrchestrationThreadSnapshotParams = Schema.Struct({
   threadId: ThreadId,
 });
 
+const OrchestrationClientCapabilityQuery = {
+  [CLIENT_CAPABILITIES_QUERY_PARAM]: Schema.optionalKey(Schema.String),
+};
+
 export const EnvironmentOrchestrationShellSnapshotQuery = Schema.Struct({
+  ...OrchestrationClientCapabilityQuery,
   omitIdleSubagents: Schema.optionalKey(Schema.String),
   omitOlderSettled: Schema.optionalKey(Schema.String),
   /**
@@ -749,6 +755,7 @@ export const EnvironmentOrchestrationShellSnapshotQuery = Schema.Struct({
 });
 
 export const EnvironmentOrchestrationThreadBoundedSnapshotQuery = Schema.Struct({
+  ...OrchestrationClientCapabilityQuery,
   deferWork: Schema.optionalKey(Schema.String),
   compactTurnItems: Schema.optionalKey(Schema.String),
   dedupeBodies: Schema.optionalKey(Schema.String),
@@ -783,6 +790,7 @@ class EnvironmentOrchestrationHttpApi extends HttpApiGroup.make("orchestration")
     HttpApiEndpoint.get("threadSnapshot", "/api/orchestration/threads/:threadId", {
       headers: OrchestrationProtocolHeaders,
       params: EnvironmentOrchestrationThreadSnapshotParams,
+      query: Schema.Struct(OrchestrationClientCapabilityQuery),
       success: OrchestrationV2ThreadDetailSnapshot,
       error: EnvironmentOrchestrationThreadSnapshotErrors,
     }).middleware(EnvironmentAuthenticatedAuth),
