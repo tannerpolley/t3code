@@ -6,6 +6,7 @@ import {
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
   ORCHESTRATION_PROTOCOL_VERSION,
   SETTINGS_SECRET_REFERENCES_CAPABILITY,
+  SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
   type ExecutionEnvironmentDescriptor,
 } from "@t3tools/contracts";
 
@@ -53,7 +54,11 @@ export function appendOrchestrationProtocol(socketUrl: string): string {
   url.searchParams.set(ORCHESTRATION_PROTOCOL_QUERY_PARAM, String(ORCHESTRATION_PROTOCOL_VERSION));
   url.searchParams.set(
     CLIENT_CAPABILITIES_QUERY_PARAM,
-    [SETTINGS_SECRET_REFERENCES_CAPABILITY, HTTP_USAGE_LIMIT_SOURCES_CAPABILITY].join(","),
+    [
+      SETTINGS_SECRET_REFERENCES_CAPABILITY,
+      HTTP_USAGE_LIMIT_SOURCES_CAPABILITY,
+      SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
+    ].join(","),
   );
   return url.toString();
 }

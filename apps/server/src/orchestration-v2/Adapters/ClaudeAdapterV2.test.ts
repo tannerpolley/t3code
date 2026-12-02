@@ -4707,7 +4707,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.isUndefined(projectRoleOptions.allowedTools);
         assert.include(
           JSON.stringify(projectRoleOptions.systemPrompt),
-          path.join(projectSkillsDir, "role-implementor", "SKILL.md"),
+          `Read and follow the role skill at \`${path.join(projectSkillsDir, "role-implementor", "SKILL.md")}\``,
         );
 
         const manualHarness = yield* makeWakeHarnessWithOptions({

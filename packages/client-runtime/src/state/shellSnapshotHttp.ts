@@ -1,4 +1,9 @@
-import { EnvironmentHttpCommonError, OrchestrationV2ShellResumable } from "@t3tools/contracts";
+import {
+  CLIENT_CAPABILITIES_QUERY_PARAM,
+  SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
+  EnvironmentHttpCommonError,
+  OrchestrationV2ShellResumable,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -53,6 +58,7 @@ export const fetchEnvironmentShellSnapshot = Effect.fn(
 ) {
   const endpoint = {
     query: {
+      [CLIENT_CAPABILITIES_QUERY_PARAM]: SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
       ...(input.omitIdleSubagents === true ? { omitIdleSubagents: "1" } : {}),
       ...(input.omitOlderSettled === true ? { omitOlderSettled: "1" } : {}),
       ...(input.resumeFrom === undefined ? {} : { resumeFrom: String(input.resumeFrom) }),

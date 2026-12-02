@@ -18,6 +18,8 @@ import {
   AuthSessionId,
   AuthSourceControlWriteScope,
   AuthTerminalOperateScope,
+  DEFAULT_SERVER_SETTINGS,
+  ORCHESTRATION_V2_WS_METHODS,
   ORCHESTRATION_PROTOCOL_VERSION,
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
   EnvironmentId,
@@ -43,6 +45,7 @@ import {
   type OrchestrationV2DomainEvent,
   type OrchestrationV2StoredEvent,
   type OrchestrationV2ThreadShell,
+  type OrchestrationV2ThreadProjection,
   type OrchestrationProjectShell,
   type ServerConfig,
   type ServerConfigStreamEvent,
@@ -3170,6 +3173,152 @@ const layerWorkflowRpcTest = Layer.mergeAll(
   Layer.fresh(layerConfigSources),
   Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
   Layer.mock(ServerBrowser.ServerBrowser)({}),
+);
+
+it.effect("serves scientific roles only to clients that advertise support", () =>
+  Effect.gen(function* () {
+    const now = DateTime.makeUnsafe("2026-10-27T00:00:00.000Z");
+    const threadId = ThreadId.make("thread:scientific");
+    const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "test" };
+    const thread: OrchestrationV2AppThread = {
+      createdBy: "agent",
+      creationSource: "mcp",
+      id: threadId,
+      projectId: ProjectId.make("project:scientific"),
+      title: "Scientific task",
+      providerInstanceId: modelSelection.instanceId,
+      modelSelection,
+      runtimeMode: "approval-required",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      activeProviderThreadId: null,
+      delegatedRole: "scientific",
+      delegatedFrom: {
+        role: "scientific",
+        environmentId: EnvironmentId.make("parent-environment"),
+        threadId: ThreadId.make("thread:parent"),
+        title: "Parent",
+      },
+      lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+      forkedFrom: null,
+      createdAt: now,
+      updatedAt: now,
+      archivedAt: null,
+      deletedAt: null,
+      settledOverride: null,
+      settledAt: null,
+      lastVisitedAt: null,
+    };
+    const projection: OrchestrationV2ThreadProjection = {
+      thread,
+      runs: [],
+      attempts: [],
+      nodes: [],
+      subagents: [],
+      providerSessions: [],
+      providerThreads: [],
+      providerTurns: [],
+      runtimeRequests: [],
+      messages: [],
+      plans: [],
+      turnItems: [],
+      checkpointScopes: [],
+      checkpoints: [],
+      contextHandoffs: [],
+      contextTransfers: [],
+      visibleTurnItems: [],
+      updatedAt: now,
+    };
+    const snapshot = { projection, schemaVersion: 1, snapshotSequence: 1 };
+    const settings = {
+      ...DEFAULT_SERVER_SETTINGS,
+      roleModels: {
+        implementation: { routine: modelSelection },
+        scientific: { complex: modelSelection },
+      },
+    };
+    const services = Layer.mergeAll(
+      layerUnusedConfigRpcServices,
+      Layer.mock(ThreadManagement.ThreadManagementService)({
+        getThreadSnapshotWindow: () => Effect.succeed(snapshot),
+        ensureLegacyTranscript: () => Effect.void,
+        streamStoredEventsFrom: () =>
+          Stream.make({
+            sequence: 2,
+            commandId: null,
+            event: {
+              id: EventId.make("scientific-metadata-update"),
+              type: "thread.metadata-updated",
+              threadId,
+              occurredAt: now,
+              payload: thread,
+            },
+          }),
+      }),
+      Layer.mock(ServerSettings.ServerSettingsService)({ getSettings: Effect.succeed(settings) }),
+      Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+      Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+      Layer.mock(UsageLimitSources.UsageLimitSources)({}),
+      Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
+      Layer.mock(DirectEndpoints.DirectEndpoints)({}),
+      Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
+      Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
+      Layer.mock(ServerEnvironment.ServerEnvironment)({}),
+      Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
+    );
+    const scopes = [AuthOrchestrationReadScope];
+    const browser = yield* ServerBrowser.ServerBrowser;
+    for (const [capabilities, expectedRole, expectedModels] of [
+      [
+        { secretReferences: true },
+        "implementation",
+        { implementation: settings.roleModels.implementation },
+      ],
+      [
+        { secretReferences: true, scientificDelegatedRole: true },
+        "scientific",
+        settings.roleModels,
+      ],
+    ] as const) {
+      const client = yield* RpcTest.makeClient(WsRpcGroup).pipe(
+        Effect.provide(
+          layerWsRpc(
+            {
+              sessionId: AuthSessionId.make("scientific-role-test"),
+              subject: "scientific-role-test",
+              method: "browser-session-cookie",
+              scopes,
+            },
+            {},
+            browser,
+            () => Effect.void,
+            capabilities,
+          ).pipe(Layer.provide(services), Layer.merge(RpcAuthorization.layer(scopes))),
+        ),
+      );
+      const detail = yield* client[ORCHESTRATION_V2_WS_METHODS.getThreadProjection]({ threadId });
+      const [initial, live] = yield* client[ORCHESTRATION_V2_WS_METHODS.subscribeThread]({
+        threadId,
+        acceptBoundedSnapshot: true,
+      }).pipe(Stream.take(2), Stream.runCollect);
+      const visibleSettings = yield* client[WS_METHODS.serverGetSettings]({});
+      assert.equal(detail.thread.delegatedRole, expectedRole);
+      assert.equal(detail.thread.delegatedFrom?.role, expectedRole);
+      assert.equal(initial?.kind, "snapshot");
+      assert.equal(
+        initial?.kind === "snapshot" && initial.projection.thread.delegatedRole,
+        expectedRole,
+      );
+      if (live?.kind !== "event" || live.event.type !== "thread.metadata-updated") {
+        return yield* Effect.die("Missing live thread metadata update");
+      }
+      assert.equal(live.event.payload.delegatedRole, expectedRole);
+      assert.equal(live.event.payload.delegatedFrom?.role, expectedRole);
+      assert.equal(live.event.payload.delegatedFrom?.threadId, thread.delegatedFrom?.threadId);
+      assert.deepEqual(visibleSettings.roleModels, expectedModels);
+    }
+  }).pipe(Effect.provide(layerWorkflowRpcTest), Effect.scoped),
 );
 
 /** A client for the ACP Registry RPCs; `calls` records what reached the agent or the catalog. */

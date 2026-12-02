@@ -1,4 +1,8 @@
-import type { ThreadId } from "@t3tools/contracts";
+import {
+  CLIENT_CAPABILITIES_QUERY_PARAM,
+  SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { boundedSnapshotProjection } from "@t3tools/shared/orchestrationV2BoundedSnapshot";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -31,6 +35,7 @@ export const fetchEnvironmentBoundedThreadSnapshot = Effect.fn(
   const endpoint = {
     params: { threadId: input.threadId },
     query: {
+      [CLIENT_CAPABILITIES_QUERY_PARAM]: SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
       compactTurnItems: "1",
       dedupeBodies: "1",
       compactIds: "1",

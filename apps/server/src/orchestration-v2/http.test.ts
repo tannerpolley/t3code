@@ -6,6 +6,8 @@ import {
   EnvironmentHttpApi,
   EnvironmentId,
   EventId,
+  CLIENT_CAPABILITIES_QUERY_PARAM,
+  SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
   OrchestrationV2AppThread,
@@ -429,6 +431,53 @@ it.effect("streams the full snapshot with the endpoint's errors", () =>
     const rejected = yield* read(unencodable.handler, thread.id);
     expect(rejected.status).toBe(500);
     expect(yield* Effect.promise(() => rejected.text())).toBe("");
+  }),
+);
+
+it.effect("negotiates scientific roles on HTTP shell and thread snapshots", () =>
+  Effect.gen(function* () {
+    const { eventSink, handler } = yield* serveOrchestrationHttp(() => true);
+    yield* eventSink.write({
+      events: [
+        {
+          id: EventId.make("set-scientific-role"),
+          type: "thread.metadata-updated",
+          threadId: thread.id,
+          occurredAt: now,
+          payload: { ...thread, delegatedRole: "scientific" },
+        },
+      ],
+    });
+    for (const supportsScientific of [false, true]) {
+      const get = (route: string) =>
+        Effect.promise(async () => {
+          const url = new URL(`http://localhost/api/orchestration/${route}`);
+          if (supportsScientific) {
+            url.searchParams.set(
+              CLIENT_CAPABILITIES_QUERY_PARAM,
+              SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
+            );
+          }
+          const response = await handler(
+            new Request(url, {
+              headers: { [ORCHESTRATION_PROTOCOL_HEADER]: ORCHESTRATION_PROTOCOL_VERSION_TEXT },
+            }),
+          );
+          expect(response.status).toBe(200);
+          return response.json();
+        });
+      const expected = supportsScientific ? "scientific" : "implementation";
+      const shell = yield* get("shell");
+      const detail = decodeThreadSnapshot(yield* get(`threads/${thread.id}`));
+      expect(shell).toMatchObject({
+        threads: expect.arrayContaining([
+          expect.objectContaining({ id: thread.id, delegatedRole: expected }),
+        ]),
+      });
+      expect(detail.projection.thread.delegatedRole).toBe(expected);
+      const bounded = yield* get(`threads/${thread.id}/bounded`);
+      expect(bounded).toMatchObject({ projection: { thread: { delegatedRole: expected } } });
+    }
   }),
 );
 

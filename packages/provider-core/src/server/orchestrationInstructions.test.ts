@@ -78,6 +78,10 @@ it.effect("prefers canonical role skills across roots and supports older install
 
     const architect = yield* writeSkill(agentSkills, "role-architect");
     assert.equal(yield* resolveSkill("design"), architect);
+    assert.include(
+      delegatedLeafInstructions("role-architect", architect),
+      "This supersedes `role-designer` in the task brief.",
+    );
     for (const [role, skill, instruction] of [
       ["implementation", "role-software", "software change"],
       ["scientific", "role-scientific", "numerical model"],
@@ -88,6 +92,12 @@ it.effect("prefers canonical role skills across roots and supports older install
       }
       const canonical = yield* writeSkill(providerSkills, skill);
       assert.equal(yield* resolveSkill(role), canonical);
+      if (role === "implementation") {
+        assert.include(
+          delegatedLeafInstructions(skill, canonical),
+          "This supersedes `role-implementor` in the task brief.",
+        );
+      }
     }
     for (const file of [undefined, legacyImplementor]) {
       assert.include(delegatedLeafInstructions("role-researcher", file), "read-only");

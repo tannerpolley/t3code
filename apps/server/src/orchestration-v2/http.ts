@@ -2,6 +2,8 @@ import * as Option from "effect/Option";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   AuthOrchestrationReadScope,
+  CLIENT_CAPABILITIES_QUERY_PARAM,
+  SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
   EnvironmentHttpApi,
   type OrchestrationProjectShell,
 } from "@t3tools/contracts";
@@ -43,7 +45,18 @@ import {
 } from "./ShellStream.ts";
 import { encodeThreadSnapshotBody } from "./threadSnapshotBody.ts";
 import { boundedSnapshotResponseFields } from "./ThreadStream.ts";
-import { projectThreadProjectionForWire } from "./WireProjection.ts";
+import {
+  downgradeScientificProjection,
+  downgradeScientificShell,
+  projectThreadProjectionForWire,
+} from "./WireProjection.ts";
+
+const supportsScientificDelegation = (query: {
+  readonly [CLIENT_CAPABILITIES_QUERY_PARAM]?: string;
+}) =>
+  query[CLIENT_CAPABILITIES_QUERY_PARAM]
+    ?.split(",")
+    .includes(SCIENTIFIC_DELEGATED_ROLE_CAPABILITY) === true;
 
 const isInvalidThreadHistoryCursorError = Schema.is(InvalidThreadHistoryCursorError);
 
@@ -207,6 +220,11 @@ export const layer = HttpApiBuilder.group(
           yield* annotateEnvironmentRequest(args.endpoint.name);
           yield* requireEnvironmentScope(AuthOrchestrationReadScope);
           return yield* answerShellSnapshot(args.query).pipe(
+            Effect.map((answer) =>
+              "resumable" in answer || supportsScientificDelegation(args.query)
+                ? answer
+                : downgradeScientificShell(answer),
+            ),
             traceLocalHandlerWork,
             Effect.catch((cause) =>
               failEnvironmentInternal("orchestration_snapshot_failed", cause),
@@ -226,7 +244,9 @@ export const layer = HttpApiBuilder.group(
             Effect.flatMap((snapshot) =>
               encodeThreadSnapshotBody({
                 snapshotSequence: snapshot.snapshotSequence,
-                projection: snapshot.projection,
+                projection: supportsScientificDelegation(args.query)
+                  ? snapshot.projection
+                  : downgradeScientificProjection(snapshot.projection),
               }).pipe(
                 // The same defect, and the same empty 500, as a failed response encoding.
                 Effect.catch((cause) =>
@@ -276,7 +296,9 @@ export const layer = HttpApiBuilder.group(
             args.query.deferWork === "1",
           ).pipe(traceLocalHandlerWork);
           const bounded = buildBoundedThreadProjection({
-            projection: snapshot.projection,
+            projection: supportsScientificDelegation(args.query)
+              ? snapshot.projection
+              : downgradeScientificProjection(snapshot.projection),
             snapshotSequence: snapshot.snapshotSequence,
           });
           return {

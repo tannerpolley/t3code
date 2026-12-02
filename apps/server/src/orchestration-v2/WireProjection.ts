@@ -2,10 +2,12 @@ import type {
   CheckpointId,
   MessageId,
   NodeId,
+  OrchestrationV2AppThread,
   OrchestrationV2Checkpoint,
   OrchestrationV2DomainEvent,
   OrchestrationV2ContextHandoff,
   OrchestrationV2StoredEvent,
+  OrchestrationV2ThreadShell,
   OrchestrationV2Subagent,
   OrchestrationV2ThreadProjection,
   OrchestrationV2ThreadStreamItem,
@@ -308,6 +310,56 @@ export function projectContextHandoffForWire(
 ): OrchestrationV2ContextHandoff {
   const { history: _history, delivery: _delivery, ...projected } = handoff;
   return { ...projected, summaryText: "" };
+}
+
+export function downgradeScientificThread<
+  Thread extends Pick<OrchestrationV2AppThread, "delegatedRole" | "delegatedFrom">,
+>(thread: Thread): Thread {
+  const { delegatedRole, delegatedFrom } = thread;
+  if (delegatedRole !== "scientific" && delegatedFrom?.role !== "scientific") return thread;
+  return {
+    ...thread,
+    ...(delegatedRole === "scientific" ? { delegatedRole: "implementation" } : {}),
+    ...(delegatedFrom?.role === "scientific"
+      ? { delegatedFrom: { ...delegatedFrom, role: "implementation" } }
+      : {}),
+  };
+}
+
+export function downgradeScientificShell<
+  Snapshot extends {
+    readonly threads: ReadonlyArray<OrchestrationV2ThreadShell>;
+    readonly archivedThreads?: ReadonlyArray<OrchestrationV2ThreadShell>;
+  },
+>(snapshot: Snapshot): Snapshot {
+  return {
+    ...snapshot,
+    threads: snapshot.threads.map(downgradeScientificThread),
+    ...(snapshot.archivedThreads === undefined
+      ? {}
+      : { archivedThreads: snapshot.archivedThreads.map(downgradeScientificThread) }),
+  };
+}
+
+export function downgradeScientificProjection(
+  projection: OrchestrationV2ThreadProjection,
+): OrchestrationV2ThreadProjection {
+  const thread = downgradeScientificThread(projection.thread);
+  return thread === projection.thread ? projection : { ...projection, thread };
+}
+
+function hasDelegatedThreadPayload(
+  event: OrchestrationV2DomainEvent,
+): event is Extract<OrchestrationV2DomainEvent, { readonly payload: OrchestrationV2AppThread }> {
+  return "delegatedRole" in event.payload || "delegatedFrom" in event.payload;
+}
+
+export function downgradeScientificThreadEvent(
+  event: OrchestrationV2DomainEvent,
+): OrchestrationV2DomainEvent {
+  if (!hasDelegatedThreadPayload(event)) return event;
+  const payload = downgradeScientificThread(event.payload);
+  return payload === event.payload ? event : { ...event, payload };
 }
 
 export function projectThreadProjectionForWire(

@@ -121,6 +121,9 @@ export function delegatedLeafInstructions(skill: DelegatedLeafSkill, skillPath?:
   return [
     "Work directly and hand the result back to your parent.",
     ...(skillPath === undefined ? [] : [`Read and follow the role skill at \`${skillPath}\`.`]),
+    ...(skillPath !== undefined && legacySkill !== undefined && !usesLegacySkill
+      ? [`This supersedes \`${legacySkill}\` in the task brief.`]
+      : []),
     // Older skills can lack the child's role-specific scope.
     ...(skillPath === undefined ||
     usesLegacySkill ||
