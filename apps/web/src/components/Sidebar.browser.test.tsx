@@ -738,6 +738,17 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   const familyToggle = parentRow.getByRole("button", { name: "2 child agents" });
   await expect.element(familyToggle).toHaveTextContent("2");
   await expect.element(familyToggle).not.toHaveTextContent("agent");
+  expect(getComputedStyle(familyToggle.element()).cursor).toBe("pointer");
+  expect(familyToggle.element()).toHaveClass(
+    "cursor-pointer",
+    "hover:bg-foreground/10",
+    "hover:text-foreground",
+    "active:scale-95",
+    "active:bg-foreground/15",
+  );
+  expect(parentRow.element().getBoundingClientRect().height).toBe(
+    orphanWorker.element().getBoundingClientRect().height,
+  );
   const caretBox = familyToggle.element().getBoundingClientRect();
   expect(
     parentRow.getByTestId("sidebar-life-ring").element().getBoundingClientRect().right,
