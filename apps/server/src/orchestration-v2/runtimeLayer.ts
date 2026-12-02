@@ -1,6 +1,9 @@
 import * as WorktreeBranchSync from "./WorktreeBranchSync.ts";
 import * as GuestShareService from "../guest/GuestShareService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
+import * as PlannedUpdate from "../desktopUpdate/PlannedUpdate.ts";
+import * as ServerDrain from "./ServerDrain.ts";
+import * as ServerDrainMonitor from "./ServerDrainMonitor.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as Layer from "effect/Layer";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -264,6 +267,8 @@ const layerOrchestratorProvided = Orchestrator.layer.pipe(
       layerProviderSessionManagerProvided,
       layerProviderSwitchServiceProvided,
       layerRunExecutionServiceProvided,
+      // A reference: without it here, the orchestrator compiles and never holds a run for a drain.
+      ServerDrain.layer,
       ThreadForkService.layer,
     ),
   ),
@@ -406,6 +411,7 @@ const layerProviderRuntimeRecoveryProvided = ProviderRuntimeRecoveryService.laye
       layerEventSink,
       IdAllocator.layer,
       ProjectionStore.layer,
+      PlannedUpdate.layer,
     ),
   ),
 );
@@ -426,6 +432,17 @@ const layerMcpSignInProvided = McpSignIn.layer.pipe(
 );
 
 export const layer = Layer.mergeAll(
+  ServerDrain.layer,
+  ServerDrainMonitor.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        ServerDrain.layer,
+        layerEventSink,
+        layerOrchestratorProvided,
+        ProjectionStore.layer,
+      ),
+    ),
+  ),
   layerCommandOutputHubProvided,
   layerOrchestratorProvided,
   layerMcpAppRequestsProvided,
@@ -471,6 +488,6 @@ export const layerProduction = Layer.mergeAll(
 ).pipe(
   Layer.provide(ResourceCleanupService.layer.pipe(Layer.provide(layerScheduledTaskProvided))),
   Layer.provideMerge(layerProjectService),
-  Layer.provide(Scheduler.layer),
+  Layer.provide(Scheduler.layer.pipe(Layer.provide(ServerDrain.layer))),
   Layer.provideMerge(layerEventInfrastructure),
 );

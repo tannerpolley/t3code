@@ -5,7 +5,9 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
 
+import * as ServerDrain from "../orchestration-v2/ServerDrain.ts";
 import { forkParked, withoutParentSpan } from "../serverActivation.ts";
 
 export class Scheduler extends Context.Service<
@@ -19,6 +21,7 @@ export class Scheduler extends Context.Service<
 >()("t3/scheduling/Scheduler") {}
 
 const make = Effect.gen(function* () {
+  const drain = yield* ServerDrain.ServerDrain;
   const sources = yield* Ref.make(new Map<symbol, Effect.Effect<void>>());
   const register: Scheduler["Service"]["register"] = Effect.fnUntraced(function* <E, R>(
     name: string,
@@ -27,7 +30,10 @@ const make = Effect.gen(function* () {
     const scope = yield* Effect.scope;
     const context = yield* Effect.context<R>();
     const permit = yield* Semaphore.make(1);
-    const run = runDueWork.pipe(
+    const runUnlessDraining = drain.isDraining.pipe(
+      Effect.flatMap((draining) => (draining ? Effect.void : runDueWork)),
+    );
+    const run = runUnlessDraining.pipe(
       withoutParentSpan,
       Effect.provideContext(context),
       Effect.catchCause((cause) =>
@@ -56,6 +62,7 @@ const make = Effect.gen(function* () {
     Effect.flatMap((current) => Effect.forEach(current.values(), (run) => run, { discard: true })),
   );
   yield* forkParked(Effect.sleep("5 seconds").pipe(Effect.andThen(tick), Effect.forever));
+  yield* forkParked(Stream.runForEach(drain.released, () => tick));
   return Scheduler.of({ register });
 });
 

@@ -21,6 +21,7 @@ import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PlannedUpdate from "../desktopUpdate/PlannedUpdate.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { restartContinuationRun, continueRestartedRun } from "./RestartContinuation.ts";
 import { continuationStartRetryDelayMs } from "./RestartBackgroundNote.ts";
@@ -973,10 +974,11 @@ it.effect("does not cancel or resume a run that completes while shutdown intent 
 const continuationDispatches = (
   projection: OrchestrationV2ThreadProjection,
   sourceRunId: RunId = runId,
+  loss: Pick<Parameters<typeof continueRestartedRun>[0], "cause" | "processLossCount"> = {},
 ) =>
   Effect.gen(function* () {
     const dispatches: Array<Extract<OrchestrationV2Command, { type: "message.dispatch" }>> = [];
-    yield* continueRestartedRun({ threadId, sourceRunId }).pipe(
+    yield* continueRestartedRun({ threadId, sourceRunId, ...loss }).pipe(
       Effect.provide(
         Layer.merge(
           Layer.mock(ThreadManagementService.ThreadManagementService)({
@@ -1093,6 +1095,164 @@ const queuedFollowUp = {
   status: "queued",
   queueHeld: true,
 };
+
+type Restart = "update" | "killed-update" | "crash";
+
+/** Restarts one turn over and over, returning the crash count and whether each restart resumed it. */
+const restartRepeatedly = (restarts: ReadonlyArray<Restart>) =>
+  Effect.gen(function* () {
+    const outbox = new Map<string, EffectOutbox.PendingOrchestrationEffectV2>();
+    const outcomes: Array<readonly [number | undefined, boolean]> = [];
+    const runs: Array<Record<string, unknown>> = [];
+    for (const [index, restart] of restarts.entries()) {
+      const base = makeProjection();
+      const previous = runs.at(-1);
+      const live = {
+        ...base.runs[0]!,
+        id: RunId.make(`run:restart:${index}`),
+        ordinal: index + 1,
+        requestedAt: DateTime.add(now, { seconds: index * 30 }),
+        ...(previous === undefined ? {} : { restartContinuationOfRunId: previous.id }),
+      };
+      const projection = {
+        ...base,
+        runs: [...runs, live],
+      } as unknown as OrchestrationV2ThreadProjection;
+      const record = (effects: ReadonlyArray<EffectOutbox.PendingOrchestrationEffectV2>) => {
+        for (const effect of effects) if (!outbox.has(effect.id)) outbox.set(effect.id, effect);
+      };
+      const recovery = yield* ProviderRuntimeRecovery.make.pipe(
+        Effect.provideService(PlannedUpdate.PlannedUpdate, {
+          inProgress: Effect.succeed(restart !== "crash"),
+        }),
+        Effect.provide(
+          Layer.mergeAll(
+            ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
+            Layer.mock(ProjectionStore.ProjectionStoreV2)({
+              getRecoveryThreadIds: () => Effect.succeed([threadId]),
+              getRuntimeRecoveryProjection: () => Effect.succeed(projection),
+            }),
+            Layer.mock(EventSink.EventSinkV2)({
+              writeWithEffects: (input) => Effect.sync(() => (record(input.effects), [])),
+              commitCommand: (input) =>
+                Effect.sync(() => {
+                  record(input.effects);
+                  return { committed: true, cancelledEffectCount: 0 } as never;
+                }),
+            }),
+            IdAllocator.layer,
+            Layer.mock(EffectWorker.OrchestrationEffectWorkerV2)({}),
+            Layer.mock(EffectOutbox.EffectOutboxV2)({
+              get: (id) =>
+                Effect.succeed(
+                  Option.fromUndefinedOr(
+                    outbox.get(id) as EffectOutbox.OrchestrationEffectV2 | undefined,
+                  ),
+                ),
+              reconcileAfterProcessLoss: Effect.succeed({ requeued: 0, cancelled: 0 }),
+            }),
+          ),
+        ),
+      );
+      if (restart === "update") yield* recovery.prepareForShutdown;
+      else yield* recovery.reconcile("startup");
+      const request = outbox.get(`effect:restart-continuation:${live.id}`)?.request;
+      if (request?.type !== "provider-runtime.continue") assert.fail("No continuation prepared");
+      const cut = {
+        ...live,
+        status: "cancelled",
+        completedAt: DateTime.add(now, { seconds: index * 30 + 20 }),
+      };
+      runs.push(cut);
+      const dispatches = yield* continuationDispatches(
+        {
+          ...projection,
+          runs,
+          providerTurns: [{ ...base.providerTurns[0]!, status: "cancelled" }],
+        } as unknown as OrchestrationV2ThreadProjection,
+        live.id,
+        {
+          ...(request.processLossCount === undefined
+            ? {}
+            : { processLossCount: request.processLossCount }),
+          ...(request.cause === undefined ? {} : { cause: request.cause }),
+        },
+      );
+      outcomes.push([request.processLossCount, dispatches.length === 1]);
+    }
+    return outcomes;
+  });
+
+it.effect.each(["update", "killed-update"] as const)(
+  "resumes a turn through five quick app updates (%s)",
+  (restart) =>
+    Effect.gen(function* () {
+      assert.deepEqual(
+        yield* restartRepeatedly(Array.from({ length: 5 }, () => restart)),
+        Array.from({ length: 5 }, () => [0, true] as const),
+      );
+    }),
+);
+
+it.effect.each(["update", "killed-update"] as const)(
+  "still stops a crash loop that an app update interrupted (%s)",
+  (restart) =>
+    Effect.gen(function* () {
+      assert.deepEqual(yield* restartRepeatedly(["crash", "crash", "crash", restart, "crash"]), [
+        [1, true],
+        [2, true],
+        [3, true],
+        [3, true],
+        [4, false],
+      ]);
+    }),
+);
+
+it.effect("tells an updated turn it was no crash and which delegated tasks still run", () =>
+  Effect.gen(function* () {
+    const delegated = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      origin: "app_owned",
+      childThreadId: ThreadId.make(`thread:${id}`),
+      prompt: `Run ${id}.`,
+      title: null,
+      status: "running",
+      result: null,
+      ...extra,
+    });
+    const cut = {
+      ...cutMidTurn({
+        restartCancelledBackgroundWork: [{ kind: "subagent", label: "Native reviewer", id: "n1" }],
+      }),
+      subagents: [
+        delegated("build", { title: "Build A" }),
+        delegated("remote", { childThreadId: null, remoteChild: {} }),
+        delegated("finished", { status: "completed", result: "Done." }),
+        delegated("native", { origin: "provider_native" }),
+      ],
+    } as unknown as OrchestrationV2ThreadProjection;
+    const [updated] = yield* continuationDispatches(cut, runId, { cause: "planned_update" });
+    assert.equal(
+      updated?.text,
+      [
+        "Note: T3 Code restarted to install an app update, and this background work was cancelled before it finished. It will not report back on its own, so resume or restart what you still need and wait for its result:",
+        "- subagent: Native reviewer",
+        "",
+        "T3 Code restarted cleanly to install an app update (not a crash), and resumed your turn. Any in-flight shell command from your interrupted step stopped with the old process, so check state before repeating a side-effecting command, then continue where you left off.",
+        "",
+        "Note: these delegated tasks run in their own T3 threads and were not lost. They resume on their own and wake you when they finish, so do not start them again:",
+        "- Build A (task build)",
+        "- Run remote. (task remote)",
+      ].join("\n"),
+    );
+    assert.equal(updated?.notification?.summary, "T3 Code updated and resumed this turn");
+
+    const [crashed] = yield* continuationDispatches(cut, runId, { processLossCount: 1 });
+    assert.include(crashed?.text, "Your last turn was cut short");
+    assert.notInclude(crashed?.text, "app update");
+    assert.equal(crashed?.notification?.summary, "T3 Code restarted and resumed this turn");
+  }),
+);
 
 it.effect("continues a cut run past queued follow-ups, which stay held", () =>
   Effect.gen(function* () {

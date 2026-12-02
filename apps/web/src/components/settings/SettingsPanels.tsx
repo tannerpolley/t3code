@@ -51,11 +51,10 @@ import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
 import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
 import {
   canCheckForUpdate,
-  getDesktopUpdateActionError,
   getDesktopUpdateButtonTooltip,
   getDesktopUpdateDisabledReason,
-  getDesktopUpdateInstallConfirmationMessage,
-  installDesktopUpdate,
+  getDesktopUpdateDownloadedVersion,
+  getDesktopUpdateDrainLabel,
   isDesktopUpdateButtonDisabled,
   resolveDesktopUpdateButtonAction,
 } from "../../components/desktopUpdate.logic";
@@ -138,7 +137,14 @@ import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentSessionStatesAtom } from "~/state/session";
 import { useCheckProviderUpdates } from "../ProviderUpdatesAction";
 import { canUpdateServer } from "../ServerUpdateAction";
-import { downloadLocalUpdate } from "../sidebar/SidebarUpdatePill";
+import { DesktopUpdateInstallDialog } from "../sidebar/DesktopUpdateInstallDialog";
+import {
+  cancelLocalUpdateDrain,
+  downloadLocalUpdate,
+  drainAndInstallLocalUpdate,
+  installLocalUpdate,
+} from "../sidebar/SidebarUpdatePill";
+import { runningThreadCountAtom } from "../sidebar/UpdateEverythingDialog";
 import { useUpdateEverythingRun } from "../sidebar/updateEverythingRun";
 import { awaitsTrackSwitch, channelSwitchLabel } from "../sidebar/updateEverything.logic";
 import { isHostedByThisApp } from "../sidebar/useUpdateEverything";
@@ -189,8 +195,17 @@ function AboutVersionSection() {
   const messages = useMessages();
   const updateState = useDesktopUpdateState();
   const [switchChannel, setSwitchChannel] = useState<DesktopUpdateChannel | null>(null);
+  const [isConfirmingInstall, setIsConfirmingInstall] = useState(false);
   const [isUpdateActionPending, setIsUpdateActionPending] = useState(false);
   const { environments } = useEnvironments();
+  const localRunningCount = useAtomValue(
+    runningThreadCountAtom(
+      environments
+        .filter(isHostedByThisApp)
+        .map((environment) => environment.environmentId)
+        .join("\n"),
+    ),
+  );
   const sessionStates = useAtomValue(
     environmentSessionStatesAtom(
       environmentIdsKey(environments.map(({ environmentId }) => environmentId)),
@@ -244,58 +259,7 @@ function AboutVersionSection() {
 
     if (action === "install") {
       if (isUpdateActionPending) return;
-      setIsUpdateActionPending(true);
-      let confirmed = false;
-      try {
-        confirmed = await ensureLocalApi().dialogs.confirm(
-          getDesktopUpdateInstallConfirmationMessage(
-            updateState ?? { availableVersion: null, downloadedVersion: null },
-          ),
-          { initialFocus: "confirm" },
-        );
-      } catch (error) {
-        setIsUpdateActionPending(false);
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt("Could not confirm update"),
-            description:
-              error instanceof Error
-                ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-                : gt("Update confirmation failed."),
-          }),
-        );
-        return;
-      }
-      if (!confirmed) {
-        setIsUpdateActionPending(false);
-        return;
-      }
-      void installDesktopUpdate(bridge)
-        .then((result) => {
-          const actionError = getDesktopUpdateActionError(result);
-          if (!actionError) return;
-          toastManager.add(
-            stackedThreadToast({
-              type: "error",
-              title: gt("Could not install update"),
-              description: actionError,
-            }),
-          );
-        })
-        .catch((error: unknown) => {
-          toastManager.add(
-            stackedThreadToast({
-              type: "error",
-              title: gt("Could not install update"),
-              description:
-                error instanceof Error
-                  ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-                  : gt("Install failed."),
-            }),
-          );
-        })
-        .finally(() => setIsUpdateActionPending(false));
+      setIsConfirmingInstall(true);
       return;
     }
 
@@ -331,7 +295,28 @@ function AboutVersionSection() {
       });
   };
 
+  const runLocalInstall = (mode: "now" | "when-idle") => {
+    const bridge = window.desktopBridge;
+    setIsConfirmingInstall(false);
+    if (!bridge) return;
+    setIsUpdateActionPending(true);
+    const task =
+      mode === "when-idle" ? drainAndInstallLocalUpdate(bridge) : installLocalUpdate(bridge);
+    void task.finally(() => setIsUpdateActionPending(false));
+  };
+
+  const handleCancelDrain = () => {
+    const bridge = window.desktopBridge;
+    if (!bridge) return;
+    setIsUpdateActionPending(true);
+    void cancelLocalUpdateDrain(bridge).finally(() => setIsUpdateActionPending(false));
+  };
+
   const action = updateState ? resolveDesktopUpdateButtonAction(updateState) : "none";
+  const draining = updateState?.drain;
+  const canDrainLocal =
+    typeof window !== "undefined" &&
+    typeof window.desktopBridge?.drainAndInstallUpdate === "function";
   const buttonTooltip = updateState ? getDesktopUpdateButtonTooltip(updateState, messages) : null;
   const buttonDisabled =
     action === "none"
@@ -348,10 +333,12 @@ function AboutVersionSection() {
   const buttonLabel =
     actionLabel[action] ?? statusLabel[updateState?.status ?? ""] ?? gt("Check for Updates");
   const description =
-    action === "download" || action === "install"
-      ? gt("Update available.")
-      : (getDesktopUpdateDisabledReason(updateState, updatesDenial, messages) ??
-        gt("Current version of the application."));
+    draining !== undefined
+      ? getDesktopUpdateDrainLabel(draining, messages)
+      : action === "download" || action === "install"
+        ? gt("Update available.")
+        : (getDesktopUpdateDisabledReason(updateState, updatesDenial, messages) ??
+          gt("Current version of the application."));
 
   return (
     <>
@@ -361,22 +348,52 @@ function AboutVersionSection() {
         description={description}
         managed={updatesDenial}
         control={
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={buttonDisabled || isUpdateActionPending}
-                  onClick={handleButtonClick}
-                >
-                  {buttonLabel}
-                </Button>
-              }
-            />
-            {buttonTooltip ? <TooltipPopup>{buttonTooltip}</TooltipPopup> : null}
-          </Tooltip>
+          draining !== undefined ? (
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isUpdateActionPending}
+                onClick={handleCancelDrain}
+              >
+                <T>Cancel</T>
+              </Button>
+              <Button
+                size="sm"
+                disabled={isUpdateActionPending}
+                onClick={() => runLocalInstall("now")}
+              >
+                <T>Restart now</T>
+              </Button>
+            </div>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={buttonDisabled || isUpdateActionPending}
+                    onClick={handleButtonClick}
+                  >
+                    {buttonLabel}
+                  </Button>
+                }
+              />
+              {buttonTooltip ? <TooltipPopup>{buttonTooltip}</TooltipPopup> : null}
+            </Tooltip>
+          )
         }
+      />
+      <DesktopUpdateInstallDialog
+        open={isConfirmingInstall}
+        onOpenChange={setIsConfirmingInstall}
+        version={updateState ? getDesktopUpdateDownloadedVersion(updateState) : null}
+        runningCount={localRunningCount}
+        canDrain={canDrainLocal}
+        busy={isUpdateActionPending}
+        onRestartNow={() => runLocalInstall("now")}
+        onRestartWhenIdle={() => runLocalInstall("when-idle")}
       />
       {hasDesktopBridge ? (
         <SettingsRow

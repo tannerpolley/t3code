@@ -31,6 +31,7 @@ import * as IssueService from "../../issue/IssueService.ts";
 import * as CommandReceiptStore from "../../orchestration-v2/CommandReceiptStore.ts";
 import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
+import * as ServerDrain from "../../orchestration-v2/ServerDrain.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import { v2PullRequestThread } from "../../orchestration-v2/testkit/pullRequestFixtures.ts";
 import * as OrchestrationEventStore from "../../persistence/OrchestrationEventStore.ts";
@@ -713,4 +714,25 @@ it.effect("hands off immediately in watch to a Start-fresh successor", () =>
     assert.lengthOf(messages, 1);
     assert.equal(messages[0]?.threadId, successor.id);
   }),
+);
+
+it.effect("offers nothing while the server drains and keeps the issues for its release", () =>
+  Effect.gen(function* () {
+    const drain = yield* ServerDrain.ServerDrain;
+    yield* drain.setDraining(true);
+    const snapshot = board(issue(1));
+    const { check, start, messages, firstBoardAttempt, sent } = yield* setup({
+      watchBoard: snapshot,
+    });
+    yield* start();
+    yield* firstBoardAttempt;
+    assert.isUndefined(yield* check(snapshot));
+    for (let turn = 0; turn < 50; turn += 1) yield* Effect.yieldNow;
+    assert.lengthOf(messages, 0);
+
+    yield* drain.setDraining(false);
+    yield* sent;
+    assert.lengthOf(messages, 1);
+    assert.include(messages[0]?.text, '#1 "Issue 1"');
+  }).pipe(Effect.provide(ServerDrain.layer)),
 );

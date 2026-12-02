@@ -1,4 +1,5 @@
-import type { DesktopUpdateState } from "@t3tools/contracts";
+import { EnvironmentId, type DesktopBridge, type DesktopUpdateState } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => {
     update: null as DesktopUpdateState | null,
     hasUpdates: false,
     rows: [] as ReadonlyArray<UpdateEverythingRow>,
+    runningCount: 0,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -35,6 +37,22 @@ vi.mock("../../env", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../env")>()),
   isElectron: true,
 }));
+vi.mock("../../state/threads", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../state/threads")>();
+  return {
+    ...actual,
+    environmentThreadShells: {
+      ...actual.environmentThreadShells,
+      environmentThreadsAtom: () =>
+        Atom.make(() =>
+          Array.from({ length: mocks.runningCount }, (_, index) => ({
+            id: `thread-${index}`,
+            status: "running",
+          })),
+        ),
+    },
+  };
+});
 vi.mock("./useUpdateEverything", () => ({
   useUpdateEverything: () => ({
     hasUpdates: mocks.hasUpdates,
@@ -43,6 +61,12 @@ vi.mock("./useUpdateEverything", () => ({
     providerCount: 0,
     rows: mocks.rows,
     restarts: [],
+    machines: [
+      {
+        environmentId: EnvironmentId.make(`env-local-${mocks.runningCount}`),
+        hostedByThisApp: true,
+      },
+    ],
   }),
 }));
 
@@ -76,11 +100,17 @@ function setup(
   {
     hasUpdates = false,
     rows = [],
-  }: { hasUpdates?: boolean; rows?: ReadonlyArray<UpdateEverythingRow> } = {},
+    runningCount = 0,
+  }: {
+    hasUpdates?: boolean;
+    rows?: ReadonlyArray<UpdateEverythingRow>;
+    runningCount?: number;
+  } = {},
 ) {
   mocks.update = update;
   mocks.hasUpdates = hasUpdates;
   mocks.rows = rows;
+  mocks.runningCount = runningCount;
 }
 
 function publish(update: DesktopUpdateState | null) {
@@ -166,5 +196,128 @@ describe("SidebarUpdatePill update everything", () => {
     const row = table.getByRole("row", { name: new RegExp(label) });
     await expect.element(row.getByRole("cell", { name: label, exact: true })).toBeVisible();
     await expect.element(row.getByRole("cell", { name: "Claude", exact: true })).toBeVisible();
+  });
+});
+
+function downloadedUpdate(drain?: DesktopUpdateState["drain"]): DesktopUpdateState {
+  return {
+    enabled: true,
+    status: "downloaded",
+    channel: "latest",
+    currentVersion: "2.13.36",
+    hostArch: "x64",
+    appArch: "x64",
+    runningUnderArm64Translation: false,
+    availableVersion: "2.13.37",
+    downloadedVersion: "2.13.37",
+    releaseNotes: [],
+    omittedReleaseCount: 0,
+    downloadPercent: 100,
+    checkedAt: null,
+    message: null,
+    errorContext: null,
+    canRetry: true,
+    ...(drain === undefined ? {} : { drain }),
+  };
+}
+
+function withDesktopBridge(bridge: DesktopBridge): Disposable {
+  const originalBridge = window.desktopBridge;
+  window.desktopBridge = bridge;
+  return {
+    [Symbol.dispose]() {
+      if (originalBridge === undefined) {
+        delete window.desktopBridge;
+      } else {
+        window.desktopBridge = originalBridge;
+      }
+      mocks.runningCount = 0;
+    },
+  };
+}
+
+describe("SidebarUpdatePill graceful drain and install", () => {
+  it("offers Restart when idle, Restart now, and Cancel when agents are active and renders live drain state", async () => {
+    const drainAndInstallUpdate = vi.fn(async () => ({
+      accepted: true,
+      completed: false,
+      state: downloadedUpdate({ targetVersion: "2.13.37", activeCount: 2 }),
+    }));
+    const cancelUpdateDrain = vi.fn(async () => downloadedUpdate());
+    const installUpdate = vi.fn(async () => ({
+      accepted: true,
+      completed: true,
+      state: downloadedUpdate(),
+    }));
+    using _bridge = withDesktopBridge({
+      getLocalEnvironmentEnabled: () => false,
+      getLocalEnvironmentBootstraps: () => [],
+      drainAndInstallUpdate,
+      cancelUpdateDrain,
+      installUpdate,
+      onUpdateState: () => () => {},
+    } as unknown as DesktopBridge);
+
+    setup(downloadedUpdate(), { runningCount: 2 });
+    await using screen = await render(
+      <div className="w-64">
+        <SidebarUpdatePill />
+      </div>,
+    );
+
+    const trigger = screen.getByRole("button", {
+      name: "Update 2.13.37 downloaded. Click to restart and install.",
+    });
+    await userEvent.click(trigger);
+
+    await expect.element(page.getByRole("button", { name: "Restart when idle" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Restart now" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+
+    await userEvent.click(page.getByRole("button", { name: "Restart when idle" }));
+    await vi.waitFor(() => expect(drainAndInstallUpdate).toHaveBeenCalledTimes(1));
+
+    await publish(downloadedUpdate({ targetVersion: "2.13.37", activeCount: 2 }));
+    await expect.element(page.getByText("Waiting for 2 agents…")).toBeVisible();
+
+    await publish(downloadedUpdate({ targetVersion: "2.13.37", activeCount: 1 }));
+    await expect.element(page.getByText("Waiting for 1 agent…")).toBeVisible();
+
+    // Open popover and verify Restart now escape hatch.
+    await userEvent.click(screen.getByRole("button", { name: "Waiting for 1 agent…" }));
+    await expect.element(page.getByRole("button", { name: "Restart now" })).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Restart now" }));
+    await vi.waitFor(() => expect(installUpdate).toHaveBeenCalledTimes(1));
+
+    // Inline Cancel exits drain cleanly.
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }).first());
+    await vi.waitFor(() => expect(cancelUpdateDrain).toHaveBeenCalledTimes(1));
+  });
+
+  it("omits Restart when idle when no agents are running", async () => {
+    const installUpdate = vi.fn(async () => ({
+      accepted: true,
+      completed: true,
+      state: downloadedUpdate(),
+    }));
+    using _bridge = withDesktopBridge({
+      getLocalEnvironmentEnabled: () => false,
+      getLocalEnvironmentBootstraps: () => [],
+      drainAndInstallUpdate: vi.fn(),
+      cancelUpdateDrain: vi.fn(),
+      installUpdate,
+      onUpdateState: () => () => {},
+    } as unknown as DesktopBridge);
+
+    setup(downloadedUpdate(), { runningCount: 0 });
+    await using screen = await render(<SidebarUpdatePill />);
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Update 2.13.37 downloaded. Click to restart and install.",
+      }),
+    );
+
+    await expect.element(page.getByRole("button", { name: "Restart now" })).toBeVisible();
+    expect(document.body.textContent).not.toContain("Restart when idle");
   });
 });

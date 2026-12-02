@@ -2,6 +2,7 @@ import { desktopTrackMismatchText } from "@t3tools/client-runtime/state/server";
 import type {
   DesktopBridge,
   DesktopUpdateActionResult,
+  DesktopUpdateDrainState,
   DesktopUpdateState,
 } from "@t3tools/contracts";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
@@ -111,10 +112,27 @@ export function getArm64IntelBuildWarningDescription(
   );
 }
 
+export function getDesktopUpdateDrainLabel(
+  drain: DesktopUpdateDrainState,
+  resolve: MessageResolver = m,
+): string {
+  return drain.activeCount > 0
+    ? resolve(
+        msg(
+          "{count, plural, one {Waiting for {count} agent…} other {Waiting for {count} agents…}}",
+          { count: drain.activeCount },
+        ),
+      )
+    : resolve(msg("Restarting when idle…"));
+}
+
 export function getDesktopUpdateButtonTooltip(
   state: DesktopUpdateState,
   resolve: MessageResolver = m,
 ): string {
+  if (state.drain !== undefined) {
+    return getDesktopUpdateDrainLabel(state.drain, resolve);
+  }
   if (
     state.notAppliedVersion !== undefined &&
     (state.status === "available" || state.status === "downloaded") &&
@@ -193,25 +211,6 @@ export function getDesktopUpdateButtonTooltip(
     );
   }
   return resolve(msg("Up to date"));
-}
-
-export function getDesktopUpdateInstallConfirmationMessage(
-  state: Pick<DesktopUpdateState, "availableVersion" | "downloadedVersion">,
-  resolve: MessageResolver = m,
-): string {
-  const version = state.downloadedVersion ?? state.availableVersion;
-  return version
-    ? resolve(
-        msg(
-          "Install update {version} and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
-          { version },
-        ),
-      )
-    : resolve(
-        msg(
-          "Install update and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
-        ),
-      );
 }
 
 export function getDesktopUpdateActionError(result: DesktopUpdateActionResult): string | null {

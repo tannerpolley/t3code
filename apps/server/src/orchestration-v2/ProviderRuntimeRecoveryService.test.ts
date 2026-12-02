@@ -24,6 +24,7 @@ import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderRuntimeRecovery from "./ProviderRuntimeRecoveryService.ts";
+import * as PlannedUpdate from "../desktopUpdate/PlannedUpdate.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
 it.effect("expires orphaned runtime requests before command readiness", () => {
@@ -566,6 +567,7 @@ it.effect.each([
   "running",
   "running-delegated",
   "running-delegated-capped",
+  "running-delegated-updated",
   "running-delegated-snoozed",
   "running-delegated-stopped",
   "running-resume",
@@ -575,7 +577,8 @@ it.effect.each([
     : scenario.startsWith("running")
       ? "running"
       : scenario;
-  const resent = scenario === "starting-scheduled" || scenario === "running-delegated";
+  const updating = scenario === "running-delegated-updated";
+  const resent = scenario === "starting-scheduled" || scenario === "running-delegated" || updating;
   const terminalized =
     status === "preparing" ||
     scenario === "starting-own-request" ||
@@ -778,7 +781,7 @@ it.effect.each([
           // Three earlier restarts each cut a resend the worker had claimed.
           listByCommandId: () =>
             Effect.succeed(
-              scenario === "running-delegated-capped"
+              scenario === "running-delegated-capped" || updating
                 ? ([1, 1, 1].map((attemptCount) => ({ attemptCount })) as never)
                 : [],
             ),
@@ -807,6 +810,8 @@ it.effect.each([
       written.map((effect) => effect.request),
       resent ? [{ type: "provider-turn.start", runId }] : [],
     );
+    // Recorded apart from crash resends, so later crashes do not count it.
+    if (updating) assert.equal(written[0]?.commandId, `command:update-resend:${runId}`);
     if (terminalized) {
       assert.equal(
         attemptEvent?.type === "run-attempt.updated" ? attemptEvent.payload.status : null,
@@ -845,7 +850,10 @@ it.effect.each([
         command.commandId,
       );
     }
-  }).pipe(Effect.provide(layer));
+  }).pipe(
+    Effect.provide(layer),
+    Effect.provideService(PlannedUpdate.PlannedUpdate, { inProgress: Effect.succeed(updating) }),
+  );
 });
 
 it.effect(

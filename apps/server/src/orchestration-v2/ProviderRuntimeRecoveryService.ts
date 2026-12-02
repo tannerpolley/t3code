@@ -24,6 +24,7 @@ import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as PlannedUpdate from "../desktopUpdate/PlannedUpdate.ts";
 import {
   restartContinuationBlocked,
   restartContinuationRun,
@@ -179,6 +180,7 @@ export const make = Effect.gen(function* () {
   const eventSink = yield* EventSink.EventSinkV2;
   const ids = yield* IdAllocator.IdAllocatorV2;
   const outbox = yield* EffectOutbox.EffectOutboxV2;
+  const plannedUpdate = yield* PlannedUpdate.PlannedUpdate;
   type RecoverySession = ProjectionStore.ProjectionRuntimeRecoveryState["providerSessions"][number];
   /** Shared sessions stop on their first recovered thread; later threads still decide wakes from pre-recovery liveness. */
   const sessionsLiveAtStart = (
@@ -252,11 +254,35 @@ export const make = Effect.gen(function* () {
     },
   );
 
+  /** Crashes already counted against an unfinished continuation chain. */
+  const previousLossCount = Effect.fn("ProviderRuntimeRecoveryService.previousLossCount")(
+    function* (run: OrchestrationV2ThreadProjection["runs"][number], threadId: ThreadId) {
+      if (
+        run.restartContinuationOfRunId === undefined ||
+        run.status === "completed" ||
+        run.status === "waiting"
+      )
+        return 0;
+      const previous = yield* outbox
+        .get(`effect:restart-continuation:${run.restartContinuationOfRunId}`)
+        .pipe(
+          Effect.mapError(
+            (cause) =>
+              new ProviderRuntimeRecoveryError({ operation: "reconcile", threadId, cause }),
+          ),
+        );
+      return Option.isSome(previous) && previous.value.request.type === "provider-runtime.continue"
+        ? (previous.value.request.processLossCount ?? 0)
+        : 0;
+    },
+  );
+
   const reconcileProjection = Effect.fn("ProviderRuntimeRecoveryService.reconcileProjection")(
     function* (
       stored: ProjectionStore.ProjectionRuntimeRecoveryState,
       trigger: "startup" | "shutdown",
       continueAfterRestart: boolean,
+      updating: boolean,
       stoppedThisPass: ReadonlyMap<string, RecoverySession> = new Map(),
     ) {
       const now = yield* DateTime.now;
@@ -326,7 +352,9 @@ export const make = Effect.gen(function* () {
           item.type === "subagent" && isAppOwnedDelegation(item) ? [item.subagentId] : [],
         ),
       ]);
-      const detail = `Cancelled because the server ${trigger === "startup" ? "restarted" : "shut down"} before the provider work completed.`;
+      const detail = updating
+        ? "Stopped because T3 Code restarted to install an app update."
+        : `Cancelled because the server ${trigger === "startup" ? "restarted" : "shut down"} before the provider work completed.`;
       const commandId = CommandId.make(
         `command:runtime-reconcile:${trigger}:${projection.thread.id}:${DateTime.formatIso(now)}`,
       );
@@ -474,17 +502,22 @@ export const make = Effect.gen(function* () {
           ))
         )
           continue;
-        const resendCommandId = CommandId.make(`command:restart-resend:${run.id}`);
-        const earlierResends = yield* outbox.listByCommandId(resendCommandId).pipe(
-          Effect.mapError(
-            (cause) =>
-              new ProviderRuntimeRecoveryError({
-                operation: "reconcile",
-                threadId: projection.thread.id,
-                cause,
-              }),
-          ),
+        // Updates keep their own command id, so they never count as crashes below.
+        const resendCommandId = CommandId.make(
+          `command:${updating ? "update" : "restart"}-resend:${run.id}`,
         );
+        const earlierResends = updating
+          ? []
+          : yield* outbox.listByCommandId(resendCommandId).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ProviderRuntimeRecoveryError({
+                    operation: "reconcile",
+                    threadId: projection.thread.id,
+                    cause,
+                  }),
+              ),
+            );
         // A prompt whose start keeps crashing the server would otherwise be sent forever.
         if (earlierResends.filter((effect) => effect.attemptCount > 0).length >= MAX_RESENDS) {
           yield* Effect.logWarning("Not resending a prompt that restarts cut too many times", {
@@ -584,12 +617,14 @@ export const make = Effect.gen(function* () {
         ...retryableRuns,
         ...queuedRunsInDeliveryOrder({ runs: queuedRuns, messages: queuedMessages }),
       ];
+      // A hold asks the user to review the queue after work was cut. A drained update cut nothing.
+      const queueSurvives = updating && runs.length === 0 && retryableRuns.length === 0;
       for (const [index, run] of heldRuns.entries()) {
         if (bufferedMessageIds.has(run.userMessageId)) {
           runs.push(run);
           continue;
         }
-        if (run.queueHeld === true && retryableRuns.length === 0) continue;
+        if (queueSurvives || (run.queueHeld === true && retryableRuns.length === 0)) continue;
         events.push({
           id: yield* allocateEventId(),
           type: "run.updated",
@@ -829,7 +864,11 @@ export const make = Effect.gen(function* () {
             // EventSink allocates the real position, after the run's existing items.
             ordinal: 0,
             status: "completed",
-            title: trigger === "startup" ? "Server restarted" : "Server shut down",
+            title: updating
+              ? "App updated"
+              : trigger === "startup"
+                ? "Server restarted"
+                : "Server shut down",
             startedAt: now,
             completedAt: now,
             updatedAt: now,
@@ -1012,28 +1051,6 @@ export const make = Effect.gen(function* () {
               now,
             )
           : undefined;
-      let processLossCount = 1;
-      // Normal upgrades must not exhaust an unfinished turn's crash allowance.
-      if (
-        continuationRun?.restartContinuationOfRunId !== undefined &&
-        continuationRun.status !== "completed" &&
-        continuationRun.status !== "waiting"
-      ) {
-        const previous = yield* outbox
-          .get(`effect:restart-continuation:${continuationRun.restartContinuationOfRunId}`)
-          .pipe(
-            Effect.mapError(
-              (cause) =>
-                new ProviderRuntimeRecoveryError({
-                  operation: "reconcile",
-                  threadId: projection.thread.id,
-                  cause,
-                }),
-            ),
-          );
-        if (Option.isSome(previous) && previous.value.request.type === "provider-runtime.continue")
-          processLossCount += previous.value.request.processLossCount ?? 0;
-      }
       const effects: Array<EffectOutbox.PendingOrchestrationEffectV2> = continuationRun
         ? [
             {
@@ -1043,7 +1060,10 @@ export const make = Effect.gen(function* () {
               request: {
                 type: "provider-runtime.continue",
                 sourceRunId: continuationRun.id,
-                processLossCount,
+                processLossCount:
+                  (yield* previousLossCount(continuationRun, projection.thread.id)) +
+                  (updating ? 0 : 1),
+                ...(updating ? { cause: "planned_update" as const } : {}),
               },
             },
           ]
@@ -1113,6 +1133,7 @@ export const make = Effect.gen(function* () {
     trigger: "startup" | "shutdown",
   ) {
     const continueAfterRestart = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
+    const updating = yield* plannedUpdate.inProgress;
     const threadIds = yield* projections
       .getRecoveryThreadIds("runtime")
       .pipe(
@@ -1147,7 +1168,13 @@ export const make = Effect.gen(function* () {
             continueAfterRestart !== null &&
             resolveProjectSettings(continueAfterRestart, projection.thread.projectId).settings
               .continueThreadsAfterServerUpdate;
-          const result = yield* reconcileProjection(projection, trigger, enabled, stoppedThisPass);
+          const result = yield* reconcileProjection(
+            projection,
+            trigger,
+            enabled,
+            updating,
+            stoppedThisPass,
+          );
           for (const session of projection.providerSessions) {
             if (session.status !== "stopped" && session.status !== "error") {
               stoppedThisPass.set(session.id, session);
@@ -1206,6 +1233,7 @@ export const make = Effect.gen(function* () {
     const disabledProjects = Object.entries(enabled.projectSettingsOverrides)
       .filter(([, overrides]) => overrides.continueThreadsAfterServerUpdate === false)
       .map(([id]) => id);
+    const updating = yield* plannedUpdate.inProgress;
     const threadIds = yield* projections.getRecoveryThreadIds(
       "restart-continuations",
       enabled.continueThreadsAfterServerUpdate
@@ -1239,7 +1267,9 @@ export const make = Effect.gen(function* () {
                 request: {
                   type: "provider-runtime.continue",
                   sourceRunId: run.id,
-                  processLossCount: 0,
+                  // Other clean shutdowns reset the crash allowance; updates are frequent enough to hide a loop.
+                  processLossCount: updating ? yield* previousLossCount(run, threadId) : 0,
+                  ...(updating ? { cause: "planned_update" as const } : {}),
                 },
               },
             ],

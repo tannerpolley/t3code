@@ -2,10 +2,12 @@ import { assert, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ServerDrain from "../orchestration-v2/ServerDrain.ts";
 import * as ServerActivation from "../serverActivation.ts";
 import * as Scheduler from "./Scheduler.ts";
 
@@ -131,4 +133,20 @@ it.effect("starts each tick's work in its own trace, not the registering span's"
     assert.notEqual(second, serverSpan.traceId);
     assert.notEqual(first, second);
   }).pipe(Effect.provide(Scheduler.layer)),
+);
+
+it.effect("skips due work while the server drains and runs it when the drain is cancelled", () =>
+  Effect.gen(function* () {
+    const drain = yield* ServerDrain.ServerDrain;
+    const scheduler = yield* Scheduler.Scheduler;
+    const runs = yield* Queue.unbounded<void>();
+    yield* scheduler.register("scheduled", Queue.offer(runs, undefined).pipe(Effect.asVoid));
+    yield* Queue.take(runs);
+    yield* drain.setDraining(true);
+    yield* TestClock.adjust("20 seconds");
+    assert.equal(yield* Queue.size(runs), 0);
+    // No clock movement: the release itself runs the due work.
+    yield* drain.setDraining(false);
+    yield* Queue.take(runs);
+  }).pipe(Effect.provide(Scheduler.layer.pipe(Layer.provideMerge(ServerDrain.layer)))),
 );

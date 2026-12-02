@@ -5,6 +5,7 @@ import {
   ProviderThreadId,
   RunAttemptId,
   RunId,
+  ThreadId,
   type OrchestrationV2Run,
   type OrchestrationV2Subagent,
 } from "@t3tools/contracts";
@@ -18,6 +19,7 @@ import {
   pendingRestartCancelledBackgroundWork,
   pendingStoppedDelegatedTasks,
   restartContinuationNote,
+  resumingDelegatedTasksNote,
   stoppedDelegatedTasksNote,
   mergeRestartCancelledBackgroundWork,
 } from "./RestartBackgroundNote.ts";
@@ -328,6 +330,27 @@ it("tells the next completed turn about delegated tasks its Stop interrupted, on
   assert.deepEqual(pending([spawning, racing, run(3, claudeThread, { requestedAt: at(2) })]), []);
   // A fresh-context turn on another provider thread never carried the note.
   assert.deepEqual(pending([spawning, run(3, codexThread, { requestedAt: at(2) })]), [stopped]);
+});
+
+it("bounds the list of delegated tasks that resume after an update", () => {
+  const tasks = Array.from(
+    { length: 12 },
+    (_, index) =>
+      ({
+        id: NodeId.make(`task-${index}`),
+        origin: "app_owned",
+        childThreadId: ThreadId.make(`thread-${index}`),
+        prompt: "x".repeat(500),
+        title: null,
+        status: "running",
+        result: null,
+      }) as OrchestrationV2Subagent,
+  );
+  const lines = resumingDelegatedTasksNote(tasks)!.split("\n");
+  assert.lengthOf(lines, 12);
+  assert.equal(lines.at(-1), "- and 2 more");
+  assert.isTrue(lines.slice(1).every((line) => line.length <= 162));
+  assert.isUndefined(resumingDelegatedTasksNote([{ ...tasks[0]!, status: "completed" }]));
 });
 
 // regression: #45603 turn start scanned every attempt for every run after a Stop

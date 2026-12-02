@@ -564,6 +564,16 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
       ).pipe(Effect.map((targets): AutoBootstrapWelcomeTargets => targets)),
     });
     yield* Effect.logInfo("V2 orchestration recovery completed", recovery);
+    // An update that cut nothing leaves queued messages released, with no finishing run to start them.
+    yield* runStartupPhase(
+      "orchestration-v2.queued-runs.resume",
+      orchestrator.resumeQueuedRuns,
+    ).pipe(
+      Effect.catch((cause) =>
+        Effect.logWarning("Failed to resume queued runs after startup", { cause }),
+      ),
+      forkParked,
+    );
     // Runs after activation: the status check fetches every enabled project's
     // remote, and awaiting it here held command readiness for that long.
     const projectStore = yield* ProjectStore.ProjectStoreV2;

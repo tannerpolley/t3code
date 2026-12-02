@@ -29,6 +29,7 @@ import { hasHold } from "../../../../../workflows/dispatch/lib/issue-pipeline.ts
 import * as IssueService from "../../issue/IssueService.ts";
 import * as CommandReceiptStore from "../../orchestration-v2/CommandReceiptStore.ts";
 import { RequireIdleThread } from "../../orchestration-v2/Orchestrator.ts";
+import * as ServerDrain from "../../orchestration-v2/ServerDrain.ts";
 import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as OrchestrationEventStore from "../../persistence/OrchestrationEventStore.ts";
@@ -92,10 +93,12 @@ const make = Effect.gen(function* () {
   const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
   const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
   const values = yield* KeyValues;
+  const drain = yield* ServerDrain.ServerDrain;
   const projectChecks = yield* KeyedLock.make<ProjectId>();
 
   const check = Effect.fn("CoordinatorReady.check")(
     function* (projectId: ProjectId, board: ProjectBoard) {
+      if (yield* drain.isDraining) return undefined;
       if (board.partial || !isCoordinatorReadyPickupEnabled(yield* settings.getSettings, projectId))
         return undefined;
       const entry = store.entry(`dispatch/coordinator-ready/${projectId}`, Offers);
@@ -218,12 +221,13 @@ const make = Effect.gen(function* () {
       Stream.retry(boardRetry),
       Stream.map((board) => ({ board })),
     );
-    yield* Stream.merge(boards, events).pipe(
+    const released = drain.released.pipe(Stream.map(() => ({ released: true })));
+    yield* Stream.merge(boards, Stream.merge(events, released)).pipe(
       Stream.runForEach(
         Effect.fnUntraced(function* (update) {
           if ("board" in update) {
             currentBoard = update.board;
-          } else {
+          } else if ("event" in update) {
             const { event } = update;
             if (event.type === "run.updated" && event.threadId !== coordinatorId) return;
           }
