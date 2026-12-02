@@ -21,6 +21,12 @@ type ClaudeSkillRoot = {
   readonly directory: string;
   readonly scope: ClaudeSkillScope;
   readonly prefix?: string;
+  readonly pluginDirectory?: string;
+};
+
+type ClaudeSkillEntry = {
+  readonly skill: ServerProviderSkill;
+  readonly pluginDirectory?: string;
 };
 
 const FRONTMATTER_PATTERN = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
@@ -443,6 +449,7 @@ const pluginSkillRoots = Effect.fn("pluginSkillRoots")(function* (
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const plugin = { scope, prefix, pluginDirectory: installPath };
   const defaultDirectory = path.join(installPath, "skills");
   // A root-sourced marketplace entry's skills list replaces the plugin's skills; `./` means skills/.
   const entryDirectories =
@@ -450,27 +457,26 @@ const pluginSkillRoots = Effect.fn("pluginSkillRoots")(function* (
   if (entryDirectories.length > 0) {
     return entryDirectories.map((directory) => ({
       directory: directory === installPath ? defaultDirectory : directory,
-      scope,
-      prefix,
+      ...plugin,
     }));
   }
   const roots: Array<ClaudeSkillRoot> = [];
   const hasDefaultDirectory = yield* fileSystem
     .exists(defaultDirectory)
     .pipe(Effect.orElseSucceed(() => false));
-  if (hasDefaultDirectory) roots.push({ directory: defaultDirectory, scope, prefix });
+  if (hasDefaultDirectory) roots.push({ directory: defaultDirectory, ...plugin });
   const declared = manifest?.skills;
   if (declared === undefined && !hasDefaultDirectory) {
     const hasRootSkill = yield* fileSystem
       .exists(path.join(installPath, "SKILL.md"))
       .pipe(Effect.orElseSucceed(() => false));
-    if (hasRootSkill) roots.push({ directory: installPath, scope, prefix });
+    if (hasRootSkill) roots.push({ directory: installPath, ...plugin });
   }
   const declaredDirectories = yield* containedSkillDirectories(
     installPath,
     typeof declared === "string" ? [declared] : (declared ?? []),
   );
-  for (const directory of declaredDirectories) roots.push({ directory, scope, prefix });
+  for (const directory of declaredDirectories) roots.push({ directory, ...plugin });
   return roots;
 });
 
@@ -857,11 +863,11 @@ export function claudeLaunchArgPluginDirectories(launchArgs?: string): ReadonlyA
 }
 
 /** First name wins: managed skills, then user skills, then project skills. */
-export const discoverClaudeSkills = Effect.fn("discoverClaudeSkills")(function* (
+export const discoverClaudeSkillEntries = Effect.fn("discoverClaudeSkillEntries")(function* (
   config: Pick<ClaudeSettings, "homePath"> & Partial<Pick<ClaudeSettings, "launchArgs">>,
   cwd?: string,
   environment?: NodeJS.ProcessEnv,
-): Effect.fn.Return<ReadonlyArray<ServerProviderSkill>, never, FileSystem.FileSystem | Path.Path> {
+): Effect.fn.Return<ReadonlyArray<ClaudeSkillEntry>, never, FileSystem.FileSystem | Path.Path> {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const env = environment ?? process.env;
@@ -913,7 +919,7 @@ export const discoverClaudeSkills = Effect.fn("discoverClaudeSkills")(function* 
     )),
   ];
 
-  const skillsByName = new Map<string, ServerProviderSkill>();
+  const skillsByName = new Map<string, ClaudeSkillEntry>();
   for (const root of roots) {
     const singleSkill =
       root.prefix !== undefined &&
@@ -966,20 +972,30 @@ export const discoverClaudeSkills = Effect.fn("discoverClaudeSkills")(function* 
         (frontmatter.kind === "parsed" && frontmatter.userInvocationOnly === true) ||
         override?.userInvocationOnly === true;
       skillsByName.set(name, {
-        name,
-        path: skillPath,
-        enabled: override?.enabled ?? true,
-        scope: root.scope,
-        ...(frontmatter.kind === "parsed" && frontmatter.description
-          ? { description: frontmatter.description }
-          : {}),
-        ...(userInvocationOnly ? { userInvocationOnly: true } : {}),
-        ...(frontmatter.kind === "parsed" && frontmatter.userInvocable === false
-          ? { userInvocable: false }
-          : {}),
+        ...(root.pluginDirectory === undefined ? {} : { pluginDirectory: root.pluginDirectory }),
+        skill: {
+          name,
+          path: skillPath,
+          enabled: override?.enabled ?? true,
+          scope: root.scope,
+          ...(frontmatter.kind === "parsed" && frontmatter.description
+            ? { description: frontmatter.description }
+            : {}),
+          ...(userInvocationOnly ? { userInvocationOnly: true } : {}),
+          ...(frontmatter.kind === "parsed" && frontmatter.userInvocable === false
+            ? { userInvocable: false }
+            : {}),
+        },
       });
     }
   }
 
-  return [...skillsByName.values()].sort((left, right) => left.name.localeCompare(right.name));
+  return [...skillsByName.values()].sort((left, right) =>
+    left.skill.name.localeCompare(right.skill.name),
+  );
 });
+
+export const discoverClaudeSkills = (...args: Parameters<typeof discoverClaudeSkillEntries>) =>
+  discoverClaudeSkillEntries(...args).pipe(
+    Effect.map((entries) => entries.map(({ skill }) => skill)),
+  );

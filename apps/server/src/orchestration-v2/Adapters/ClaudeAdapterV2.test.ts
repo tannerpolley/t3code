@@ -1051,7 +1051,6 @@ it("limits native tools and T3 instructions only for delegated leaf roles", () =
     assert.include(JSON.stringify(leaf.settings), '"disableClaudeAiConnectors":true');
     const leafPrompt = JSON.stringify(leaf.systemPrompt);
     assert.include(leafPrompt, "with `Read`");
-    assert.include(leafPrompt, "/writer-config/plugins/installed_plugins.json");
     assert.include(leafPrompt, "request_secret");
     assert.include(leafPrompt, "link_pull_request");
     assert.notInclude(leafPrompt, "delegate_task");
@@ -4407,6 +4406,120 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       };
     });
   const makeWakeHarness = makeWakeHarnessWithOptions();
+
+  it.effect.each([
+    { runtimeMode: "approval-required", permissionMode: "default" },
+    { runtimeMode: "auto-accept-edits", permissionMode: "acceptEdits" },
+    { runtimeMode: "approval-required", permissionMode: "dontAsk", approvalPolicy: "never" },
+  ] as const)("loads external leaf skills using scoped reads in $permissionMode mode", (policy) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fileSystem.makeTempDirectoryScoped();
+      const cwd = path.join(root, "workspace");
+      const config = path.join(root, "config");
+      const cache = path.join(root, "plugin-cache");
+      const plugin = path.join(cache, "installed");
+      const build = path.join(plugin, "workflows", "build");
+      const references = path.join(plugin, "references");
+      const disabled = path.join(cache, "disabled", "skills", "hidden");
+      const writer = path.join(root, "user-skills", "writer-stage");
+      const writerAlias = path.join(config, "skills", "writer-stage");
+      const roleWriter = path.join(config, "skills", "role-writer");
+      const off = path.join(config, "skills", "off");
+      const outsidePlugin = path.join(root, "outside-plugin");
+      for (const directory of [
+        cwd,
+        build,
+        references,
+        disabled,
+        writer,
+        roleWriter,
+        off,
+        outsidePlugin,
+      ]) {
+        yield* fileSystem.makeDirectory(directory, { recursive: true });
+      }
+      for (const directory of [build, disabled, writer, roleWriter, off, outsidePlugin]) {
+        yield* fileSystem.writeFileString(path.join(directory, "SKILL.md"), "# Skill");
+      }
+      yield* fileSystem.symlink(writer, writerAlias);
+      yield* fileSystem.symlink(outsidePlugin, path.join(plugin, "workflows", "escape"));
+      yield* fileSystem.writeFileString(path.join(references, "workflow.md"), "# Reference");
+      yield* fileSystem.makeDirectory(path.join(plugin, ".claude-plugin"));
+      yield* fileSystem.writeFileString(
+        path.join(plugin, ".claude-plugin", "plugin.json"),
+        '{"name":"fixture","skills":"./workflows"}',
+      );
+      yield* fileSystem.writeFileString(
+        path.join(cache, "installed_plugins.json"),
+        JSON.stringify({
+          plugins: {
+            "fixture@shop": [{ scope: "user", installPath: plugin }],
+            "disabled@shop": [{ scope: "user", installPath: path.join(cache, "disabled") }],
+          },
+        }),
+      );
+      yield* fileSystem.writeFileString(
+        path.join(config, "settings.json"),
+        '{"enabledPlugins":{"fixture@shop":true,"disabled@shop":false},"skillOverrides":{"off":"off"}}',
+      );
+
+      const denyRule = `Read(/${path.join(references, "private.md")})`;
+      const harness = yield* makeWakeHarnessWithOptions({
+        environment: { CLAUDE_CODE_PLUGIN_CACHE_DIR: "../plugin-cache" },
+        settings: {
+          ...DEFAULT_CLAUDE_SETTINGS,
+          homePath: config,
+          launchArgs: `--settings '${JSON.stringify({ permissions: { deny: [denyRule] } })}'`,
+        },
+      });
+      const turn = makeClaudeTestTurnInput({
+        threadId: harness.threadId,
+        providerThread: harness.providerThread,
+        now: yield* DateTime.now,
+        attemptId: RunAttemptId.make("attempt-external-leaf-skills"),
+        text: "Use fixture:build and writer-stage.",
+        attachments: [],
+        runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: policy.runtimeMode,
+          interactionMode: "default",
+          cwd,
+          ...("approvalPolicy" in policy ? { approvalPolicy: policy.approvalPolicy } : {}),
+        }),
+      });
+      yield* harness.runtime.startTurn({
+        ...turn,
+        appThread: { ...turn.appThread, delegatedRole: "writer" },
+      });
+      const options = harness.getOpenedOptions()!;
+      assert.equal(options.permissionMode, policy.permissionMode);
+      assert.includeMembers(options.disallowedTools ?? [], ["Skill", "Agent"]);
+      assert.deepInclude(options.settings, { permissions: { deny: [denyRule] } });
+      assert.sameMembers(
+        options.allowedTools ?? [],
+        [build, references, writer, writerAlias, roleWriter].map(
+          (directory) => `Read(/${directory}/**)`,
+        ),
+      );
+      assert.deepEqual(options.additionalDirectories, [cwd, harness.attachmentsDir]);
+      const prompt = JSON.stringify(options.systemPrompt);
+      assert.include(prompt, `fixture:build at \`${path.join(build, "SKILL.md")}\``);
+      assert.include(prompt, `writer-stage at \`${path.join(writerAlias, "SKILL.md")}\``);
+      assert.notInclude(prompt, "installed_plugins.json");
+      assert.notInclude(prompt, path.join(disabled, "SKILL.md"));
+      assert.notInclude(prompt, path.join(off, "SKILL.md"));
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
 
   describe("ClaudeAdapterV2 session title sync", () => {
     type TitleSyncHarness = Effect.Success<ReturnType<typeof makeWakeHarnessWithOptions>>;
