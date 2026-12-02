@@ -1657,6 +1657,368 @@ describe("AcpAdapterV2", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.live(
+    "auto-resumes repeated transient outcome failures separated by forward progress and across a prompt-steer",
+    () =>
+      Effect.gen(function* () {
+        const instanceId = ProviderInstanceId.make("acp-test-prompt-resume-progress");
+        const threadId = ThreadId.make("thread-acp-prompt-resume-progress");
+        const notFound = {
+          class: "provider_error",
+          message: "Requested entity was not found.",
+          code: "NOT_FOUND",
+          retryable: true,
+        } as const;
+        const transientOutcome = {
+          failure: notFound,
+          threadDisposition: "reusable" as const,
+          resumeWith: "continue",
+        } as const;
+        const promptTexts: Array<string> = [];
+        let sessionUpdate:
+          | Parameters<AcpSessionRuntime.AcpSessionRuntime["Service"]["handleSessionUpdate"]>[0]
+          | undefined;
+        let currentSessionId = "";
+        let promptCalls = 0;
+        const holdResumeForSteer = yield* Deferred.make<void>();
+        const releaseResumeForSteer = yield* Deferred.make<void>();
+        // Turn 1: calls 1 & 2 fail (call 2 emits text before failing); call 3 completes.
+        // Turn 2: call 4 fails, call 5 emits tool_call & waits for user steer (call 6, immediate 404); call 7 completes.
+        const failingCalls = new Set([1, 2, 4, 6]);
+        const adapter = yield* makeAcpAdapterV2({
+          instanceId,
+          selfInvocation: yield* resolveSelfInvocation(),
+          flavor: {
+            driver: ACP_TEST_DRIVER,
+            capabilities: AcpProviderCapabilitiesV2,
+            steersWithPrompt: () => true,
+            watchPromptOutcome: (sessionId) =>
+              Effect.sync(() => {
+                currentSessionId = sessionId;
+                const call = promptCalls + 1;
+                return () => Effect.succeed(failingCalls.has(call) ? transientOutcome : undefined);
+              }),
+            makeRuntime: makeMockRuntime({
+              childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+              mockAgentPath: yield* bundledMockAgentPath,
+              wrapRuntime: (runtime) => ({
+                ...runtime,
+                handleSessionUpdate: (handler) =>
+                  Effect.sync(() => {
+                    sessionUpdate = handler;
+                  }).pipe(Effect.andThen(runtime.handleSessionUpdate(handler))),
+                prompt: (payload, promptOptions) =>
+                  Effect.gen(function* () {
+                    const call = ++promptCalls;
+                    promptTexts.push(
+                      payload.prompt
+                        .flatMap((block) => (block.type === "text" ? [block.text] : []))
+                        .join("\n"),
+                    );
+                    if (promptOptions?.dispatched !== undefined) {
+                      yield* Deferred.succeed(promptOptions.dispatched, undefined);
+                    }
+                    if (call === 2) {
+                      yield* sessionUpdate!({
+                        sessionId: currentSessionId,
+                        update: {
+                          sessionUpdate: "agent_message_chunk",
+                          content: { type: "text", text: "forward progress before second 404" },
+                        },
+                      });
+                    } else if (call === 5) {
+                      yield* sessionUpdate!({
+                        sessionId: currentSessionId,
+                        update: {
+                          sessionUpdate: "tool_call",
+                          toolCallId: "tool-progress-1",
+                          title: "Read file",
+                          status: "in_progress",
+                        },
+                      });
+                      yield* Deferred.succeed(holdResumeForSteer, undefined);
+                      yield* Deferred.await(releaseResumeForSteer);
+                    } else if (call === 6) {
+                      yield* Deferred.succeed(releaseResumeForSteer, undefined);
+                    }
+                    return { stopReason: "end_turn" as const };
+                  }),
+              }),
+            }),
+          },
+        });
+        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: process.cwd(),
+        });
+        const modelSelection = { instanceId, model: "default" } as const;
+        const runtime = yield* adapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make("provider-session-acp-prompt-resume-progress"),
+          modelSelection,
+          runtimePolicy,
+        });
+        const providerThread = yield* runtime.ensureThread({
+          threadId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const retryTitles = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+          events.flatMap((event) =>
+            event.type === "turn_item.updated" &&
+            event.turnItem.type === "error" &&
+            event.turnItem.retry !== undefined
+              ? [event.turnItem.title]
+              : [],
+          );
+
+        // Turn 1: two 404s separated by forward progress both auto-resume.
+        yield* runtime.startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread,
+            instanceId,
+            runtimePolicy,
+            now: yield* DateTime.now,
+            ordinal: 1,
+          }),
+        );
+        const turn1Events = Array.from(
+          yield* runtime.events.pipe(
+            Stream.takeUntil((event) => event.type === "turn.terminal"),
+            Stream.runCollect,
+          ),
+        );
+        const turn1Terminal = turn1Events.at(-1);
+        assert.equal(
+          turn1Terminal?.type === "turn.terminal" ? turn1Terminal.status : null,
+          "completed",
+        );
+        assert.deepEqual(promptTexts.slice(1), ["continue", "continue"]);
+        assert.deepEqual(retryTitles(turn1Events), [
+          "Provider retry",
+          "Provider recovered",
+          "Provider retry",
+          "Provider recovered",
+        ]);
+
+        // Turn 2: 404 -> resume -> user prompt-steer -> immediate 404 -> second resume completes.
+        const turn2Queue = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const collector = yield* runtime.events.pipe(
+          Stream.takeUntil((event) => event.type === "turn.terminal"),
+          Stream.runForEach((event) => Queue.offer(turn2Queue, event)),
+          Effect.forkScoped,
+        );
+        yield* runtime.startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread,
+            instanceId,
+            runtimePolicy,
+            now: yield* DateTime.now,
+            ordinal: 2,
+          }),
+        );
+        yield* Deferred.await(holdResumeForSteer);
+        const seenBeforeSteer: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+        let providerTurnId: ProviderAdapter.ProviderAdapterV2SteerInput["providerTurnId"] | null =
+          null;
+        while (providerTurnId === null) {
+          const event = yield* Queue.take(turn2Queue);
+          seenBeforeSteer.push(event);
+          if (event.type === "provider_turn.updated") {
+            providerTurnId = event.providerTurn.id;
+          }
+        }
+        yield* runtime.steerTurn({
+          threadId,
+          runId: RunId.make(`run:${threadId}:2`),
+          providerThread,
+          providerTurnId,
+          message: {
+            createdBy: "user",
+            creationSource: "web",
+            messageId: MessageId.make("steer-after-resume"),
+            text: "please also check tests",
+            attachments: [],
+          },
+        });
+        yield* Fiber.join(collector);
+        const rest = Array.from(yield* Queue.takeAll(turn2Queue));
+        const turn2Events = [...seenBeforeSteer, ...rest];
+        const turn2Terminal = turn2Events.at(-1);
+        assert.equal(
+          turn2Terminal?.type === "turn.terminal" ? turn2Terminal.status : null,
+          "completed",
+        );
+        assert.deepEqual(promptTexts.slice(4), ["continue", "please also check tests", "continue"]);
+      }).pipe(Effect.provide(layerTest), Effect.scoped),
+  );
+
+  it.live(
+    "fails cleanly when repeated resumable outcome failures lack progress or exceed the per-turn cap",
+    () =>
+      Effect.gen(function* () {
+        const instanceId = ProviderInstanceId.make("acp-test-prompt-resume-caps");
+        const threadId = ThreadId.make("thread-acp-prompt-resume-caps");
+        const notFound = {
+          class: "provider_error",
+          message: "Requested entity was not found.",
+          code: "NOT_FOUND",
+          retryable: true,
+        } as const;
+        const promptTexts: Array<string> = [];
+        let sessionUpdate:
+          | Parameters<AcpSessionRuntime.AcpSessionRuntime["Service"]["handleSessionUpdate"]>[0]
+          | undefined;
+        let currentSessionId = "";
+        let activeScenario: "metadata-only" | "made-progress-false" | "per-turn-cap" =
+          "metadata-only";
+        let turnPromptCount = 0;
+        const adapter = yield* makeAcpAdapterV2({
+          instanceId,
+          selfInvocation: yield* resolveSelfInvocation(),
+          flavor: {
+            driver: ACP_TEST_DRIVER,
+            capabilities: AcpProviderCapabilitiesV2,
+            steersWithPrompt: () => true,
+            watchPromptOutcome: (sessionId) =>
+              Effect.sync(() => {
+                currentSessionId = sessionId;
+                return () =>
+                  Effect.succeed({
+                    failure: notFound,
+                    threadDisposition: "reusable" as const,
+                    resumeWith: "continue",
+                    ...(activeScenario === "made-progress-false" ? { madeProgress: false } : {}),
+                  });
+              }),
+            makeRuntime: makeMockRuntime({
+              childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+              mockAgentPath: yield* bundledMockAgentPath,
+              wrapRuntime: (runtime) => ({
+                ...runtime,
+                handleSessionUpdate: (handler) =>
+                  Effect.sync(() => {
+                    sessionUpdate = handler;
+                  }).pipe(Effect.andThen(runtime.handleSessionUpdate(handler))),
+                prompt: (payload, promptOptions) =>
+                  Effect.gen(function* () {
+                    const callInTurn = ++turnPromptCount;
+                    promptTexts.push(
+                      payload.prompt
+                        .flatMap((block) => (block.type === "text" ? [block.text] : []))
+                        .join("\n"),
+                    );
+                    if (promptOptions?.dispatched !== undefined) {
+                      yield* Deferred.succeed(promptOptions.dispatched, undefined);
+                    }
+                    if (activeScenario === "metadata-only" && callInTurn >= 2) {
+                      yield* sessionUpdate!({
+                        sessionId: currentSessionId,
+                        update: { sessionUpdate: "session_info_update", title: "metadata only" },
+                      });
+                    } else if (activeScenario === "made-progress-false" && callInTurn >= 2) {
+                      // Simulates an agent emitting the error banner as an assistant chunk.
+                      yield* sessionUpdate!({
+                        sessionId: currentSessionId,
+                        update: {
+                          sessionUpdate: "agent_message_chunk",
+                          content: {
+                            type: "text",
+                            text: "\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n",
+                          },
+                        },
+                      });
+                    } else if (activeScenario === "per-turn-cap" && callInTurn >= 2) {
+                      yield* sessionUpdate!({
+                        sessionId: currentSessionId,
+                        update: {
+                          sessionUpdate: "agent_thought_chunk",
+                          content: { type: "text", text: `step ${callInTurn}` },
+                        },
+                      });
+                    }
+                    return { stopReason: "end_turn" as const };
+                  }),
+              }),
+            }),
+          },
+        });
+        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: process.cwd(),
+        });
+        const modelSelection = { instanceId, model: "default" } as const;
+        const runtime = yield* adapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make("provider-session-acp-prompt-resume-caps"),
+          modelSelection,
+          runtimePolicy,
+        });
+        const providerThread = yield* runtime.ensureThread({
+          threadId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const runTurn = (
+          ordinal: number,
+          scenario: "metadata-only" | "made-progress-false" | "per-turn-cap",
+        ) =>
+          Effect.gen(function* () {
+            activeScenario = scenario;
+            turnPromptCount = 0;
+            const start = promptTexts.length;
+            yield* runtime.startTurn(
+              makeTurnInput({
+                threadId,
+                providerThread,
+                instanceId,
+                runtimePolicy,
+                now: yield* DateTime.now,
+                ordinal,
+              }),
+            );
+            const events = Array.from(
+              yield* runtime.events.pipe(
+                Stream.takeUntil((event) => event.type === "turn.terminal"),
+                Stream.runCollect,
+              ),
+            );
+            return { events, resumes: promptTexts.slice(start + 1) };
+          });
+
+        // Turn 1: metadata-only updates do not count as forward progress.
+        const metadataOnly = yield* runTurn(1, "metadata-only");
+        const t1 = metadataOnly.events.at(-1);
+        assert.equal(t1?.type === "turn.terminal" ? t1.status : null, "failed");
+        assert.deepEqual(metadataOnly.resumes, ["continue"]);
+
+        // Turn 2: explicit madeProgress: false overrides an error-banner assistant chunk.
+        const errorBanner = yield* runTurn(2, "made-progress-false");
+        const t2 = errorBanner.events.at(-1);
+        assert.equal(t2?.type === "turn.terminal" ? t2.status : null, "failed");
+        assert.deepEqual(errorBanner.resumes, ["continue"]);
+
+        // Turn 3: bounded per-turn cap stops after 5 resumes even with forward progress.
+        const capped = yield* runTurn(3, "per-turn-cap");
+        const t3 = capped.events.at(-1);
+        if (t3?.type !== "turn.terminal" || t3.status !== "failed") {
+          return assert.fail("expected turn to fail after exceeding the per-turn resume cap");
+        }
+        assert.deepEqual(t3.failure, notFound);
+        assert.deepEqual(capped.resumes, [
+          "continue",
+          "continue",
+          "continue",
+          "continue",
+          "continue",
+        ]);
+      }).pipe(Effect.provide(layerTest), Effect.scoped),
+  );
+
   it.live("pairs responses to concurrent same-method requests in request order", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

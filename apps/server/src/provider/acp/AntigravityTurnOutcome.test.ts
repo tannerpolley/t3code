@@ -257,6 +257,7 @@ describe("watchAntigravityPromptOutcome", () => {
               retryable: true,
             }),
             resumeWith: "continue",
+            madeProgress: true,
           },
         );
       }
@@ -303,6 +304,30 @@ describe("watchAntigravityPromptOutcome", () => {
             retryable: true,
           }),
           resumeWith: "continue",
+          madeProgress: false,
+        },
+      );
+      assert.deepEqual(
+        yield* steered(
+          [
+            [USER_INPUT, input],
+            [PLANNER_RESPONSE, reply],
+          ],
+          [
+            [USER_INPUT, input],
+            [PLANNER_RESPONSE, reply],
+            [ERROR_MESSAGE, NOT_FOUND_ERROR],
+          ],
+        ),
+        {
+          ...reusable({
+            class: "provider_error",
+            message: "Requested entity was not found.",
+            code: "NOT_FOUND",
+            retryable: true,
+          }),
+          resumeWith: "continue",
+          madeProgress: true,
         },
       );
       assert.equal(
