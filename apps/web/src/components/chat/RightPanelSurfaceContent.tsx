@@ -37,6 +37,12 @@ const DiffPanel = lazy(() => import("../DiffPanel"));
 const DevicePanel = lazy(() =>
   import("../device/DevicePanel").then((module) => ({ default: module.DevicePanel })),
 );
+const ProjectMemoryPanel = lazy(() =>
+  import("../../dispatch/components/files/ProjectMemoryPanel").then((module) => ({
+    default: module.ProjectMemoryPanel,
+  })),
+);
+
 const ProjectArtifactsPanel = lazy(() =>
   import("../../dispatch/components/files/ProjectArtifactsPanel").then((module) => ({
     default: module.ProjectArtifactsPanel,
@@ -273,6 +279,16 @@ export function RightPanelSurfaceContent(props: {
               props.onCloseSurface(surface);
               useRightPanelStore.getState().show(threadRef);
             }}
+          />
+        </Suspense>
+      );
+    case "project-memory":
+      return props.files.projectId === undefined ? null : (
+        <Suspense fallback={null}>
+          <ProjectMemoryPanel
+            key={`${props.environmentId}:${props.files.projectId}`}
+            projectId={props.files.projectId}
+            environmentId={props.environmentId}
           />
         </Suspense>
       );

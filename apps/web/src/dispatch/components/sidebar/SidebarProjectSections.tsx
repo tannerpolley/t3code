@@ -31,6 +31,7 @@ import {
 } from "../../../components/ui/dialog";
 import { Input } from "../../../components/ui/input";
 import { SidebarGroup } from "../../../components/ui/sidebar";
+import { ProjectWaitingDot } from "./ProjectWaitingDot";
 import { SidebarCollapsibleSection } from "./SidebarCollapsibleSection";
 import { SidebarRunningCount } from "../../../components/sidebar/SidebarRunningCount";
 
@@ -41,6 +42,7 @@ export function SidebarProjectSectionHeader(props: {
   parent?: string | undefined;
   depth: number;
   collapsed: boolean;
+  waiting?: boolean;
   // Threads in a closed section's projects; empty while it is open.
   hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: () => void;
@@ -76,6 +78,7 @@ export function SidebarProjectSectionHeader(props: {
         <span className="min-w-0 flex-1 truncate text-(length:--sidebar-section-text-size,var(--text-sm)) leading-tight font-semibold">
           {props.name}
         </span>
+        {props.waiting && <ProjectWaitingDot />}
         <SidebarStateSummary
           working={working}
           details={details}

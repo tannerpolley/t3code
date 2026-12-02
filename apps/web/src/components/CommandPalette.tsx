@@ -1955,27 +1955,23 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  if (
-    panelThreadRef !== null &&
-    environments.find((environment) => environment.environmentId === panelThreadRef.environmentId)
-      ?.serverConfig?.environment.capabilities.issues === true &&
-    isDispatchEnabled(
-      currentProject
-        ? environments.find(
-            (environment) => environment.environmentId === currentProject.environmentId,
-          )?.serverConfig
-        : undefined,
-    ) &&
-    repoIssueBoardBinding(currentProject?.repositoryIdentity) !== undefined
-  ) {
-    actionItems.push({
-      kind: "action",
-      value: "action:repo-issue-board",
-      searchTerms: ["repo", "repository", "issues", "board"],
-      title: gt("Open repository Projects board"),
-      icon: <SquareKanbanIcon className={ITEM_ICON_CLASS} />,
-      run: async () => useRightPanelStore.getState().open(panelThreadRef, "issues"),
-    });
+  if (panelThreadRef !== null && currentProject != null) {
+    const config = environments.find(
+      (environment) => environment.environmentId === currentProject.environmentId,
+    )?.serverConfig;
+    if (isDispatchEnabled(config)) {
+      const hasBoard =
+        config?.environment.capabilities.issues === true &&
+        repoIssueBoardBinding(currentProject.repositoryIdentity) !== undefined;
+      actionItems.push({
+        kind: "action",
+        value: "action:repo-issue-board",
+        searchTerms: ["repo", "repository", "issues", "board", "overview"],
+        title: hasBoard ? gt("Open repository Projects board") : gt("Open project overview"),
+        icon: <SquareKanbanIcon className={ITEM_ICON_CLASS} />,
+        run: async () => useRightPanelStore.getState().open(panelThreadRef, "issues"),
+      });
+    }
   }
 
   actionItems.push({

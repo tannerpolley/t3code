@@ -70,6 +70,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.subscribeAuthAccess
   | typeof WS_METHODS.projectBoardSubscribe
   | typeof WS_METHODS.projectArtifactsSubscribe
+  | typeof WS_METHODS.projectMemorySubscribe
   | typeof WS_METHODS.subscribeSidebarLayout
   | typeof WS_METHODS.subscribeServerConfig
   | typeof WS_METHODS.subscribeServerLifecycle

@@ -11,6 +11,7 @@ import {
   type ProviderInstanceConfig,
   type ProviderInstanceMutation,
   defaultInstanceIdForDriver,
+  isDispatchEnabled,
   isProviderDriverKind,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -370,6 +371,24 @@ export class ServerSettingsService extends Context.Service<
   ) => layerTest(overrides, managedPolicy);
 }
 
+export const onDispatchReenabled = Effect.fn("ServerSettings.onDispatchReenabled")(function* (
+  settings: ServerSettingsService["Service"],
+  onEnabled: Effect.Effect<void>,
+  scope: Scope.Scope,
+) {
+  const changes = yield* settings.subscribeChanges.pipe(Scope.provide(scope));
+  let enabled = yield* settings.getSettings.pipe(
+    Effect.map((settings) => isDispatchEnabled({ settings })),
+    Effect.orElseSucceed(() => false),
+  );
+  yield* Stream.runForEach(changes, (settings) => {
+    const next = isDispatchEnabled({ settings });
+    const reenabled = !enabled && next;
+    enabled = next;
+    return reenabled ? onEnabled : Effect.void;
+  }).pipe(Effect.forkIn(scope, { startImmediately: true }));
+});
+
 const makeTest = Effect.fn("serverSettings.makeTest")(function* (
   overrides: DeepPartial<ServerSettings> = {},
   managedPolicy?: ManagedPolicySummary,
@@ -387,6 +406,7 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
       : {}),
   });
   const currentSettingsRef = yield* Ref.make<ServerSettings>(initialSettings);
+  const changes = yield* PubSub.unbounded<ServerSettings>();
   const writeSemaphore = yield* Semaphore.make(1);
   const getSettings = Ref.get(currentSettingsRef).pipe(Effect.map(resolveTextGenerationProvider));
 
@@ -399,6 +419,7 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
         Effect.flatMap(normalizeServerSettings),
         Effect.tap((nextSettings) => Ref.set(currentSettingsRef, nextSettings)),
         Effect.map(resolveTextGenerationProvider),
+        Effect.tap((nextSettings) => PubSub.publish(changes, nextSettings)),
       ),
     );
 
@@ -429,8 +450,8 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
       ),
     withSettingsSnapshot: (use) =>
       writeSemaphore.withPermits(1)(getSettings.pipe(Effect.flatMap(use))),
-    streamChanges: Stream.empty,
-    subscribeChanges: Effect.succeed(Stream.empty),
+    streamChanges: Stream.fromPubSub(changes),
+    subscribeChanges: PubSub.subscribe(changes).pipe(Effect.map(Stream.fromSubscription)),
   } satisfies ServerSettingsService["Service"];
 });
 

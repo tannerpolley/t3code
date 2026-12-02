@@ -532,6 +532,13 @@ import {
   ProjectArtifactUpdateInput,
   ProjectArtifactsScope,
 } from "./dispatch/projectArtifacts.ts";
+import {
+  ProjectMemoryDeleteInput,
+  ProjectMemoryEntry,
+  ProjectMemoryError,
+  ProjectMemorySaveInput,
+  ProjectMemoryScope,
+} from "./dispatch/projectMemory.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -546,6 +553,9 @@ export const WS_METHODS = {
   projectArtifactsAdd: "projectArtifacts.add",
   projectArtifactsUpdate: "projectArtifacts.update",
   projectArtifactsRemove: "projectArtifacts.remove",
+  projectMemorySubscribe: "projectMemory.subscribe",
+  projectMemorySave: "projectMemory.save",
+  projectMemoryDelete: "projectMemory.delete",
   projectsSearchContents: "projects.searchContents",
   projectsSearchEntries: "projects.searchEntries",
   projectsWriteFile: "projects.writeFile",
@@ -1848,6 +1858,24 @@ const WsProjectArtifactsRemoveRpc = Rpc.make(WS_METHODS.projectArtifactsRemove, 
   error: artifactRpcError,
 });
 
+const projectMemoryRpcError = Schema.Union([ProjectMemoryError, EnvironmentAuthorizationError]);
+const WsProjectMemorySubscribeRpc = Rpc.make(WS_METHODS.projectMemorySubscribe, {
+  payload: ProjectMemoryScope,
+  success: Schema.Array(ProjectMemoryEntry),
+  error: projectMemoryRpcError,
+  stream: true,
+});
+const WsProjectMemorySaveRpc = Rpc.make(WS_METHODS.projectMemorySave, {
+  payload: ProjectMemorySaveInput,
+  success: ProjectMemoryEntry,
+  error: projectMemoryRpcError,
+});
+const WsProjectMemoryDeleteRpc = Rpc.make(WS_METHODS.projectMemoryDelete, {
+  payload: ProjectMemoryDeleteInput,
+  success: Schema.Void,
+  error: projectMemoryRpcError,
+});
+
 const WsProjectsWriteFileRpc = Rpc.make(WS_METHODS.projectsWriteFile, {
   payload: ProjectWriteFileInput,
   success: ProjectWriteFileResult,
@@ -2883,6 +2911,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectArtifactsAddRpc,
   WsProjectArtifactsUpdateRpc,
   WsProjectArtifactsRemoveRpc,
+  WsProjectMemorySubscribeRpc,
+  WsProjectMemorySaveRpc,
+  WsProjectMemoryDeleteRpc,
   WsProjectsSearchContentsRpc,
   WsProjectsSearchEntriesRpc,
   WsProjectsEnsureScratchRpc,

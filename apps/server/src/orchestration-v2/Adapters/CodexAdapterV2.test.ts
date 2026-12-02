@@ -1,3 +1,4 @@
+import * as ProjectMemory from "../../dispatch/project/ProjectMemory.ts";
 import { getProviderOptionDescriptors, withEffectiveCodexSpeed } from "@t3tools/shared/model";
 import { historyResponseItems } from "@t3tools/provider-core/server/handoffBudget";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
@@ -321,6 +322,50 @@ describe("CodexAdapterV2 runtime policy", () => {
       assert.notProperty(yield* build(undefined, unknown), "cyberAccessProgram");
       assert.equal((yield* build("standard", unknown)).cyberAccessProgram, "standard");
     }),
+  );
+
+  it.effect(
+    "sends a bounded project memory index in coordinator and worker Codex turn requests",
+    () =>
+      Effect.gen(function* () {
+        for (const mode of ["coordinator", "delegated child", "empty"] as const) {
+          const appContext = ProjectMemory.memoryAppContext(
+            {
+              entries:
+                mode === "empty"
+                  ? []
+                  : [{ key: "storage", title: "Persistence", summary: "Use SQLite." }],
+              nextOffset: null,
+            },
+            {
+              lineage: {
+                rootThreadId: ThreadId.make("coordinator"),
+                parentThreadId: null,
+                relationshipToParent: null,
+              },
+              ...(mode === "delegated child" ? { delegatedRole: "research" as const } : {}),
+            },
+          );
+          const result = yield* CodexAdapterV2.buildCodexTurnStartParams({
+            nativeThreadId: "native-project-memory",
+            codexInput: [{ type: "text", text: "Read the workspace." }],
+            runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: null },
+            modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+            appContext,
+          });
+          const memory = result.additionalContext?.["t3_project_memory"];
+          if (mode === "empty") {
+            assert.isUndefined(memory);
+          } else {
+            assert.equal(memory?.kind, "untrusted");
+            assert.include(memory?.value, "storage | Persistence: Use SQLite.");
+            assert.equal(
+              memory?.value.includes("record owner corrections"),
+              mode === "coordinator",
+            );
+          }
+        }
+      }),
   );
 
   it.effect("sends MCP app model context as untrusted Codex context", () =>

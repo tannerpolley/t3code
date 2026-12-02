@@ -150,6 +150,7 @@ import * as T3ProjectFileLoader from "./project/T3ProjectFileLoader.ts";
 import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolver.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as ProjectArtifacts from "./dispatch/project/ProjectArtifacts.ts";
+import * as ProjectMemory from "./dispatch/project/ProjectMemory.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
 import * as LayoutCommandApprovals from "./workspace/LayoutCommandApprovals.ts";
 import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
@@ -251,6 +252,8 @@ import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
 import * as ThreadSettlementService from "./orchestration-v2/ThreadSettlementService.ts";
 import * as DelegatedRoleRestore from "./dispatch/orchestration-v2/DelegatedRoleRestore.ts";
+import * as DelegatedStallMonitor from "./dispatch/orchestration-v2/DelegatedStallMonitor.ts";
+import * as DelegatedTaskVerifier from "./dispatch/orchestration-v2/DelegatedTaskVerifier.ts";
 import * as IdleCompactionService from "./orchestration-v2/IdleCompactionService.ts";
 import * as ThreadPullRequestService from "./orchestration-v2/ThreadPullRequestService.ts";
 import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
@@ -589,6 +592,7 @@ const layerWorkspaceFileSystem = WorkspaceFileSystem.layer.pipe(
 );
 
 const layerWorkspace = Layer.mergeAll(
+  ProjectMemory.layer,
   WorkspacePaths.layer,
   layerWorkspaceEntries,
   layerWorkspaceFileSystem,
@@ -806,6 +810,16 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       yield* service.start();
     }),
   ).pipe(Layer.provide(DelegatedTaskQuestionReactor.layer), Layer.provide(ProjectionStoreV2.layer)),
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      yield* (yield* DelegatedTaskVerifier.DelegatedTaskVerifier).start();
+      yield* (yield* DelegatedStallMonitor.DelegatedStallMonitor).start();
+    }),
+  ).pipe(
+    Layer.provide(DelegatedStallMonitor.layer),
+    Layer.provide(DelegatedTaskVerifier.layer),
+    Layer.provide(ProjectionStoreV2.layer),
+  ),
   Layer.effectDiscard(
     Effect.gen(function* () {
       yield* (yield* OrchestrationMilestones.OrchestrationMilestones).start();

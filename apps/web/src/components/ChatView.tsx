@@ -286,7 +286,6 @@ import { useEnvironmentScope } from "~/state/session";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
 import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { threadEnvironment } from "../state/threads";
-import { repoIssueBoardBinding } from "../state/issues";
 import {
   resolveProviderSkillsForCwd,
   resolveProvidersForCwd,
@@ -1211,7 +1210,11 @@ export default function ChatView(props: ChatViewProps) {
   const shownSurfaces = dispatchEnabled
     ? rightPanelState.surfaces
     : rightPanelState.surfaces.filter(
-        ({ kind }) => kind !== "issue" && kind !== "issues" && kind !== "artifacts",
+        ({ kind }) =>
+          kind !== "issue" &&
+          kind !== "issues" &&
+          kind !== "artifacts" &&
+          kind !== "project-memory",
       );
   const rightPanelPresenceValue = {
     activeSurface:
@@ -2178,10 +2181,7 @@ export default function ChatView(props: ChatViewProps) {
   const linkedItemsSurfaceAvailable =
     pullRequestsSurfaceAvailable ||
     (dispatchEnabled && isServerThread && (activeThreadShell?.issues?.length ?? 0) > 0);
-  const issuesSurfaceAvailable =
-    dispatchEnabled &&
-    serverConfig?.environment.capabilities.issues === true &&
-    repoIssueBoardBinding(activeProject?.repositoryIdentity) !== undefined;
+  const issuesSurfaceAvailable = dispatchEnabled && activeProject != null;
   const { state: deviceState, loaded: deviceStateLoaded } = useDeviceState(
     activeThreadRef?.environmentId ?? null,
   );
@@ -2591,6 +2591,7 @@ export default function ChatView(props: ChatViewProps) {
     addDiffSurfaceStable,
     addFilesSurfaceStable,
     addArtifactsSurfaceStable,
+    addProjectMemorySurfaceStable,
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,
     addIssuesSurfaceStable,
@@ -4385,6 +4386,9 @@ export default function ChatView(props: ChatViewProps) {
           onAddDiff={addDiffSurfaceStable}
           onAddFiles={addFilesSurfaceStable}
           onAddArtifacts={dispatchEnabled && activeProject ? addArtifactsSurfaceStable : undefined}
+          onAddProjectMemory={
+            dispatchEnabled && activeProject ? addProjectMemorySurfaceStable : undefined
+          }
           onAddPullRequest={addPullRequestSurfaceStable}
           onAddPullRequests={addPullRequestsSurfaceStable}
           onAddIssues={issuesSurfaceAvailable ? addIssuesSurfaceStable : undefined}

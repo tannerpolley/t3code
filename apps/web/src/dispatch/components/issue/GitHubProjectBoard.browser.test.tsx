@@ -1,10 +1,13 @@
 import {
   EnvironmentId,
   ProjectId,
+  RunId,
+  SourceControlProviderKind,
   ThreadId,
   resolveDispatchWorkflow,
   type ProjectBoard,
   type ProjectBoardMoveResult,
+  type RepositoryIdentity,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
@@ -12,12 +15,18 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { act, render } from "../../../../test/render";
 import "~/index.css";
-import { GitHubProjectBoard } from "./GitHubProjectBoard";
+import { makeThreadFixture } from "~/test-fixtures";
+import { GitHubProjectBoard, RepoIssuesPanel } from "./GitHubProjectBoard";
 
-const { runMove, boardOverride } = vi.hoisted(() => ({
-  runMove: vi.fn(),
-  boardOverride: vi.fn<() => ProjectBoard | undefined>(),
-}));
+const { runMove, boardOverride, useBoardQuery, useProject, useProjectOverviewThreads } = vi.hoisted(
+  () => ({
+    runMove: vi.fn(),
+    boardOverride: vi.fn<() => ProjectBoard | undefined>(),
+    useBoardQuery: vi.fn<() => { status: "missing"; canCreate: boolean } | undefined>(),
+    useProject: vi.fn<() => { repositoryIdentity: RepositoryIdentity | null }>(),
+    useProjectOverviewThreads: vi.fn(),
+  }),
+);
 
 vi.mock("../../state/projectBoard", () => {
   const allowed = Atom.make(true);
@@ -35,11 +44,19 @@ vi.mock("../../state/projectBoard", () => {
 vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => runMove }));
 vi.mock("~/state/query", () => ({
   useEnvironmentQuery: () => {
+    const overridden = useBoardQuery();
+    if (overridden) return { ...query, data: overridden };
     const board = boardOverride();
     return board ? { ...query, data: { ...query.data, board } } : query;
   },
 }));
-vi.mock("~/state/entities", () => ({ useVisibleThreadShells: () => [waitingThread] }));
+vi.mock("~/state/entities", () => ({
+  useVisibleThreadShells: () => [waitingThread],
+  useProject,
+  useServerConfigs: () =>
+    new Map([[environmentId, { environment: { capabilities: { issues: true } } }]]),
+}));
+vi.mock("../../state/projectOverview", () => ({ useProjectOverviewThreads }));
 vi.mock("~/hooks/useNowMinute", () => ({ useNowMinute: () => "2026-11-24T03:00" }));
 vi.mock("~/hooks/useSettings", () => ({
   useClientSettings: (select: (settings: { timestampFormat: string }) => string) =>
@@ -331,4 +348,112 @@ it("drags to a mapped field and shows its whole-column Dispatch WIP limit under 
     boardOverride.mockReset();
     runMove.mockReset();
   }
+});
+
+const identity = {
+  canonicalKey: "github.com/acme/web",
+  displayName: "acme/web",
+  locator: {
+    source: "git-remote",
+    remoteName: "origin",
+    remoteUrl: "https://github.com/acme/web.git",
+  },
+  provider: SourceControlProviderKind.make("github"),
+} satisfies RepositoryIdentity;
+const parentThreadId = ThreadId.make("coordinator");
+const threadRef = { environmentId, threadId: parentThreadId };
+const delegated = {
+  environmentId,
+  projectId,
+  lineage: { rootThreadId: parentThreadId, parentThreadId, relationshipToParent: "subagent" },
+} as const;
+
+function setupOverview(repositoryIdentity: RepositoryIdentity | null) {
+  useProject.mockReturnValue({ repositoryIdentity });
+  useProjectOverviewThreads.mockReturnValue({
+    threads: [
+      makeThreadFixture({
+        ...delegated,
+        id: ThreadId.make("waiting"),
+        title: "Discuss edge case",
+        hasPendingUserInput: true,
+      }),
+      makeThreadFixture({
+        ...delegated,
+        id: ThreadId.make("finished"),
+        title: "Review fix",
+        latestRun: {
+          runId: RunId.make("complete"),
+          status: "completed",
+          requestedAt: null,
+          startedAt: null,
+          completedAt: "2026-11-24T02:00:00Z",
+          assistantMessageId: null,
+        },
+      }),
+      makeThreadFixture({
+        ...delegated,
+        id: ThreadId.make("archived"),
+        title: "Previous fix",
+        archivedAt: "2026-11-01T00:00:00Z",
+      }),
+    ],
+    pending: false,
+    error: null,
+  });
+}
+
+it("groups children, preserves the board filter and older-thread choice, and opens a child thread", async () => {
+  setupOverview(identity);
+  await using screen = await render(
+    <RepoIssuesPanel threadRef={threadRef} projectId={projectId} />,
+  );
+  const filter = screen.getByRole("textbox", { name: "Filter Project items" });
+  await filter.fill("persistence");
+  const overview = screen.getByRole("button", { name: "Overview" });
+  await overview.click();
+  const waiting = screen
+    .getByRole("region", { name: "Waiting on you" })
+    .getByRole("link", { name: "Discuss edge case" });
+  await expect.element(waiting).toBeVisible();
+  await expect
+    .element(
+      screen
+        .getByRole("region", { name: "Ready for review" })
+        .getByRole("link", { name: "Review fix" }),
+    )
+    .toBeVisible();
+  const older = screen.getByRole("link", { name: "Previous fix" });
+  await expect.element(older).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Show older resolved threads (1)" }).click();
+  await expect.element(older).toBeVisible();
+  await screen.getByRole("button", { name: "Board" }).click();
+  await expect.element(filter).toHaveValue("persistence");
+  await overview.click();
+  await expect.element(older).toBeVisible();
+  await waiting.click();
+  await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/env/waiting"));
+});
+
+it("opens the Overview when the repository has no linked GitHub Project", async () => {
+  setupOverview(identity);
+  useBoardQuery.mockReturnValueOnce({ status: "missing", canCreate: false });
+  await using screen = await render(
+    <RepoIssuesPanel threadRef={threadRef} projectId={projectId} />,
+  );
+  await expect
+    .element(screen.getByText("No GitHub Project is linked to this repository."))
+    .toBeVisible();
+  await screen.getByRole("button", { name: "Overview" }).click();
+  await expect.element(screen.getByRole("link", { name: "Discuss edge case" })).toBeVisible();
+});
+
+it("opens directly to the Overview for a project without a GitHub repository", async () => {
+  setupOverview(null);
+  await using screen = await render(
+    <RepoIssuesPanel threadRef={threadRef} projectId={projectId} />,
+  );
+  await expect.element(screen.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "Discuss edge case" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Board" })).not.toBeInTheDocument();
 });
