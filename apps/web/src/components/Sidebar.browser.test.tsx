@@ -758,14 +758,29 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   ).toBeGreaterThan(caretBox.right);
   const firstChildItem = implementor.element().firstElementChild!.firstElementChild!;
   expect(firstChildItem.getBoundingClientRect().left).toBeGreaterThanOrEqual(caretBox.left);
+  const folder = screen.getByRole("button", { name: /^T3 Code/ });
   await familyToggle.click();
   await expect.element(implementors).not.toBeInTheDocument();
   await expect.element(tasks).not.toBeInTheDocument();
-  await expect.element(parentRow.getByText("1 working", { exact: true })).toBeInTheDocument();
+  await expect.element(parentRow.getByText("1 working", { exact: true })).not.toBeInTheDocument();
+  expect(parentRow.element().querySelector(".lucide-loader-circle")).toBeNull();
+  await expect.element(folder.getByText("1 working", { exact: true })).toBeInTheDocument();
+  expect(folder.element().querySelector(".lucide-loader-circle")).toHaveClass(
+    "text-info-foreground",
+  );
+  await folder.hover();
+  expect(
+    folder.getByText("1", { exact: true }).element().getBoundingClientRect().right,
+  ).toBeLessThan(
+    screen.getByRole("button", { name: "New thread in T3 Code" }).element().getBoundingClientRect()
+      .left,
+  );
+  await folder.unhover();
   await familyToggle.click();
   await expect.element(implementors).toBeVisible();
   await expect.element(tasks).toBeVisible();
-  await expect.element(parentRow.getByText("1 working", { exact: true })).not.toBeInTheDocument();
+  await expect.element(folder.getByText("1 working", { exact: true })).not.toBeInTheDocument();
+  expect(folder.element().querySelector(".lucide-loader-circle")).toBeNull();
 
   const altClick = (locator: { element: () => Element }) =>
     act(() =>
@@ -782,6 +797,8 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await expect
     .element(orchestratorAgents.getByText("1 working", { exact: true }))
     .toBeInTheDocument();
+  await expect.element(folder.getByText("1 working", { exact: true })).not.toBeInTheDocument();
+  expect(folder.element().querySelector(".lucide-loader-circle")).toBeNull();
   await altClick(tasks);
   await expect.element(tasks).toHaveAttribute("aria-expanded", "true");
   const commands = screen.getByRole("button", { name: "Commands 1 running" });
@@ -969,9 +986,38 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await expect.element(implementors).toHaveTextContent("Software11 waiting on you");
 
   const section = screen.getByRole("button", { name: "In progress" });
-  const folder = screen.getByRole("button", { name: /^T3 Code/ });
   expect(section.element().querySelector(".lucide-folder-open")).toBeVisible();
   expect(folder.element().querySelector(".lucide-folder-open")).toBeVisible();
+
+  // Multiple collapsed threads in an expanded project folder sum their running children on the folder header.
+  const ownerChild = {
+    ...threadShell(projectId, 7),
+    lineage: { ...child.lineage, parentThreadId: owner.id },
+    title: "Verify release checklist",
+    delegatedRole: "implementation" as const,
+    runtime: child.runtime,
+  };
+  vi.mocked(useQuietThreadShells).mockReturnValue([root, child, owner, ownerChild]);
+  await screen.rerender(tree("multi-collapsed-threads"));
+  const ownerRow = screen.getByRole("button", { name: /^Release checklist,/ });
+  await parentRow.getByRole("button", { name: "1 child agent" }).click();
+  await ownerRow.getByRole("button", { name: "1 child agent" }).click();
+  await expect.element(folder.getByText("2 working", { exact: true })).toBeInTheDocument();
+  expect(parentRow.element().querySelector(".lucide-loader-circle")).toBeNull();
+  expect(ownerRow.element().querySelector(".lucide-loader-circle")).toBeNull();
+  await expect.element(screen.getByText("2 running agents", { exact: true })).toBeInTheDocument();
+  await parentRow.getByRole("button", { name: "1 child agent" }).click();
+  await ownerRow.getByRole("button", { name: "1 child agent" }).click();
+  await expect.element(folder.getByText("2 working", { exact: true })).not.toBeInTheDocument();
+
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    { ...finished, hasPendingUserInput: true },
+    reviewer,
+    root,
+    { ...owner, pendingBackgroundTasks: [] },
+    { ...archived, archivedAt: null },
+  ]);
+  await screen.rerender(tree("before-closed-project"));
 
   // A closed project sums up its threads and agents on one line.
   _layout.mockReturnValue({

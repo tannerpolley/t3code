@@ -806,8 +806,12 @@ function useSidebarThreads(input: {
       childrenByParent.get(key)?.forEach(visit);
     };
     roots.forEach(visit);
-    if (hidden.length > 0) hiddenWorkByRow.set(rowKey, hidden);
+    if (hidden.length > 0) {
+      const existing = hiddenWorkByRow.get(rowKey);
+      hiddenWorkByRow.set(rowKey, existing ? [...existing, ...hidden] : hidden);
+    }
   };
+  const folderRowByThreadKey = new Map<string, string>();
   if (projectRows === null) {
     if (dispatchEnabled) {
       if (!workingShelfExpanded) claimHiddenWork("shelf:working", workingThreads);
@@ -821,15 +825,24 @@ function useSidebarThreads(input: {
           row.id,
           row.folders.flatMap((folder) => folder.allThreads),
         );
-      } else if (row.kind === "folder" && row.folder.collapsed) {
-        claimHiddenWork(sidebarFolderRowId(row.folder.group.projectKey), row.folder.allThreads);
+      } else if (row.kind === "folder") {
+        const folderRow = sidebarFolderRowId(row.folder.group.projectKey);
+        if (row.folder.collapsed) {
+          claimHiddenWork(folderRow, row.folder.allThreads);
+        } else {
+          for (const rootKey of [...row.folder.threads.map(threadShellKey), folderRow]) {
+            for (const item of familyRows.get(rootKey) ?? []) {
+              if (item.kind === "thread") folderRowByThreadKey.set(item.key, folderRow);
+            }
+          }
+        }
       }
     }
   }
   for (const row of visibleItems) {
     if (!row.expanded) {
       claimHiddenWork(
-        row.key,
+        row.kind === "thread" ? (folderRowByThreadKey.get(row.key) ?? row.key) : row.key,
         row.kind === "thread" ? (childrenByParent.get(row.key) ?? EMPTY_THREADS) : row.threads,
       );
     }
@@ -4393,7 +4406,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           folderDepth={folderDepth}
                           familyDepth={depth}
                           childCount={family.descendantCount}
-                          hiddenAgents={hiddenWorkByRow.get(threadKey)}
                           agentCount={agentCountByKey.get(threadKey)?.length ?? 0}
                           titleIsThreadTitle={parentKey !== undefined}
                           familyExpanded={family.expanded}
