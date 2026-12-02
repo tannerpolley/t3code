@@ -3875,6 +3875,8 @@
   "83b95c78e73eaa43": "Użyj filtru powyżej, aby wybrać połączone środowisko.",
   "4b0e16b78b991a86": "Dispatch",
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
+  "2dffa0bf0670284f": "Wysyłaj gotowe zgłoszenia do koordynatora",
+  "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
   "d1d1342ccb83a14b": "Domyślny obszar roboczy",
   "369554d95bf3fc1e": "Domyślne uprawnienia",
   "3426d304db392999": "Strumieniowanie odpowiedzi",
@@ -5922,7 +5924,5 @@
   "ad208e3e32c85029": "Ukryj wszystko",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Wywołania narzędzi na czacie",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
-  "2dffa0bf0670284f": "Wysyłaj gotowe zgłoszenia do koordynatora",
-  "53dad096460a807f": "Wysyłaj gotowe zgłoszenia do najstarszego aktywnego wątku z tagiem Coordinator, gdy wątek jest bezczynny."
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
 }

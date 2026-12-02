@@ -350,7 +350,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     <SettingsSwitchRow
                       label={gt("Coordinator Ready pickup")}
                       subtitle={gt(
-                        "Send Ready issues to the oldest active thread tagged Coordinator when it is idle.",
+                        "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
                       )}
                       value={uniform("coordinatorReadyPickup")}
                       disabled={disabledFor("coordinatorReadyPickup")}

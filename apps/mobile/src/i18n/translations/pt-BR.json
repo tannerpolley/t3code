@@ -3868,6 +3868,8 @@
   "83b95c78e73eaa43": "Use o filtro acima para selecionar um ambiente conectado.",
   "4b0e16b78b991a86": "Dispatch",
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
+  "2dffa0bf0670284f": "Enviar issues prontas ao coordenador",
+  "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
   "d1d1342ccb83a14b": "Workspace padrão",
   "369554d95bf3fc1e": "Permissões padrão",
   "3426d304db392999": "Streaming de respostas",
@@ -5914,7 +5916,5 @@
   "ad208e3e32c85029": "Ocultar todas",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Chamadas de ferramentas no chat",
-  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
-  "2dffa0bf0670284f": "Enviar issues prontas ao coordenador",
-  "53dad096460a807f": "Envia as issues prontas à conversa ativa mais antiga com a etiqueta Coordinator quando ela estiver ociosa."
+  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem."
 }

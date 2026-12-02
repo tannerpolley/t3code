@@ -3870,6 +3870,8 @@
   "83b95c78e73eaa43": "使用上方的筛选选择一个已连接的环境。",
   "4b0e16b78b991a86": "Dispatch",
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
+  "2dffa0bf0670284f": "将就绪议题交给协调者",
+  "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
   "d1d1342ccb83a14b": "默认工作区",
   "369554d95bf3fc1e": "默认权限",
   "3426d304db392999": "流式响应",
@@ -5901,7 +5903,5 @@
   "ad208e3e32c85029": "全部隐藏",
   "3328503592789bed": "专注模式",
   "856812e7e1fc445e": "聊天中的工具调用",
-  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。",
-  "2dffa0bf0670284f": "将就绪议题交给协调者",
-  "53dad096460a807f": "带有 Coordinator 标签的最早活跃对话空闲时，将就绪议题发送给该对话。"
+  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。"
 }

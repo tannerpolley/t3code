@@ -26,7 +26,7 @@ export function CoordinatorReadySetting() {
       <SettingsRow
         title={gt("Coordinator Ready pickup")}
         description={gt(
-          "Offer issues in the mapped Ready status to the oldest idle Coordinator thread when the active column has capacity.",
+          "Offer issues in the mapped Ready status to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
         )}
         serverScoped
         settingKeys={["coordinatorReadyPickup"]}

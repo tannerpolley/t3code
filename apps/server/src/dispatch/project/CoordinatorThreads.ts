@@ -15,12 +15,11 @@ export const isCoordinatorReadyPickupEnabled = (settings: ServerSettings, projec
   isDispatchEnabled({ settings }) &&
   resolveProjectSettings(settings, projectId).settings.coordinatorReadyPickup;
 
-export const coordinatorTag = "Coordinator";
-
 export const findCoordinator = Effect.fn("CoordinatorThreads.findCoordinator")(function* (
   threads: Pick<ThreadManagement.ThreadManagementService["Service"], "getShellSnapshot">,
   projectId: ProjectId,
 ) {
+  const now = yield* DateTime.now;
   const { threads: candidates } = yield* threads.getShellSnapshot({
     location: "active",
     projectId,
@@ -28,14 +27,18 @@ export const findCoordinator = Effect.fn("CoordinatorThreads.findCoordinator")(f
   return candidates
     .filter(
       (thread) =>
+        thread.deletedAt === null &&
         thread.archivedAt === null &&
+        thread.settledAt === null &&
+        thread.settledOverride !== "settled" &&
+        !(thread.snoozedUntil != null && DateTime.isGreaterThan(thread.snoozedUntil, now)) &&
         thread.successorThreadId === undefined &&
         isListedThreadLineage(thread.lineage) &&
-        !isDelegatedAppThread(thread) &&
-        thread.tags?.includes(coordinatorTag),
+        !isDelegatedAppThread(thread),
     )
     .toSorted(
       (left, right) =>
+        Number(right.pinnedAt != null) - Number(left.pinnedAt != null) ||
         DateTime.toEpochMillis(left.createdAt) - DateTime.toEpochMillis(right.createdAt) ||
         left.id.localeCompare(right.id),
     )[0];

@@ -3864,6 +3864,8 @@
   "83b95c78e73eaa43": "上のフィルターで接続済みの環境を選択してください。",
   "4b0e16b78b991a86": "Dispatch",
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
+  "2dffa0bf0670284f": "準備完了の Issue をコーディネーターに送信",
+  "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
   "d1d1342ccb83a14b": "デフォルトのワークスペース",
   "369554d95bf3fc1e": "デフォルトの権限",
   "3426d304db392999": "応答のストリーミング",
@@ -5891,7 +5893,5 @@
   "ad208e3e32c85029": "すべて非表示",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "チャット内のツール呼び出し",
-  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。",
-  "2dffa0bf0670284f": "準備完了の Issue をコーディネーターに送信",
-  "53dad096460a807f": "Coordinator タグが付いたアクティブなスレッドのうち、最も古いものが待機中になったら、準備完了の Issue を送信します。"
+  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。"
 }

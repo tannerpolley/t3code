@@ -3874,6 +3874,8 @@
   "83b95c78e73eaa43": "Använd filtret ovan för att välja en ansluten miljö.",
   "4b0e16b78b991a86": "Dispatch",
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
+  "2dffa0bf0670284f": "Skicka klara ärenden till samordnaren",
+  "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
   "d1d1342ccb83a14b": "Standardarbetsyta",
   "369554d95bf3fc1e": "Standardbehörigheter",
   "3426d304db392999": "Strömning av svar",
@@ -5920,7 +5922,5 @@
   "ad208e3e32c85029": "Dölj alla",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
-  "2dffa0bf0670284f": "Skicka klara ärenden till samordnaren",
-  "53dad096460a807f": "Skickar klara ärenden till den äldsta aktiva tråden med taggen Coordinator när den är ledig."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
 }

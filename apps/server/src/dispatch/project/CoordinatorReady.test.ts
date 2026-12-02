@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import {
+  EnvironmentId,
   EventId,
   countProjectStatus,
   resolveDispatchWorkflow,
@@ -10,7 +11,10 @@ import {
   ProviderInstanceId,
   RunId,
   ThreadId,
+  TrimmedNonEmptyString,
+  type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2ThreadShell,
   type ProjectBoard,
   type ProjectBoardItem,
 } from "@t3tools/contracts";
@@ -19,6 +23,7 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -38,7 +43,11 @@ const projectId = ProjectId.make("project");
 const older = ThreadId.make("old-coordinator");
 const newer = ThreadId.make("new-coordinator");
 
-function coordinator(id: ThreadId, day: string) {
+function thread(
+  id: ThreadId,
+  day: string,
+  overrides: Partial<OrchestrationV2ThreadShell> = {},
+): OrchestrationV2ThreadShell {
   return {
     ...v2PullRequestThread({
       id,
@@ -57,7 +66,15 @@ function coordinator(id: ThreadId, day: string) {
       settledOverride: null,
       settledAt: null,
     }),
-    tags: ["Coordinator"],
+    ...overrides,
+  };
+}
+
+function appThread(shell: OrchestrationV2ThreadShell): OrchestrationV2AppThread {
+  return {
+    ...shell,
+    title: TrimmedNonEmptyString.make(shell.title),
+    lastVisitedAt: null,
   };
 }
 
@@ -120,10 +137,12 @@ const setup = Effect.fn("CoordinatorReady.testSetup")(function* (
     readonly failFirstBoardSubscription?: boolean;
     readonly dispatchEnabled?: boolean;
     readonly workflow?: DispatchWorkflowSettings;
+    readonly threads?: ReadonlyArray<OrchestrationV2ThreadShell>;
   } = {},
 ) {
   const runId = RunId.make("active");
   let activeRunId = options.busyBoard ? runId : null;
+  let customThreads = options.threads ? [...options.threads] : undefined;
   let queueBusy = options.queueBusy ?? false;
   let boardAttempts = 0;
   const firstBoardAttempt = yield* Deferred.make<void>();
@@ -131,8 +150,9 @@ const setup = Effect.fn("CoordinatorReady.testSetup")(function* (
     Layer.merge(layerKeyValues, CommandReceiptStore.layer).pipe(Layer.provide(Sqlite.layerMemory)),
   );
   const receipts = Context.get(storage, CommandReceiptStore.CommandReceiptStoreV2);
+  const checkedSnapshot = yield* Deferred.make<void>();
   const checkedBusy = yield* Deferred.make<void>();
-  const runFinished = yield* Deferred.make<OrchestrationV2DomainEvent>();
+  const domainEvents = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
   const sent = yield* Deferred.make<void>();
   const messages: ThreadManagement.ThreadManagementSendInput[] = [];
   const dependencies = Layer.mergeAll(
@@ -142,13 +162,16 @@ const setup = Effect.fn("CoordinatorReady.testSetup")(function* (
           const snapshot = {
             schemaVersion: 1,
             snapshotSequence: 0,
-            threads: [coordinator(newer, "02"), { ...coordinator(older, "01"), activeRunId }],
+            threads: customThreads ?? [thread(newer, "02"), thread(older, "01", { activeRunId })],
             archivedThreads: [],
           };
-          if (activeRunId !== null) yield* Deferred.succeed(checkedBusy, undefined);
+          yield* Deferred.succeed(checkedSnapshot, undefined);
+          if (snapshot.threads.some((candidate) => candidate.activeRunId !== null)) {
+            yield* Deferred.succeed(checkedBusy, undefined);
+          }
           return snapshot;
         }),
-      streamDomainEvents: Stream.fromEffect(Deferred.await(runFinished)),
+      streamDomainEvents: Stream.fromQueue(domainEvents),
       sendToThread: (input) =>
         Effect.gen(function* () {
           if ((yield* Orchestrator.RequireIdleThread) && queueBusy) {
@@ -235,16 +258,21 @@ const setup = Effect.fn("CoordinatorReady.testSetup")(function* (
     check: (snapshot: ProjectBoard) => check(projectId, snapshot),
     start,
     messages,
+    checkedSnapshot: Deferred.await(checkedSnapshot),
     checkedBusy: Deferred.await(checkedBusy),
     firstBoardAttempt: Deferred.await(firstBoardAttempt),
+    setThreads: (next: ReadonlyArray<OrchestrationV2ThreadShell>) => {
+      customThreads = [...next];
+    },
+    emitEvent: (event: OrchestrationV2DomainEvent) => Queue.offer(domainEvents, event),
     releaseQueue: () => {
       queueBusy = false;
     },
     sent: Deferred.await(sent),
     finishRun: Effect.gen(function* () {
       activeRunId = null;
-      const { providerInstanceId, modelSelection, createdAt } = coordinator(older, "01");
-      yield* Deferred.succeed(runFinished, {
+      const { providerInstanceId, modelSelection, createdAt } = thread(older, "01");
+      yield* Queue.offer(domainEvents, {
         id: EventId.make("finished"),
         type: "run.updated",
         threadId: older,
@@ -441,5 +469,248 @@ it.effect("gates pickup at capacity and prunes holds without consuming an offer"
     yield* check(snapshot(issue(1, "done"), issue(2), activePr, backlog));
     assert.lengthOf(messages, 3);
     assert.include(messages[2]?.text, '#2 "Issue 2"');
+  }),
+);
+
+it.effect(
+  "prefers a pinned top-level thread over an older unpinned thread and falls back on unpin",
+  () =>
+    Effect.gen(function* () {
+      const pinnedNewer = thread(newer, "02", {
+        pinnedAt: DateTime.makeUnsafe("2026-11-03T00:00:00.000Z"),
+      });
+      const unpinnedOlder = thread(older, "01");
+      const { check, messages, setThreads } = yield* setup({
+        threads: [unpinnedOlder, pinnedNewer],
+      });
+      yield* check(board(issue(1)));
+      assert.lengthOf(messages, 1);
+      assert.equal(messages[0]?.threadId, newer);
+
+      setThreads([unpinnedOlder, thread(newer, "02", { pinnedAt: null })]);
+      yield* check(board(issue(1), issue(2)));
+      assert.lengthOf(messages, 2);
+      assert.equal(messages[1]?.threadId, older);
+      assert.include(messages[1]?.text, '#2 "Issue 2"');
+
+      const pinnedOlder = thread(older, "01", {
+        pinnedAt: DateTime.makeUnsafe("2026-11-04T00:00:00.000Z"),
+      });
+      setThreads([pinnedNewer, pinnedOlder]);
+      yield* check(board(issue(1), issue(2), issue(3)));
+      assert.lengthOf(messages, 3);
+      assert.equal(messages[2]?.threadId, older);
+      assert.include(messages[2]?.text, '#3 "Issue 3"');
+    }),
+);
+
+it.effect(
+  "excludes delegated children, side chats, settled, snoozed, archived, deleted, and superseded threads",
+  () =>
+    Effect.gen(function* () {
+      const successor = ThreadId.make("start-fresh-successor");
+      const pinnedAt = DateTime.makeUnsafe("2026-11-05T00:00:00.000Z");
+      const ineligible: ReadonlyArray<OrchestrationV2ThreadShell> = [
+        thread(ThreadId.make("subagent"), "01", {
+          pinnedAt,
+          lineage: {
+            rootThreadId: older,
+            parentThreadId: older,
+            relationshipToParent: "subagent",
+          },
+        }),
+        thread(ThreadId.make("remote-delegated"), "01", {
+          pinnedAt,
+          delegatedFrom: {
+            environmentId: EnvironmentId.make("remote-env"),
+            threadId: older,
+            title: "Parent",
+          },
+        }),
+        thread(ThreadId.make("side-chat"), "01", {
+          pinnedAt,
+          lineage: {
+            rootThreadId: older,
+            parentThreadId: older,
+            relationshipToParent: "fork",
+            sideChat: true,
+          },
+        }),
+        thread(ThreadId.make("workflow-step"), "01", {
+          pinnedAt,
+          lineage: {
+            rootThreadId: older,
+            parentThreadId: null,
+            relationshipToParent: null,
+            workflowStep: true,
+          },
+        }),
+        thread(ThreadId.make("settled-at"), "01", {
+          pinnedAt,
+          settledAt: DateTime.makeUnsafe("2026-11-02T00:00:00.000Z"),
+        }),
+        thread(ThreadId.make("settled-override"), "01", {
+          pinnedAt,
+          settledOverride: "settled",
+        }),
+        thread(ThreadId.make("snoozed"), "01", {
+          pinnedAt,
+          snoozedUntil: DateTime.makeUnsafe("2026-12-01T00:00:00.000Z"),
+        }),
+        thread(ThreadId.make("archived"), "01", {
+          pinnedAt,
+          archivedAt: DateTime.makeUnsafe("2026-11-02T00:00:00.000Z"),
+        }),
+        thread(ThreadId.make("deleted"), "01", {
+          pinnedAt,
+          deletedAt: DateTime.makeUnsafe("2026-11-02T00:00:00.000Z"),
+        }),
+        thread(older, "01", {
+          pinnedAt,
+          successorThreadId: successor,
+        }),
+      ];
+      const { check, messages, setThreads } = yield* setup({ threads: ineligible });
+      yield* check(board(issue(1)));
+      assert.isEmpty(messages);
+
+      setThreads([...ineligible, thread(successor, "06")]);
+      yield* check(board(issue(1)));
+      assert.lengthOf(messages, 1);
+      assert.equal(messages[0]?.threadId, successor);
+      assert.include(messages[0]?.text, '#1 "Issue 1"');
+    }),
+);
+
+it.effect("treats a thread whose snooze has already expired as eligible", () =>
+  Effect.gen(function* () {
+    const woken = ThreadId.make("woken");
+    const { check, messages } = yield* setup({
+      threads: [
+        thread(woken, "02", {
+          snoozedUntil: DateTime.makeUnsafe("1969-12-31T23:59:59.000Z"),
+        }),
+      ],
+    });
+    yield* check(board(issue(1)));
+    assert.lengthOf(messages, 1);
+    assert.equal(messages[0]?.threadId, woken);
+  }),
+);
+
+it.effect("re-evaluates immediately in watch on thread.created without any tags", () =>
+  Effect.gen(function* () {
+    const created = thread(ThreadId.make("fresh-top-level"), "03");
+    const { start, checkedSnapshot, setThreads, emitEvent, sent, messages } = yield* setup({
+      watchBoard: board(issue(1)),
+      threads: [],
+    });
+    yield* start();
+    yield* checkedSnapshot;
+    assert.isEmpty(messages);
+
+    setThreads([created]);
+    yield* emitEvent({
+      id: EventId.make("evt-created"),
+      type: "thread.created",
+      threadId: created.id,
+      occurredAt: created.createdAt,
+      payload: appThread(created),
+    });
+    yield* sent;
+    assert.lengthOf(messages, 1);
+    assert.equal(messages[0]?.threadId, created.id);
+  }),
+);
+
+it.effect("re-evaluates immediately in watch on thread.pinned", () =>
+  Effect.gen(function* () {
+    const busyOlder = thread(older, "01", { activeRunId: RunId.make("busy") });
+    const idleNewer = thread(newer, "02");
+    const { start, checkedBusy, setThreads, emitEvent, sent, messages } = yield* setup({
+      watchBoard: board(issue(1)),
+      threads: [busyOlder, idleNewer],
+    });
+    yield* start();
+    yield* checkedBusy;
+    assert.isEmpty(messages);
+
+    const pinnedNewer = thread(newer, "02", {
+      pinnedAt: DateTime.makeUnsafe("2026-11-03T00:00:00.000Z"),
+    });
+    setThreads([busyOlder, pinnedNewer]);
+    yield* emitEvent({
+      id: EventId.make("evt-pinned"),
+      type: "thread.pinned",
+      threadId: pinnedNewer.id,
+      occurredAt: pinnedNewer.updatedAt,
+      payload: appThread(pinnedNewer),
+    });
+    yield* sent;
+    assert.lengthOf(messages, 1);
+    assert.equal(messages[0]?.threadId, newer);
+  }),
+);
+
+it.effect("re-evaluates immediately in watch on thread.settled", () =>
+  Effect.gen(function* () {
+    const busyOlder = thread(older, "01", { activeRunId: RunId.make("busy") });
+    const idleNewer = thread(newer, "02");
+    const { start, checkedBusy, setThreads, emitEvent, sent, messages } = yield* setup({
+      watchBoard: board(issue(1)),
+      threads: [busyOlder, idleNewer],
+    });
+    yield* start();
+    yield* checkedBusy;
+    assert.isEmpty(messages);
+
+    const settledOlder = thread(older, "01", {
+      settledAt: DateTime.makeUnsafe("2026-11-03T00:00:00.000Z"),
+      settledOverride: "settled",
+    });
+    setThreads([settledOlder, idleNewer]);
+    yield* emitEvent({
+      id: EventId.make("evt-settled"),
+      type: "thread.settled",
+      threadId: settledOlder.id,
+      occurredAt: settledOlder.updatedAt,
+      payload: appThread(settledOlder),
+    });
+    yield* sent;
+    assert.lengthOf(messages, 1);
+    assert.equal(messages[0]?.threadId, newer);
+  }),
+);
+
+it.effect("hands off immediately in watch to a Start-fresh successor", () =>
+  Effect.gen(function* () {
+    const successor = thread(ThreadId.make("successor"), "03");
+    const busyOlder = thread(older, "01", { activeRunId: RunId.make("busy") });
+    const { start, checkedBusy, setThreads, emitEvent, sent, messages } = yield* setup({
+      watchBoard: board(issue(1)),
+      threads: [busyOlder],
+    });
+    yield* start();
+    yield* checkedBusy;
+    assert.isEmpty(messages);
+
+    const retiredOlder = thread(older, "01", {
+      activeRunId: RunId.make("busy"),
+      successorThreadId: successor.id,
+    });
+    setThreads([retiredOlder, successor]);
+    yield* emitEvent({
+      id: EventId.make("evt-start-fresh"),
+      type: "thread.metadata-updated",
+      threadId: retiredOlder.id,
+      occurredAt: successor.createdAt,
+      payload: {
+        ...appThread(retiredOlder),
+        retirement: { successorThreadId: successor.id, pendingTaskIds: [] },
+      },
+    });
+    yield* sent;
+    assert.lengthOf(messages, 1);
+    assert.equal(messages[0]?.threadId, successor.id);
   }),
 );

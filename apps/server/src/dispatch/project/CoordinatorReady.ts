@@ -3,6 +3,8 @@ import {
   MessageId,
   ProjectId,
   dispatchWorkflowKey,
+  isDelegatedAppThread,
+  isListedThreadLineage,
   projectStatusValue,
   projectWorkflow,
   type ProjectBoard,
@@ -33,11 +35,7 @@ import * as OrchestrationEventStore from "../../persistence/OrchestrationEventSt
 import { forkParked } from "../../serverActivation.ts";
 import * as ServerSettingsService from "../../serverSettings.ts";
 import { KeyValues, store } from "../../workflows/stepServices.ts";
-import {
-  coordinatorTag,
-  findCoordinator,
-  isCoordinatorReadyPickupEnabled,
-} from "./CoordinatorThreads.ts";
+import { findCoordinator, isCoordinatorReadyPickupEnabled } from "./CoordinatorThreads.ts";
 
 const Offers = Schema.Struct({
   offered: Schema.Array(Schema.String),
@@ -195,12 +193,21 @@ const make = Effect.gen(function* () {
           case "run.updated":
             return ThreadManagement.isTerminalRunStatus(event.payload.status);
           case "thread.created":
-          case "thread.tags-updated":
+          case "thread.pinned":
+          case "thread.unpinned":
+          case "thread.settled":
+          case "thread.unsettled":
+          case "thread.snoozed":
+          case "thread.unsnoozed":
           case "thread.archived":
           case "thread.unarchived":
           case "thread.deleted":
           case "thread.metadata-updated":
-            return event.payload.projectId === projectId;
+            return (
+              event.payload.projectId === projectId &&
+              isListedThreadLineage(event.payload.lineage) &&
+              !isDelegatedAppThread(event.payload)
+            );
           default:
             return false;
         }
@@ -218,15 +225,7 @@ const make = Effect.gen(function* () {
             currentBoard = update.board;
           } else {
             const { event } = update;
-            if (
-              event.threadId !== coordinatorId &&
-              !(
-                event.type !== "run.updated" &&
-                "tags" in event.payload &&
-                event.payload.tags?.includes(coordinatorTag)
-              )
-            )
-              return;
+            if (event.type === "run.updated" && event.threadId !== coordinatorId) return;
           }
           if (currentBoard?.status === "ready") {
             coordinatorId = yield* check(projectId, currentBoard.board);
