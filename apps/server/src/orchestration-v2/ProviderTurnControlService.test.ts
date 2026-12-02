@@ -1,3 +1,5 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   MessageId,
@@ -25,7 +27,10 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import * as RoleModelsContext from "../dispatch/orchestration-v2/RoleModelsContext.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -475,4 +480,124 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
       },
     ]);
   }),
+);
+
+it.effect(
+  "steers a running turn with updated t3_role_models when Role models change mid-turn",
+  () =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread:steer-role-models");
+      const sessionId = ProviderSessionId.make("provider-session:steer-role-models");
+      const providerTurnId = ProviderTurnId.make("provider-turn:steer-role-models");
+      const attemptId = RunAttemptId.make("run-attempt:steer-role-models");
+      const providerThread = {
+        id: ProviderThreadId.make("provider-thread:steer-role-models"),
+        driver,
+        providerInstanceId,
+        providerSessionId: sessionId,
+      } as OrchestrationV2ProviderThread;
+      const projection = makeProjection({
+        now,
+        threadId,
+        providerThread,
+        providerTurnId,
+        attemptId,
+      });
+      const steered: Array<ProviderAdapter.ProviderAdapterV2SteerInput> = [];
+      const runtime = {
+        instanceId: providerInstanceId,
+        driver,
+        providerSessionId: sessionId,
+        steerTurn: (input: ProviderAdapter.ProviderAdapterV2SteerInput) =>
+          Effect.sync(() => void steered.push(input)),
+      } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+      const sharedDependencies = Layer.mergeAll(
+        Sqlite.layerMemory.pipe(
+          Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+        ),
+        ServerSettings.layerTest(),
+      );
+      const layerRoleModels = RoleModelsContext.layer.pipe(Layer.provideMerge(sharedDependencies));
+      const layerControl = ProviderTurnControlService.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            layerProjectionStore(() =>
+              Effect.succeed({
+                providerThread,
+                providerTurn: projection.providerTurns[0],
+                attempt: projection.attempts[0],
+                message: {
+                  id: MessageId.make("message:steer-role-models"),
+                  text: "Use the new scientific role.",
+                  attachments: [],
+                  createdBy: "user",
+                  creationSource: "web",
+                } as unknown as NonNullable<
+                  ProjectionStore.ProjectionProviderControlContext["message"]
+                >,
+                run: {
+                  id: RunId.make("run:steer-role-models"),
+                  status: "running",
+                  activeAttemptId: attemptId,
+                } as OrchestrationV2Run,
+              }),
+            ),
+            layerSessions(sessionId, runtime),
+            Layer.mock(EventSink.EventSinkV2)({}),
+            McpAppModelContext.layerEmpty,
+          ),
+        ),
+        Layer.provideMerge(layerRoleModels),
+      );
+
+      yield* Effect.gen(function* () {
+        const roleModelsContext = yield* RoleModelsContext.RoleModelsContext;
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const control = yield* ProviderTurnControlService.ProviderTurnControlServiceV2;
+
+        // Initialize the orchestrator thread baseline on turn 1.
+        yield* roleModelsContext.forTurn({
+          thread: {
+            lineage: { rootThreadId: threadId, parentThreadId: null, relationshipToParent: null },
+            forkedFrom: null,
+          },
+          providerThreadId: providerThread.id,
+        });
+
+        // Unchanged steer carries no roleModels appContext.
+        yield* control.steer({
+          threadId,
+          providerSessionId: sessionId,
+          providerThreadId: providerThread.id,
+          providerTurnId,
+          messageId: MessageId.make("message:steer-role-models"),
+        });
+
+        // Mid-turn Role models edit delivers t3_role_models on steer.
+        yield* settings.updateSettings({
+          roleModels: {
+            scientific: {
+              complex: { instanceId: providerInstanceId, model: "gpt-6.2-sol" },
+            },
+          },
+        });
+        yield* control.steer({
+          threadId,
+          providerSessionId: sessionId,
+          providerThreadId: providerThread.id,
+          providerTurnId,
+          messageId: MessageId.make("message:steer-role-models"),
+        });
+      }).pipe(Effect.provide(layerControl));
+
+      assert.equal(steered.length, 2);
+      assert.isUndefined(steered[0]?.appContext);
+      assert.lengthOf(steered[1]?.appContext ?? [], 1);
+      assert.equal(steered[1]?.appContext?.[0]?.key, RoleModelsContext.ROLE_MODELS_APP_CONTEXT_KEY);
+      assert.include(
+        steered[1]?.appContext?.[0]?.text,
+        "scientific: complex: provider=codex model=gpt-6.2-sol",
+      );
+    }),
 );

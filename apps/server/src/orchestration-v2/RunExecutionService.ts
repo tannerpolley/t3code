@@ -47,6 +47,7 @@ import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ProjectMemory from "../dispatch/project/ProjectMemory.ts";
+import * as RoleModelsContext from "../dispatch/orchestration-v2/RoleModelsContext.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -739,6 +740,7 @@ export const layer: Layer.Layer<
     const serverSettings = yield* ServerSettings.ServerSettingsService;
     const mcpAppModelContext = yield* McpAppModelContext.McpAppModelContext;
     const projectMemory = yield* Effect.serviceOption(ProjectMemory.ProjectMemory);
+    const roleModelsContext = yield* Effect.serviceOption(RoleModelsContext.RoleModelsContext);
 
     const projectMemoryContext = Effect.fn("RunExecutionService.projectMemoryContext")(function* (
       input: RunExecutionServiceV2StartRootRunInput,
@@ -2310,7 +2312,13 @@ export const layer: Layer.Layer<
         yield* touchMcpCredential;
         const notes = yield* McpAppModelContext.forProvider(mcpAppModelContext, input.run.threadId);
         const memory = yield* projectMemoryContext(input);
-        const appContext = [...memory, ...notes];
+        const roleModels = Option.isSome(roleModelsContext)
+          ? yield* roleModelsContext.value.forTurn({
+              thread: input.appThread,
+              providerThreadId: input.providerThread.id,
+            })
+          : [];
+        const appContext = [...memory, ...notes, ...roleModels];
         const turnInput = {
           appThread: input.appThread,
           threadId: input.run.threadId,

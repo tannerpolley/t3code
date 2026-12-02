@@ -1,4 +1,8 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as ProjectMemory from "../dispatch/project/ProjectMemory.ts";
+import * as RoleModelsContext from "../dispatch/orchestration-v2/RoleModelsContext.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
 import { assert, it } from "@effect/vitest";
 import {
   CheckpointScopeId,
@@ -1048,6 +1052,168 @@ it.effect.each(["coordinator", "delegated child", "empty", "Dispatch off"] as co
             ),
           ),
           Layer.provideMerge(ServerSettings.layerTest()),
+        ),
+      ),
+    ),
+);
+
+it.effect(
+  "passes t3_role_models appContext only after Role models settings change and skips leaf child threads",
+  () =>
+    Effect.gen(function* () {
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
+      const captured: Array<ProviderAdapter.ProviderAdapterV2TurnInput> = [];
+      const providerInstanceId = ProviderInstanceId.make("codex");
+      const claudeInstanceId = ProviderInstanceId.make("claudeAgent");
+      const session = {
+        events: Stream.never,
+        startTurn: (input: ProviderAdapter.ProviderAdapterV2TurnInput) =>
+          Effect.sync(() => void captured.push(input)),
+      } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+
+      const start = (
+        ordinal: number,
+        appThread: OrchestrationV2AppThread,
+        providerThreadId: ProviderThreadId,
+      ) =>
+        runExecution.startRootRun({
+          commandId: CommandId.make(`command:role-models-${providerThreadId}-${ordinal}`),
+          appThread,
+          providerSessionId: ProviderSessionId.make("session:role-models"),
+          session,
+          run: {
+            id: RunId.make(`run:role-models-${providerThreadId}-${ordinal}`),
+            threadId: appThread.id,
+            ordinal,
+            providerInstanceId,
+          } as OrchestrationV2Run,
+          rootNode: {
+            id: NodeId.make(`node:role-models-${providerThreadId}-${ordinal}`),
+          } as OrchestrationV2ExecutionNode,
+          checkpointScope: {
+            id: CheckpointScopeId.make(`scope:role-models-${providerThreadId}-${ordinal}`),
+          } as OrchestrationV2CheckpointScope,
+          providerThread: {
+            id: providerThreadId,
+            driver,
+          } as OrchestrationV2ProviderThread,
+          attempt: {
+            id: RunAttemptId.make(`attempt:role-models-${providerThreadId}-${ordinal}`),
+            providerTurnId: null,
+          } as OrchestrationV2RunAttempt,
+          attemptId: RunAttemptId.make(`attempt:role-models-${providerThreadId}-${ordinal}`),
+          providerTurnOrdinal: ordinal,
+          message: {
+            messageId: MessageId.make(`message:role-models-${providerThreadId}-${ordinal}`),
+            text: `Turn ${ordinal}`,
+            attachments: [],
+            createdBy: "user",
+            creationSource: "web",
+          },
+          modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+          runtimePolicy: {
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            cwd: process.cwd(),
+          },
+        });
+
+      const coordinatorThread = rootAppThread(ThreadId.make("thread:role-models-coord"));
+      const coordinatorProviderThreadId = ProviderThreadId.make(
+        "provider-thread:role-models-coord",
+      );
+      const leafThread: OrchestrationV2AppThread = {
+        ...rootAppThread(ThreadId.make("thread:role-models-leaf")),
+        delegatedRole: "scientific",
+        lineage: {
+          rootThreadId: coordinatorThread.id,
+          parentThreadId: coordinatorThread.id,
+          relationshipToParent: "subagent",
+        },
+      };
+      const leafProviderThreadId = ProviderThreadId.make("provider-thread:role-models-leaf");
+
+      // Turn 1: initial baseline recorded; zero appContext overhead on both threads.
+      yield* start(1, coordinatorThread, coordinatorProviderThreadId);
+      yield* start(1, leafThread, leafProviderThreadId);
+      assert.isUndefined(captured[0]?.appContext);
+      assert.isUndefined(captured[1]?.appContext);
+
+      // Turn 2 (unchanged): still zero appContext overhead.
+      yield* start(2, coordinatorThread, coordinatorProviderThreadId);
+      assert.isUndefined(captured[2]?.appContext);
+
+      // Settings change mid-thread: add scientific and move implementation.complex to claude-opus-5-5.
+      yield* settings.updateSettings({
+        roleModels: {
+          implementation: {
+            complex: {
+              instanceId: claudeInstanceId,
+              model: "claude-opus-5-5",
+              effort: { id: "effort", value: "high" },
+            },
+          },
+          scientific: {
+            complex: {
+              instanceId: providerInstanceId,
+              model: "gpt-6.2-sol",
+              effort: { id: "reasoningEffort", value: "xhigh" },
+            },
+          },
+        },
+      });
+
+      // Turn 3 on coordinator gets t3_role_models; leaf child thread still gets nothing.
+      yield* start(3, coordinatorThread, coordinatorProviderThreadId);
+      yield* start(2, leafThread, leafProviderThreadId);
+      const roleEntry = captured[3]?.appContext?.find(
+        (entry) => entry.key === RoleModelsContext.ROLE_MODELS_APP_CONTEXT_KEY,
+      );
+      assert.isDefined(roleEntry);
+      assert.include(roleEntry?.text, "scientific: complex: provider=codex model=gpt-6.2-sol");
+      assert.include(
+        roleEntry?.text,
+        "implementation: complex: provider=claudeAgent model=claude-opus-5-5",
+      );
+      assert.isUndefined(captured[4]?.appContext);
+    }).pipe(
+      Effect.provide(
+        RunExecutionService.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              McpAppModelContext.layerEmpty,
+              RoleModelsContext.layer,
+              PreviewAgentActivity.layer,
+              Layer.mock(CheckpointService.CheckpointServiceV2)({
+                captureBaseline: () => Effect.void,
+              }),
+              layerTurnItemPositionsTest,
+              mockEventSink({}),
+              IdAllocator.layer,
+              ThreadCommandExecutor.layer,
+              Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+                ingestNormalized: () => Effect.succeed([]),
+              }),
+            ),
+          ),
+          Layer.provideMerge(
+            Layer.mergeAll(
+              Sqlite.layerMemory.pipe(
+                Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+              ),
+              ServerSettings.layerTest({
+                roleModels: {
+                  implementation: {
+                    complex: {
+                      instanceId: ProviderInstanceId.make("codex"),
+                      model: "gpt-6.2-sol",
+                    },
+                  },
+                },
+              }),
+            ),
+          ),
         ),
       ),
     ),
