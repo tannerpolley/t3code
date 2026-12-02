@@ -197,15 +197,16 @@ it.live.each(["running", "dirty", "advanced"] as const)(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-it.effect("keeps the pipeline eligible for a tagged coordinator until pickup is enabled", () =>
-  Effect.gen(function* () {
-    const projectId = ProjectId.make("coordinator-project");
-    const id = ThreadId.make("tagged-coordinator");
-    const tagged = {
-      ...v2PullRequestThread({
+it.effect(
+  "keeps the pipeline eligible for an active top-level coordinator until pickup is enabled",
+  () =>
+    Effect.gen(function* () {
+      const projectId = ProjectId.make("coordinator-project");
+      const id = ThreadId.make("active-coordinator");
+      const active = v2PullRequestThread({
         id,
         projectId,
-        title: "Coordinator",
+        title: "Main thread",
         modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "test" },
         runtimeMode: "full-access",
         interactionMode: "default",
@@ -218,34 +219,32 @@ it.effect("keeps the pipeline eligible for a tagged coordinator until pickup is 
         archivedAt: null,
         settledOverride: null,
         settledAt: null,
-      }),
-      tags: ["Coordinator"],
-    };
-    const dependencies = Layer.mergeAll(
-      NodeServices.layer,
-      Sqlite.layerMemory,
-      ServerSettings.layerTest(),
-      Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
-      Layer.mock(GitWorkflow.GitWorkflowService)({}),
-      Layer.mock(VcsProcess.VcsProcess)({}),
-      Layer.mock(ThreadManagement.ThreadManagementService)({
-        getShellSnapshot: () =>
-          Effect.succeed({
-            schemaVersion: 1,
-            snapshotSequence: 0,
-            threads: [tagged],
-            archivedThreads: [],
-          }),
-      }),
-    );
-    yield* Effect.gen(function* () {
-      const { hasCoordinator } = yield* WorkflowThreads.WorkflowThreads;
-      const settings = yield* ServerSettings.ServerSettingsService;
-      assert.isFalse(yield* hasCoordinator(projectId));
-      yield* settings.updateSettings({
-        projectSettingsOverrides: { [projectId]: { coordinatorReadyPickup: true } },
       });
-      assert.isTrue(yield* hasCoordinator(projectId));
-    }).pipe(Effect.provide(WorkflowThreads.layer.pipe(Layer.provideMerge(dependencies))));
-  }),
+      const dependencies = Layer.mergeAll(
+        NodeServices.layer,
+        Sqlite.layerMemory,
+        ServerSettings.layerTest(),
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
+        Layer.mock(GitWorkflow.GitWorkflowService)({}),
+        Layer.mock(VcsProcess.VcsProcess)({}),
+        Layer.mock(ThreadManagement.ThreadManagementService)({
+          getShellSnapshot: () =>
+            Effect.succeed({
+              schemaVersion: 1,
+              snapshotSequence: 0,
+              threads: [active],
+              archivedThreads: [],
+            }),
+        }),
+      );
+      yield* Effect.gen(function* () {
+        const { hasCoordinator } = yield* WorkflowThreads.WorkflowThreads;
+        const settings = yield* ServerSettings.ServerSettingsService;
+        assert.isFalse(yield* hasCoordinator(projectId));
+        yield* settings.updateSettings({
+          projectSettingsOverrides: { [projectId]: { coordinatorReadyPickup: true } },
+        });
+        assert.isTrue(yield* hasCoordinator(projectId));
+      }).pipe(Effect.provide(WorkflowThreads.layer.pipe(Layer.provideMerge(dependencies))));
+    }),
 );

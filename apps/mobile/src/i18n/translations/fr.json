@@ -3868,6 +3868,8 @@
   "83b95c78e73eaa43": "Utilisez le filtre ci-dessus pour sélectionner un environnement connecté.",
   "4b0e16b78b991a86": "Dispatch",
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
+  "2dffa0bf0670284f": "Envoyer les tickets prêts au coordinateur",
+  "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
   "d1d1342ccb83a14b": "Espace de travail par défaut",
   "369554d95bf3fc1e": "Autorisations par défaut",
   "3426d304db392999": "Affichage progressif des réponses",
@@ -5914,7 +5916,5 @@
   "ad208e3e32c85029": "Tout masquer",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
-  "2dffa0bf0670284f": "Envoyer les tickets prêts au coordinateur",
-  "53dad096460a807f": "Envoie les tickets prêts à la plus ancienne discussion active portant le tag Coordinator dès qu’elle est inactive."
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
 }
