@@ -11,7 +11,7 @@ import * as GitHubIssueTracker from "./GitHubIssueTracker.ts";
 import {
   decodeVariables,
   dispatchBoardReply,
-  dispatchFixture,
+  dispatchFixture as makeDispatchFixture,
   dispatchIssueCard,
   transport,
 } from "./GitHubIssueTracker.testkit.ts";
@@ -896,6 +896,18 @@ const dispatchStatus = {
 
 const dispatchTarget = { cwd: "/w", host: "github.com", scope: "acme/web", key: "42" };
 
+function dispatchFixture(...[respond, source]: Parameters<typeof makeDispatchFixture>) {
+  return makeDispatchFixture((operation, variables) => {
+    if (operation === "DispatchProjectTarget") {
+      expect(typeof variables.workflow, "DispatchProjectTarget.workflow").toBe("boolean");
+    }
+    if (operation === "DispatchIssueProjectItems") {
+      expect(typeof variables.withStatus, "DispatchIssueProjectItems.withStatus").toBe("boolean");
+    }
+    return respond(operation, variables);
+  }, source);
+}
+
 const apiTarget = (projects: readonly unknown[]) => ({
   data: {
     viewer: { id: "U_1" },
@@ -1071,8 +1083,11 @@ describe("Dispatch Projects", () => {
       ]);
       expect(requests.filter(([method]) => method === "DispatchIssueProjectItems")).toEqual(
         Array.from({ length: 3 }, () => [
-          ["DispatchIssueProjectItems", { nodeId: "I_42", cursor: null }],
-          ["DispatchIssueProjectItems", { nodeId: "I_42", cursor: "linked-project" }],
+          ["DispatchIssueProjectItems", { nodeId: "I_42", cursor: null, withStatus: false }],
+          [
+            "DispatchIssueProjectItems",
+            { nodeId: "I_42", cursor: "linked-project", withStatus: false },
+          ],
         ]).flat(),
       );
       expect(
@@ -1224,13 +1239,13 @@ describe("Dispatch Projects", () => {
         expect(requests).toEqual([
           ["DispatchBoard", { owner: "acme", name: "web", cursor: null, metadata: true }],
           ["IssueNodeId", { owner: "acme", name: "web", number: 42 }],
-          ["DispatchProjectTarget", { owner: "acme", name: "web" }],
-          ["DispatchIssueProjectItems", { nodeId: "I_42", cursor: null }],
+          ["DispatchProjectTarget", { owner: "acme", name: "web", workflow: false }],
+          ["DispatchIssueProjectItems", { nodeId: "I_42", cursor: null, withStatus: false }],
           ["IssueNodeId", { owner: "acme", name: "web", number: 42 }],
-          ["DispatchProjectTarget", { owner: "acme", name: "web" }],
-          ["DispatchIssueProjectItems", { nodeId: "I_42", cursor: null }],
-          ["DispatchProjectTarget", { owner: "acme", name: "web" }],
-          ["DispatchIssueProjectItems", { nodeId: card.id, cursor: null }],
+          ["DispatchProjectTarget", { owner: "acme", name: "web", workflow: false }],
+          ["DispatchIssueProjectItems", { nodeId: "I_42", cursor: null, withStatus: false }],
+          ["DispatchProjectTarget", { owner: "acme", name: "web", workflow: false }],
+          ["DispatchIssueProjectItems", { nodeId: card.id, cursor: null, withStatus: false }],
         ]);
         expect(boardMove).toMatchObject({
           _tag: "Failure",
@@ -1278,8 +1293,8 @@ describe("Dispatch Projects", () => {
           }),
         ).toEqual({ status: "moved" });
         expect(requests).toEqual([
-          ["DispatchProjectTarget", { owner: "acme", name: "web" }],
-          ["DispatchIssueProjectItems", { nodeId: "CARD_42", cursor: null }],
+          ["DispatchProjectTarget", { owner: "acme", name: "web", workflow: false }],
+          ["DispatchIssueProjectItems", { nodeId: "CARD_42", cursor: null, withStatus: false }],
           [
             "DispatchMoveIssue",
             {
@@ -1624,8 +1639,8 @@ describe("Dispatch Projects", () => {
         ).toBeUndefined();
         expect(requests.slice(2)).toEqual([
           ["IssueNodeId", { owner: "acme", name: "web", number: 42 }],
-          ["DispatchProjectTarget", { owner: "acme", name: "web" }],
-          ["DispatchIssueProjectItems", { nodeId: "I_42", cursor: null }],
+          ["DispatchProjectTarget", { owner: "acme", name: "web", workflow: false }],
+          ["DispatchIssueProjectItems", { nodeId: "I_42", cursor: null, withStatus: false }],
           [
             "DispatchMoveIssue",
             {
@@ -1660,8 +1675,8 @@ describe("Dispatch Projects", () => {
         const before = requests.length;
         expect(yield* api.projectBoard.move("acme/web", move)).toEqual({ status: "moved" });
         expect(requests.slice(before)).toEqual([
-          ["DispatchProjectTarget", { owner: "acme", name: "web" }],
-          ["DispatchIssueProjectItems", { nodeId: "CARD_42", cursor: null }],
+          ["DispatchProjectTarget", { owner: "acme", name: "web", workflow: false }],
+          ["DispatchIssueProjectItems", { nodeId: "CARD_42", cursor: null, withStatus: false }],
           [
             "DispatchMoveIssue",
             {
@@ -1878,7 +1893,7 @@ describe("Dispatch Projects", () => {
       const after = yield* api.projectBoard.get("acme/web", workflows);
       expect(requests).toEqual([
         ["DispatchBoard", { owner: "acme", name: "web", cursor: null, metadata: true }],
-        ["DispatchProjectTarget", { owner: "acme", name: "web" }],
+        ["DispatchProjectTarget", { owner: "acme", name: "web", workflow: false }],
         ["DispatchBoard", { owner: "acme", name: "web", cursor: null, metadata: true }],
       ]);
       expect(save).not.toHaveBeenCalled();
@@ -1936,9 +1951,9 @@ describe("Dispatch Projects", () => {
         const setup = yield* Effect.result(api.projectBoard.create("acme/web", "dispatch", save));
         const retry = yield* Effect.result(api.projectBoard.create("acme/web", "dispatch", save));
         expect(requests).toEqual([
-          ["DispatchProjectTarget", { owner: "acme", name: "web" }],
+          ["DispatchProjectTarget", { owner: "acme", name: "web", workflow: false }],
           ["DispatchProjectOpenIssues", { owner: "acme", name: "web", cursor: null }],
-          ["DispatchProjectTarget", { owner: "acme", name: "web" }],
+          ["DispatchProjectTarget", { owner: "acme", name: "web", workflow: false }],
           [
             "DispatchCreateProject",
             { input: { ownerId: "U_1", repositoryId: "R_1", title: "web" } },
@@ -1947,7 +1962,7 @@ describe("Dispatch Projects", () => {
             "DispatchConfigureStatus",
             { input: { fieldId: "FIELD_1", singleSelectOptions: expect.any(Array) } },
           ],
-          ["DispatchProjectTarget", { owner: "acme", name: "web" }],
+          ["DispatchProjectTarget", { owner: "acme", name: "web", workflow: false }],
         ]);
         expect(retry).toMatchObject({
           _tag: "Failure",
@@ -1988,10 +2003,10 @@ describe("Dispatch Projects", () => {
         failure: { detail: expect.stringContaining("A GitHub Project is already linked.") },
       });
       expect(requests).toEqual([
-        ["DispatchProjectTarget", { owner: "acme", name: "web" }],
+        ["DispatchProjectTarget", { owner: "acme", name: "web", workflow: false }],
         ["DispatchProjectOpenIssues", { owner: "acme", name: "web", cursor: null }],
         ["DispatchProjectOpenIssues", { owner: "acme", name: "web", cursor: "page-two" }],
-        ["DispatchProjectTarget", { owner: "acme", name: "web" }],
+        ["DispatchProjectTarget", { owner: "acme", name: "web", workflow: false }],
       ]);
       expect(save).not.toHaveBeenCalled();
     }),

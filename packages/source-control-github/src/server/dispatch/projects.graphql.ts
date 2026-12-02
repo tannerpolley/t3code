@@ -828,7 +828,7 @@ export const DispatchProjectTarget = GraphQL.query("DispatchProjectTarget", {
     variables: [
       { name: "owner", body: "String!" },
       { name: "name", body: "String!" },
-      { name: "workflow", body: "Boolean!=false" }
+      { name: "workflow", body: "Boolean!" }
     ],
     selections: [
       { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){id viewerPermission projectsV2(first:1){nodes{...DispatchStatus fields(first:100)@include(if:$", "workflow", "){nodes{__typename...DispatchField}}}}}"] },
@@ -842,8 +842,7 @@ export const DispatchProjectTarget = GraphQL.query("DispatchProjectTarget", {
   variables: {
     owner: Schema.String,
     name: Schema.String,
-    /** @default false */
-    workflow: Schema.optional(Schema.Boolean)
+    workflow: Schema.Boolean
   },
   result: Schema.Struct({
     /** Lookup a given repository by the owner and repository name. */
@@ -960,7 +959,7 @@ export const DispatchIssueProjectItems = GraphQL.query("DispatchIssueProjectItem
     variables: [
       { name: "nodeId", body: "ID!" },
       { name: "cursor", body: "String" },
-      { name: "withStatus", body: "Boolean!=false" }
+      { name: "withStatus", body: "Boolean!" }
     ],
     selections: [
       { name: "node", body: ["(id:$", "nodeId", "){__typename...on Issue{projectItems(first:100 after:$", "cursor", " includeArchived:false){pageInfo{hasNextPage endCursor}nodes{id project{id}fieldValues(first:100)@include(if:$", "withStatus", "){nodes{__typename...on ProjectV2ItemFieldSingleSelectValue{field{__typename...on ProjectV2FieldCommon{id}}optionId}}}}}}...on ProjectV2Item{id isArchived project{id}content{__typename...on Issue{repository{nameWithOwner}}...on PullRequest{repository{nameWithOwner}}}}}"] }
@@ -970,8 +969,7 @@ export const DispatchIssueProjectItems = GraphQL.query("DispatchIssueProjectItem
   variables: {
     nodeId: Shared.ID,
     cursor: Schema.optional(Schema.NullOr(Schema.String)),
-    /** @default false */
-    withStatus: Schema.optional(Schema.Boolean)
+    withStatus: Schema.Boolean
   },
   result: Schema.Struct({
     /** Fetches an object given its ID. */
