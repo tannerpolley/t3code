@@ -122,4 +122,7 @@ it("shows Boring sidebar device preferences read-only while a project is selecte
 
   const toggle = screen.getByRole("switch", { name: "Boring sidebar (group by project)" });
   expect(toggle.element().closest("[inert]")).not.toBeNull();
+  await expect
+    .element(screen.getByRole("switch", { name: "Hide thread titles" }))
+    .not.toBeInTheDocument();
 });

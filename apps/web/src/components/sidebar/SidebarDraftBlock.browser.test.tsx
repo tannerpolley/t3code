@@ -14,6 +14,7 @@ const NO_TERMINAL_LABELS: ReadonlyMap<string, string> = new Map();
 function DraftBlock(props: {
   routeDraftId?: string | null;
   terminalLabels?: ReadonlyMap<string, string>;
+  hideTitle?: boolean | undefined;
 }) {
   const routeDraftId = props.routeDraftId ?? null;
   const terminalLabels = props.terminalLabels ?? NO_TERMINAL_LABELS;
@@ -28,6 +29,7 @@ function DraftBlock(props: {
       projectDisplayNameByKey={new Map()}
       routeDraftId={routeDraftId}
       layout={DEFAULT_SIDEBAR_ROW_LAYOUT}
+      hideTitle={props.hideTitle}
       onNavigateToDraft={vi.fn()}
       onDraftContextMenu={vi.fn()}
     />
@@ -126,17 +128,23 @@ it("lists empty drafts by terminal label while their terminal exists, active or 
   );
 
   const terminalLabels = new Map([[`${environmentId}:terminal-thread`, "dev"]]);
-  const block = (routeDraftId: string | null) => (
+  const block = (routeDraftId: string | null, hideTitle = false) => (
     <ul>
-      <DraftBlock routeDraftId={routeDraftId} terminalLabels={terminalLabels} />
+      <DraftBlock
+        routeDraftId={routeDraftId}
+        terminalLabels={terminalLabels}
+        hideTitle={hideTitle}
+      />
     </ul>
   );
   await using screen = await render(block(terminalDraftId));
   const rows = screen.getByTestId("sidebar-draft-row");
   await expect.element(rows).toHaveAccessibleName("dev, Unsent draft");
+  await expect.element(rows.getByText("dev", { exact: true })).toBeVisible();
   expect(rows.elements()).toHaveLength(1);
 
-  await screen.rerender(block(null));
+  await screen.rerender(block(null, true));
   await expect.element(rows).toHaveAccessibleName("dev, Unsent draft");
+  await expect.element(rows.getByText("dev", { exact: true })).not.toBeInTheDocument();
   expect(rows.elements()).toHaveLength(1);
 });

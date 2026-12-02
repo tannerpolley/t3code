@@ -431,6 +431,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "hide-sidebar-thread-titles",
+    title: msg("Hide thread titles"),
+    to: "/settings/appearance",
+  },
+  {
     id: "effort-display",
     title: msg("Effort display"),
     to: "/settings/appearance",
@@ -560,7 +565,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     targetId: "boring-sidebar",
     searchTerms: [msg("beta boring sidebar folder rows multiline branch pull request details")],
   },
-  { id: "hide-sidebar-thread-titles", title: msg("Hide thread titles"), to: "/settings/labs" },
   {
     id: "tool-call-visibility",
     title: msg("Tool calls in chat"),
@@ -1668,6 +1672,7 @@ const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
   "/settings/appearance",
   "/settings/source-control",
   "/settings/connections",
+  "/settings/labs",
   ...Object.keys(RENAMED_SETTINGS_PATHS),
 ]);
 // Section anchors that moved but are not search results themselves.

@@ -56,6 +56,7 @@ import {
   CircleAlertIcon,
   CircleCheckIcon,
   CircleDotDashedIcon,
+  CircleIcon,
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
@@ -1563,6 +1564,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     </SharedTooltipTrigger>
   ) : null;
   const worktreeIndicator = <ThreadWorktreeIndicator thread={checkoutThread} />;
+  const compactWorktreeIndicator = (
+    <ThreadWorktreeIndicator thread={checkoutThread} iconClassName="size-3" />
+  );
   const branchName = checkoutThread.branch ? (
     <MiddleTruncate value={checkoutThread.branch} showTitle={false} />
   ) : null;
@@ -1796,6 +1800,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         token.id !== "title" &&
         token.id !== "time",
     );
+  const withoutTitle = (tokens: ReadonlyArray<SidebarRowToken>) =>
+    tokens.filter((token) => token.id !== "title");
+  const cardLines =
+    title === null
+      ? {
+          top: withoutTitle(props.layout.top),
+          middle: withoutTitle(props.layout.middle),
+          bottom: withoutTitle(props.layout.bottom),
+        }
+      : props.layout;
   const resolvedLines = resolveSidebarRowLines(
     inFolderVariant
       ? {
@@ -1814,7 +1828,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           hasContent: (token) => nodeFor(token) !== null,
         }
       : {
-          lines: props.layout,
+          lines: cardLines,
           titleLine,
           keepLines: props.layout.keepLines,
           hasContent: (token) => nodeFor(token) !== null,
@@ -1861,6 +1875,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   if (variant !== "card") {
     const multiline = variant === "folder-multiline";
     const inFolder = variant === "folder" || multiline;
+    const branchShowsWorktree = multiline && shows("branch") && Boolean(checkoutThread.branch);
+    const folderRowInset =
+      props.familyDepth > 0
+        ? `calc(var(--sidebar-row-content-inset) + 16px + ${Math.min(props.folderDepth ?? 0, 3) * 10 + familyIndent}px)`
+        : `${folderIndent}px`;
     const rowGap = dispatchEnabled ? "gap-1.5" : "gap-2.5";
     const compactRowTime = (
       <span className="text-xs">
@@ -1903,11 +1922,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               aria-current={accessibility.current}
               data-testid={inFolder ? "sidebar-row-folder" : "sidebar-row-slim"}
               aria-busy={isRegeneratingTitle || undefined}
-              style={
-                inFolder
-                  ? { paddingInlineStart: `calc(${folderIndent}px + ${rowFamilyIndent})` }
-                  : undefined
-              }
+              style={inFolder ? { paddingInlineStart: folderRowInset } : undefined}
               className={cn(
                 rowSurfaceClassName,
                 props.familyDepth > 0
@@ -1957,6 +1972,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : null}
             {multiline ? titleLineItems : null}
             {pinIndicator}
+            {branchShowsWorktree ? null : compactWorktreeIndicator}
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline
@@ -2021,8 +2037,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     />
                   ) : inFolder && dispatchStatusIcon ? (
                     <>
-                      {dispatchStatusIcon}
                       {elapsed ? null : compactRowTime}
+                      {dispatchStatusIcon}
+                    </>
+                  ) : inFolder && dispatchEnabled ? (
+                    <>
+                      {compactRowTime}
+                      <CircleIcon
+                        aria-hidden
+                        className="size-3 shrink-0 text-muted-foreground/45"
+                      />
                     </>
                   ) : inFolder && topStatus ? (
                     <span

@@ -40,7 +40,6 @@ export function LabsSettingsPanel() {
       <SettingsSection id="beta" title={gt("Beta")}>
         <DispatchRow />
         <BoringSidebarRow />
-        <HideSidebarThreadTitlesRow />
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
         <LinkedEnvironmentsRow />
@@ -131,27 +130,6 @@ function BoringSidebarMultilineRow() {
             updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
           }
           aria-label={gt("Two-line folder rows")}
-        />
-      }
-    />
-  );
-}
-
-function HideSidebarThreadTitlesRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  return (
-    <SettingsRow
-      {...searchableSetting("hide-sidebar-thread-titles")}
-      devicePreference
-      description={gt("Hide thread titles in the sidebar. Hover over a thread to read its title.")}
-      control={
-        <Switch
-          checked={settings.sidebarHideThreadTitles}
-          onCheckedChange={(checked) => updateSettings({ sidebarHideThreadTitles: checked })}
-          aria-label={gt("Hide thread titles")}
         />
       }
     />

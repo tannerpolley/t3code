@@ -1301,8 +1301,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     useClientSettings((settings) => settings.boringSidebarEnabled) && dispatchEnabled;
 
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
-  const hideThreadTitles =
-    useClientSettings((settings) => settings.sidebarHideThreadTitles) && dispatchEnabled;
+  const hideThreadTitles = useClientSettings((settings) => settings.sidebarHideThreadTitles);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const newThreadContext = useHandleNewThread();
   // Row callbacks capture only the handler; the rest of the context changes with the route.
@@ -4522,6 +4521,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         projectDisplayNameByKey={projectDisplayNameByKey}
                         routeDraftId={routeDraftIdForRows}
                         layout={rowLayout}
+                        hideTitle={hideThreadTitles}
                         onNavigateToDraft={navigateToDraft}
                         onDraftContextMenu={handleDraftContextMenu}
                       />,
@@ -4651,6 +4651,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                     parent={folderRow}
                                     depth={row.depth}
                                     tasks={tasks}
+                                    hideTitle={hideThreadTitles}
                                     now={Date.parse(snoozeNow)}
                                     collapsed={!sectionExpanded(`tasks:${folderRow}`)}
                                     isExpanded={sectionExpanded}

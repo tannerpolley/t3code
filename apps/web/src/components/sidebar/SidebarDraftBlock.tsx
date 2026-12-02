@@ -43,7 +43,10 @@ import { resolveSidebarRowLines, type SidebarRowLayout } from "./sidebarRowLayou
  * As tall as a thread card with something for every item on the layout, but never shorter than the
  * draft's own two lines (header and preview).
  */
-function draftCardHeightRem(layout: SidebarRowLayout): number {
+function draftCardHeightRem(layout: SidebarRowLayout, hideTitle?: boolean): number {
+  if (hideTitle) {
+    return 36 / 16;
+  }
   const titleLine =
     (["top", "middle", "bottom"] as const).find((line) =>
       layout[line].some((token) => token.id === "title"),
@@ -104,6 +107,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   project: ProjectFaviconProject | null;
   projectDisplayName: string | null;
   isActive: boolean;
+  hideTitle?: boolean | undefined;
   jumpLabel: string | null;
   cardHeight: string;
   onNavigate: (draftId: DraftId) => void;
@@ -181,20 +185,27 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   };
   return (
     <li className="list-none py-0.5">
-      <div
-        role="button"
-        tabIndex={0}
-        data-sidebar-row={`draft:${draftId}`}
-        aria-label={accessibility.label}
-        aria-current={accessibility.current}
-        data-testid="sidebar-draft-row"
-        className={cn(
-          "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          props.isActive ? "bg-sidebar-row-active" : draftSurfaceClassName,
-        )}
-        onClick={handleActivate}
-        onContextMenu={handleContextMenu}
-        onKeyDown={handleKeyDown}
+      <SharedTooltipTrigger
+        disabled={!props.hideTitle}
+        side="right"
+        label={preview}
+        render={
+          <div
+            role="button"
+            tabIndex={0}
+            data-sidebar-row={`draft:${draftId}`}
+            aria-label={accessibility.label}
+            aria-current={accessibility.current}
+            data-testid="sidebar-draft-row"
+            className={cn(
+              "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              props.isActive ? "bg-sidebar-row-active" : draftSurfaceClassName,
+            )}
+            onClick={handleActivate}
+            onContextMenu={handleContextMenu}
+            onKeyDown={handleKeyDown}
+          />
+        }
       >
         <div
           className="relative z-10 h-(--sidebar-card-height) px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)"
@@ -234,11 +245,13 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
               {props.jumpLabel ? <JumpHintBadge label={props.jumpLabel} /> : null}
             </span>
           </div>
-          <div className="mt-0.5 truncate text-(length:--sidebar-thread-text-size,var(--text-sm)) leading-tight font-medium text-foreground/90">
-            {preview}
-          </div>
+          {props.hideTitle ? null : (
+            <div className="mt-0.5 truncate text-(length:--sidebar-thread-text-size,var(--text-sm)) leading-tight font-medium text-foreground/90">
+              {preview}
+            </div>
+          )}
         </div>
-      </div>
+      </SharedTooltipTrigger>
     </li>
   );
 });
@@ -308,6 +321,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   projectDisplayNameByKey: ReadonlyMap<string, string>;
   routeDraftId: string | null;
   layout: SidebarRowLayout;
+  hideTitle?: boolean | undefined;
   onNavigateToDraft: (draftId: DraftId) => void;
   onDraftContextMenu: (
     draftId: DraftId,
@@ -334,7 +348,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   if (drafts.length === 0) {
     return null;
   }
-  const cardHeight = `${draftCardHeightRem(props.layout)}rem`;
+  const cardHeight = `${draftCardHeightRem(props.layout, props.hideTitle)}rem`;
   return (
     <>
       {drafts.map(({ composer, draftId, session }) => {
@@ -348,6 +362,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
             project={props.projectByKey.get(projectKey) ?? null}
             projectDisplayName={props.projectDisplayNameByKey.get(projectKey) ?? null}
             isActive={draftId === props.routeDraftId}
+            hideTitle={props.hideTitle}
             jumpLabel={props.jumpLabelByDraftId?.get(draftId) ?? null}
             cardHeight={cardHeight}
             onNavigate={props.onNavigateToDraft}

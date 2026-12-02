@@ -328,6 +328,13 @@ describe("searchSettings", () => {
     });
   });
 
+  it("finds Hide thread titles in Appearance", () => {
+    expect(searchSettings("Hide thread titles")[0]).toMatchObject({
+      id: "hide-sidebar-thread-titles",
+      to: "/settings/appearance",
+    });
+  });
+
   it("keeps catalog result ids unique", () => {
     const ids = SETTINGS_SEARCH_ITEMS.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -484,6 +491,9 @@ describe("movedSettingsPath", () => {
     expect(movedSettingsPath("/settings/storage", "")).toBe("/settings/maintenance");
     expect(movedSettingsPath("/settings/integrations", "devices")).toBe("/settings/devices");
     expect(movedSettingsPath("/settings/beta", "")).toBe("/settings/labs");
+    expect(movedSettingsPath("/settings/labs", "hide-sidebar-thread-titles")).toBe(
+      "/settings/appearance",
+    );
   });
 
   it("leaves current pages alone", () => {
@@ -491,5 +501,6 @@ describe("movedSettingsPath", () => {
     expect(movedSettingsPath("/settings/projects", "project-defaults")).toBeNull();
     expect(movedSettingsPath("/settings/connections", "remote-environments")).toBeNull();
     expect(movedSettingsPath("/settings/appearance", "theme")).toBeNull();
+    expect(movedSettingsPath("/settings/labs", "dispatch")).toBeNull();
   });
 });

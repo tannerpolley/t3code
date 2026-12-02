@@ -347,6 +347,22 @@ export function AppearanceSettingsPanel() {
         <ThreadDetailsItemsRow />
         <SidebarRowLayoutRow />
         <SettingsRow
+          {...searchableSetting("hide-sidebar-thread-titles")}
+          devicePreference
+          description={gt(
+            "Hide thread titles in the sidebar. Hover over a thread to read its title.",
+          )}
+          control={
+            <Switch
+              checked={settings.sidebarHideThreadTitles}
+              onCheckedChange={(checked) =>
+                updateSettings({ sidebarHideThreadTitles: Boolean(checked) })
+              }
+              aria-label={gt("Hide thread titles")}
+            />
+          }
+        />
+        <SettingsRow
           {...searchableSetting("effort-display")}
           description={gt(
             "Show reasoning effort in the composer as its name, such as High, or as bars.",
