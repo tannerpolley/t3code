@@ -178,6 +178,7 @@ const ACP_BUSY_PROMPT_RETRY_INTERVAL: Duration.Input = "1 second";
 const ACP_LOADED_COMMANDS_WAIT: Duration.Input = "2 seconds";
 const ACP_PROMPT_INACTIVITY_SLICE_MILLIS = 60_000;
 const ACP_HOST_SLEEP_TOLERANCE_MILLIS = 10_000;
+const ACP_MAX_OUTCOME_RESUMES_PER_TURN = 5;
 
 // pi-agent-core agents (oh-my-pi) end a turn while background work runs and reject
 // prompts until it finishes; the prompt is resent rather than failing the turn.
@@ -441,8 +442,13 @@ export function acpPerTurnPromptUsage(
 interface AcpPromptOutcomeFailure {
   readonly failure: OrchestrationV2ProviderFailure;
   readonly threadDisposition: "reusable" | "broken";
-  /** The native session can carry on: the turn resends this prompt once before failing. */
+  /** The native session can carry on: the turn resends this prompt before failing. */
   readonly resumeWith?: string;
+  /**
+   * Whether the failing prompt itself made forward progress before failing (for example,
+   * reached the model in the native log). Overrides ACP output heuristics when set.
+   */
+  readonly madeProgress?: boolean;
 }
 
 type AcpPromptOutcomeCheck = (
@@ -2050,8 +2056,12 @@ interface ActiveAcpTurn {
   foregroundIdle: Deferred.Deferred<void>;
   /** Counts the turn's prompts; only the latest one settles the turn. */
   promptSequence: number;
-  /** The turn already resent a prompt after a resumable outcome failure. */
-  outcomeResumed: boolean;
+  /** Total outcome-failure auto-resumes sent during this turn. */
+  outcomeResumeCount: number;
+  /** True after an outcome auto-resume until a user steer clears it or the prompt makes progress. */
+  outcomeResumeAwaitingProgress: boolean;
+  /** Forward output arrived during the current prompt (fallback when outcome omits `madeProgress`). */
+  outcomeResumePromptHadProgress: boolean;
   /** Clock millis just before `session/prompt` was handed to the runtime. */
   promptSentAt: number | null;
   /** Completed when an update after dispatch matches `cancelAfterPromptStarts.isStart`. */
@@ -7445,6 +7455,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             update.sessionUpdate !== "plan_removed" &&
             acpRootSessionUpdateIngestsOutput(notification)
           ) {
+            context.outcomeResumePromptHadProgress = true;
             yield* emitProviderRetry(context, "completed");
           }
           if (
@@ -10805,24 +10816,32 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       : yield* settle.checkPromptOutcome(result);
                   const hiddenFailure = outcome === "completed" ? undefined : outcome;
                   const resumeWith = hiddenFailure?.resumeWith;
+                  const promptMadeProgress =
+                    hiddenFailure?.madeProgress ?? context.outcomeResumePromptHadProgress;
                   if (
                     hiddenFailure !== undefined &&
                     resumeWith !== undefined &&
                     steersWithPrompt &&
-                    !context.outcomeResumed
+                    context.outcomeResumeCount < ACP_MAX_OUTCOME_RESUMES_PER_TURN &&
+                    (!context.outcomeResumeAwaitingProgress || promptMadeProgress)
                   ) {
-                    context.outcomeResumed = true;
+                    context.outcomeResumeCount += 1;
+                    context.outcomeResumeAwaitingProgress = true;
+                    context.outcomeResumePromptHadProgress = false;
                     yield* reportProviderRetry({
                       sessionId: context.nativeThreadId,
                       failure: hiddenFailure.failure,
                     });
-                    yield* steerWithPrompt({
-                      threadId: context.input.threadId,
-                      runId: context.input.runId,
-                      providerThread: context.input.providerThread,
-                      providerTurnId: context.providerTurnId,
-                      message: { ...context.input.message, text: resumeWith, attachments: [] },
-                    }).pipe(
+                    yield* steerWithPrompt(
+                      {
+                        threadId: context.input.threadId,
+                        runId: context.input.runId,
+                        providerThread: context.input.providerThread,
+                        providerTurnId: context.providerTurnId,
+                        message: { ...context.input.message, text: resumeWith, attachments: [] },
+                      },
+                      { isOutcomeResume: true },
+                    ).pipe(
                       Effect.catchCause(() =>
                         runRuntimeCallbackAtGeneration(
                           settle.generation,
@@ -10929,7 +10948,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   // A resumed prompt stands in for an outcome failure, which always restarts.
                   if (
                     !interrupted &&
-                    (context.outcomeResumed ||
+                    (context.outcomeResumeCount > 0 ||
                       flavor.restartRuntimeAfterPromptError?.(failure) === true)
                   ) {
                     yield* requireRuntimeRestart;
@@ -11167,7 +11186,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               promptDispatched,
               foregroundIdle: yield* Deferred.make<void>(),
               promptSequence: 0,
-              outcomeResumed: false,
+              outcomeResumeCount: 0,
+              outcomeResumeAwaitingProgress: false,
+              outcomeResumePromptHadProgress: false,
               promptSentAt: null,
               promptStarted,
               promptUsage: undefined,
@@ -11426,6 +11447,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
 
         const steerWithPrompt = Effect.fn("AcpAdapterV2.steerWithPrompt")(function* (
           turnInput: ProviderAdapter.ProviderAdapterV2SteerInput,
+          steerOptions?: { readonly isOutcomeResume?: boolean },
         ) {
           const isNativeSlashCommand = turnInput.message.text.trimStart().startsWith("/");
           const text = yield* providerMessageTextWithAttachmentPaths({
@@ -11504,6 +11526,10 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   ];
                   // The steer prompt carries the turn on, also past a prompt that already settled.
                   context.turnOutcomeCheck ??= checkPromptOutcome;
+                  context.outcomeResumePromptHadProgress = false;
+                  if (steerOptions?.isOutcomeResume !== true) {
+                    context.outcomeResumeAwaitingProgress = false;
+                  }
                   const released = context.foregroundIdle;
                   context.foregroundIdle = yield* Deferred.make<void>();
                   context.promptSettled = false;

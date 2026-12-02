@@ -83,6 +83,7 @@ interface LastStep {
   readonly status: number | null;
   readonly payload: Uint8Array | null;
   readonly reachedModel: boolean;
+  readonly promptReachedModel: boolean;
 }
 
 class AntigravitySessionLogError extends Schema.TaggedError<AntigravitySessionLogError>()(
@@ -134,15 +135,22 @@ const lastStepAfter =
       )
       .get(MAX_ERROR_PAYLOAD_BYTES, index);
     if (typeof row?.type !== "number") return undefined;
-    const reachedModel =
+    const promptReachedModel =
       database
         .prepare("SELECT 1 FROM steps WHERE idx > ? AND step_type = ? LIMIT 1")
-        .get(turnStartIndex, PLANNER_RESPONSE_STEP_TYPE) !== undefined;
+        .get(index, PLANNER_RESPONSE_STEP_TYPE) !== undefined;
+    const reachedModel =
+      promptReachedModel ||
+      (index !== turnStartIndex &&
+        database
+          .prepare("SELECT 1 FROM steps WHERE idx > ? AND step_type = ? LIMIT 1")
+          .get(turnStartIndex, PLANNER_RESPONSE_STEP_TYPE) !== undefined);
     return {
       type: row.type,
       status: typeof row.status === "number" ? row.status : null,
       payload: row.payload instanceof Uint8Array ? row.payload : null,
       reachedModel,
+      promptReachedModel,
     };
   };
 
@@ -217,6 +225,7 @@ function turnFailure(
       readonly failure: OrchestrationV2ProviderFailure;
       readonly threadDisposition: "reusable" | "broken";
       readonly resumeWith?: string;
+      readonly madeProgress?: boolean;
     }
   | undefined {
   const errorText =
@@ -284,7 +293,12 @@ function turnFailure(
     resetAt: resetAtFrom(text, now) ?? null,
   });
   return transientNotFound
-    ? { failure, threadDisposition: "reusable", resumeWith: "continue" }
+    ? {
+        failure,
+        threadDisposition: "reusable",
+        resumeWith: "continue",
+        madeProgress: step?.promptReachedModel === true,
+      }
     : reusable(failure);
 }
 
