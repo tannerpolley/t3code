@@ -262,6 +262,9 @@ export class IssueService extends Context.Service<
       | undefined,
       IssueError
     >;
+    readonly scopeProjectStatuses?: (
+      input: IssueScopeRef,
+    ) => Effect.Effect<ReadonlyMap<string, string>, IssueError>;
     readonly moveProjectBoardItem?: (
       input: ProjectBoardMoveInput,
     ) => Effect.Effect<ProjectBoardMoveResult, IssueError>;
@@ -983,7 +986,7 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  const issueBoard = Effect.fn("IssueService.issueBoard")(function* (input: IssueRef) {
+  const issueBoard = Effect.fn("IssueService.issueBoard")(function* (input: IssueScopeRef) {
     const project = yield* requireProject(input);
     if (
       project.host !== "github.com" ||
@@ -1392,6 +1395,23 @@ const make = Effect.gen(function* () {
           ? { activeCapacity: { name: option.name, count: workflow.counts[option.id] ?? 0, limit } }
           : {}),
       };
+    }),
+    scopeProjectStatuses: Effect.fn("IssueService.scopeProjectStatuses")(function* (
+      input: IssueScopeRef,
+    ) {
+      const statuses = new Map<string, string>();
+      const result = yield* issueBoard(input);
+      if (result.status !== "ready") return statuses;
+      const field = projectBoardStatusField(result.board);
+      if (!field) return statuses;
+      const optionNames = new Map(field.options.map((option) => [option.id, option.name]));
+      for (const item of result.board.items) {
+        if (item.kind !== "issue") continue;
+        const value = projectStatusValue(item, field.id);
+        const name = typeof value === "string" ? optionNames.get(value) : undefined;
+        if (name !== undefined) statuses.set(item.url.toLowerCase(), name);
+      }
+      return statuses;
     }),
     setState: interactive(traced("setState", setState)),
     react: interactive(traced("react", react)),

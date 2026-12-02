@@ -149,6 +149,7 @@ export const IssueEntry = Schema.Struct({
   displayKey: Schema.String,
   title: Schema.String,
   state: IssueState,
+  projectStatus: Schema.optionalKey(Schema.String),
   author: Schema.NullOr(Schema.String),
   assignees: Schema.Array(Schema.String),
   labels: Schema.Array(Schema.String),

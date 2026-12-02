@@ -2,6 +2,7 @@ import {
   threadIssueKeysEqual,
   type IssueDetail,
   type IssueRef,
+  type IssueScopeRef,
   type OrchestrationV2ThreadShell,
   type ProjectId,
   type ThreadId,
@@ -170,23 +171,60 @@ const make = Effect.gen(function* () {
           ...(input.limit === undefined ? {} : { limit: input.limit }),
           ...(input.cursors === undefined ? {} : { cursors: input.cursors }),
         });
+        const scopeKey = (entry: {
+          readonly projectId: ProjectId;
+          readonly tracker: IssueRef["tracker"];
+          readonly host: string;
+          readonly scope: string;
+        }) =>
+          `${entry.projectId}\0${entry.tracker}\0${entry.host.toLowerCase()}\0${entry.scope.toLowerCase()}`;
+        const boardStatuses = new Map<string, ReadonlyMap<string, string>>();
+        if (result.entries.length > 0 && issues.scopeProjectStatuses) {
+          const readStatuses = issues.scopeProjectStatuses;
+          const scopes = new Map<string, IssueScopeRef>();
+          for (const entry of result.entries) {
+            const key = scopeKey(entry);
+            if (!scopes.has(key)) {
+              scopes.set(key, {
+                projectId: entry.projectId,
+                tracker: entry.tracker,
+                host: entry.host,
+                scope: entry.scope,
+              });
+            }
+          }
+          const resolved = yield* Effect.forEach(
+            scopes.entries(),
+            ([key, scope]) =>
+              readStatuses(scope).pipe(
+                Effect.orElseSucceed(() => new Map<string, string>()),
+                Effect.map((statuses) => [key, statuses] as const),
+              ),
+            { concurrency: 4 },
+          );
+          for (const [key, statuses] of resolved) boardStatuses.set(key, statuses);
+        }
         return {
-          issues: result.entries.map((entry) => ({
-            projectId: entry.projectId,
-            tracker: entry.tracker,
-            host: entry.host,
-            scope: entry.scope,
-            key: entry.key,
-            url: entry.url,
-            displayKey: entry.displayKey,
-            title: entry.title,
-            state: entry.state,
-            author: entry.author?.login ?? null,
-            assignees: entry.assignees.map((actor) => actor.login),
-            labels: entry.labels.map((label) => label.name),
-            updatedAt: entry.updatedAt,
-            commentCount: entry.commentCount,
-          })),
+          issues: result.entries.map((entry) => {
+            const projectStatus = boardStatuses.get(scopeKey(entry))?.get(entry.url.toLowerCase());
+            return {
+              projectId: entry.projectId,
+              tracker: entry.tracker,
+              host: entry.host,
+              scope: entry.scope,
+              key: entry.key,
+              url: entry.url,
+              displayKey: entry.displayKey,
+              title: entry.title,
+              state: entry.state,
+              ...(projectStatus === undefined ? {} : { projectStatus }),
+              author: entry.author?.login ?? null,
+              assignees: entry.assignees.map((actor) => actor.login),
+              labels: entry.labels.map((label) => label.name),
+              updatedAt: entry.updatedAt,
+              commentCount: entry.commentCount,
+            };
+          }),
           nextCursors: result.nextCursors,
           errors: result.errors.map((error) => ({
             projectId: error.projectId,

@@ -1,18 +1,23 @@
 import {
   EnvironmentId,
+  IssueOperationError,
   IssueTrackerKind,
   ProjectId,
   ProviderInstanceId,
   ThreadId,
   type IssueDetail,
   type OrchestrationProjectShell,
+  type ProjectBoard,
+  type ProjectBoardResult,
   type ThreadIssueLink,
   SourceControlProviderKind,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import {
   IssueTrackerError,
+  type IssueTrackerApi,
   type StandaloneIssueTrackerApi,
+  type TrackerIssueSummary,
 } from "@t3tools/source-control-core/server/IssueTracker";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -29,6 +34,7 @@ import { v2PullRequestThread } from "../../../orchestration-v2/testkit/pullReque
 import * as IssueTrackerBindings from "../../../persistence/IssueTrackerBindings.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../../../project/RepositoryIdentityResolver.ts";
+import { ServerSettingsService } from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
@@ -441,5 +447,281 @@ describe("issue toolkit handlers", () => {
       const unlinked = yield* harness.call("unlink_issue", { url: detail.url });
       expect(unlinked.wasLinked).toBe(true);
     }),
+  );
+
+  it.effect(
+    "surfaces linked GitHub Project status in list_issues with one board read per scope",
+    () =>
+      Effect.gen(function* () {
+        const boardReads = yield* Ref.make(0);
+        const makeSummary = (key: string, title: string): TrackerIssueSummary => ({
+          key,
+          displayKey: `#${key}`,
+          title,
+          url: `https://github.com/T3Tools/T3Code/issues/${key}`,
+          author: { login: "alice", name: null, avatarUrl: null },
+          state: { category: "open", name: "Backlog" },
+          createdAt: "2026-08-01T00:00:00.000Z",
+          updatedAt: `2026-08-0${Number(key) % 9}T00:00:00.000Z`,
+          closedAt: null,
+          assignees: [],
+          labels: [],
+          commentCount: 0,
+        });
+        const board: ProjectBoard = {
+          id: "PVT_1",
+          title: "Roadmap",
+          url: "https://github.com/users/t3tools/projects/1",
+          viewer: "alice",
+          cost: 1,
+          fields: [
+            {
+              id: "FIELD_STATUS",
+              name: "Status",
+              type: "SINGLE_SELECT",
+              options: [
+                { id: "OPT_BACKLOG", name: "Backlog", color: null },
+                { id: "OPT_READY", name: "Ready", color: null },
+                { id: "OPT_ACTIVE", name: "In progress", color: null },
+              ],
+            },
+          ],
+          items: [
+            {
+              id: "ITEM_1",
+              kind: "issue",
+              title: "First",
+              url: "https://github.com/t3tools/t3code/issues/1",
+              number: 1,
+              state: "open",
+              repository: "T3Tools/T3Code",
+              author: "alice",
+              labels: [],
+              assignees: [],
+              milestone: null,
+              issueType: null,
+              subIssues: null,
+              pullRequest: null,
+              createdAt: "2026-08-01T00:00:00.000Z",
+              updatedAt: "2026-08-01T00:00:00.000Z",
+              fields: [{ fieldId: "FIELD_STATUS", values: ["OPT_READY"] }],
+            },
+            {
+              id: "ITEM_2",
+              kind: "issue",
+              title: "Second",
+              url: "https://github.com/T3Tools/T3Code/issues/2",
+              number: 2,
+              state: "open",
+              repository: "T3Tools/T3Code",
+              author: "alice",
+              labels: [],
+              assignees: [],
+              milestone: null,
+              issueType: null,
+              subIssues: null,
+              pullRequest: null,
+              createdAt: "2026-08-01T00:00:00.000Z",
+              updatedAt: "2026-08-02T00:00:00.000Z",
+              fields: [{ fieldId: "FIELD_STATUS", values: ["OPT_ACTIVE"] }],
+            },
+            {
+              id: "ITEM_3",
+              kind: "issue",
+              title: "Unset",
+              url: "https://github.com/T3Tools/T3Code/issues/3",
+              number: 3,
+              state: "open",
+              repository: "T3Tools/T3Code",
+              author: "alice",
+              labels: [],
+              assignees: [],
+              milestone: null,
+              issueType: null,
+              subIssues: null,
+              pullRequest: null,
+              createdAt: "2026-08-01T00:00:00.000Z",
+              updatedAt: "2026-08-03T00:00:00.000Z",
+              fields: [],
+            },
+          ],
+          views: [],
+          labels: [],
+          assignees: [],
+          milestones: [],
+          types: [],
+        };
+        const github: IssueTrackerApi = {
+          kind: GITHUB,
+          capabilities: detail.capabilities,
+          getViewer: () => Effect.succeed("alice"),
+          listIssues: () =>
+            Effect.succeed({
+              items: [
+                makeSummary("1", "First"),
+                makeSummary("2", "Second"),
+                makeSummary("3", "Unset"),
+                makeSummary("4", "Not on board"),
+              ],
+              nextCursor: null,
+            }),
+          getIssue: () => Effect.die("unused"),
+          getComments: () => Effect.succeed({ comments: [], nextCursor: null }),
+          projectBoard: {
+            get: () =>
+              Ref.update(boardReads, (count) => count + 1).pipe(
+                Effect.as({ status: "ready", board } satisfies ProjectBoardResult),
+              ),
+            subscribe: () => Stream.empty,
+            create: () => Effect.die("unused"),
+            setRole: () => Effect.die("unused"),
+            completeCard: () => Effect.die("unused"),
+            addStatuses: () => Effect.die("unused"),
+            move: () => Effect.die("unused"),
+          },
+        };
+        const issueLayer = IssueService.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              projectLayer,
+              ServerSettingsService.layerTest({ dispatchEnabled: true }).pipe(Layer.orDie),
+              Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({}),
+              Layer.mock(IssueTrackerBindings.IssueTrackerBindingsRepository)({
+                list: () => Effect.succeed(new Map()),
+              }),
+              Layer.succeed(
+                IssueTrackerRegistry.IssueTrackerRegistry,
+                IssueTrackerRegistry.fromTrackers([github]),
+              ),
+            ),
+          ),
+        );
+        const harness = yield* makeHarness([], issueLayer);
+
+        const result = yield* harness.call("list_issues", { state: "open" });
+        expect(yield* Ref.get(boardReads)).toBe(1);
+        const byKey = new Map(result.issues.map((entry) => [entry.key, entry]));
+        expect(byKey.get("1")).toMatchObject({
+          state: { category: "open", name: "Backlog" },
+          projectStatus: "Ready",
+        });
+        expect(byKey.get("2")).toMatchObject({
+          state: { category: "open", name: "Backlog" },
+          projectStatus: "In progress",
+        });
+        expect(byKey.get("3")).not.toHaveProperty("projectStatus");
+        expect(byKey.get("4")).not.toHaveProperty("projectStatus");
+      }),
+  );
+
+  it.effect(
+    "omits projectStatus in list_issues when no Project is linked or board lookup fails",
+    () =>
+      Effect.gen(function* () {
+        const summary: TrackerIssueSummary = {
+          key: "10",
+          displayKey: "#10",
+          title: "Unlinked issue",
+          url: "https://github.com/T3Tools/T3Code/issues/10",
+          author: { login: "alice", name: null, avatarUrl: null },
+          state: { category: "open", name: "open" },
+          createdAt: "2026-08-01T00:00:00.000Z",
+          updatedAt: "2026-08-02T00:00:00.000Z",
+          closedAt: null,
+          assignees: [],
+          labels: [],
+          commentCount: 0,
+        };
+        const makeGithubHarness = (boardResult: ProjectBoardResult) => {
+          const github: IssueTrackerApi = {
+            kind: GITHUB,
+            capabilities: detail.capabilities,
+            getViewer: () => Effect.succeed("alice"),
+            listIssues: () => Effect.succeed({ items: [summary], nextCursor: null }),
+            getIssue: () => Effect.die("unused"),
+            getComments: () => Effect.succeed({ comments: [], nextCursor: null }),
+            projectBoard: {
+              get: () => Effect.succeed(boardResult),
+              subscribe: () => Stream.empty,
+              create: () => Effect.die("unused"),
+              setRole: () => Effect.die("unused"),
+              completeCard: () => Effect.die("unused"),
+              addStatuses: () => Effect.die("unused"),
+              move: () => Effect.die("unused"),
+            },
+          };
+          const issueLayer = IssueService.layer.pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                projectLayer,
+                ServerSettingsService.layerTest({ dispatchEnabled: true }).pipe(Layer.orDie),
+                Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({}),
+                Layer.mock(IssueTrackerBindings.IssueTrackerBindingsRepository)({
+                  list: () => Effect.succeed(new Map()),
+                }),
+                Layer.succeed(
+                  IssueTrackerRegistry.IssueTrackerRegistry,
+                  IssueTrackerRegistry.fromTrackers([github]),
+                ),
+              ),
+            ),
+          );
+          return makeHarness([], issueLayer);
+        };
+
+        const unlinked = yield* makeGithubHarness({ status: "missing", canCreate: true });
+        const unlinkedResult = yield* unlinked.call("list_issues", {});
+        expect(unlinkedResult.issues).toHaveLength(1);
+        expect(unlinkedResult.issues[0]).not.toHaveProperty("projectStatus");
+
+        const failedBoard = yield* makeGithubHarness({
+          status: "failed",
+          detail: "GitHub GraphQL error",
+        });
+        const failedBoardResult = yield* failedBoard.call("list_issues", {});
+        expect(failedBoardResult.issues).toHaveLength(1);
+        expect(failedBoardResult.issues[0]).not.toHaveProperty("projectStatus");
+
+        const throwingHarness = yield* makeHarness(
+          [],
+          Layer.mock(IssueService.IssueService)({
+            projectScope: (projectId) =>
+              Effect.succeed({
+                projectId,
+                tracker: GITHUB,
+                host: "github.com",
+                scope: "t3tools/t3code",
+              }),
+            list: () =>
+              Effect.succeed({
+                viewers: {},
+                trackers: [],
+                entries: [
+                  {
+                    ...summary,
+                    tracker: GITHUB,
+                    host: "github.com",
+                    scope: "t3tools/t3code",
+                    projectId: PROJECT_ID,
+                    projectTitle: "Project",
+                  },
+                ],
+                errors: [],
+                nextCursors: {},
+                scopes: [],
+              }),
+            scopeProjectStatuses: () =>
+              Effect.fail(
+                new IssueOperationError({
+                  operation: "projectBoard",
+                  detail: "Board lookup failed",
+                }),
+              ),
+          }),
+        );
+        const throwingResult = yield* throwingHarness.call("list_issues", {});
+        expect(throwingResult.issues).toHaveLength(1);
+        expect(throwingResult.issues[0]).not.toHaveProperty("projectStatus");
+      }),
   );
 });
