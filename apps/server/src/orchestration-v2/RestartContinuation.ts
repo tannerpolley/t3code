@@ -34,10 +34,14 @@ import {
   neverStarted,
   restartCancelledBackgroundWorkNote,
   restartContinuationNote,
+  resumingDelegatedTasksNote,
 } from "./RestartBackgroundNote.ts";
 
 const CONTINUE_PROMPT =
   "Continue where you left off. Your last turn was cut short, so a command or other action it started may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it.";
+
+const UPDATED_PROMPT =
+  "T3 Code restarted cleanly to install an app update (not a crash), and resumed your turn. Any in-flight shell command from your interrupted step stopped with the old process, so check state before repeating a side-effecting command, then continue where you left off.";
 
 const MAX_CONTINUATION_CHAIN = 3;
 const CONTINUATION_LOOP_WINDOW_MS = 5 * 60 * 1_000;
@@ -254,7 +258,15 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     const messageId = MessageId.make(`message:restart-continuation:${input.sourceRunId}`);
     const projection = yield* threads.getThreadRecords(
       input.threadId,
-      ["messages", "runs", "providerTurns", "attempts", "runtimeRequests", "turnItems"],
+      [
+        "messages",
+        "runs",
+        "providerTurns",
+        "attempts",
+        "runtimeRequests",
+        "turnItems",
+        "subagents",
+      ],
       { messageIds: [messageId], turnItemTypes: ["secret_request"] },
     );
     if (
@@ -302,10 +314,12 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       if (DateTime.toEpochMillis(run.requestedAt) < loopWindowStart) break;
       chainLength += 1;
     }
+    const plannedUpdate = input.cause === "planned_update";
     if (
-      input.processLossCount === undefined
+      !plannedUpdate &&
+      (input.processLossCount === undefined
         ? chainLength >= MAX_CONTINUATION_CHAIN
-        : input.processLossCount > MAX_CONTINUATION_CHAIN
+        : input.processLossCount > MAX_CONTINUATION_CHAIN)
     ) {
       yield* Effect.logWarning("Not continuing a run restarted too many times in a row", {
         threadId: input.threadId,
@@ -328,12 +342,17 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       note.work.length === 0
         ? undefined
         : restartCancelledBackgroundWorkNote(note.work, input.cause);
-    const text =
-      noteText === undefined
-        ? CONTINUE_PROMPT
-        : note.settled
-          ? noteText
-          : `${noteText}\n\n${CONTINUE_PROMPT}`;
+    const text = [
+      noteText,
+      noteText !== undefined && note.settled
+        ? undefined
+        : plannedUpdate
+          ? UPDATED_PROMPT
+          : CONTINUE_PROMPT,
+      plannedUpdate ? resumingDelegatedTasksNote(projection.subagents) : undefined,
+    ]
+      .filter((part) => part !== undefined)
+      .join("\n\n");
     yield* threads
       .dispatch({
         type: "message.dispatch",
@@ -347,9 +366,7 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
           summary:
             input.cause === "provider_exit"
               ? "The agent runtime exited and stopped background work"
-              : note.settled
-                ? "T3 Code restarted and stopped background work"
-                : "T3 Code restarted and resumed this turn",
+              : `T3 Code ${plannedUpdate ? "updated" : "restarted"} and ${note.settled ? "stopped background work" : "resumed this turn"}`,
           detail: text,
         },
         attachments: [],

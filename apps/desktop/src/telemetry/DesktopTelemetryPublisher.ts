@@ -20,6 +20,7 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
@@ -59,6 +60,11 @@ interface HostPowerIntervals {
   readonly idle: Duration.Duration;
 }
 
+export interface DesktopServerDrainStatus {
+  readonly draining: boolean;
+  readonly activeCount: number;
+}
+
 export class DesktopTelemetryPublisher extends Context.Service<
   DesktopTelemetryPublisher,
   {
@@ -71,6 +77,11 @@ export class DesktopTelemetryPublisher extends Context.Service<
     ) => Effect.Effect<void>;
     readonly removeControlSource: (sourceId: string) => Effect.Effect<void>;
     readonly publishUpdateReport: (report: DesktopUpdateStatusReport) => Effect.Effect<void>;
+    readonly setServerDrain: (draining: boolean) => Effect.Effect<void>;
+    readonly latestServerDrainStatuses: Effect.Effect<
+      ReadonlyMap<string, DesktopServerDrainStatus>
+    >;
+    readonly serverDrainStatuses: Stream.Stream<ReadonlyMap<string, DesktopServerDrainStatus>>;
     readonly updateRequests: Stream.Stream<DesktopTelemetryRequestDesktopUpdate>;
     readonly updateCommits: Stream.Stream<DesktopTelemetryCommitDesktopUpdate>;
     readonly updateCancellations: Stream.Stream<DesktopTelemetryCancelDesktopUpdate>;
@@ -174,6 +185,12 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
   const sequence = yield* Ref.make(0);
   const latestUpdateReport = yield* Ref.make(Option.none<DesktopUpdateStatusReport>());
   const updateReportChanges = yield* PubSub.sliding<DesktopUpdateStatusReport>(16);
+  const serverDrainRef = yield* Ref.make(false);
+  const serverDrainChanges = yield* PubSub.sliding<boolean>(8);
+  const serverDrainStatusesRef = yield* SubscriptionRef.make<{
+    readonly revision: number;
+    readonly statuses: ReadonlyMap<string, DesktopServerDrainStatus>;
+  }>({ revision: 0, statuses: new Map() });
   const updateRequestQueue = yield* Queue.unbounded<DesktopTelemetryRequestDesktopUpdate>();
   const updateCommitQueue = yield* Queue.unbounded<DesktopTelemetryCommitDesktopUpdate>();
   const updateCancellationQueue = yield* Queue.unbounded<DesktopTelemetryCancelDesktopUpdate>();
@@ -354,6 +371,15 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
         return Queue.offer(updateCancellationQueue, message).pipe(Effect.asVoid);
       case "serverReady":
         return Effect.void;
+      case "serverDrainStatus":
+        return SubscriptionRef.update(serverDrainStatusesRef, (current) => {
+          const next = new Map(current.statuses);
+          next.set(sourceId, {
+            draining: message.draining,
+            activeCount: message.activeCount,
+          });
+          return { revision: current.revision + 1, statuses: next };
+        });
     }
   };
   const removeControlSource: DesktopTelemetryPublisher["Service"]["removeControlSource"] = (
@@ -369,6 +395,13 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
         previous === enabled
           ? Effect.void
           : Queue.offer(sampleTriggers, undefined).pipe(Effect.asVoid),
+      ),
+      Effect.andThen(
+        SubscriptionRef.update(serverDrainStatusesRef, (current) => {
+          const next = new Map(current.statuses);
+          next.delete(sourceId);
+          return { revision: current.revision + 1, statuses: next };
+        }),
       ),
     );
 
@@ -398,13 +431,34 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
       );
     }),
   );
+  const drainCommands = Stream.unwrap(
+    Effect.gen(function* () {
+      const subscription = yield* PubSub.subscribe(serverDrainChanges);
+      const current = yield* Ref.get(serverDrainRef);
+      return Stream.concat(
+        current
+          ? Stream.make({ version: 1, type: "desktopServerDrain", draining: true } as const)
+          : Stream.empty,
+        Stream.fromSubscription(subscription).pipe(
+          Stream.map((draining) => ({
+            version: 1 as const,
+            type: "desktopServerDrain" as const,
+            draining,
+          })),
+        ),
+      );
+    }),
+  );
   const encoded = Stream.concat(
     Stream.make({
       version: 1,
       type: "desktopTelemetryHello",
       electronPid: process.pid,
     } as const),
-    Stream.merge(Stream.merge(snapshots, updateReports), shellEnvironment.updates),
+    Stream.merge(
+      Stream.merge(Stream.merge(snapshots, updateReports), shellEnvironment.updates),
+      drainCommands,
+    ),
   ).pipe(Stream.map((message) => textEncoder.encode(`${encodeMessage(message)}\n`)));
 
   const publishUpdateReport: DesktopTelemetryPublisher["Service"]["publishUpdateReport"] = (
@@ -415,6 +469,12 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
       Effect.asVoid,
     );
 
+  const setServerDrain: DesktopTelemetryPublisher["Service"]["setServerDrain"] = (draining) =>
+    Ref.set(serverDrainRef, draining).pipe(
+      Effect.andThen(PubSub.publish(serverDrainChanges, draining)),
+      Effect.asVoid,
+    );
+
   return DesktopTelemetryPublisher.of({
     latest: Ref.get(latest),
     changes: Stream.fromPubSub(changes),
@@ -422,6 +482,13 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
     handleControlForSource,
     removeControlSource,
     publishUpdateReport,
+    setServerDrain,
+    latestServerDrainStatuses: SubscriptionRef.get(serverDrainStatusesRef).pipe(
+      Effect.map((current) => current.statuses),
+    ),
+    serverDrainStatuses: SubscriptionRef.changes(serverDrainStatusesRef).pipe(
+      Stream.map((current) => current.statuses),
+    ),
     updateRequests: Stream.fromQueue(updateRequestQueue),
     updateCommits: Stream.fromQueue(updateCommitQueue),
     updateCancellations: Stream.fromQueue(updateCancellationQueue),

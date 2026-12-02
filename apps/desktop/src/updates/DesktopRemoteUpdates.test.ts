@@ -61,6 +61,9 @@ function runRemoteUpdatesTest(
           Effect.sync(() => {
             reports.push(report);
           }),
+        setServerDrain: () => Effect.void,
+        latestServerDrainStatuses: Effect.succeed(new Map()),
+        serverDrainStatuses: Stream.empty,
         updateRequests: Stream.fromQueue(requests),
         updateCommits: Stream.fromQueue(commits),
         updateCancellations: Stream.fromQueue(cancellations),

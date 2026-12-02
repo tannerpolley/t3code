@@ -18,6 +18,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import { idleCompactionWindow } from "./IdleCompaction.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ServerDrain from "./ServerDrain.ts";
 
 /**
  * Beta: when a run completes on a Claude instance set to compact before the
@@ -29,6 +30,7 @@ export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const drain = yield* ServerDrain.ServerDrain;
 
   const compactWhenDue = Effect.fn("IdleCompactionService.compactWhenDue")(
     function* (threadId: ThreadId, completedRunId: RunId) {
@@ -104,6 +106,10 @@ export const make = Effect.gen(function* () {
         if (window?.runId !== runId) return;
         if (nowMs < window.startMs) {
           yield* Effect.sleep(Duration.millis(window.startMs - nowMs));
+          continue;
+        }
+        if (yield* drain.isDraining) {
+          yield* drain.released.pipe(Stream.runHead);
           continue;
         }
         yield* orchestrator.dispatch({

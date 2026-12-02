@@ -1,5 +1,6 @@
 import {
   isDeliveredProviderTurn,
+  isOrchestrationV2WorkActive,
   type NodeId,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2PendingBackgroundTask,
@@ -135,8 +136,14 @@ export function cancelledRosterTaskWork(task: OrchestrationV2PendingBackgroundTa
 
 const MAX_NOTE_ENTRIES = 10;
 
-/** Why background work stopped: a T3 server restart, or the provider process exiting under a live server. */
-export type BackgroundWorkLossCause = "server_restart" | "provider_exit";
+/** `provider_exit` is the provider process exiting under a live server. */
+export type BackgroundWorkLossCause = "server_restart" | "provider_exit" | "planned_update";
+
+const LOSS_REASONS: Record<BackgroundWorkLossCause, string> = {
+  server_restart: "the T3 server restarted",
+  provider_exit: "the agent runtime process exited",
+  planned_update: "T3 Code restarted to install an app update",
+};
 
 /** Bounds entries and labels to protect the context budget. */
 export function restartCancelledBackgroundWorkNote(
@@ -145,7 +152,7 @@ export function restartCancelledBackgroundWorkNote(
 ): string {
   const omitted = work.length - MAX_NOTE_ENTRIES;
   return [
-    `Note: ${cause === "provider_exit" ? "the agent runtime process exited" : "the T3 server restarted"}, and this background work was cancelled before it finished. It will not report back on its own, so resume or restart what you still need and wait for its result:`,
+    `Note: ${LOSS_REASONS[cause]}, and this background work was cancelled before it finished. It will not report back on its own, so resume or restart what you still need and wait for its result:`,
     ...work.slice(0, MAX_NOTE_ENTRIES).map((entry) => `- ${entry.kind}: ${entry.label}`),
     ...(omitted > 0 ? [`- and ${omitted} more`] : []),
   ].join("\n");
@@ -211,9 +218,38 @@ export function pendingStoppedDelegatedTasks(input: {
 }
 
 export function stoppedDelegatedTasksNote(tasks: ReadonlyArray<OrchestrationV2Subagent>): string {
+  return delegatedTasksNote(
+    "Note: Stop on this thread also stopped these delegated tasks before they finished. They will not report back on their own, so check them with task_status and start again what you still need:",
+    tasks,
+  );
+}
+
+/** Some providers announce on resume that every subagent stopped; these did not. */
+export function resumingDelegatedTasksNote(
+  subagents: ReadonlyArray<OrchestrationV2Subagent>,
+): string | undefined {
+  const tasks = subagents.filter(
+    (task) =>
+      task.origin === "app_owned" &&
+      (task.childThreadId !== null || task.remoteChild !== undefined) &&
+      isOrchestrationV2WorkActive(task.status) &&
+      task.result === null,
+  );
+  return tasks.length === 0
+    ? undefined
+    : delegatedTasksNote(
+        "Note: these delegated tasks run in their own T3 threads and were not lost. They resume on their own and wake you when they finish, so do not start them again:",
+        tasks,
+      );
+}
+
+function delegatedTasksNote(
+  heading: string,
+  tasks: ReadonlyArray<OrchestrationV2Subagent>,
+): string {
   const omitted = tasks.length - MAX_NOTE_ENTRIES;
   return [
-    "Note: Stop on this thread also stopped these delegated tasks before they finished. They will not report back on their own, so check them with task_status and start again what you still need:",
+    heading,
     ...tasks
       .slice(0, MAX_NOTE_ENTRIES)
       .map(

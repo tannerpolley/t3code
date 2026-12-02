@@ -29,6 +29,7 @@ import * as Statement from "effect/sql/Statement";
 
 import delegatedRecoveryIndexes from "../persistence/Migrations/079_DelegatedRecoveryIndexes.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as PlannedUpdate from "../desktopUpdate/PlannedUpdate.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -214,6 +215,43 @@ it.effect.each(["startup", "shutdown"] as const)(
       }
       assert.deepEqual(yield* projections.getRecoveryThreadIds("runtime"), []);
     }).pipe(Effect.provide(layerRecoveryTest)),
+);
+
+it.effect("an app update holds queued messages only where it cut a turn", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+    const threads = {
+      drained: yield* createThread("update:drained"),
+      cut: yield* createThread("update:cut"),
+      held: yield* createThread("update:held"),
+    };
+    yield* createRun(threads.drained, "completed");
+    yield* createRun(threads.cut, "waiting");
+    yield* createRun(threads.held, "completed");
+    for (const threadId of Object.values(threads)) {
+      yield* createRun(threadId, "queued", {
+        ordinal: 2,
+        startedAt: null,
+        queuePosition: 1,
+        ...(threadId === threads.held ? { queueHeld: true } : {}),
+      });
+    }
+    yield* recovery.reconcile("shutdown");
+    yield* recovery.reconcile("startup");
+    const queueHeld = (threadId: ThreadId) =>
+      projections
+        .getThreadProjection(threadId)
+        .pipe(
+          Effect.map(({ runs }) => runs.find((run) => run.status === "queued")?.queueHeld ?? false),
+        );
+    assert.isFalse(yield* queueHeld(threads.drained));
+    assert.isTrue(yield* queueHeld(threads.cut));
+    assert.isTrue(yield* queueHeld(threads.held));
+  }).pipe(
+    Effect.provide(layerRecoveryTest),
+    Effect.provideService(PlannedUpdate.PlannedUpdate, { inProgress: Effect.succeed(true) }),
+  ),
 );
 
 it.effect.each(["startup", "shutdown"] as const)(

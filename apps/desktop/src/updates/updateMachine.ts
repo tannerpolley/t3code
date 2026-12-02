@@ -19,6 +19,10 @@ function withoutTrackMismatch({
   return state;
 }
 
+function withoutDrain({ drain: _drain, ...state }: DesktopUpdateState): DesktopUpdateState {
+  return state;
+}
+
 function getCanRetryAfterDownloadFailure(currentState: DesktopUpdateState): boolean {
   return currentState.availableVersion !== null;
 }
@@ -106,7 +110,9 @@ export function reduceDesktopUpdateStateOnUpdateAvailable(
   const isDownloadedVersion = state.downloadedVersion === version;
   const preserveReleaseNotes = isDownloadedVersion && releaseNotes.length === 0;
   return {
-    ...withoutTrackMismatch(state),
+    ...(isDownloadedVersion
+      ? withoutTrackMismatch(state)
+      : withoutDrain(withoutTrackMismatch(state))),
     status: isDownloadedVersion ? "downloaded" : "available",
     availableVersion: version,
     downloadedVersion: isDownloadedVersion ? version : null,
@@ -138,7 +144,7 @@ export function reduceDesktopUpdateStateOnNoUpdate(
   }
 
   return {
-    ...withoutTrackMismatch(state),
+    ...withoutDrain(withoutTrackMismatch(state)),
     status: "up-to-date",
     availableVersion: null,
     downloadedVersion: null,
@@ -156,7 +162,7 @@ export function reduceDesktopUpdateStateOnDownloadStart(
   state: DesktopUpdateState,
 ): DesktopUpdateState {
   return {
-    ...withoutTrackMismatch(state),
+    ...withoutDrain(withoutTrackMismatch(state)),
     status: "downloading",
     downloadPercent: 0,
     message: null,
@@ -206,6 +212,7 @@ export function reduceDesktopUpdateStateOnDownloadComplete(
     message: null,
     errorContext: null,
     canRetry: true,
+    ...(state.drain === undefined ? {} : { drain: { ...state.drain, targetVersion: version } }),
   };
 }
 
@@ -214,7 +221,7 @@ export function reduceDesktopUpdateStateOnDownloadLost(
 ): DesktopUpdateState {
   if (state.downloadedVersion === null) return state;
   return {
-    ...withoutTrackMismatch(state),
+    ...withoutDrain(withoutTrackMismatch(state)),
     status: "available",
     availableVersion: state.downloadedVersion,
     downloadedVersion: null,
@@ -230,7 +237,7 @@ export function reduceDesktopUpdateStateOnInstallFailure(
   message: string,
 ): DesktopUpdateState {
   return {
-    ...withoutTrackMismatch(state),
+    ...withoutDrain(withoutTrackMismatch(state)),
     status: "downloaded",
     message,
     errorContext: "install",

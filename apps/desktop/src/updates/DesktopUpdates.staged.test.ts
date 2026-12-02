@@ -12,9 +12,10 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import type { RelaunchOptions } from "electron";
 
+import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
-import { makeHarness } from "./updatesTestHarness.ts";
+import { flushCallbacks, makeHarness } from "./updatesTestHarness.ts";
 
 const installed = "0.1.0-v2.12.9";
 const offered = "0.1.0-v2.12.10";
@@ -188,6 +189,83 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("staged AppImag
         }
         assert.equal(harness.quitAndInstalls(), 0);
       }).pipe(Effect.provide(harness.layer));
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "updates drain targetVersion when a newer staged AppImage appears mid-drain and installs it when idle",
+    () =>
+      Effect.gen(function* () {
+        const { fs, launcher, handoff, harness, stage } = yield* fixture;
+        yield* stage(offered);
+        yield* fs.chmod(launcher, 0o700);
+        const newer = "0.1.0-v2.12.11";
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const updates = yield* DesktopUpdates.DesktopUpdates;
+            yield* updates.configure;
+            yield* updates.check("manual");
+
+            const started = yield* updates.drainAndInstall(offered);
+            assert.isTrue(started.accepted);
+            assert.deepEqual(started.state.drain, { targetVersion: offered, activeCount: 0 });
+            yield* harness.reportServerDrainStatus(DesktopBackendPool.PRIMARY_INSTANCE_ID, {
+              draining: true,
+              activeCount: 1,
+            });
+            yield* flushCallbacks;
+
+            // A newer build arrives while draining; the staged poller picks it up and retargets drain.
+            yield* stage(newer);
+            yield* TestClock.adjust("3 minutes");
+            for (let i = 0; i < 10; i += 1) yield* flushCallbacks;
+            assert.deepEqual((yield* updates.getState).drain, {
+              targetVersion: newer,
+              activeCount: 1,
+            });
+
+            yield* harness.reportServerDrainStatus(DesktopBackendPool.PRIMARY_INSTANCE_ID, {
+              draining: true,
+              activeCount: 0,
+            });
+            for (let i = 0; i < 10; i += 1) yield* flushCallbacks;
+            assert.deepEqual(handoff, [
+              { execPath: launcher, args: ["--update-from-pid", String(process.pid)] },
+              "quit",
+            ]);
+            assert.include(
+              [...harness.installRecords.values()][0] ?? "",
+              `"targetVersion":"${newer}"`,
+            );
+          }),
+        ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("clears drain and releases server drain if staged preflight fails", () =>
+    Effect.gen(function* () {
+      const { handoff, harness, stage } = yield* fixture;
+      yield* stage(offered);
+      // Launcher remains mode 0o600 (non-executable), so preflight aborts.
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const updates = yield* DesktopUpdates.DesktopUpdates;
+          yield* updates.configure;
+          yield* updates.check("manual");
+
+          yield* updates.drainAndInstall(offered);
+          yield* harness.reportServerDrainStatus(DesktopBackendPool.PRIMARY_INSTANCE_ID, {
+            draining: true,
+            activeCount: 0,
+          });
+          for (let i = 0; i < 10; i += 1) yield* flushCallbacks;
+          const state = yield* updates.getState;
+          assert.equal(state.errorContext, "install");
+          assert.isUndefined(state.drain);
+          assert.deepEqual(handoff, []);
+          assert.deepEqual(harness.serverDrainCommands, [true, false]);
+        }),
+      ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

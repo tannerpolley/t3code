@@ -36,6 +36,7 @@ import * as EventSink from "../../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import { runOutcome } from "../../orchestration-v2/RestartBackgroundNote.ts";
+import * as ServerDrain from "../../orchestration-v2/ServerDrain.ts";
 import * as ThreadLaunch from "../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
@@ -115,6 +116,7 @@ const make = Effect.gen(function* () {
   const launches = yield* ThreadLaunch.ThreadLaunchService;
   const providers = yield* ProviderRegistry.ProviderRegistry;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const serverDrain = yield* ServerDrain.ServerDrain;
   const git = yield* GitVcsDriver.GitVcsDriver;
   const digest = yield* Digest.Digest;
   const activation = yield* ServerActivation;
@@ -562,6 +564,9 @@ const make = Effect.gen(function* () {
           return yield* settle("escalated", "Verifier: skipped, no Review role model.", head);
         }
 
+        // The round stays pending; the drain's release or the next start launches its review.
+        if (yield* serverDrain.isDraining) return;
+
         if (!activeReviews.has(taskId)) {
           if (activeReviews.size >= MAX_CONCURRENT_REVIEWS || reviewQueue.length > 0) {
             if (!reviewQueue.includes(taskId)) reviewQueue.push(taskId);
@@ -914,6 +919,9 @@ const make = Effect.gen(function* () {
             settings,
             Effect.suspend(() => enqueue({ type: "reconcile" })),
             item.scope,
+          );
+          yield* Stream.runForEach(serverDrain.released, () => enqueue({ type: "reconcile" })).pipe(
+            Effect.forkIn(item.scope, { startImmediately: true }),
           );
           for (const threadId of yield* projections.getUncleanDelegatedVerifierThreads) {
             yield* stopAndArchiveReview(threadId, `recovery:${threadId}`, "Delegated task ended.");

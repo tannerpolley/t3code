@@ -19,6 +19,7 @@ import * as Stream from "effect/Stream";
 
 import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
+import * as ServerDrain from "../../orchestration-v2/ServerDrain.ts";
 import { ServerActivation, withoutParentSpan } from "../../serverActivation.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as DelegatedTaskVerifier from "./DelegatedTaskVerifier.ts";
@@ -51,6 +52,7 @@ const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const serverDrain = yield* ServerDrain.ServerDrain;
   const verifier = Option.getOrUndefined(
     yield* Effect.serviceOption(DelegatedTaskVerifier.DelegatedTaskVerifier),
   );
@@ -255,6 +257,9 @@ const make = Effect.gen(function* () {
             Effect.suspend(() => enqueue({ type: "reconcile" })),
             item.scope,
           );
+          yield* Stream.runForEach(serverDrain.released, () => enqueue({ type: "reconcile" })).pipe(
+            Effect.forkIn(item.scope, { startImmediately: true }),
+          );
         }
 
         if (item.type === "startup" || item.type === "reconcile") {
@@ -273,6 +278,8 @@ const make = Effect.gen(function* () {
         }
 
         if (item.type === "check") {
+          // A task the drain holds has not stalled; its release checks every open task again.
+          if (yield* serverDrain.isDraining) return;
           const remaining = yield* parentLocks.withLock(
             item.parentThreadId,
             checkOnce(item.parentThreadId),

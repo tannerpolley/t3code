@@ -24,7 +24,7 @@ import type { RestartingMachine, UpdateEverythingRow } from "./updateEverything.
 const isRunning = (status: string) =>
   status === "preparing" || status === "starting" || status === "running";
 
-const runningThreadCountAtom = Atom.family((environmentIds: string) =>
+export const runningThreadCountAtom = Atom.family((environmentIds: string) =>
   Atom.make((get) =>
     environmentIds
       .split("\n")
@@ -48,6 +48,8 @@ interface UpdateEverythingDialogProps {
   readonly rows: ReadonlyArray<UpdateEverythingRow>;
   readonly restarts: ReadonlyArray<RestartingMachine>;
   readonly onConfirm: () => void;
+  /** When offered alongside `onConfirm`, holds new work on this app until active agents finish. */
+  readonly onConfirmWhenIdle?: () => void;
   /** Overrides the "Update N machines?" title, for an update-track switch. */
   readonly title?: string;
   readonly confirmLabel?: string;
@@ -99,6 +101,7 @@ function UpdateEverythingDialogContent({
   rows,
   restarts,
   onConfirm,
+  onConfirmWhenIdle,
   cancelRef,
   title,
   confirmLabel,
@@ -274,9 +277,20 @@ function UpdateEverythingDialogContent({
         <AlertDialogClose ref={cancelRef} render={<Button variant="outline" disabled={busy} />}>
           <T>Cancel</T>
         </AlertDialogClose>
-        <Button disabled={disabledReason !== null || busy} onClick={onConfirm}>
-          {confirmLabel ?? gt("Update", { $context: "verb, confirms the update" })}
-        </Button>
+        {onConfirmWhenIdle !== undefined && running > 0 && disabledReason === null ? (
+          <>
+            <Button variant="outline" disabled={busy} onClick={onConfirm}>
+              {confirmLabel ?? gt("Restart now")}
+            </Button>
+            <Button disabled={busy} onClick={onConfirmWhenIdle}>
+              <T>Restart when idle</T>
+            </Button>
+          </>
+        ) : (
+          <Button disabled={disabledReason !== null || busy} onClick={onConfirm}>
+            {confirmLabel ?? gt("Update", { $context: "verb, confirms the update" })}
+          </Button>
+        )}
       </AlertDialogFooter>
     </>
   );

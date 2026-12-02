@@ -6,6 +6,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as PlatformError from "effect/PlatformError";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopConfig from "../app/DesktopConfig.ts";
@@ -16,6 +18,7 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
 import * as DesktopState from "../app/DesktopState.ts";
+import * as DesktopTelemetryPublisher from "../telemetry/DesktopTelemetryPublisher.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 
@@ -60,6 +63,26 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
   const listeners = new Map<string, Set<(...args: readonly unknown[]) => void>>();
   const sentStates: DesktopUpdateState[] = [];
   const installSteps: string[] = [];
+  const serverDrainCommands: boolean[] = [];
+  const serverDrainStatusesRef = Effect.runSync(
+    SubscriptionRef.make<{
+      readonly revision: number;
+      readonly statuses: ReadonlyMap<string, DesktopTelemetryPublisher.DesktopServerDrainStatus>;
+    }>({ revision: 0, statuses: new Map() }),
+  );
+  const layerTelemetryPublisher = Layer.mock(DesktopTelemetryPublisher.DesktopTelemetryPublisher, {
+    setServerDrain: Effect.fnUntraced(function* (draining) {
+      yield* Effect.sync(() => {
+        serverDrainCommands.push(draining);
+      });
+    }),
+    latestServerDrainStatuses: SubscriptionRef.get(serverDrainStatusesRef).pipe(
+      Effect.map((current) => current.statuses),
+    ),
+    serverDrainStatuses: SubscriptionRef.changes(serverDrainStatusesRef).pipe(
+      Stream.map((current) => current.statuses),
+    ),
+  });
 
   const addListener = (eventName: string, listener: (...args: readonly unknown[]) => void) => {
     const eventListeners = listeners.get(eventName) ?? new Set();
@@ -303,6 +326,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
     Layer.provideMerge(layerUpdater),
     Layer.provideMerge(layerWindow),
     Layer.provideMerge(layerBackend),
+    Layer.provideMerge(layerTelemetryPublisher),
     Layer.provideMerge(layerSshEnvironment),
     Layer.provideMerge(DesktopState.layer),
     Layer.provideMerge(layerSettings),
@@ -342,6 +366,16 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
         0,
       ),
     sentStates,
+    serverDrainCommands,
+    reportServerDrainStatus: (
+      sourceId: string,
+      status: DesktopTelemetryPublisher.DesktopServerDrainStatus,
+    ) =>
+      SubscriptionRef.update(serverDrainStatusesRef, (current) => {
+        const next = new Map(current.statuses);
+        next.set(sourceId, status);
+        return { revision: current.revision + 1, statuses: next };
+      }),
     emit: (eventName: string, payload?: unknown) => {
       for (const listener of listeners.get(eventName) ?? []) {
         listener(payload);

@@ -38,8 +38,8 @@ export const OrchestrationEffectRequestV2 = Schema.Union([
     type: Schema.Literal("provider-runtime.continue"),
     sourceRunId: RunId,
     processLossCount: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
-    /** Set when the provider process exited under a live server; absent means a server restart. */
-    cause: Schema.optional(Schema.Literal("provider_exit")),
+    /** Absent means an unplanned server restart. */
+    cause: Schema.optional(Schema.Literals(["provider_exit", "planned_update"])),
   }),
   Schema.Struct({
     type: Schema.Literal("provider-session.detach"),
