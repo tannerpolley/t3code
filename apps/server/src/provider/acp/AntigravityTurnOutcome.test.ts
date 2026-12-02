@@ -8,12 +8,16 @@ import * as Path from "effect/Path";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import type { OrchestrationV2ProviderFailure } from "@t3tools/contracts";
 
-import { watchAntigravityPromptOutcome } from "./AntigravityTurnOutcome.ts";
+import {
+  countAntigravityTurnCompactions,
+  watchAntigravityPromptOutcome,
+} from "./AntigravityTurnOutcome.ts";
 
 const USER_INPUT = 14;
 const PLANNER_RESPONSE = 15;
 const TOOL = 8;
 const ERROR_MESSAGE = 17;
+const CHECKPOINT = 23;
 
 // Error-step payloads trimmed from Antigravity 1.4.5 against a local Gemini endpoint.
 const errorPayload = (error: string) =>
@@ -446,6 +450,55 @@ describe("watchAntigravityPromptOutcome", () => {
           retryable: true,
         }),
       );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("counts completed checkpoint steps written after the turn baseline", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const profileDirectory = yield* fs.makeTempDirectoryScoped();
+      const conversations = path.join(profileDirectory, "antigravity-acp", "conversations");
+      yield* fs.makeDirectory(conversations, { recursive: true });
+      const sessionId = "69e13d5f-8635-4c76-9ffb-1b3a585277d4";
+      const dbPath = path.join(conversations, `${sessionId}.db`);
+      const append = (steps: ReadonlyArray<readonly [type: number, status: number]>) => {
+        const database = new NodeSqlite.DatabaseSync(dbPath);
+        try {
+          database.exec(
+            "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_payload BLOB)",
+          );
+          const insert = database.prepare(
+            "INSERT INTO steps (step_type, status, step_payload) VALUES (?, ?, ?)",
+          );
+          for (const [type, status] of steps) {
+            insert.run(type, status, Buffer.alloc(0));
+          }
+        } finally {
+          database.close();
+        }
+      };
+
+      // Pre-turn checkpoint must not be counted by a later turn.
+      append([
+        [USER_INPUT, 3],
+        [CHECKPOINT, 3],
+        [PLANNER_RESPONSE, 3],
+      ]);
+      const turn = yield* watchAntigravityPromptOutcome(profileDirectory, sessionId);
+      assert.equal(yield* countAntigravityTurnCompactions(sessionId, turn), 0);
+
+      // Completed (3) and archived (5) checkpoints count; running (2) and error (7) do not.
+      append([
+        [USER_INPUT, 3],
+        [CHECKPOINT, 5],
+        [CHECKPOINT, 2],
+        [CHECKPOINT, 7],
+        [CHECKPOINT, 3],
+        [PLANNER_RESPONSE, 3],
+      ]);
+      assert.equal(yield* countAntigravityTurnCompactions(sessionId, turn), 2);
+      assert.equal(yield* countAntigravityTurnCompactions("other-session", turn), 0);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

@@ -17,8 +17,11 @@ import { antigravityManagedPath, antigravityProfileRoot } from "./AntigravityPro
 const ERROR_STEP_TYPE = 17;
 // CORTEX_STEP_TYPE_PLANNER_RESPONSE: the model answered within this turn.
 const PLANNER_RESPONSE_STEP_TYPE = 15;
-// CORTEX_STEP_STATUS_DONE.
+// CORTEX_STEP_TYPE_CHECKPOINT: silent context compaction in the native trajectory.
+const CHECKPOINT_STEP_TYPE = 23;
+// CORTEX_STEP_STATUS_DONE, and the cleared status older steps get after a later checkpoint.
 const DONE_STEP_STATUS = 3;
+const ARCHIVED_STEP_STATUS = 5;
 // The harness error text leads the payload; a Go stack trace follows it.
 const MAX_ERROR_PAYLOAD_BYTES = 16_384;
 // The Go harness's rendering of a Google API error, as the agent's api_errors.py reads it.
@@ -404,4 +407,47 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
     startIndex,
   });
   return check;
+});
+
+const countCheckpointsAfter =
+  (turnStartIndex: number) =>
+  (database: NodeSqlite.DatabaseSync): number => {
+    const hasStatus =
+      database.prepare("SELECT 1 FROM pragma_table_info('steps') WHERE name = 'status'").get() !==
+      undefined;
+    const row = database
+      .prepare(
+        `SELECT COUNT(*) AS count FROM steps
+         WHERE idx > ? AND step_type = ?${hasStatus ? " AND status IN (?, ?)" : ""}`,
+      )
+      .get(
+        ...(hasStatus
+          ? [turnStartIndex, CHECKPOINT_STEP_TYPE, DONE_STEP_STATUS, ARCHIVED_STEP_STATUS]
+          : [turnStartIndex, CHECKPOINT_STEP_TYPE]),
+      );
+    return typeof row?.count === "number" ? row.count : 0;
+  };
+
+/**
+ * Counts completed Antigravity checkpoint (compaction) steps written after the turn's baseline.
+ */
+export const countAntigravityTurnCompactions = Effect.fn(
+  "AntigravityTurnOutcome.countTurnCompactions",
+)(function* (sessionId: string, turnStart: PromptOutcomeCheck) {
+  const baseline = promptBaselines.get(turnStart);
+  if (baseline === undefined || baseline.sessionId !== sessionId) return 0;
+  const segments = [...conversationSegments, `${sessionId}.db`];
+  const after = yield* Effect.tryPromise({
+    try: () => antigravityManagedPath(baseline.root, segments, "file"),
+    catch: sessionLogError,
+  }).pipe(Effect.orElseSucceed(() => undefined));
+  const sameFile =
+    after !== undefined &&
+    (baseline.identity === undefined ||
+      (after.info.dev === baseline.identity.dev && after.info.ino === baseline.identity.ino));
+  if (!sameFile) return 0;
+  return yield* readSteps(after.path, countCheckpointsAfter(baseline.startIndex)).pipe(
+    Effect.map((count) => count ?? 0),
+    Effect.orElseSucceed(() => 0),
+  );
 });

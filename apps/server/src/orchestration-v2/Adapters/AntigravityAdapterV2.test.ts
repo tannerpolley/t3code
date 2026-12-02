@@ -4380,3 +4380,320 @@ describe("AntigravityAdapterV2 update_steps checklist", () => {
     }).pipe(Effect.provide(layerSession)),
   );
 });
+
+describe("AntigravityAdapterV2 silent compaction detection", () => {
+  const promptText = (
+    payload: Parameters<AcpSessionRuntime.AcpSessionRuntime["Service"]["prompt"]>[0],
+  ) => payload.prompt.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
+
+  const runSilentCompactionScenario = Effect.fnUntraced(function* (input: {
+    readonly profileDirectory?: string;
+    readonly advertiseCompactCommand?: boolean;
+    readonly turns: ReadonlyArray<{
+      readonly message: string;
+      readonly usedTokens: number;
+      readonly maxTokens?: number;
+      readonly onPrompt?: (sessionId: string) => void;
+    }>;
+  }) {
+    const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const path = yield* Path.Path;
+    const crypto = yield* SecureRandom.SecureRandom;
+    const mockAgentPath = yield* path.fromFileUrl(
+      new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+    );
+    type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
+    let sessionUpdate: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
+    let promptIndex = 0;
+    const promptsSent: Array<string> = [];
+    const instanceId = ProviderInstanceId.make("antigravity-silent-compaction-test");
+    const threadId = ThreadId.make("thread-antigravity-silent-compaction");
+    const adapter = yield* makeAntigravityAdapterV2({
+      instanceId,
+      selfInvocation: yield* resolveSelfInvocation(),
+      ...(input.profileDirectory === undefined ? {} : { profileDirectory: input.profileDirectory }),
+      makeRuntime: (runtimeInput) =>
+        makeAntigravityAcpRuntime({
+          ...runtimeInput,
+          childProcessSpawner,
+          spawn: {
+            command: process.execPath,
+            args: [mockAgentPath],
+            cwd: runtimeInput.cwd,
+            env: { T3_ACP_ANTIGRAVITY: "1" },
+          },
+        }).pipe(
+          Effect.provideService(SecureRandom.SecureRandom, crypto),
+          Effect.map((runtime): RuntimeService => ({
+            ...runtime,
+            handleSessionUpdate: (handler) =>
+              Effect.sync(() => {
+                sessionUpdate = handler;
+              }).pipe(Effect.andThen(runtime.handleSessionUpdate(handler))),
+            start: () =>
+              runtime.start().pipe(
+                Effect.tap((started) =>
+                  input.advertiseCompactCommand && sessionUpdate !== undefined
+                    ? sessionUpdate({
+                        sessionId: started.sessionId,
+                        update: {
+                          sessionUpdate: "available_commands_update",
+                          availableCommands: [{ name: "compact", description: "Compact context" }],
+                        },
+                      })
+                    : Effect.void,
+                ),
+              ),
+            prompt: (payload) =>
+              Effect.gen(function* () {
+                promptsSent.push(promptText(payload));
+                const spec = input.turns[promptIndex++];
+                assert.isDefined(spec);
+                spec!.onPrompt?.("mock-session-1");
+                if (sessionUpdate === undefined) {
+                  return yield* Effect.die("the adapter must handle session updates");
+                }
+                yield* sessionUpdate({
+                  sessionId: "mock-session-1",
+                  update: {
+                    sessionUpdate: "agent_message_chunk",
+                    content: { type: "text", text: `reply-${promptIndex}` },
+                  },
+                });
+                yield* sessionUpdate({
+                  sessionId: "mock-session-1",
+                  update: {
+                    sessionUpdate: "usage_update",
+                    used: spec!.usedTokens,
+                    size: spec!.maxTokens ?? 1_048_576,
+                  },
+                });
+                return { stopReason: "end_turn" as const };
+              }),
+          })),
+        ),
+      withProcess: (_stop, task) => task,
+      defaultModel: Effect.undefined,
+    });
+
+    const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      cwd: process.cwd(),
+    });
+    const modelSelection = { instanceId, model: "gemini-test-low" } as const;
+    const session = yield* adapter.openSession({
+      threadId,
+      providerSessionId: ProviderSessionId.make("provider-session-antigravity-compaction"),
+      modelSelection,
+      runtimePolicy,
+    });
+    let providerThread = yield* session.ensureThread({
+      threadId,
+      modelSelection,
+      runtimePolicy,
+    });
+    const now = yield* DateTime.now;
+
+    const compactionsByTurn: Array<
+      ReadonlyArray<{
+        readonly status: string;
+        readonly beforeTokenCount: number | undefined;
+        readonly afterTokenCount: number | undefined;
+      }>
+    > = [];
+
+    for (const [index, spec] of input.turns.entries()) {
+      const ordinal = index + 1;
+      const turnInput = makeTurnInput({
+        threadId,
+        providerThread,
+        instanceId,
+        runtimePolicy,
+        now,
+        ordinal,
+        modelSelection,
+        messageText: spec.message,
+      });
+      yield* session.startTurn(turnInput);
+      const events = Array.from(
+        yield* session.events.pipe(
+          Stream.takeUntil((event) => event.type === "turn.terminal"),
+          Stream.runCollect,
+        ),
+      );
+      const latestThread = events.findLast((event) => event.type === "provider_thread.updated");
+      if (latestThread?.type === "provider_thread.updated") {
+        providerThread = latestThread.providerThread;
+      }
+      compactionsByTurn.push(
+        events.flatMap((event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "compaction"
+            ? [
+                {
+                  status: event.turnItem.status,
+                  beforeTokenCount: event.turnItem.beforeTokenCount,
+                  afterTokenCount: event.turnItem.afterTokenCount,
+                },
+              ]
+            : [],
+        ),
+      );
+    }
+
+    return { compactionsByTurn, promptsSent };
+  });
+
+  it.effect(
+    "emits a completed compaction item and re-injects instructions on a sharp usage drop, ignoring fresh starts and small drops",
+    () =>
+      Effect.gen(function* () {
+        const { compactionsByTurn, promptsSent } = yield* runSilentCompactionScenario({
+          turns: [
+            { message: "turn 1", usedTokens: 518_972 },
+            { message: "turn 2", usedTokens: 480_000 },
+            { message: "turn 3", usedTokens: 34_416 },
+            { message: "turn 4", usedTokens: 52_000 },
+          ],
+        });
+
+        // Fresh session start and small fluctuation (< 50% drop) must not trigger compaction.
+        assert.deepEqual(compactionsByTurn[0], []);
+        assert.deepEqual(compactionsByTurn[1], []);
+        // Sharp drop (480,000 -> 34,416) emits one completed compaction item with token counts.
+        assert.deepEqual(compactionsByTurn[2], [
+          { status: "completed", beforeTokenCount: 480_000, afterTokenCount: 34_416 },
+        ]);
+        // Subsequent normal growth does not re-trigger compaction.
+        assert.deepEqual(compactionsByTurn[3], []);
+
+        // Turn 1 sends runtime instructions; Turn 2 omits them; Turn 4 re-injects after Turn 3's compaction.
+        assert.include(promptsSent[0]!, "<runtime_info>");
+        assert.notInclude(promptsSent[1]!, "<runtime_info>");
+        assert.notInclude(promptsSent[2]!, "<runtime_info>");
+        assert.include(promptsSent[3]!, "<runtime_info>");
+      }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect(
+    "does not double-count manual /compact even when usage drops and SQLite logs a checkpoint",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const profileDirectory = yield* fs.makeTempDirectoryScoped();
+        const conversations = path.join(profileDirectory, "antigravity-acp", "conversations");
+        yield* fs.makeDirectory(conversations, { recursive: true });
+        const appendStep = (sessionId: string, stepType: number, status = 3) => {
+          const database = new NodeSqlite.DatabaseSync(path.join(conversations, `${sessionId}.db`));
+          try {
+            database.exec(
+              "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_payload BLOB)",
+            );
+            database
+              .prepare("INSERT INTO steps (step_type, status, step_payload) VALUES (?, ?, ?)")
+              .run(stepType, status, Buffer.alloc(0));
+          } finally {
+            database.close();
+          }
+        };
+
+        const { compactionsByTurn, promptsSent } = yield* runSilentCompactionScenario({
+          profileDirectory,
+          advertiseCompactCommand: true,
+          turns: [
+            {
+              message: "turn 1",
+              usedTokens: 518_972,
+              onPrompt: (sessionId) => appendStep(sessionId, 15),
+            },
+            {
+              message: "/compact",
+              usedTokens: 34_416,
+              onPrompt: (sessionId) => {
+                appendStep(sessionId, 23, 3);
+                appendStep(sessionId, 15, 3);
+              },
+            },
+            {
+              message: "turn 3",
+              usedTokens: 45_000,
+              onPrompt: (sessionId) => appendStep(sessionId, 15),
+            },
+          ],
+        });
+
+        assert.deepEqual(compactionsByTurn[0], []);
+        assert.equal(compactionsByTurn[1]!.length, 1);
+        assert.equal(compactionsByTurn[1]![0]!.status, "completed");
+        assert.deepEqual(compactionsByTurn[2], []);
+        assert.include(promptsSent[2]!, "<runtime_info>");
+      }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect(
+    "detects single-turn mid-turn compactions from native checkpoint steps without double-counting usage drops",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const profileDirectory = yield* fs.makeTempDirectoryScoped();
+        const conversations = path.join(profileDirectory, "antigravity-acp", "conversations");
+        yield* fs.makeDirectory(conversations, { recursive: true });
+        const appendStep = (sessionId: string, stepType: number, status = 3) => {
+          const database = new NodeSqlite.DatabaseSync(path.join(conversations, `${sessionId}.db`));
+          try {
+            database.exec(
+              "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_payload BLOB)",
+            );
+            database
+              .prepare("INSERT INTO steps (step_type, status, step_payload) VALUES (?, ?, ?)")
+              .run(stepType, status, Buffer.alloc(0));
+          } finally {
+            database.close();
+          }
+        };
+
+        const { compactionsByTurn, promptsSent } = yield* runSilentCompactionScenario({
+          profileDirectory,
+          turns: [
+            {
+              // Turn 1 starts fresh, compacts twice mid-turn, and ends at 370,761 (no drop vs previous).
+              message: "huge turn 1",
+              usedTokens: 370_761,
+              onPrompt: (sessionId) => {
+                appendStep(sessionId, 23, 5);
+                appendStep(sessionId, 23, 3);
+                appendStep(sessionId, 15, 3);
+              },
+            },
+            {
+              // Turn 2 compacts once with both a usage drop and a checkpoint step -> counted once.
+              message: "turn 2",
+              usedTokens: 37_232,
+              onPrompt: (sessionId) => {
+                appendStep(sessionId, 23, 3);
+                appendStep(sessionId, 15, 3);
+              },
+            },
+            {
+              message: "turn 3",
+              usedTokens: 50_000,
+              onPrompt: (sessionId) => appendStep(sessionId, 15, 3),
+            },
+          ],
+        });
+
+        assert.deepEqual(compactionsByTurn[0], [
+          { status: "completed", beforeTokenCount: undefined, afterTokenCount: undefined },
+          { status: "completed", beforeTokenCount: undefined, afterTokenCount: 370_761 },
+        ]);
+        assert.deepEqual(compactionsByTurn[1], [
+          { status: "completed", beforeTokenCount: 370_761, afterTokenCount: 37_232 },
+        ]);
+        assert.deepEqual(compactionsByTurn[2], []);
+        assert.include(promptsSent[1]!, "<runtime_info>");
+        assert.include(promptsSent[2]!, "<runtime_info>");
+      }).pipe(Effect.provide(layerSession)),
+  );
+});
