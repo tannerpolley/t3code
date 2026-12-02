@@ -16,6 +16,7 @@ export function SidebarProjectTasks(props: {
   readonly parent: string;
   readonly depth: number;
   readonly tasks: readonly ProjectTask[];
+  readonly hideTitle?: boolean;
   readonly now: number;
   readonly collapsed: boolean;
   readonly isExpanded: (id: string) => boolean;
@@ -87,9 +88,11 @@ export function SidebarProjectTasks(props: {
                   >
                     <Icon aria-hidden className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate">{task.description}</span>
-                    <span className="max-w-20 truncate text-sidebar-muted-foreground">
-                      {task.thread.title}
-                    </span>
+                    {props.hideTitle ? null : (
+                      <span className="max-w-20 truncate text-sidebar-muted-foreground">
+                        {task.thread.title}
+                      </span>
+                    )}
                     {task.startedAt && (
                       <time
                         className="shrink-0 tabular-nums text-sidebar-muted-foreground"

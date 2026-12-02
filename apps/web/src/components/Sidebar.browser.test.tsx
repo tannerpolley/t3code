@@ -835,13 +835,31 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
     vi.advanceTimersByTime(1000);
     expect(implementor.getByText("1s", { exact: true }).element()).toBeVisible();
   }
-  const contentLeft = (element: Element) =>
-    element.getBoundingClientRect().left +
+  const paddingLeft = (element: Element) =>
     Number.parseFloat(getComputedStyle(element).paddingInlineStart);
+  const contentLeft = (element: Element) =>
+    element.getBoundingClientRect().left + paddingLeft(element);
   const projectTitle = screen.getByText("T3 Code", { exact: true }).element();
-  // Rows start left of the project title, and a child agent sits deeper than its parent.
+  // Rows start left of the project title, and nested sections/children step right at every level.
   expect(contentLeft(parentRow.element())).toBeLessThan(projectTitle.getBoundingClientRect().left);
-  expect(contentLeft(implementor.element())).toBeGreaterThan(contentLeft(parentRow.element()));
+  expect(paddingLeft(orchestratorAgents.element())).toBeGreaterThan(
+    paddingLeft(parentRow.element()),
+  );
+  expect(paddingLeft(implementors.element())).toBeGreaterThan(
+    paddingLeft(orchestratorAgents.element()),
+  );
+  expect(paddingLeft(implementor.element())).toBeGreaterThan(paddingLeft(implementors.element()));
+  const testers = screen.getByRole("button", { name: /^Testers/ });
+  expect(paddingLeft(testers.element())).toBeGreaterThan(paddingLeft(projectAgents.element()));
+  expect(paddingLeft(orphanWorker.element())).toBeGreaterThan(paddingLeft(testers.element()));
+  // Idle Dispatch folder rows end with a muted gray circle after the time label.
+  const idleCircle = orphanWorker.element().querySelector(".lucide-circle")!;
+  expect(idleCircle).toBeVisible();
+  expect(idleCircle).toHaveAttribute("aria-hidden", "true");
+  expect(idleCircle.previousElementSibling).not.toBeNull();
+  expect(idleCircle.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+    idleCircle.previousElementSibling!.getBoundingClientRect().right,
+  );
   const titleLabel = implementor.getByText(child.title, { exact: true }).element();
   const row = implementor.element();
   const spinner = row.querySelector(".lucide-loader-circle")!;
@@ -930,6 +948,7 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   const openedReviewer = screen.getByRole("button", { name: /^Review compact sidebar,/ });
   await expect.element(openedReviewer).toHaveAttribute("aria-current", "page");
   await expect.element(openedReviewer.getByRole("img", { name: "Done" })).not.toBeInTheDocument();
+  expect(openedReviewer.element().querySelector(".lucide-circle")).toBeVisible();
   vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: rootRef });
   await screen.rerender(tree("remount"));
   await expect.element(openedReviewer).not.toBeInTheDocument();
@@ -990,6 +1009,18 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await expect.element(folder.getByText("1 working", { exact: true })).toBeInTheDocument();
   await expect.element(implementor).not.toBeInTheDocument();
 
+  const settledWorktree = {
+    ...owner,
+    settledOverride: "settled" as const,
+    settledAt: time,
+    worktreePath: "/workspace/t3code-wt",
+    branch: "feat/sidebar-wt",
+  };
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    { ...root, runtime: child.runtime },
+    child,
+    settledWorktree,
+  ]);
   const onConfig = _config.getMockImplementation()!();
   _config.mockReturnValue(
     new Map([
@@ -1009,16 +1040,104 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
     .element(screen.getByText("0 running agents", { exact: true }))
     .not.toBeInTheDocument();
   await expect.element(parentRow).toBeVisible();
+  const settledShelf = screen.getByRole("button", { name: /Settled/ });
+  await settledShelf.click();
+  const settledRow = screen.getByRole("button", { name: /^Release checklist,/ });
+  await expect.element(settledRow).toBeVisible();
+  const slimWorktree = settledRow.getByTestId(`thread-worktree-${settledWorktree.id}`);
+  await expect.element(slimWorktree).toBeVisible();
+  expect(slimWorktree.element().querySelector(".lucide-folder-git-2")).toBeVisible();
+
+  // Hide thread titles applies even when Dispatch is off (card and slim rows).
+  await act(() => persistClientSettingsPatch({ sidebarHideThreadTitles: true }, async () => {}));
+  await expect.element(parentRow.getByText(root.title, { exact: true })).not.toBeInTheDocument();
+  await expect
+    .element(settledRow.getByText(settledWorktree.title, { exact: true }))
+    .not.toBeInTheDocument();
+  await expect.element(slimWorktree).toBeVisible();
+  await parentRow.hover();
+  await expect.element(page.getByText(root.title, { exact: true })).toBeVisible();
+  await parentRow.unhover();
+  await act(() => persistClientSettingsPatch({ sidebarHideThreadTitles: false }, async () => {}));
+  await expect.element(parentRow.getByText(root.title, { exact: true })).toBeVisible();
 
   _config.mockReturnValue(onConfig);
   await screen.rerender(tree("dispatch-on"));
   await expect.element(section).toBeVisible();
   await expect.element(folder).toHaveAttribute("aria-expanded", "false");
 
+  const folderWorktreeOwner = {
+    ...owner,
+    worktreePath: "/workspace/t3code-wt",
+    branch: "feat/sidebar-wt",
+  };
+  const inputWithoutRun = {
+    ...threadShell(projectId, 7),
+    title: "Needs input without run",
+    hasPendingUserInput: true,
+    latestRun: null,
+  };
   _layout.mockReturnValue(openProjectLayout);
-  vi.mocked(useQuietThreadShells).mockReturnValue([owner]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([folderWorktreeOwner, inputWithoutRun]);
   await screen.rerender(tree("agentless"));
   await expect.element(tasks).toBeVisible();
+  const folderOwnerRow = screen.getByRole("button", { name: /^Release checklist,/ });
+  await expect
+    .element(folderOwnerRow.getByTestId(`thread-worktree-${folderWorktreeOwner.id}`))
+    .toBeVisible();
+  // Time renders before the trailing dispatch status icon when there is no elapsed run duration.
+  const inputRow = screen.getByRole("button", { name: /^Needs input without run, Input,/ });
+  const inputStatusIcon = inputRow.getByRole("img", { name: "Input" }).element();
+  expect(inputStatusIcon.previousElementSibling).not.toBeNull();
+  expect(inputStatusIcon.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+    inputStatusIcon.previousElementSibling!.getBoundingClientRect().right,
+  );
+  // Multiline folder rows avoid duplicating the worktree icon when branch is visible.
+  await act(() =>
+    persistClientSettingsPatch(
+      {
+        boringSidebarMultilineRows: true,
+        sidebarRowLayout: {
+          top: ["projectIcon", "projectName", "spacer", "time"],
+          middle: ["title"],
+          bottom: ["branch:wide", "spacer", "agents"],
+          hidden: ["environment:wide", "terminals", "subagents", "pullRequest", "issues"],
+        },
+      },
+      async () => {},
+    ),
+  );
+  expect(
+    folderOwnerRow.element().querySelectorAll(`[data-testid="thread-worktree-${owner.id}"]`),
+  ).toHaveLength(1);
+  // When branch is hidden in multiline mode, the row still keeps one worktree icon.
+  await act(() =>
+    persistClientSettingsPatch(
+      {
+        sidebarRowLayout: {
+          top: ["projectIcon", "projectName", "spacer", "time"],
+          middle: ["title"],
+          bottom: [
+            "environment:wide",
+            "spacer",
+            "terminals",
+            "subagents",
+            "pullRequest",
+            "issues",
+            "agents",
+          ],
+          hidden: ["branch:wide"],
+        },
+      },
+      async () => {},
+    ),
+  );
+  expect(
+    folderOwnerRow.element().querySelectorAll(`[data-testid="thread-worktree-${owner.id}"]`),
+  ).toHaveLength(1);
+  await act(() =>
+    persistClientSettingsPatch({ boringSidebarMultilineRows: false }, async () => {}),
+  );
 
   const expandedProject = project("Expanded project");
   const hiddenProject = project("Hidden project");

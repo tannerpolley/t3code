@@ -868,8 +868,10 @@ export function ThreadTerminalStatusButton({
 
 export function ThreadWorktreeIndicator({
   thread,
+  iconClassName,
 }: {
   thread: Pick<SidebarThreadSummary, "id" | "branch" | "worktreePath">;
+  iconClassName?: string | undefined;
 }) {
   const gt = useGT();
   const worktreePath = thread.worktreePath?.trim();
@@ -889,13 +891,13 @@ export function ThreadWorktreeIndicator({
           role="img"
           aria-label={tooltip}
           data-testid={`thread-worktree-${thread.id}`}
-          className="inline-flex items-center justify-center"
+          className="inline-flex shrink-0 items-center justify-center"
         />
       }
       side="top"
       label={tooltip}
     >
-      <FolderGit2Icon className="size-3.5 shrink-0 text-icon-muted" />
+      <FolderGit2Icon className={cn("size-3.5 shrink-0 text-icon-muted", iconClassName)} />
     </SharedTooltipTrigger>
   );
 }

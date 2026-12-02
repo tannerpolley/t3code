@@ -8,18 +8,36 @@ const GLYPH_HEIGHT_SM = 14;
 const GLYPH_HEIGHT_XS = 12;
 // Bars stop this far above the box's bottom, which puts their flat base on the text baseline.
 const BASELINE_INSET = 2;
+const BAR_STEP = 4;
+const BAR_WIDTH = 2;
+
+export function effortGlyphMetrics(count: number, size?: ComposerControlSize) {
+  const viewBoxWidth = BAR_STEP * count - 2;
+  const viewBoxHeight = GLYPH_HEIGHT_SM;
+  const height = size === "xs" ? GLYPH_HEIGHT_XS : GLYPH_HEIGHT_SM;
+  const width = (viewBoxWidth * height) / viewBoxHeight;
+  const maxBar = viewBoxHeight - BASELINE_INSET;
+  return {
+    width,
+    height,
+    viewBoxWidth,
+    viewBoxHeight,
+    maxBar,
+    barHeights: effortBarHeights(count, maxBar),
+  };
+}
 
 export function EffortGlyph(props: { count: number; filled: number; size?: ComposerControlSize }) {
-  const height = props.size === "xs" ? GLYPH_HEIGHT_XS : GLYPH_HEIGHT_SM;
-  const step = 4;
-  const width = step * props.count - 2;
-  const maxBar = height - BASELINE_INSET;
+  const { width, height, viewBoxWidth, viewBoxHeight, maxBar, barHeights } = effortGlyphMetrics(
+    props.count,
+    props.size,
+  );
   return (
     <svg
       aria-hidden="true"
       width={width}
       height={height}
-      viewBox={`0 0 ${width} ${height}`}
+      viewBox={`0 0 ${viewBoxWidth} ${viewBoxHeight}`}
       // Inline size: the composer control CSS forces unsized SVGs to 16px.
       style={{ width, height }}
       className="shrink-0 text-current"
@@ -27,14 +45,14 @@ export function EffortGlyph(props: { count: number; filled: number; size?: Compo
       // Opts out of the control's negative icon margins, so the row's gaps stay true.
       data-composer-control-icon
     >
-      {effortBarHeights(props.count, maxBar).map((barHeight, index) => {
-        const x = index * step;
+      {barHeights.map((barHeight, index) => {
+        const x = index * BAR_STEP;
         return (
           <rect
             key={x}
             x={x}
             y={maxBar - barHeight}
-            width={2}
+            width={BAR_WIDTH}
             height={barHeight}
             fill="currentColor"
             opacity={index < props.filled ? 1 : 0.4}

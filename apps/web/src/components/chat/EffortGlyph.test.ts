@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { effortBarHeights, resolveEffortGlyph } from "./EffortGlyph";
+import { effortBarHeights, effortGlyphMetrics, resolveEffortGlyph } from "./EffortGlyph";
 
 const descriptor = (ids: ReadonlyArray<string>, promptInjectedValues?: ReadonlyArray<string>) => ({
   id: "effort",
@@ -80,6 +80,22 @@ describe("effortBarHeights", () => {
       expect(steps.size).toBe(1);
       const [step] = steps;
       expect(Number.isInteger(step) && step! > 0).toBe(true);
+    },
+  );
+});
+
+describe("effortGlyphMetrics", () => {
+  it.each([2, 3, 4, 5, 6, 7])(
+    "scales xs proportionally from the sm coordinate space: %i bars",
+    (count) => {
+      const sm = effortGlyphMetrics(count, "sm");
+      const xs = effortGlyphMetrics(count, "xs");
+      expect(xs.viewBoxWidth).toBe(sm.viewBoxWidth);
+      expect(xs.viewBoxHeight).toBe(sm.viewBoxHeight);
+      expect(xs.maxBar).toBe(sm.maxBar);
+      expect(xs.barHeights).toEqual(sm.barHeights);
+      expect(xs.height).toBeLessThan(sm.height);
+      expect(xs.width / xs.height).toBeCloseTo(sm.width / sm.height, 10);
     },
   );
 });
