@@ -137,9 +137,79 @@ it("places each delegated child in one group and uses the same waiting rule for 
       (thread) =>
         thread.environmentId === environmentId &&
         thread.projectId === project.projectId &&
-        projectOverviewChildNeedsYou(thread),
+        projectOverviewChildNeedsYou(thread, now),
     ),
   ).toEqual(groups.waiting);
+});
+
+it("classifies snoozed open questions and blocked goals as idle until wake or a new hand raise", () => {
+  const snoozedAt = "2026-12-01T23:30:00.000Z";
+  const snoozedUntil = "2026-12-02T01:00:00.000Z";
+  const snoozedQuestion = child("snoozed question", {
+    hasPendingUserInput: true,
+    pendingUserInputAt: "2026-12-01T23:00:00.000Z",
+    runtime: { ...running, status: "waiting" },
+    pullRequests: [openPr],
+    snoozedAt,
+    snoozedUntil,
+  });
+  const snoozedBlocked = child("snoozed blocked", {
+    goal: { objective: "Ship", status: "blocked" },
+    snoozedAt,
+    snoozedUntil,
+  });
+  const newerQuestion = child("newer question", {
+    hasPendingUserInput: true,
+    pendingUserInputAt: "2026-12-01T23:45:00.000Z",
+    snoozedAt,
+    snoozedUntil,
+  });
+  const approvalWhileSnoozed = child("approval while snoozed", {
+    hasPendingApprovals: true,
+    snoozedAt,
+    snoozedUntil,
+  });
+  const subagentWhileSnoozed = child("subagent while snoozed", {
+    pendingSubagentRequest: "approval",
+    snoozedAt,
+    snoozedUntil,
+  });
+  const threads = [
+    snoozedQuestion,
+    snoozedBlocked,
+    newerQuestion,
+    approvalWhileSnoozed,
+    subagentWhileSnoozed,
+  ];
+  const beforeWake = groupProjectOverviewChildren(project, threads, now);
+  expect(beforeWake.groups.idle.map((row) => row.id)).toEqual([
+    "snoozed question",
+    "snoozed blocked",
+  ]);
+  expect(beforeWake.groups.waiting.map((row) => row.id)).toEqual([
+    "newer question",
+    "approval while snoozed",
+    "subagent while snoozed",
+  ]);
+  expect(beforeWake.groups.working).toEqual([]);
+  expect(projectOverviewChildNeedsYou(snoozedQuestion, now)).toBe(false);
+  expect(projectOverviewChildNeedsYou(snoozedBlocked, now)).toBe(false);
+  expect(projectOverviewChildNeedsYou(newerQuestion, now)).toBe(true);
+  expect(projectOverviewChildNeedsYou(approvalWhileSnoozed, now)).toBe(true);
+  expect(projectOverviewChildNeedsYou(subagentWhileSnoozed, now)).toBe(true);
+
+  const afterWake = groupProjectOverviewChildren(
+    project,
+    [snoozedQuestion, snoozedBlocked],
+    snoozedUntil,
+  );
+  expect(afterWake.groups.waiting.map((row) => row.id)).toEqual([
+    "snoozed question",
+    "snoozed blocked",
+  ]);
+  expect(afterWake.groups.idle).toEqual([]);
+  expect(projectOverviewChildNeedsYou(snoozedQuestion, snoozedUntil)).toBe(true);
+  expect(projectOverviewChildNeedsYou(snoozedBlocked, snoozedUntil)).toBe(true);
 });
 
 it("hides only resolved children more than seven days old, using the resolution timestamp", () => {

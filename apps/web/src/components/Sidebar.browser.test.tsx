@@ -4,7 +4,11 @@ import { RegistryContext } from "@effect/atom-react";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import * as Effect from "effect/Effect";
-import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
+import {
+  PrimaryConnectionTarget,
+  type ConnectionCatalogEntry,
+  type EnvironmentServerConfig,
+} from "@t3tools/client-runtime/connection";
 import {
   scopeProjectRef,
   scopeThreadRef,
@@ -54,6 +58,7 @@ import { useProjects, useServerConfigs, useQuietThreadShells } from "../state/en
 import * as session from "../state/session";
 import { serverEnvironment } from "../state/server";
 import { environmentCatalog } from "../connection/catalog";
+import { orchestrationEnvironment } from "../state/orchestration";
 import { environmentPresentations } from "../state/presentation";
 import { environmentShell } from "../state/shell";
 import {
@@ -155,11 +160,13 @@ it.each([false, true])(
         {
           environment: { capabilities: {} },
           settings: DEFAULT_SERVER_SETTINGS,
+          shellThreadFamilies: true,
         } as EnvironmentServerConfig,
       ],
     ]);
     const shellState: EnvironmentShellState = {
       ...EMPTY_SHELL_STATE,
+      generation: 1,
       snapshot: Option.some({
         schemaVersion: 1,
         snapshotSequence: 1,
@@ -171,19 +178,32 @@ it.each([false, true])(
         ],
       }),
     };
+    const delegatedSpy = vi.spyOn(orchestrationEnvironment, "delegatedShellSnapshot");
+    stack.defer(() => delegatedSpy.mockRestore());
+    const catalogEntry: ConnectionCatalogEntry = {
+      target: new PrimaryConnectionTarget({
+        environmentId,
+        label: environmentId,
+        httpBaseUrl: "https://local.example.test",
+        wsBaseUrl: "wss://local.example.test",
+      }),
+      profile: Option.none(),
+      enabled: true,
+    };
     const registry = stack.adopt(
       AtomRegistry.make({
         initialValues: [
           Atom.initialValue(
             environmentCatalog.catalogAtom,
             AsyncResult.success({
-              isReady: false,
-              primaryEnvironmentId: null,
-              entries: new Map(),
+              isReady: true,
+              entries: new Map([[environmentId, catalogEntry]]),
             }),
             { skipInitialRun: true },
           ),
           Atom.initialValue(environmentPresentations.serverConfigsAtom, configs),
+          Atom.initialValue(environmentPresentations.connectionPhaseAtom(environmentId), "live"),
+          Atom.initialValue(serverEnvironment.hiddenThreadTagsAtom(environmentId), null),
           Atom.initialValue(
             environmentShell.stateAtom(environmentId),
             AsyncResult.success(shellState),
@@ -200,6 +220,7 @@ it.each([false, true])(
         </SidebarProvider>
       </RegistryContext.Provider>,
     );
+    expect(delegatedSpy).not.toHaveBeenCalled();
     if (boringSidebarEnabled) {
       const folder = screen
         .getByTestId("sidebar-project-folder")

@@ -1,19 +1,32 @@
 import { useAtomValue } from "@effect/atom-react";
+import { deadlineStore } from "@t3tools/client-runtime/clock";
 import { scopeProjectRef, scopedProjectKey } from "@t3tools/client-runtime/environment";
-import { scopeThreadShell } from "@t3tools/client-runtime/state/models";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
+import {
+  scopeThreadShell,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/models";
 import {
   isProjectOverviewChild,
   projectOverviewChildNeedsYou,
 } from "@t3tools/client-runtime/state/project-overview";
-import { threadFamilyRowsMissingFromShell } from "@t3tools/client-runtime/state/threads";
+import { isIndefiniteSnooze } from "@t3tools/client-runtime/state/thread-settled";
+import {
+  hiddenThreadKeys,
+  NO_HIDDEN_THREADS,
+  threadFamilyRowsMissingFromShell,
+} from "@t3tools/client-runtime/state/threads";
 import { isDispatchEnabled, type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { Atom } from "effect/reactivity";
 
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { environmentPresentations } from "~/state/presentation";
 import { useEnvironmentQuery } from "~/state/query";
+import { serverEnvironment } from "~/state/server";
 import { environmentShell } from "~/state/shell";
+import { environmentThreadShells } from "~/state/threads";
 
 const delegatedQueryAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) => {
@@ -26,30 +39,38 @@ const delegatedQueryAtom = Atom.family((environmentId: EnvironmentId) =>
   }),
 );
 
+const removedAtAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get) => get(environmentShell.stateValueAtom(environmentId)).removedAt).pipe(
+    Atom.withLabel(`web-dispatch-project-overview-removed-at:${environmentId}`),
+  ),
+);
+
 export const waitingProjectsAtom = Atom.make((get) => {
+  const configs = get(environmentPresentations.serverConfigsAtom);
+  const nowMs = Date.now();
+  const now = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
   const projects = new Set<string>();
-  for (const [environmentId, config] of get(environmentPresentations.serverConfigsAtom)) {
-    if (!isDispatchEnabled(config)) continue;
-    const state = get(environmentShell.stateValueAtom(environmentId));
-    const shellThreads = Option.getOrNull(state.snapshot)?.threads ?? [];
-    const query = get(delegatedQueryAtom(environmentId));
-    const extra = query === null ? null : AsyncResult.getOrElse(get(query), () => null);
-    const missing =
-      extra === null
-        ? []
-        : threadFamilyRowsMissingFromShell({
-            shellThreads,
-            families: [extra],
-            removedAt: state.removedAt,
-          });
-    for (const thread of [...shellThreads, ...missing]) {
-      if (
-        isProjectOverviewChild(thread) &&
-        projectOverviewChildNeedsYou(scopeThreadShell(environmentId, thread))
-      ) {
-        projects.add(scopedProjectKey(scopeProjectRef(environmentId, thread.projectId)));
+  let nextWakeAtMs: number | null = null;
+  for (const thread of get(environmentThreadShells.quietThreadShellsAtom)) {
+    if (!isDispatchEnabled(configs.get(thread.environmentId))) continue;
+    if (!isProjectOverviewChild(thread)) continue;
+    if (projectOverviewChildNeedsYou(thread, now)) {
+      projects.add(scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId)));
+      continue;
+    }
+    if (
+      thread.snoozedUntil !== null &&
+      !isIndefiniteSnooze(thread.snoozedUntil) &&
+      projectOverviewChildNeedsYou(thread, thread.snoozedUntil)
+    ) {
+      const wakeAtMs = Date.parse(thread.snoozedUntil);
+      if (wakeAtMs > nowMs && (nextWakeAtMs === null || wakeAtMs < nextWakeAtMs)) {
+        nextWakeAtMs = wakeAtMs;
       }
     }
+  }
+  if (nextWakeAtMs !== null) {
+    get.addFinalizer(deadlineStore(nextWakeAtMs).subscribe(() => get.refreshSelf()));
   }
   const previous = Option.getOrNull(get.self<ReadonlySet<string>>());
   return previous !== null &&
@@ -60,36 +81,57 @@ export const waitingProjectsAtom = Atom.make((get) => {
 }).pipe(Atom.withLabel("web-dispatch-waiting-projects"));
 
 export function useProjectOverviewThreads({ environmentId, projectId }: ScopedProjectRef) {
-  const state = useAtomValue(environmentShell.stateValueAtom(environmentId));
+  const quietShells = useAtomValue(environmentThreadShells.quietThreadShellsAtom);
+  const removedAt = useAtomValue(removedAtAtom(environmentId));
+  const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
+  const hidingAnywhere = useAtomValue(environmentThreadShells.anyEnvironmentHidingAtom);
+  const liveThreadRefs = useAtomValue(environmentThreadShells.threadRefsAtom);
+  const hiddenTags = useAtomValue(serverEnvironment.hiddenThreadTagsAtom(environmentId));
   const activeQuery = useEnvironmentQuery(useAtomValue(delegatedQueryAtom(environmentId)));
   const archiveQuery = useEnvironmentQuery(
     orchestrationEnvironment.archivedShellSnapshot({ environmentId, input: {} }),
   );
-  const shellThreads = Option.getOrNull(state.snapshot)?.threads ?? [];
-  const active =
-    activeQuery.data === null
-      ? shellThreads
-      : [
-          ...shellThreads,
-          ...threadFamilyRowsMissingFromShell({
-            shellThreads,
-            families: [activeQuery.data],
-            removedAt: state.removedAt,
-          }),
-        ];
-  const archive = archiveQuery.data;
-  const threads = [
-    ...active,
-    ...(archive === null
+  const activeShells = quietShells.filter(
+    (thread) => thread.environmentId === environmentId && thread.projectId === projectId,
+  );
+  const families = [
+    ...(activeQuery.data === null ? [] : [activeQuery.data]),
+    ...(archiveQuery.data === null ? [] : [archiveQuery.data]),
+  ];
+  const extraRaw =
+    families.length === 0
       ? []
       : threadFamilyRowsMissingFromShell({
-          shellThreads: active,
-          families: [archive],
-          removedAt: state.removedAt,
-        })),
-  ]
-    .filter((thread) => thread.projectId === projectId && isProjectOverviewChild(thread))
-    .map((thread) => scopeThreadShell(environmentId, thread));
+          shellThreads: activeShells.map((thread) => thread.source),
+          families,
+          removedAt,
+        });
+  const extraHiddenKeys =
+    extraRaw.length === 0 || (!hidingAnywhere && hiddenKeys.size === 0)
+      ? NO_HIDDEN_THREADS
+      : hiddenThreadKeys(
+          [
+            {
+              environmentId,
+              threads: families.flatMap((family) => family.threads),
+              hiddenTags,
+            },
+          ],
+          hiddenKeys,
+          hidingAnywhere ? new Set(liveThreadRefs.map(threadKey)) : NO_HIDDEN_THREADS,
+          hidingAnywhere,
+        );
+  const threads: ReadonlyArray<EnvironmentThreadShell> = [
+    ...activeShells.filter(isProjectOverviewChild),
+    ...extraRaw
+      .filter(
+        (thread) =>
+          thread.projectId === projectId &&
+          isProjectOverviewChild(thread) &&
+          !extraHiddenKeys.has(threadKey({ environmentId, threadId: thread.id })),
+      )
+      .map((thread) => scopeThreadShell(environmentId, thread)),
+  ];
   return {
     threads,
     pending: activeQuery.isPending || archiveQuery.isPending,

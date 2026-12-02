@@ -6,7 +6,7 @@ import {
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "../../state/models.ts";
-import { hasQueuedTurnStart } from "../../state/threadSettled.ts";
+import { effectiveSnoozed, hasQueuedTurnStart } from "../../state/threadSettled.ts";
 import { resolveSettledThreadTimestamp } from "../../state/threadSort.ts";
 
 export const PROJECT_OVERVIEW_GROUPS = [
@@ -56,10 +56,11 @@ function watchedOpenPullRequests(thread: EnvironmentThreadShell) {
   );
 }
 
-export function projectOverviewChildNeedsYou(thread: EnvironmentThreadShell): boolean {
+export function projectOverviewChildNeedsYou(thread: EnvironmentThreadShell, now: string): boolean {
   return (
     isProjectOverviewChild(thread) &&
     resolvedAt(thread) === null &&
+    !effectiveSnoozed(thread, { now }) &&
     (thread.hasPendingUserInput ||
       thread.hasPendingApprovals ||
       thread.pendingSubagentRequest != null ||
@@ -73,7 +74,8 @@ export function projectOverviewChildNeedsYou(thread: EnvironmentThreadShell): bo
 
 function childGroup(thread: EnvironmentThreadShell, now: string): ProjectOverviewGroup {
   if (resolvedAt(thread) !== null) return "resolved";
-  if (projectOverviewChildNeedsYou(thread)) return "waiting";
+  if (effectiveSnoozed(thread, { now })) return "idle";
+  if (projectOverviewChildNeedsYou(thread, now)) return "waiting";
   if (
     threadRuntimeIsActive(thread.runtime) ||
     thread.blockedOnThreadWait === true ||
@@ -84,11 +86,7 @@ function childGroup(thread: EnvironmentThreadShell, now: string): ProjectOvervie
   )
     return "working";
   if (watchedOpenPullRequests(thread).length > 0) return "landing";
-  if (
-    thread.goal?.status === "paused" ||
-    (thread.snoozedUntil !== null && Date.parse(thread.snoozedUntil) > Date.parse(now))
-  )
-    return "idle";
+  if (thread.goal?.status === "paused") return "idle";
   if (thread.latestRun?.status === "completed" || thread.hasActionableProposedPlan) return "review";
   return "idle";
 }
