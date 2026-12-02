@@ -144,11 +144,22 @@ const make = Effect.gen(function* () {
       }
 
       const prefix = `${DELEGATED_STALL_MESSAGE_PREFIX}${parentThreadId}:`;
-      const { messages } = yield* projections.getThreadRecords(parentThreadId, ["messages"], {
-        messageIdPrefix: prefix,
-      });
+      const { messages, runs } = yield* projections.getThreadRecords(
+        parentThreadId,
+        ["messages", "runs"],
+        { messageIdPrefix: prefix },
+      );
+      const cancelledMessageIds = new Set(
+        runs.flatMap((run) =>
+          run.status === "cancelled" && run.userMessageId !== null ? [run.userMessageId] : [],
+        ),
+      );
       const reported = new Set(
-        messages.flatMap((message) => message.id.slice(prefix.length).split("|")),
+        messages.flatMap((message) =>
+          cancelledMessageIds.has(message.id)
+            ? []
+            : message.id.slice(prefix.length).split("#")[0]!.split("|"),
+        ),
       );
       const tasks = outcome.tasks.filter(
         (task) =>
@@ -158,12 +169,18 @@ const make = Effect.gen(function* () {
       if (tasks.length === 0) return null;
 
       const key = tasks.map(stallRunKey).toSorted().join("|");
+      const baseMessageId = `${prefix}${key}`;
+      const messageId = MessageId.make(
+        messages.some((message) => message.id === baseMessageId)
+          ? `${baseMessageId}#${now}`
+          : baseMessageId,
+      );
       yield* engine.dispatch({
         type: "message.dispatch",
         // A stale delivery can be accepted without writing its message. A later check can retry.
         commandId: CommandId.make(`server:delegated-stall:${parentThreadId}:${key}:${now}`),
         threadId: parentThreadId,
-        messageId: MessageId.make(`${prefix}${key}`),
+        messageId,
         text: formatStalledTasksWake(tasks),
         notification: {
           source: {

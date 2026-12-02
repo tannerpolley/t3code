@@ -143,6 +143,7 @@ const revParse = (cwd: string, rev = "HEAD") =>
 function makeVerifierTestLayer(options?: {
   readonly hasReviewRoleModel?: boolean;
   readonly unavailableComplexReviewer?: boolean;
+  readonly uninstalledComplexReviewer?: boolean;
   readonly dispatchEnabled?: boolean;
 }) {
   const runSetup = vi.fn(() => Effect.succeed({ status: "no-script" as const }));
@@ -169,6 +170,7 @@ function makeVerifierTestLayer(options?: {
         { databaseLayer: layerDatabase, runEffectWorker: false },
       );
 
+      const uninstalledComplexInstanceId = ProviderInstanceId.make("uninstalled-reviewer");
       const settingsOverrides: Partial<ServerSettingsType> = {
         dispatchEnabled: options?.dispatchEnabled ?? true,
         roleModels:
@@ -180,7 +182,9 @@ function makeVerifierTestLayer(options?: {
                   complex: {
                     instanceId: options?.unavailableComplexReviewer
                       ? ProviderInstanceId.make("missing-reviewer")
-                      : instanceId,
+                      : options?.uninstalledComplexReviewer
+                        ? uninstalledComplexInstanceId
+                        : instanceId,
                     model: reviewModel,
                   },
                 },
@@ -338,7 +342,21 @@ function makeVerifierTestLayer(options?: {
           generateThreadTitle: () => Effect.succeed({ title: "Generated" }),
           generateBranchName: () => Effect.succeed({ branch: "renamed-branch" }),
         }),
-        ProviderRegistryMock.layer([defaultProvider]),
+        ProviderRegistryMock.layer(
+          options?.uninstalledComplexReviewer
+            ? [
+                defaultProvider,
+                {
+                  ...defaultProvider,
+                  instanceId: uninstalledComplexInstanceId,
+                  enabled: true,
+                  installed: false,
+                  status: "ready",
+                  auth: { status: "authenticated" },
+                },
+              ]
+            : [defaultProvider],
+        ),
         Layer.mock(TaskFolders.TaskFolders)({
           plan: () => Effect.succeed(null),
           find: () => Effect.succeed(null),
@@ -2036,4 +2054,186 @@ describe("DelegatedTaskVerifier & Orchestrator verification hold", () => {
       }).pipe(Effect.provide(harness.layer));
     },
   );
+
+  it.effect(
+    "rejects an expectedAuthorRunId fix dispatch after the delegated task is cancelled",
+    () => {
+      const harness = makeVerifierTestLayer();
+      return Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+        const coord = yield* createCoordinator();
+        const wt = yield* createAuthorWorktree("cancel-fix-guard");
+        yield* commitFile(wt.worktreePath, "g.ts", "export const g = 1;\n", "g");
+        const task = yield* delegateVerifiedTask({
+          ...coord,
+          suffix: "cancel-fix",
+          worktreePath: wt.worktreePath,
+          branch: wt.branch,
+          baseSha: wt.baseSha,
+        });
+        yield* completeChildTurn({
+          childThreadId: task.childThreadId,
+          suffix: "r0",
+          report: "Initial work.",
+        });
+        const authorRunId = (yield* projections.getThreadRecords(task.childThreadId, ["runs"]))
+          .runs[0]!.id;
+
+        yield* orchestrator.dispatch({
+          type: "subagent.stop",
+          commandId: CommandId.make("cmd:cancel-before-fix"),
+          threadId: coord.parentThreadId,
+          runId: coord.parentRunId,
+          subagentId: task.taskId,
+        });
+        expect((yield* readTaskRecord(coord.parentThreadId, task.taskId)).status).toBe("cancelled");
+
+        const exit = yield* Effect.exit(
+          orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make("cmd:late-verifier-fix"),
+            threadId: task.childThreadId,
+            messageId: MessageId.make("msg:late-verifier-fix"),
+            text: "Verifier review requested fixes:\n\nFix g.ts.",
+            attachments: [],
+            dispatchMode: { type: "start_immediately" },
+            expectedAuthorRunId: authorRunId,
+            createdBy: "agent",
+            creationSource: "server",
+          }),
+        );
+        expect(Exit.isFailure(exit)).toBe(true);
+        const childRecords = yield* projections.getThreadRecords(task.childThreadId, ["runs"]);
+        expect(childRecords.runs).toHaveLength(1);
+      }).pipe(Effect.provide(harness.layer));
+    },
+  );
+
+  it.effect(
+    "cleans up unrecorded verifier threads on startup even when verifierThreadId was never written",
+    () => {
+      const harness = makeVerifierTestLayer();
+      return Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+        const coord = yield* createCoordinator();
+        const wt = yield* createAuthorWorktree("unrecorded-verifier");
+        yield* commitFile(wt.worktreePath, "u.ts", "export const u = 1;\n", "u");
+
+        const orphanVerifierId = ThreadId.make("verifier:unrecorded-orphan:1");
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("cmd:create-orphan-verifier"),
+          threadId: orphanVerifierId,
+          projectId: coord.projectId,
+          title: "Verifier orphan",
+          modelSelection: authorModelSelection,
+          runtimeMode: "approval-required",
+          interactionMode: "default",
+          branch: wt.branch,
+          worktreePath: wt.worktreePath,
+          createdBy: "agent",
+          creationSource: "server",
+        });
+
+        const { scope, verifier } = yield* startVerifierScoped;
+        yield* verifier.drain;
+        const cleaned = yield* projections.findThread(orphanVerifierId);
+        expect(cleaned?.archivedAt).not.toBeNull();
+        expect(cleaned?.worktreePath).toBeNull();
+        yield* Scope.close(scope, Exit.void);
+      }).pipe(Effect.provide(harness.layer));
+    },
+  );
+
+  it.effect(
+    "falls back to review.routine when review.complex provider is enabled but not installed",
+    () => {
+      const harness = makeVerifierTestLayer({ uninstalledComplexReviewer: true });
+      return Effect.gen(function* () {
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+        const { scope, verifier } = yield* startVerifierScoped;
+        const coord = yield* createCoordinator();
+        const wt = yield* createAuthorWorktree("uninstalled-complex");
+        yield* commitFile(wt.worktreePath, "uc.ts", "export const uc = 1;\n", "uc");
+        const task = yield* delegateVerifiedTask({
+          ...coord,
+          suffix: "uc",
+          worktreePath: wt.worktreePath,
+          branch: wt.branch,
+          baseSha: wt.baseSha,
+        });
+        yield* completeChildTurn({
+          childThreadId: task.childThreadId,
+          suffix: "r0",
+          report: "Work ready.",
+        });
+        yield* verifier.drain;
+
+        const verifierThreadId = (yield* readTaskRecord(coord.parentThreadId, task.taskId))
+          .verification?.verifierThreadId;
+        expect(verifierThreadId).toBeDefined();
+        const verifierProj = yield* projections.getThreadProjection(verifierThreadId!);
+        expect(verifierProj.thread.modelSelection.model).toBe(authorModelSelection.model);
+        yield* Scope.close(scope, Exit.void);
+      }).pipe(Effect.provide(harness.layer));
+    },
+  );
+
+  it.effect("retries after a transient projection read error instead of stranding the task", () => {
+    const harness = makeVerifierTestLayer();
+    return Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const coord = yield* createCoordinator();
+      const wt = yield* createAuthorWorktree("retry-transient");
+      const sha = yield* commitFile(wt.worktreePath, "rt.ts", "export const rt = 1;\n", "rt");
+      const task = yield* delegateVerifiedTask({
+        ...coord,
+        suffix: "rt",
+        worktreePath: wt.worktreePath,
+        branch: wt.branch,
+        baseSha: wt.baseSha,
+      });
+      yield* completeChildTurn({
+        childThreadId: task.childThreadId,
+        suffix: "r0",
+        report: "Ready after transient glitch.",
+      });
+
+      const originalGetThreadRecords = projections.getThreadRecords.bind(projections);
+      let failedOnce = false;
+      const spy = vi.spyOn(projections, "getThreadRecords").mockImplementation(((
+        ...args: Parameters<typeof originalGetThreadRecords>
+      ) => {
+        if (!failedOnce && args[0] === task.childThreadId) {
+          failedOnce = true;
+          return Effect.fail(new Error("transient sqlite busy") as never);
+        }
+        return originalGetThreadRecords(...args);
+      }) as typeof originalGetThreadRecords);
+
+      let verifierScope: Scope.Closeable | undefined;
+      try {
+        const started = yield* startVerifierScoped;
+        verifierScope = started.scope;
+        yield* started.verifier.drain;
+        expect(failedOnce).toBe(true);
+        expect(
+          (yield* readTaskRecord(coord.parentThreadId, task.taskId)).verification?.verifierThreadId,
+        ).toBeUndefined();
+
+        yield* TestClock.adjust("5 seconds");
+        yield* started.verifier.drain;
+        const retried = yield* readTaskRecord(coord.parentThreadId, task.taskId);
+        expect(retried.verification?.verifierThreadId).toBeDefined();
+        expect(retried.verification?.reviewedSha).toBe(sha);
+      } finally {
+        spy.mockRestore();
+        if (verifierScope !== undefined) {
+          yield* Scope.close(verifierScope, Exit.void);
+        }
+      }
+    }).pipe(Effect.provide(harness.layer));
+  });
 });

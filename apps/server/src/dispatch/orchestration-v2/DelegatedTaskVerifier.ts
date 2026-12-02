@@ -144,6 +144,9 @@ const make = Effect.gen(function* () {
   const taskByVerifier = new Map<ThreadId, NodeId>();
   const activeReviews = new Map<NodeId, ThreadId | null>();
   const reviewQueue: Array<NodeId> = [];
+  const retryAttempts = new Map<NodeId, number>();
+  const MAX_ADVANCE_RETRIES = 3;
+  const ADVANCE_RETRY_DELAY_MS = 5_000;
 
   const registerTask = (input: {
     readonly taskId: NodeId;
@@ -174,6 +177,7 @@ const make = Effect.gen(function* () {
       if (byChild?.size === 0) tasksByChild.delete(entry.childThreadId);
       tasksById.delete(taskId);
     }
+    retryAttempts.delete(taskId);
     if (verifierThreadId !== undefined) taskByVerifier.delete(verifierThreadId);
   };
 
@@ -545,7 +549,13 @@ const make = Effect.gen(function* () {
               candidate.instanceId,
             ) &&
             currentProviders.some(
-              (provider) => provider.instanceId === candidate.instanceId && provider.enabled,
+              (provider) =>
+                provider.instanceId === candidate.instanceId &&
+                provider.enabled &&
+                provider.installed &&
+                provider.status !== "error" &&
+                provider.status !== "disabled" &&
+                provider.auth.status !== "unauthenticated",
             ),
         );
         if (pick === undefined) {
@@ -762,13 +772,24 @@ const make = Effect.gen(function* () {
     },
     (effect, taskId) =>
       effect.pipe(
+        Effect.tap(() => Effect.sync(() => retryAttempts.delete(taskId))),
         Effect.ensuring(
           Effect.suspend(() =>
             activeReviews.get(taskId) === null ? releaseSlot(taskId) : Effect.void,
           ),
         ),
         Effect.catchCause((cause) =>
-          Effect.logWarning("advancing delegated task verification failed", { taskId, cause }),
+          Effect.gen(function* () {
+            yield* Effect.logWarning("advancing delegated task verification failed", {
+              taskId,
+              cause,
+            });
+            const attempts = retryAttempts.get(taskId) ?? 0;
+            if (tasksById.has(taskId) && attempts < MAX_ADVANCE_RETRIES) {
+              retryAttempts.set(taskId, attempts + 1);
+              yield* armReviewTimer(taskId, ADVANCE_RETRY_DELAY_MS);
+            }
+          }),
         ),
       ),
   );

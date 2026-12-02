@@ -9550,6 +9550,24 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         AND (reviewer.archived_at IS NULL
           OR json_extract(reviewer.payload_json, '$.worktreePath') IS NOT NULL
           OR json_extract(reviewer.payload_json, '$.branch') IS NOT NULL)
+      UNION
+      SELECT DISTINCT reviewer.thread_id
+      FROM orchestration_v2_projection_threads reviewer
+      WHERE reviewer.thread_id LIKE 'verifier:%'
+        AND reviewer.deleted_at IS NULL
+        AND (reviewer.archived_at IS NULL
+          OR json_extract(reviewer.payload_json, '$.worktreePath') IS NOT NULL
+          OR json_extract(reviewer.payload_json, '$.branch') IS NOT NULL)
+        AND NOT EXISTS (
+          SELECT 1
+          FROM orchestration_v2_projection_subagents task
+          WHERE task.origin = 'app_owned'
+            AND task.status IN ('idle', 'pending', 'running', 'waiting')
+            AND json_extract(task.payload_json, '$.cancelledRunId') IS NULL
+            AND COALESCE(json_extract(task.payload_json, '$.completionDelivery.state'), '') != 'disposed'
+            AND json_extract(task.payload_json, '$.verification.state') = 'pending'
+            AND json_extract(task.payload_json, '$.verification.verifierThreadId') = reviewer.thread_id
+        )
     `.pipe(
       Effect.map((rows) => rows.map((row) => ThreadId.make(row.thread_id))),
       Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),

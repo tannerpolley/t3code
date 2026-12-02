@@ -533,4 +533,81 @@ describe("DelegatedStallMonitor", () => {
       yield* Scope.close(monitorScope, Exit.void);
     }).pipe(Effect.provide(makeTestLayer({ dispatchEnabled: false }))),
   );
+
+  it.effect(
+    "does not suppress a valid stall wake after a cancelled grouped wake on the same stall timestamp",
+    () =>
+      Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+        const harness = yield* seedCoordinatorAndTasks();
+        yield* harness.endStalledChildAndParent;
+
+        const now = yield* DateTime.now;
+        const parentProj = yield* projections.getThreadProjection(harness.parentThreadId);
+        const baseRun = parentProj.runs[0]!;
+        const baseMsg = parentProj.messages[0]!;
+        const cancelledRunId = RunId.make("run:parent:cancelled-stall-wake");
+        const stalledSinceMs = DateTime.toEpochMillis(now);
+        const cancelledMsgId = MessageId.make(
+          `message:delegated-stall:${harness.task1Id}|${stalledSinceMs}`,
+        );
+        yield* eventSink.write({
+          commandId: CommandId.make("cmd:seed-cancelled-stall-wake"),
+          events: [
+            {
+              id: EventId.make("ev:seed-cancelled-stall-run"),
+              type: "run.updated",
+              threadId: harness.parentThreadId,
+              runId: cancelledRunId,
+              occurredAt: now,
+              payload: {
+                ...baseRun,
+                id: cancelledRunId,
+                ordinal: parentProj.runs.length + 1,
+                providerThreadId: null,
+                rootNodeId: null,
+                status: "cancelled",
+                startedAt: now,
+                completedAt: now,
+              },
+            },
+            {
+              id: EventId.make("ev:seed-cancelled-stall-msg"),
+              type: "message.updated",
+              threadId: harness.parentThreadId,
+              runId: cancelledRunId,
+              occurredAt: now,
+              payload: {
+                ...baseMsg,
+                id: cancelledMsgId,
+                runId: cancelledRunId,
+                role: "user",
+                text: "Previous grouped stall wake was cancelled.",
+                attachments: [],
+                notification: {
+                  source: { kind: "delegated_task", taskIds: [harness.task1Id] },
+                  outcome: "updated",
+                  summary: "Delegated task stalled",
+                },
+                createdBy: "agent",
+                creationSource: "server",
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+          ],
+        });
+        expect(parentProj.runs.length).toBeGreaterThan(0);
+
+        const { scope: monitorScope, monitor } = yield* startMonitorScoped;
+        yield* TestClock.adjust("10 minutes");
+        yield* monitor.drain;
+
+        const stallMessages = yield* harness.stallMessages;
+        expect(stallMessages).toHaveLength(2);
+        expect(stallMessages.some((msg) => msg.id !== cancelledMsgId)).toBe(true);
+        yield* Scope.close(monitorScope, Exit.void);
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
 });

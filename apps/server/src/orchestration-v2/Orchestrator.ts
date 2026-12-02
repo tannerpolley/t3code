@@ -7703,6 +7703,35 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     );
   });
 
+  const authorTaskPendingVerification = Effect.fn("Orchestrator.authorTaskPendingVerification")(
+    function* (childThreadId: ThreadId) {
+      const parentThreadId = yield* appOwnedSubagentParentThreadId(childThreadId).pipe(
+        Effect.mapError(
+          (cause) => new OrchestratorProjectionError({ threadId: childThreadId, cause }),
+        ),
+      );
+      if (parentThreadId === undefined) return false;
+      const parent = yield* projectionStore
+        .getThreadRecords(parentThreadId, ["subagents"])
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: parentThreadId, cause }),
+          ),
+        );
+      if (parent.thread.archivedAt !== null || parent.thread.deletedAt !== null) return false;
+      return parent.subagents.some(
+        (task) =>
+          task.origin === "app_owned" &&
+          task.childThreadId === childThreadId &&
+          task.verification?.state === "pending" &&
+          task.result === null &&
+          task.cancelledRunId === undefined &&
+          task.completionDelivery?.state !== "disposed" &&
+          !isTerminalDelegatedTaskStatus(task.status),
+      );
+    },
+  );
+
   const dispatchMessage = Effect.fn("Orchestrator.dispatchMessage")(function* (
     command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
@@ -7710,7 +7739,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   ) {
     if (
       command.expectedAuthorRunId !== undefined &&
-      !(yield* authorResultMatches(command.threadId, command.expectedAuthorRunId))
+      (!(yield* authorResultMatches(command.threadId, command.expectedAuthorRunId)) ||
+        !(yield* authorTaskPendingVerification(command.threadId)))
     ) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
