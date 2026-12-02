@@ -140,6 +140,7 @@ import {
   CommandPolicyV2,
   followUpOwnerRun,
   goalCommandStopsActiveRun,
+  hasPendingHumanRuntimeRequest,
   isActiveRun,
   isAutomaticWakeMessage,
   isNativeMaintenanceCommand,
@@ -8131,6 +8132,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       goalCommand === null
         ? resolveMessageDispatch(projection, command)
         : resolveMessageDispatchIntent(projection, command.dispatchMode, command.deliveryIntent);
+    if (
+      dispatchMode.type === "steer_active" &&
+      automaticWake &&
+      (yield* runHasPendingHumanRequest(
+        command,
+        command.threadId,
+        projection,
+        dispatchMode.targetRunId,
+      ))
+    ) {
+      dispatchMode = { type: "queue_after_active" };
+    }
     if (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active") {
       const targetRunId = dispatchMode.targetRunId;
       const target = projection.runs.find((run) => run.id === targetRunId);
@@ -8418,7 +8431,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           Option.isSome(session) &&
           session.value.providerSession.capabilities.turns.supportsActiveSteering &&
           session.value.providerSession.capabilities.turns.activeSteeringInterruptsTools !== true &&
-          !(yield* stopReachedRun(command, command.threadId, active.id))
+          !(yield* stopReachedRun(command, command.threadId, active.id)) &&
+          !(yield* runHasPendingHumanRequest(command, command.threadId, projection, active.id))
         ) {
           dispatchMode = { type: "steer_active", targetRunId: active.id };
         }
@@ -14461,6 +14475,31 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     threadId: ThreadId,
     runId: RunId,
   ) => projectionStore.hasRunInterruptRequest(threadId, runId).pipe(mapDispatchError(command));
+
+  // readCommandProjection omits secret_request turn items, so check waiting secret cards on demand.
+  const runHasPendingHumanRequest = (
+    command: OrchestrationV2ServerCommand,
+    threadId: ThreadId,
+    projection: Pick<
+      OrchestrationV2ThreadProjection,
+      "runs" | "nodes" | "providerTurns" | "runtimeRequests" | "turnItems"
+    >,
+    runId: RunId,
+  ) =>
+    hasPendingHumanRuntimeRequest(projection, runId)
+      ? Effect.succeed(true)
+      : projectionStore
+          .getThreadRecords(threadId, ["turnItems"], {
+            turnItemTypes: ["secret_request"],
+            turnItemStatuses: ["waiting"],
+            turnItemRunIds: [runId],
+          })
+          .pipe(
+            Effect.map(({ turnItems }) =>
+              hasPendingHumanRuntimeRequest({ ...projection, turnItems }, runId),
+            ),
+            mapDispatchError(command),
+          );
 
   const markStoppedRun = Effect.fnUntraced(function* (input: {
     readonly command: Extract<
