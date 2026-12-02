@@ -32,6 +32,7 @@ import { serverEnvironment } from "~/state/server";
 import { environmentShell } from "~/state/shell";
 import { makeThreadFixture } from "~/test-fixtures";
 import { fakeTimers, render } from "../../../test/render";
+import { ProjectOverview } from "../components/issue/ProjectOverview";
 import { useProjectOverviewThreads, waitingProjectsAtom } from "./projectOverview";
 
 const environmentId = EnvironmentId.make("local");
@@ -388,5 +389,105 @@ describe("useProjectOverviewThreads", () => {
     expect(observed.map((thread) => thread.id)).not.toContain(archivedHiddenChild.id);
     expect(observed.map((thread) => thread.id)).not.toContain(removedStaleChild.id);
     expect(observed.map((thread) => thread.id)).not.toContain(otherProjectChild.id);
+  });
+
+  it("keeps omitted and archived children of older-settled visible parents and drops children moved to another project", async () => {
+    using stack = new DisposableStack();
+    const olderSettledParent = wireThread("older-settled-parent");
+    const omittedOlderChild = wireThread("omitted-older-child", {
+      title: "Omitted older child",
+      lineage: subagentLineage(olderSettledParent.id),
+    });
+    const archivedOlderChild = wireThread("archived-older-child", {
+      title: "Archived older child",
+      lineage: subagentLineage(olderSettledParent.id),
+      archivedAt: DateTime.makeUnsafe("2026-12-01T00:00:00.000Z"),
+    });
+    const movedLiveChild = wireThread("moved-child", {
+      projectId: otherProjectId,
+      title: "Moved child",
+      lineage: subagentLineage(olderSettledParent.id),
+    });
+    const movedStaleDelegatedChild = wireThread("moved-child", {
+      projectId,
+      title: "Moved child stale",
+      lineage: subagentLineage(olderSettledParent.id),
+    });
+
+    const registry = stack.adopt(
+      makeRegistry({
+        shellThreads: [movedLiveChild],
+        hiddenTags: ["private"],
+        delegated: {
+          snapshotSequence: 10,
+          threads: [olderSettledParent, omittedOlderChild, movedStaleDelegatedChild],
+        },
+        archived: {
+          schemaVersion: 1,
+          snapshotSequence: 15,
+          projects: [],
+          threads: [archivedOlderChild],
+        },
+      }),
+      (value) => value.dispose(),
+    );
+
+    function Probe() {
+      const { threads } = useProjectOverviewThreads({ environmentId, projectId });
+      return <output>{threads.map((thread) => thread.id).join(",")}</output>;
+    }
+
+    await using screen = await render(
+      <RegistryContext.Provider value={registry}>
+        <Probe />
+      </RegistryContext.Provider>,
+      { router: false },
+    );
+
+    await expect
+      .element(screen.getByRole("status"))
+      .toHaveTextContent("omitted-older-child,archived-older-child");
+  });
+
+  it("moves a snoozed blocked child from Idle to Waiting on you at mid-minute wake", async () => {
+    using stack = new DisposableStack();
+    using _timers = fakeTimers();
+    vi.setSystemTime(new Date("2026-12-02T10:15:00.000Z"));
+
+    const parent = wireThread("wake-parent");
+    const snoozedBlocked = wireThread("mid-minute-wake", {
+      title: "Mid-minute wake child",
+      lineage: subagentLineage(parent.id),
+      goal: { objective: "Finish migration", status: "blocked" },
+      snoozedAt: DateTime.makeUnsafe("2026-12-02T10:00:15.000Z"),
+      snoozedUntil: DateTime.makeUnsafe("2026-12-02T10:15:15.000Z"),
+    });
+
+    const registry = stack.adopt(
+      makeRegistry({ shellThreads: [parent, snoozedBlocked] }),
+      (value) => value.dispose(),
+    );
+
+    await using screen = await render(
+      <RegistryContext.Provider value={registry}>
+        <ProjectOverview
+          project={{ environmentId, projectId }}
+          showOlder={false}
+          onToggleOlder={() => {}}
+        />
+      </RegistryContext.Provider>,
+    );
+
+    await expect
+      .element(screen.getByRole("region", { name: "Idle" }).getByText("Mid-minute wake child"))
+      .toBeVisible();
+
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    await expect
+      .element(
+        screen.getByRole("region", { name: "Waiting on you" }).getByText("Mid-minute wake child"),
+      )
+      .toBeVisible();
   });
 });

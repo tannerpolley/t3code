@@ -50,7 +50,7 @@ export function threadFamilyRead(
  * stale.
  */
 export function threadFamilyRowsMissingFromShell(input: {
-  readonly shellThreads: ReadonlyArray<OrchestrationV2ThreadShell>;
+  readonly shellThreads: ReadonlyArray<Pick<OrchestrationV2ThreadShell, "id">>;
   readonly families: ReadonlyArray<OrchestrationV2ThreadFamily>;
   readonly removedAt: ReadonlyMap<ThreadId, number>;
 }): ReadonlyArray<OrchestrationV2ThreadShell> {

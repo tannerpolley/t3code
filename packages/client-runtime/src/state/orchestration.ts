@@ -35,7 +35,6 @@ import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import * as ManagedRelayDpopSigner from "../relay/managedRelay.ts";
 import { EnvironmentRpcUnavailableError, request, subscribe } from "../rpc/client.ts";
-import { isProjectOverviewChild } from "../dispatch/state/projectOverview.ts";
 import { ShellSnapshotLoader } from "./shellSnapshotHttp.ts";
 import type { EnvironmentShellState } from "./shell.ts";
 import { fetchEnvironmentThreadTranscript } from "./threadTranscriptHttp.ts";
@@ -261,7 +260,7 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
             const links = loadPullRequests === undefined ? undefined : yield* loadPullRequests;
             return {
               snapshotSequence,
-              threads: threads.filter(isProjectOverviewChild).map((thread) => {
+              threads: threads.map((thread) => {
                 const pullRequests = links?.get(thread.id);
                 return pullRequests === undefined ? thread : { ...thread, pullRequests };
               }),
@@ -274,7 +273,7 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
         );
         if (Option.isSome(answer)) {
           const { threads, snapshotSequence } = answer.value.snapshot;
-          return { snapshotSequence, threads: threads.filter(isProjectOverviewChild) };
+          return { snapshotSequence, threads };
         }
         return yield* new EnvironmentRpcUnavailableError({
           environmentId: supervisor.target.environmentId,

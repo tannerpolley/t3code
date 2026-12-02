@@ -102,7 +102,9 @@ export function useProjectOverviewThreads({ environmentId, projectId }: ScopedPr
     families.length === 0
       ? []
       : threadFamilyRowsMissingFromShell({
-          shellThreads: activeShells.map((thread) => thread.source),
+          shellThreads: liveThreadRefs
+            .filter((ref) => ref.environmentId === environmentId)
+            .map((ref) => ({ id: ref.threadId })),
           families,
           removedAt,
         });

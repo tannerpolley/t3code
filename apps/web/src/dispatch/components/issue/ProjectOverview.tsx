@@ -5,8 +5,10 @@ import {
   type ProjectOverviewGroup,
 } from "@t3tools/client-runtime/state/project-overview";
 import type { ScopedProjectRef } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { msg, T, useGT, useMessages } from "gt-react";
 
+import { useSnoozeWakeClock } from "~/components/Sidebar.logic";
 import { Button } from "~/components/ui/button";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useProjectOverviewThreads } from "../../state/projectOverview";
@@ -31,9 +33,17 @@ export function ProjectOverview({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const now = useNowMinute();
+  const nowMinute = useNowMinute();
   const { threads, pending, error, refresh } = useProjectOverviewThreads(project);
-  const { groups, olderResolved } = groupProjectOverviewChildren(project, threads, `${now}Z`);
+  // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
+  const snoozeWakeMs = useSnoozeWakeClock(threads);
+  const minuteMs = Date.parse(`${nowMinute}Z`);
+  const now = DateTime.formatIso(
+    DateTime.makeUnsafe(
+      snoozeWakeMs >= minuteMs && snoozeWakeMs < minuteMs + 60_000 ? snoozeWakeMs : minuteMs,
+    ),
+  );
+  const { groups, olderResolved } = groupProjectOverviewChildren(project, threads, now);
   return (
     <div className="flex flex-col gap-3">
       {error ? (
