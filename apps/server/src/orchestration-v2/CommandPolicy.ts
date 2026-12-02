@@ -1,7 +1,9 @@
 import {
   type ChatAttachment,
   CommandId,
+  type MessageId,
   type OrchestrationV2Command,
+  type OrchestrationV2ConversationMessage,
   OrchestrationV2ProviderCapabilities,
   type OrchestrationV2GoalCommand,
   type OrchestrationV2ProviderGoalStatus,
@@ -82,6 +84,30 @@ export function isNativeMaintenanceCommand(message: {
   );
 }
 
+export const START_FRESH_DRAFT_MESSAGE_PREFIX = "start-fresh:draft:";
+
+/** A handoff-drafting prompt sent by Start fresh; steers must not hijack it into general work. */
+export function isStartFreshDraftMessageId(messageId: MessageId): boolean {
+  return messageId.startsWith(START_FRESH_DRAFT_MESSAGE_PREFIX);
+}
+
+/** Server/provider-generated wakes that Start fresh can relay to the successor instead of blocking on. */
+export function isAutomaticWakeMessage(
+  message:
+    | Pick<
+        OrchestrationV2ConversationMessage,
+        "notification" | "delegatedCompletion" | "scheduledTaskId"
+      >
+    | undefined,
+): boolean {
+  return (
+    message !== undefined &&
+    (message.delegatedCompletion !== undefined ||
+      message.notification !== undefined ||
+      message.scheduledTaskId !== undefined)
+  );
+}
+
 /**
  * A goal command sent into active work stops that work when it starts or
  * replaces goal work, or ends a goal that is driving the run.
@@ -128,10 +154,13 @@ export function resolveMessageDispatchIntent(
 ): MessageDispatchMode {
   const mode = resolveDeliveryIntent(projection, requestedMode, deliveryIntent);
   if (mode.type !== "steer_active") return mode;
-  // Compaction and sign-out cannot accept steers; queue follow-ups.
+  // Compaction, sign-out, and Start fresh handoff drafts cannot accept steers; queue follow-ups.
   const target = projection.runs.find((run) => run.id === mode.targetRunId);
   const targetMessage = projection.messages.find((message) => message.id === target?.userMessageId);
-  if (targetMessage !== undefined && isNativeMaintenanceCommand(targetMessage)) {
+  if (
+    (target !== undefined && isStartFreshDraftMessageId(target.userMessageId)) ||
+    (targetMessage !== undefined && isNativeMaintenanceCommand(targetMessage))
+  ) {
     return { type: "queue_after_active" };
   }
   // A provider that can neither steer nor restart its turn takes the message after the turn.

@@ -10218,6 +10218,469 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
     }),
   );
 
+  it.effect(
+    "queues delegated-task completions instead of steering into a Start fresh draft and relays them to the successor",
+    () => {
+      const claude = makeStartFreshProvider(
+        {
+          ...claudeProviderInstance,
+          orchestrationAdapter: {
+            ...claudeProviderInstance.orchestrationAdapter,
+            getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
+          },
+        },
+        null,
+      );
+      const claudeSelection = {
+        instanceId: claudeInstanceId,
+        model: "claude-test",
+      } satisfies ModelSelection;
+      return Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        const sink = yield* EventSink.EventSinkV2;
+        const management = yield* ThreadManagementService.ThreadManagementService;
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const threadId = ThreadId.make("start-fresh-no-steer-delegated-wake");
+        const workspaceRoot = yield* fileSystem.makeTempDirectoryScoped();
+        yield* settings.updateSettings({
+          projectSettingsOverrides: {
+            [ProjectId.make(`${threadId}:project`)]: {
+              providerInstances: { [claudeInstanceId]: { enabled: true } },
+            },
+          },
+        });
+        yield* createStartFreshSource(threadId, claudeSelection, workspaceRoot);
+
+        // Run 1 delegates a task with completionWake: "always", then completes.
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`${threadId}:run1`),
+          threadId,
+          messageId: MessageId.make(`${threadId}:run1`),
+          text: "Delegate review",
+          attachments: [],
+          modelSelection: claudeSelection,
+          dispatchMode: { type: "start_immediately" },
+        });
+        yield* worker.drain();
+        const run1 = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+        yield* orchestrator.dispatch({
+          type: "delegated_task.request",
+          createdBy: "agent",
+          creationSource: "mcp",
+          commandId: CommandId.make(`${threadId}:delegate`),
+          parentThreadId: threadId,
+          parentRunId: run1.id,
+          parentNodeId: run1.rootNodeId!,
+          task: "Review PR C",
+          title: "PR C review",
+          modelSelection: claudeSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          completionWake: "always",
+        });
+        const t0 = yield* DateTime.now;
+        const run1WithSubagent = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+        const task = (yield* orchestrator.getThreadProjection(threadId)).subagents[0]!;
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make(`${threadId}:run1-done`),
+              type: "run.updated",
+              threadId,
+              runId: run1WithSubagent.id,
+              occurredAt: t0,
+              payload: { ...run1WithSubagent, status: "completed", completedAt: t0 },
+            },
+          ],
+        });
+
+        // Start fresh launches a handoff draft turn that is actively running on an active-steering session.
+        const afterSequence = yield* orchestrator.getThreadEventSequence(threadId);
+        const start = yield* management.startFresh({ threadId }).pipe(Effect.forkChild);
+        const created = yield* orchestrator
+          .streamStoredEventsFrom({ threadId, afterSequence, eventType: "run.created" })
+          .pipe(Stream.runHead);
+        if (Option.isNone(created) || created.value.event.type !== "run.created")
+          return yield* Effect.die("Missing handoff draft run");
+        const draftRunId = created.value.event.payload.id;
+        yield* worker.drain();
+
+        const startedProjection = yield* orchestrator.getThreadProjection(threadId);
+        const startingDraft = startedProjection.runs.find((run) => run.id === draftRunId)!;
+        const draftProviderThread = startedProjection.providerThreads.find(
+          (candidate) => candidate.id === startingDraft.providerThreadId,
+        )!;
+        assert.isNotNull(draftProviderThread.providerSessionId);
+        const tStart = yield* DateTime.now;
+        const draftTurnId = ProviderTurnId.make(`${threadId}:draft-turn`);
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make(`${threadId}:draft-turn-running`),
+              type: "provider-turn.updated",
+              threadId,
+              runId: startingDraft.id,
+              nodeId: startingDraft.rootNodeId!,
+              occurredAt: tStart,
+              payload: {
+                id: draftTurnId,
+                providerThreadId: draftProviderThread.id,
+                nodeId: startingDraft.rootNodeId!,
+                runAttemptId: startingDraft.activeAttemptId!,
+                nativeTurnRef: null,
+                ordinal: startingDraft.ordinal,
+                status: "running",
+                startedAt: tStart,
+                completedAt: null,
+              },
+            },
+            {
+              id: EventId.make(`${threadId}:draft-run-running`),
+              type: "run.updated",
+              threadId,
+              runId: startingDraft.id,
+              occurredAt: tStart,
+              payload: { ...startingDraft, status: "running", startedAt: tStart },
+            },
+          ],
+        });
+
+        const beforeWake = yield* orchestrator.getThreadProjection(threadId);
+        const runningDraft = beforeWake.runs.find((run) => run.id === draftRunId)!;
+        assert.equal(runningDraft.status, "running");
+        assert.isTrue(
+          beforeWake.providerTurns.some(
+            (turn) =>
+              turn.runAttemptId === runningDraft.activeAttemptId && turn.status === "running",
+          ),
+        );
+
+        // Complete the delegated task and dispatch its completion wake while the draft is running.
+        const t1 = yield* DateTime.now;
+        const wakeMessageId = MessageId.make(`${threadId}:delegated-wake`);
+        const parentRunBeforeWake = beforeWake.runs.find((run) => run.id === run1.id)!;
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make(`${threadId}:task-done`),
+              type: "subagent.updated",
+              threadId,
+              runId: run1.id,
+              occurredAt: t1,
+              payload: {
+                ...task,
+                status: "completed",
+                result: "PR C review verdict: Approve.",
+                completedAt: t1,
+                updatedAt: t1,
+              },
+            },
+            {
+              id: EventId.make(`${threadId}:parent-delivery`),
+              type: "run.updated",
+              threadId,
+              runId: run1.id,
+              occurredAt: t1,
+              payload: {
+                ...parentRunBeforeWake,
+                delegatedCompletion: {
+                  disposition: "open",
+                  nextGeneration: 2,
+                  delivery: {
+                    generation: 1,
+                    messageId: wakeMessageId,
+                    taskIds: [task.id],
+                  },
+                },
+              },
+            },
+          ],
+        });
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make(`${threadId}:wake-dispatch`),
+          threadId,
+          messageId: wakeMessageId,
+          text: "Delegated task finished.",
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+          createdBy: "agent",
+          creationSource: "server",
+          delegatedCompletion: {
+            parentRunId: run1.id,
+            generation: 1,
+            taskIds: [task.id],
+          },
+        });
+
+        // The wake MUST queue behind the draft turn, never steer into it.
+        const duringDraft = yield* orchestrator.getThreadProjection(threadId);
+        const queuedWakeRun = duringDraft.runs.find((run) => run.userMessageId === wakeMessageId);
+        assert.equal(queuedWakeRun?.status, "queued");
+        assert.isFalse(
+          duringDraft.messages.some(
+            (message) => message.id === wakeMessageId && message.runId === draftRunId,
+          ),
+        );
+
+        // Complete the handoff draft; Start fresh retires the old thread and relays the wake.
+        const t2 = yield* DateTime.now;
+        const draftMessageId = MessageId.make(`${threadId}:draft-reply`);
+        const latestDraft = duringDraft.runs.find((run) => run.id === draftRunId)!;
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make(`${threadId}:draft-msg`),
+              type: "message.updated",
+              threadId,
+              runId: latestDraft.id,
+              occurredAt: t2,
+              payload: {
+                id: draftMessageId,
+                threadId,
+                runId: latestDraft.id,
+                nodeId: latestDraft.rootNodeId,
+                role: "assistant",
+                text: "Handoff: continue #408.",
+                attachments: [],
+                streaming: false,
+                createdBy: "agent",
+                creationSource: "provider",
+                createdAt: t2,
+                updatedAt: t2,
+              },
+            },
+            {
+              id: EventId.make(`${threadId}:draft-done`),
+              type: "run.updated",
+              threadId,
+              runId: latestDraft.id,
+              occurredAt: t2,
+              payload: { ...latestDraft, status: "completed", completedAt: t2 },
+            },
+          ],
+        });
+
+        const { successorThreadId } = yield* Fiber.join(start);
+        const retired = yield* orchestrator.getThreadProjection(threadId);
+        assert.equal(retired.thread.retirement?.successorThreadId, successorThreadId);
+        assert.isFalse(retired.runs.some((run) => run.status === "queued"));
+        assert.equal(retired.runs.find((run) => run.id === queuedWakeRun!.id)?.status, "cancelled");
+
+        const successor = yield* orchestrator.getThreadProjection(successorThreadId);
+        assert.equal(successor.messages.length, 2);
+        assert.include(successor.messages[0]!.text, "Handoff: continue #408.");
+        assert.include(successor.messages[1]!.text, "PR C review verdict: Approve.");
+      }).pipe(
+        Effect.provide(
+          Layer.fresh(
+            layerTestRuntime.pipe(
+              Layer.provide(makeLayerTestProviderInstanceRegistry([claude.instance])),
+              Layer.provideMerge(NodeServices.layer),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  it.effect(
+    "gives a Start fresh draft a full 5-minute budget once it starts after waiting in the queue",
+    () =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const sink = yield* EventSink.EventSinkV2;
+        const management = yield* ThreadManagementService.ThreadManagementService;
+        const threadId = ThreadId.make("start-fresh-draft-post-queue-budget");
+        yield* createStartFreshSource(threadId);
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`${threadId}:active`),
+          threadId,
+          messageId: MessageId.make(`${threadId}:active`),
+          text: "Long active turn",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+        });
+        const activeRun = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+        const afterSequence = yield* orchestrator.getThreadEventSequence(threadId);
+        const start = yield* management.startFresh({ threadId }).pipe(Effect.forkChild);
+        const created = yield* orchestrator
+          .streamStoredEventsFrom({ threadId, afterSequence, eventType: "run.created" })
+          .pipe(Stream.runHead);
+        if (Option.isNone(created) || created.value.event.type !== "run.created")
+          return yield* Effect.die("Missing handoff draft run");
+        const draftRun = created.value.event.payload;
+        assert.equal(draftRun.status, "queued");
+
+        // Wait 4 minutes in queue, then finish the active turn and start the draft run.
+        yield* TestClock.adjust("4 minutes");
+        const startedAt = yield* DateTime.now;
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make(`${threadId}:active-done`),
+              type: "run.updated",
+              threadId,
+              runId: activeRun.id,
+              occurredAt: startedAt,
+              payload: { ...activeRun, status: "completed", completedAt: startedAt },
+            },
+            {
+              id: EventId.make(`${threadId}:draft-started`),
+              type: "run.updated",
+              threadId,
+              runId: draftRun.id,
+              occurredAt: startedAt,
+              payload: { ...draftRun, status: "running", startedAt, queuePosition: null },
+            },
+          ],
+        });
+
+        // Advance 2 more minutes (6 minutes total > old 5m limit, but only 2m since draft started).
+        yield* TestClock.adjust("2 minutes");
+        const completedAt = yield* DateTime.now;
+        const latestDraft = (yield* orchestrator.getThreadProjection(threadId)).runs.find(
+          (run) => run.id === draftRun.id,
+        )!;
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make(`${threadId}:draft-msg`),
+              type: "message.updated",
+              threadId,
+              runId: latestDraft.id,
+              occurredAt: completedAt,
+              payload: {
+                id: MessageId.make(`${threadId}:draft-reply`),
+                threadId,
+                runId: latestDraft.id,
+                nodeId: latestDraft.rootNodeId,
+                role: "assistant",
+                text: "Handoff after 4m queue wait.",
+                attachments: [],
+                streaming: false,
+                createdBy: "agent",
+                creationSource: "provider",
+                createdAt: completedAt,
+                updatedAt: completedAt,
+              },
+            },
+            {
+              id: EventId.make(`${threadId}:draft-done`),
+              type: "run.updated",
+              threadId,
+              runId: latestDraft.id,
+              occurredAt: completedAt,
+              payload: { ...latestDraft, status: "completed", completedAt },
+            },
+          ],
+        });
+
+        const { successorThreadId } = yield* Fiber.join(start);
+        assert.include(
+          (yield* orchestrator.getThreadProjection(successorThreadId)).messages[0]?.text ?? "",
+          "Handoff after 4m queue wait.",
+        );
+      }),
+  );
+
+  it.effect(
+    "queues user messages behind a Start fresh draft, refuses retirement, and resumes the user message",
+    () =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        const sink = yield* EventSink.EventSinkV2;
+        const management = yield* ThreadManagementService.ThreadManagementService;
+        const threadId = ThreadId.make("start-fresh-user-queued-resume");
+        yield* createStartFreshSource(threadId);
+
+        const afterSequence = yield* orchestrator.getThreadEventSequence(threadId);
+        const start = yield* management
+          .startFresh({ threadId })
+          .pipe(Effect.flip, Effect.forkChild);
+        const created = yield* orchestrator
+          .streamStoredEventsFrom({ threadId, afterSequence, eventType: "run.created" })
+          .pipe(Stream.runHead);
+        if (Option.isNone(created) || created.value.event.type !== "run.created")
+          return yield* Effect.die("Missing handoff draft run");
+        const draftRunId = created.value.event.payload.id;
+        yield* worker.drain();
+
+        // User sends a follow-up with auto delivery while the draft is running: must queue, not steer.
+        const userMessageId = MessageId.make(`${threadId}:user-followup`);
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`${threadId}:user-followup`),
+          threadId,
+          messageId: userMessageId,
+          text: "Actually wait, check one more thing first.",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          deliveryIntent: "auto",
+        });
+        const queuedUserRun = (yield* orchestrator.getThreadProjection(threadId)).runs.find(
+          (run) => run.userMessageId === userMessageId,
+        );
+        assert.equal(queuedUserRun?.status, "queued");
+
+        const now = yield* DateTime.now;
+        const latestDraft = (yield* orchestrator.getThreadProjection(threadId)).runs.find(
+          (run) => run.id === draftRunId,
+        )!;
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make(`${threadId}:draft-msg`),
+              type: "message.updated",
+              threadId,
+              runId: latestDraft.id,
+              occurredAt: now,
+              payload: {
+                id: MessageId.make(`${threadId}:draft-reply`),
+                threadId,
+                runId: latestDraft.id,
+                nodeId: latestDraft.rootNodeId,
+                role: "assistant",
+                text: "Handoff blocked by user queue.",
+                attachments: [],
+                streaming: false,
+                createdBy: "agent",
+                creationSource: "provider",
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+            {
+              id: EventId.make(`${threadId}:draft-done`),
+              type: "run.updated",
+              threadId,
+              runId: latestDraft.id,
+              occurredAt: now,
+              payload: { ...latestDraft, status: "completed", completedAt: now },
+            },
+          ],
+        });
+
+        const error = yield* Fiber.join(start);
+        assert.equal(error.reason, "launch");
+        yield* worker.drain();
+        const after = yield* orchestrator.getThreadProjection(threadId);
+        assert.isUndefined(after.thread.retirement);
+        assert.notEqual(after.runs.find((run) => run.id === queuedUserRun!.id)?.status, "queued");
+      }),
+  );
+
   it.effect("cancels preparing work on archive and keeps it cancelled through replay", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;

@@ -141,7 +141,9 @@ import {
   followUpOwnerRun,
   goalCommandStopsActiveRun,
   isActiveRun,
+  isAutomaticWakeMessage,
   isNativeMaintenanceCommand,
+  isStartFreshDraftMessageId,
   providerSwitchWaitsForTurn,
   providerTurnCapabilities,
   resolveMessageDispatch,
@@ -486,6 +488,7 @@ export interface OrchestratorV2Shape {
   readonly dispatch: (
     command: OrchestrationV2ServerCommand,
   ) => Effect.Effect<OrchestratorV2DispatchResult, OrchestratorV2Error>;
+  readonly drainQueuedRuns: (threadId: ThreadId) => Effect.Effect<void, OrchestratorV2Error>;
   readonly drainRetiringThread: (threadId: ThreadId) => Effect.Effect<void, OrchestratorV2Error>;
   readonly autoSettleChild: (
     command: Extract<OrchestrationV2ServerCommand, { type: "thread.auto-settle" }>,
@@ -2811,6 +2814,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         // A thread waiting to move, moving or moved starts nothing more here.
         (projection.thread.handoff !== undefined && projection.thread.handoff.state !== "failed") ||
         projection.runs.some(isActiveRun)
+      ) {
+        return;
+      }
+      // Leave queued wakes for thread.start-fresh to relay after a handoff draft completes.
+      const completedDraftRunId =
+        options?.latestRunEnded === true
+          ? latestExecutedRun(projection.runs)?.id
+          : options?.endedRunId;
+      const completedDraftRun =
+        completedDraftRunId === undefined
+          ? undefined
+          : projection.runs.find((run) => run.id === completedDraftRunId);
+      if (
+        options?.userStarted !== true &&
+        completedDraftRun?.status === "completed" &&
+        isStartFreshDraftMessageId(completedDraftRun.userMessageId)
       ) {
         return;
       }
@@ -6889,6 +6908,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           "Commands must run as a separate turn. Queue it or wait for the active turn to finish.",
       });
     }
+    if (isStartFreshDraftMessageId(targetRun.userMessageId)) {
+      return yield* new OrchestratorDispatchError({
+        commandId: input.command.commandId,
+        commandType: input.command.type,
+        cause: "Wait for the handoff draft to finish before steering the thread.",
+      });
+    }
     const targetMessage = input.projection.messages.find(
       (message) => message.id === targetRun.userMessageId,
     );
@@ -8382,6 +8408,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         activeTurn !== undefined &&
         providerThread?.providerSessionId != null &&
         (!commandNotice || providerThread.goal?.status === "active") &&
+        !isStartFreshDraftMessageId(active.userMessageId) &&
         (activeMessage === undefined || !isNativeMaintenanceCommand(activeMessage))
       ) {
         const session = yield* providerSessions
@@ -17031,10 +17058,31 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       }
       case "thread.start-fresh": {
-        const { thread, runs, subagents } = yield* projectionStore
-          .getThreadRecords(command.threadId, ["runs", "subagents"])
+        const { thread, runs, subagents, messages, nodes, attempts } = yield* projectionStore
+          .getThreadRecords(command.threadId, [
+            "runs",
+            "subagents",
+            "messages",
+            "nodes",
+            "attempts",
+          ])
           .pipe(mapDispatchError(command));
         if (thread.retirement !== undefined) break;
+        const messagesById = new Map(messages.map((message) => [message.id, message]));
+        const queuedInOrder = queuedRunsInDeliveryOrder({ runs, messages });
+        const queuedAutomaticWakes: Array<{
+          readonly run: OrchestrationV2Run;
+          readonly message: OrchestrationV2ConversationMessage;
+        }> = [];
+        let hasNonAutomaticQueuedRun = false;
+        for (const run of queuedInOrder) {
+          const message = messagesById.get(run.userMessageId);
+          if (isAutomaticWakeMessage(message) && message !== undefined) {
+            queuedAutomaticWakes.push({ run, message });
+          } else {
+            hasNonAutomaticQueuedRun = true;
+          }
+        }
         if (
           thread.archivedAt !== null ||
           thread.deletedAt !== null ||
@@ -17042,7 +17090,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           thread.delegatedFrom !== undefined ||
           thread.workflowRun !== undefined ||
           thread.linkOrigin != null ||
-          runs.some((run) => run.status === "queued")
+          hasNonAutomaticQueuedRun
         ) {
           return yield* new OrchestratorDispatchError({
             commandId: command.commandId,
@@ -17114,6 +17162,33 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* dispatchThreadCreate(create, events);
         yield* dispatchMessage(threadCreateInitialMessage(create)!, events, effects);
         const now = yield* DateTime.now;
+        for (const [index, entry] of queuedAutomaticWakes.entries()) {
+          for (const cancelEvent of queuedRunCancellationEvents(
+            { nodes, attempts },
+            entry.run,
+            now,
+          )) {
+            yield* emit(events, command)(cancelEvent);
+          }
+          const wakeText = entry.message.text.trim();
+          if (wakeText.length === 0) continue;
+          yield* dispatchMessage(
+            {
+              type: "message.dispatch",
+              commandId: command.commandId,
+              threadId: command.successorThreadId,
+              messageId: MessageId.make(`retirement-wake:${command.commandId}:${index}`),
+              senderThreadId: thread.id,
+              text: wakeText,
+              attachments: [],
+              createdBy: "agent",
+              creationSource: "server",
+              dispatchMode: { type: "queue_after_active" },
+            },
+            events,
+            effects,
+          );
+        }
         yield* emit(
           events,
           command,
@@ -19007,6 +19082,14 @@ ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
       return effectOutbox.awaitSettled(`effect:restart-continuation:${run.id}`).pipe(Effect.ignore);
     }),
     dispatch: dispatchWithReceipt,
+    drainQueuedRuns: Effect.fn("OrchestratorV2.drainQueuedRuns")(function (threadId) {
+      return threadDispatch.withLock(
+        threadId,
+        startNextQueuedRun(threadId).pipe(
+          Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+        ),
+      );
+    }),
     drainRetiringThread: Effect.fn("OrchestratorV2.drainRetiringThread")(function (threadId) {
       return threadDispatch.withLock(
         threadId,

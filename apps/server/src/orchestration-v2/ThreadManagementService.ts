@@ -80,7 +80,11 @@ import { contextBoundaryOrdinal } from "./contextBoundary.ts";
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
-import { isProviderSignOutPrompt } from "./CommandPolicy.ts";
+import {
+  isAutomaticWakeMessage,
+  isProviderSignOutPrompt,
+  START_FRESH_DRAFT_MESSAGE_PREFIX,
+} from "./CommandPolicy.ts";
 import { checkOutput, outputRequestProblem } from "./runOutput.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 
@@ -1646,8 +1650,8 @@ const make = Effect.gen(function* () {
   const startFresh: ThreadManagementServiceShape["startFresh"] = Effect.fn(
     "ThreadManagementService.startFresh",
   )(function* ({ threadId, handoff }) {
-    const { thread, runs } = yield* orchestrator
-      .getThreadRecords(threadId, ["runs"])
+    const { thread, runs, messages } = yield* orchestrator
+      .getThreadRecords(threadId, ["runs", "messages"])
       .pipe(
         Effect.mapError(
           (cause) => new OrchestrationV2StartFreshError({ threadId, reason: "unavailable", cause }),
@@ -1655,6 +1659,7 @@ const make = Effect.gen(function* () {
       );
     if (thread.retirement?.successorThreadId !== undefined)
       return { successorThreadId: thread.retirement.successorThreadId };
+    const messagesById = new Map(messages.map((message) => [message.id, message]));
     if (
       thread.retirement !== undefined ||
       thread.lineage.parentThreadId !== null ||
@@ -1663,88 +1668,125 @@ const make = Effect.gen(function* () {
       thread.workflowRun !== undefined ||
       thread.archivedAt !== null ||
       thread.deletedAt !== null ||
-      runs.some((run) => run.status === "queued")
+      runs.some(
+        (run) =>
+          run.status === "queued" && !isAutomaticWakeMessage(messagesById.get(run.userMessageId)),
+      )
     ) {
       return yield* new OrchestrationV2StartFreshError({ threadId, reason: "unavailable" });
     }
     const id = yield* random.uuidV4();
-    if (handoff === undefined) {
-      if (draftingHandoffs.has(threadId))
-        return yield* new OrchestrationV2StartFreshError({ threadId, reason: "handoff" });
-      draftingHandoffs.add(threadId);
-      handoff = yield* Effect.gen(function* () {
-        const { run } = yield* sendToThread({
-          projectId: thread.projectId,
-          threadId,
-          commandId: CommandId.make(`start-fresh:draft:${id}`),
-          messageId: MessageId.make(`start-fresh:draft:${id}`),
-          text: "Write a short handoff for the successor T3 thread. Clearly separate authorized active work from pending or unauthorized work so the successor waits for the owner before starting unauthorized work. Include the goal, decisions, standing approvals, and how to verify progress. Identify running workers and explain that their results will arrive separately. Reply with the handoff only, in at most 600 words.",
-          attachments: [],
-          mode: "queue",
-          createdBy: "user",
-          creationSource: "web",
-        });
-        const outcome = yield* waitForThread({
-          projectId: thread.projectId,
-          threadId,
-          runId: run.id,
-          timeoutMs: 300_000,
-        });
-        if (outcome.timedOut && outcome.run?.id === run.id && outcome.run.status === "queued") {
-          yield* orchestrator.dispatch({
-            type: "queued-run.cancel",
-            commandId: CommandId.make(`start-fresh:cancel-draft:${id}`),
+    let draftCompleted = false;
+    let retired = false;
+    return yield* Effect.gen(function* () {
+      if (handoff === undefined) {
+        if (draftingHandoffs.has(threadId))
+          return yield* new OrchestrationV2StartFreshError({ threadId, reason: "handoff" });
+        draftingHandoffs.add(threadId);
+        handoff = yield* Effect.gen(function* () {
+          const { run } = yield* sendToThread({
+            projectId: thread.projectId,
+            threadId,
+            commandId: CommandId.make(`${START_FRESH_DRAFT_MESSAGE_PREFIX}${id}`),
+            messageId: MessageId.make(`${START_FRESH_DRAFT_MESSAGE_PREFIX}${id}`),
+            text: "Write a short handoff for the successor T3 thread. Clearly separate authorized active work from pending or unauthorized work so the successor waits for the owner before starting unauthorized work. Include the goal, decisions, standing approvals, and how to verify progress. Identify running workers and explain that their results will arrive separately. Reply with the handoff only, in at most 600 words.",
+            attachments: [],
+            mode: "queue",
+            createdBy: "user",
+            creationSource: "web",
+          });
+          // Cap queue wait at 5m, then give the draft a full 5m from when it actually starts.
+          let outcome = yield* waitForThread({
+            projectId: thread.projectId,
             threadId,
             runId: run.id,
+            timeoutMs: 300_000,
           });
-        }
-        if (outcome.timedOut || outcome.run?.status !== "completed")
-          return yield* new OrchestrationV2StartFreshError({ threadId, reason: "handoff" });
-        const { messages } = yield* orchestrator.getThreadRecords(threadId, ["messages"], {
-          messageRunIds: [outcome.run.id],
-          messageRoles: ["assistant"],
+          if (outcome.timedOut && outcome.run?.id === run.id && outcome.run.status !== "queued") {
+            const startedAtMs =
+              outcome.run.startedAt == null ? null : DateTime.toEpochMillis(outcome.run.startedAt);
+            const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+            const remainingMs =
+              startedAtMs === null ? 300_000 : Math.max(0, 300_000 - (nowMs - startedAtMs));
+            if (remainingMs > 0) {
+              outcome = yield* waitForThread({
+                projectId: thread.projectId,
+                threadId,
+                runId: run.id,
+                timeoutMs: remainingMs,
+              });
+            }
+          }
+          if (outcome.timedOut && outcome.run?.id === run.id && outcome.run.status === "queued") {
+            yield* orchestrator.dispatch({
+              type: "queued-run.cancel",
+              commandId: CommandId.make(`start-fresh:cancel-draft:${id}`),
+              threadId,
+              runId: run.id,
+            });
+          }
+          if (outcome.timedOut || outcome.run?.status !== "completed")
+            return yield* new OrchestrationV2StartFreshError({ threadId, reason: "handoff" });
+          draftCompleted = true;
+          const { messages: draftMessages } = yield* orchestrator.getThreadRecords(
+            threadId,
+            ["messages"],
+            {
+              messageRunIds: [outcome.run.id],
+              messageRoles: ["assistant"],
+            },
+          );
+          return draftMessages
+            .filter((message) => !message.streaming)
+            .map((message) => message.text)
+            .join("\n\n")
+            .trim()
+            .slice(0, 8000);
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              draftingHandoffs.delete(threadId);
+            }),
+          ),
+          Effect.mapError(
+            (cause) => new OrchestrationV2StartFreshError({ threadId, reason: "handoff", cause }),
+          ),
+        );
+      }
+      const resolvedHandoff = handoff.trim();
+      if (
+        resolvedHandoff.length === 0 ||
+        resolvedHandoff.length > 8000 ||
+        isProviderSignOutPrompt({ text: resolvedHandoff, attachments: [] })
+      )
+        return yield* new OrchestrationV2StartFreshError({ threadId, reason: "handoff" });
+      return yield* Effect.gen(function* () {
+        const commandId = CommandId.make(`start-fresh:${id}`);
+        yield* dispatch({
+          type: "thread.start-fresh",
+          commandId,
+          threadId,
+          successorThreadId: ThreadId.make(id),
+          messageId: MessageId.make(id),
+          handoff: resolvedHandoff,
         });
-        return messages
-          .filter((message) => !message.streaming)
-          .map((message) => message.text)
-          .join("\n\n")
-          .trim()
-          .slice(0, 8000);
+        const { thread: retiredThread } = yield* orchestrator.getThreadRecords(threadId, []);
+        if (retiredThread.retirement?.successorThreadId === undefined)
+          return yield* new OrchestrationV2StartFreshError({ threadId, reason: "launch" });
+        retired = true;
+        return { successorThreadId: retiredThread.retirement.successorThreadId };
       }).pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            draftingHandoffs.delete(threadId);
-          }),
-        ),
         Effect.mapError(
-          (cause) => new OrchestrationV2StartFreshError({ threadId, reason: "handoff", cause }),
+          (cause) => new OrchestrationV2StartFreshError({ threadId, reason: "launch", cause }),
         ),
       );
-    }
-    handoff = handoff.trim();
-    if (
-      handoff.length === 0 ||
-      handoff.length > 8000 ||
-      isProviderSignOutPrompt({ text: handoff, attachments: [] })
-    )
-      return yield* new OrchestrationV2StartFreshError({ threadId, reason: "handoff" });
-    return yield* Effect.gen(function* () {
-      const commandId = CommandId.make(`start-fresh:${id}`);
-      yield* dispatch({
-        type: "thread.start-fresh",
-        commandId,
-        threadId,
-        successorThreadId: ThreadId.make(id),
-        messageId: MessageId.make(id),
-        handoff,
-      });
-      const { thread: retired } = yield* orchestrator.getThreadRecords(threadId, []);
-      if (retired.retirement?.successorThreadId === undefined)
-        return yield* new OrchestrationV2StartFreshError({ threadId, reason: "launch" });
-      return { successorThreadId: retired.retirement.successorThreadId };
     }).pipe(
-      Effect.mapError(
-        (cause) => new OrchestrationV2StartFreshError({ threadId, reason: "launch", cause }),
+      Effect.ensuring(
+        Effect.suspend(() =>
+          draftCompleted && !retired
+            ? orchestrator.drainQueuedRuns(threadId).pipe(Effect.ignore)
+            : Effect.void,
+        ),
       ),
     );
   });
