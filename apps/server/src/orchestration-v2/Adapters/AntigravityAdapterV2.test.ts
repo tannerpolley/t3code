@@ -4860,3 +4860,161 @@ describe("AntigravityAdapterV2 silent compaction detection", () => {
       }).pipe(Effect.provide(layerSession)),
   );
 });
+
+describe("AntigravityAdapterV2 prompt error recovery", () => {
+  it.effect(
+    "restarts the runtime after an internal session/prompt AcpRequestError, but not after invalid params",
+    () =>
+      Effect.gen(function* () {
+        const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const path = yield* Path.Path;
+        const crypto = yield* SecureRandom.SecureRandom;
+        const mockAgentPath = yield* path.fromFileUrl(
+          new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+        );
+        const instanceId = ProviderInstanceId.make("antigravity-prompt-error-restart");
+        const threadId = ThreadId.make("thread-antigravity-prompt-error-restart");
+        let runtimeCount = 0;
+        let runtime1PromptCalls = 0;
+        let runtime2PromptCalls = 0;
+
+        const adapter = yield* makeAntigravityAdapterV2({
+          instanceId,
+          selfInvocation: yield* resolveSelfInvocation(),
+          withProcess: (_stop, task) => task,
+          defaultModel: Effect.succeed("gemini-test-low"),
+          makeRuntime: (runtimeInput) =>
+            Effect.gen(function* () {
+              const runtimeOrdinal = ++runtimeCount;
+              const inner = yield* makeAntigravityAcpRuntime({
+                ...runtimeInput,
+                childProcessSpawner,
+                spawn: {
+                  command: process.execPath,
+                  args: [mockAgentPath],
+                  cwd: runtimeInput.cwd,
+                  env: { T3_ACP_ANTIGRAVITY: "1" },
+                },
+              }).pipe(Effect.provideService(SecureRandom.SecureRandom, crypto));
+              return {
+                ...inner,
+                prompt: (_payload, promptOptions) =>
+                  Effect.gen(function* () {
+                    if (promptOptions?.dispatched) {
+                      yield* Deferred.succeed(promptOptions.dispatched, undefined);
+                    }
+                    if (runtimeOrdinal === 1) {
+                      const call = ++runtime1PromptCalls;
+                      if (call === 1) {
+                        return yield* new EffectAcpErrors.AcpRequestError({
+                          code: -32602,
+                          errorMessage: "Invalid prompt block",
+                          method: "session/prompt",
+                        });
+                      }
+                      if (call === 2) {
+                        return { stopReason: "end_turn" as const };
+                      }
+                      return yield* new EffectAcpErrors.AcpRequestError({
+                        code: -32603,
+                        errorMessage: "Prompt rejected by wedged session",
+                        method: "session/prompt",
+                      });
+                    }
+                    runtime2PromptCalls += 1;
+                    return { stopReason: "end_turn" as const };
+                  }),
+              };
+            }),
+        });
+        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: process.cwd(),
+        });
+        const modelSelection = { instanceId, model: "gemini-test-low" } as const;
+        const session = yield* adapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make("provider-session-antigravity-prompt-error"),
+          modelSelection,
+          runtimePolicy,
+        });
+        const providerThread = yield* session.ensureThread({
+          threadId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const now = yield* DateTime.now;
+        const runTurn = (ordinal: number, messageText: string) =>
+          Effect.gen(function* () {
+            const eventsFiber = yield* session.events.pipe(
+              Stream.takeUntil((event) => event.type === "turn.terminal"),
+              Stream.runCollect,
+              Effect.forkScoped,
+            );
+            yield* session.startTurn({
+              appThread: {
+                createdBy: "user",
+                creationSource: "web",
+                id: threadId,
+                projectId: ProjectId.make("project-antigravity-prompt-error"),
+                title: "Antigravity prompt error",
+                providerInstanceId: instanceId,
+                modelSelection,
+                runtimeMode: "full-access",
+                interactionMode: "default",
+                branch: null,
+                worktreePath: process.cwd(),
+                activeProviderThreadId: providerThread.id,
+                lineage: {
+                  parentThreadId: null,
+                  relationshipToParent: null,
+                  rootThreadId: threadId,
+                },
+                forkedFrom: null,
+                createdAt: now,
+                updatedAt: now,
+                archivedAt: null,
+                settledOverride: null,
+                settledAt: null,
+                lastVisitedAt: null,
+                deletedAt: null,
+              },
+              threadId,
+              runId: RunId.make(`run-antigravity-prompt-error-${ordinal}`),
+              attemptId: RunAttemptId.make(`attempt-antigravity-prompt-error-${ordinal}`),
+              rootNodeId: NodeId.make(`node-antigravity-prompt-error-${ordinal}`),
+              providerThread,
+              runOrdinal: ordinal,
+              providerTurnOrdinal: ordinal,
+              nativeThreadHasTurns: ordinal > 1,
+              modelSelection,
+              runtimePolicy,
+              message: {
+                createdBy: "user",
+                creationSource: "web",
+                messageId: MessageId.make(`msg-antigravity-prompt-error-${ordinal}`),
+                text: messageText,
+                attachments: [],
+              },
+            });
+            const events = Array.from(yield* Fiber.join(eventsFiber));
+            const terminal = events.at(-1);
+            return terminal?.type === "turn.terminal" ? terminal.status : null;
+          });
+
+        // Turn 1: -32602 invalidParams fails the turn without restarting the runtime.
+        assert.equal(yield* runTurn(1, "bad input"), "failed");
+        assert.equal(yield* runTurn(2, "valid input"), "completed");
+        assert.equal(runtimeCount, 1, "invalidParams should not restart the runtime");
+        assert.equal(runtime1PromptCalls, 2);
+
+        // Turn 3: -32603 internalError on session/prompt marks the runtime for restart.
+        assert.equal(yield* runTurn(3, "hits wedged runtime"), "failed");
+        assert.equal(yield* runTurn(4, "continue"), "completed");
+        assert.equal(runtimeCount, 2, "internalError on session/prompt must restart the runtime");
+        assert.equal(runtime1PromptCalls, 3);
+        assert.equal(runtime2PromptCalls, 1);
+      }).pipe(Effect.provide(layerSession)),
+  );
+});

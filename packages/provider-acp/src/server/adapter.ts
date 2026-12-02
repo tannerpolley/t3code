@@ -2056,6 +2056,8 @@ interface ActiveAcpTurn {
   foregroundIdle: Deferred.Deferred<void>;
   /** Counts the turn's prompts; only the latest one settles the turn. */
   promptSequence: number;
+  /** Number of `session/prompt` RPCs on this turn still awaiting a wire response. */
+  unsettledWirePrompts: number;
   /** Total outcome-failure auto-resumes sent during this turn. */
   outcomeResumeCount: number;
   /** True after an outcome auto-resume until a user steer clears it or the prompt makes progress. */
@@ -10725,6 +10727,13 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         ): Effect.Effect<void> => {
           const sequence = ++context.promptSequence;
           const superseded = () => context.promptSequence !== sequence;
+          context.unsettledWirePrompts += 1;
+          let wireSettled = false;
+          const settleWirePrompt = () => {
+            if (wireSettled) return;
+            wireSettled = true;
+            context.unsettledWirePrompts = Math.max(0, context.unsettledWirePrompts - 1);
+          };
           const rollbackOfferedAppContext = () => {
             if (
               settle.appContext?.offered !== undefined &&
@@ -10734,6 +10743,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             }
           };
           return prompt(superseded).pipe(
+            Effect.onExit(() => Effect.sync(settleWirePrompt)),
             // Settle the wire before the completion callback's permit so a settled-soft
             // Stop sees the native return. Capture usage only before finalize: a late
             // response must not flip a settled turn.
@@ -10945,21 +10955,34 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       error.success._tag === "AcpRequestError" &&
                       error.success.code === -32800);
                   const failure = Cause.squash(cause);
+                  const strandedWireState =
+                    !interrupted &&
+                    (context.unsettledWirePrompts > 0 ||
+                      (yield* Ref.get(pendingRuntimeRequests)).size > 0 ||
+                      openAgentRequests.size > 0);
                   // A resumed prompt stands in for an outcome failure, which always restarts.
+                  // An unsettled earlier prompt or open agent request leaves the live process wedged.
                   if (
                     !interrupted &&
-                    (context.outcomeResumeCount > 0 ||
+                    (strandedWireState ||
+                      context.outcomeResumeCount > 0 ||
                       flavor.restartRuntimeAfterPromptError?.(failure) === true)
                   ) {
+                    if (strandedWireState) {
+                      openAgentRequests.clear();
+                      yield* quarantineNativeTransportAtGeneration(settle.generation);
+                      yield* advanceRuntimeCallbackGeneration;
+                      yield* cancelPendingRuntimeRequests();
+                    }
                     yield* requireRuntimeRestart;
                   }
                   // An agent that answered with an error may still finish tools it started,
-                  // never pending ones; any other failure means its process or pipe is gone.
+                  // never pending ones; any other failure or quarantined runtime cannot settle them.
                   const agentAnswered =
                     Result.isSuccess(error) && error.success._tag === "AcpRequestError";
                   if (!interrupted) {
                     yield* terminalizeOpenForegroundTools(context, "failed", {
-                      unstartedOnly: agentAnswered,
+                      unstartedOnly: agentAnswered && !strandedWireState,
                     });
                   }
                   yield* finalizeTurn(
@@ -11186,6 +11209,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               promptDispatched,
               foregroundIdle: yield* Deferred.make<void>(),
               promptSequence: 0,
+              unsettledWirePrompts: 0,
               outcomeResumeCount: 0,
               outcomeResumeAwaitingProgress: false,
               outcomeResumePromptHadProgress: false,
@@ -11472,6 +11496,16 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 return yield* new ProviderAdapter.ProviderAdapterProtocolError({
                   driver,
                   detail: `Provider turn ${turnInput.providerTurnId} is not active and cannot be steered.`,
+                });
+              }
+              if (
+                steerOptions?.isOutcomeResume !== true &&
+                (yield* Ref.get(pendingRuntimeRequests)).size > 0
+              ) {
+                return yield* new ProviderAdapter.ProviderAdapterSteerDeclinedError({
+                  driver,
+                  providerThreadId: turnInput.providerThread.id,
+                  providerTurnId: turnInput.providerTurnId,
                 });
               }
               const generation = yield* Ref.get(runtimeCallbackGeneration);
@@ -12003,7 +12037,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             (effect, turnInput) =>
               effect.pipe(
                 Effect.mapError((cause) =>
-                  cause._tag === "ProviderAdapterSteerRunUnsupportedError"
+                  cause._tag === "ProviderAdapterSteerRunUnsupportedError" ||
+                  cause._tag === "ProviderAdapterSteerDeclinedError"
                     ? cause
                     : new ProviderAdapter.ProviderAdapterSteerRunError({
                         driver,

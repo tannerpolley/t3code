@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as EffectAcpErrors from "effect-acp/errors";
@@ -67,6 +68,15 @@ import {
 } from "@t3tools/provider-acp/server/adapter";
 
 const ANTIGRAVITY_PROVIDER = ProviderDriverKind.make("antigravity");
+const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
+
+// `agy acp` reports normal model/API errors in its trajectory; an internal JSON-RPC error
+// on `session/prompt` indicates a wedged or busy runtime that keeps failing until restarted.
+const isAntigravityInternalPromptError = (error: unknown): boolean =>
+  isAcpRequestError(error) &&
+  error.code === -32603 &&
+  (error.method === undefined || error.method === "session/prompt") &&
+  !isAntigravitySignInRequiredError(error);
 
 const AntigravityProviderCapabilitiesV2 = {
   ...AcpProviderCapabilitiesV2,
@@ -279,6 +289,7 @@ export function makeAntigravityAcpAdapterFlavor(
     preserveRuntimeOnSettledInterrupt: true,
     // `agy acp` reads a prompt sent mid-turn as a steer; cancel-and-restart killed its subagents.
     steersWithPrompt: antigravitySteersWithPrompt,
+    restartRuntimeAfterPromptError: isAntigravityInternalPromptError,
     ...(options.onSessionEvent === undefined ? {} : { onSessionEvent: options.onSessionEvent }),
     applyModelSelection: Effect.fn("AntigravityAdapterV2.applyModelSelection")(function* ({
       runtime,
