@@ -193,6 +193,7 @@ import {
   claudeLaunchArgParseOptions,
   claudeLaunchArgPluginDirectories,
   customClaudeApiEndpointHost,
+  discoverClaudeSkillEntries,
   discoverClaudeSkills,
   readClaudeSettingsEnv,
 } from "../../provider/Drivers/ClaudeSkills.ts";
@@ -786,6 +787,7 @@ const CLAUDE_LEAF_DISALLOWED_TOOLS = [
   "TaskList",
   "TaskOutput",
   "TaskStop",
+  // A skill with `context: fork` can launch a subagent even when Agent is blocked.
   "Skill",
 ] as const;
 
@@ -2624,6 +2626,41 @@ const subagentDeviceInstructions: HookCallback = () =>
     },
   });
 
+interface ClaudeLeafSkills {
+  readonly rolePath: string | undefined;
+  readonly skills: ReadonlyArray<{ readonly name: string; readonly path: string }>;
+  readonly readRules: ReadonlyArray<string>;
+}
+
+function normalizeClaudeReadRulePath(path: Path.Path, target: string): string | undefined {
+  const absolute =
+    path.sep === "\\"
+      ? target
+          .replaceAll("\\", "/")
+          .replace(/^([A-Z]):(?=\/)/i, (_, drive: string) => `/${drive.toLowerCase()}`)
+      : target;
+  if (
+    !absolute.startsWith("/") ||
+    absolute.startsWith("//") ||
+    absolute.endsWith("/") ||
+    /[\r\n]/.test(absolute)
+  ) {
+    return undefined;
+  }
+  // Claude anchors // at the filesystem root and matches the rest as a gitignore pattern.
+  return absolute.replace(/[\\*?[\]]/g, "\\$&");
+}
+
+function claudeReadDirectoryRule(path: Path.Path, directory: string): string | undefined {
+  const normalized = normalizeClaudeReadRulePath(path, directory);
+  return normalized === undefined ? undefined : `Read(/${normalized}/**)`;
+}
+
+function claudeReadFileRule(path: Path.Path, filePath: string): string | undefined {
+  const normalized = normalizeClaudeReadRulePath(path, filePath);
+  return normalized === undefined ? undefined : `Read(/${normalized})`;
+}
+
 export function makeClaudeQueryOptions(input: {
   readonly modelSelection: ModelSelection;
   readonly modelCatalog?: ClaudeModelCatalog;
@@ -2657,10 +2694,16 @@ export function makeClaudeQueryOptions(input: {
   // Flag settings, because a user's settings.json env beats the process env in Claude Code.
   readonly toolSearchOverride?: "true";
   readonly delegatedRole?: OrchestrationV2AppThread["delegatedRole"];
-  readonly delegatedRoleSkillPath?: string | undefined;
+  readonly leafSkills?: ClaudeLeafSkills | undefined;
 }): ClaudeAgentSdkQueryOptions {
   const compiledSelection = compileClaudeModelSelection(input.modelSelection, input.modelCatalog);
   const leafSkill = delegatedLeafSkill(input.delegatedRole);
+  // Native deny and ask rules take precedence over these scoped allow rules.
+  const skillReadRules = leafSkill === undefined ? undefined : input.leafSkills?.readRules;
+  const allowedTools =
+    skillReadRules === undefined || skillReadRules.length === 0
+      ? input.allowedTools
+      : [...new Set([...(input.allowedTools ?? []), ...skillReadRules])];
   const disallowedTools =
     leafSkill === undefined
       ? input.disallowedTools
@@ -2787,7 +2830,7 @@ export function makeClaudeQueryOptions(input: {
         }),
     ...threadIdentity,
     ...(input.resumeSessionAt === undefined ? {} : { resumeSessionAt: input.resumeSessionAt }),
-    ...(input.allowedTools === undefined ? {} : { allowedTools: [...input.allowedTools] }),
+    ...(allowedTools === undefined ? {} : { allowedTools: [...allowedTools] }),
     ...(disallowedTools === undefined ? {} : { disallowedTools: [...disallowedTools] }),
     ...(input.canUseTool === undefined ? {} : { canUseTool: input.canUseTool }),
     ...(input.allowDangerouslySkipPermissions === true
@@ -2838,7 +2881,14 @@ export function makeClaudeQueryOptions(input: {
                 : "")),
         ...(leafSkill === undefined
           ? []
-          : [delegatedLeafInstructions(leafSkill, input.delegatedRoleSkillPath)]),
+          : [
+              delegatedLeafInstructions(leafSkill, input.leafSkills?.rolePath),
+              [
+                "Load required skills by opening their `SKILL.md` files with `Read`. Check the project's `.agents/skills` for additional repository skills.",
+                ...(input.leafSkills?.skills.map(({ name, path }) => `- ${name} at \`${path}\``) ??
+                  []),
+              ].join("\n"),
+            ]),
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
@@ -6588,6 +6638,145 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
     );
+
+  const resolveLeafSkills = Effect.fn("ClaudeAdapterV2.resolveLeafSkills")(function* (
+    delegatedRole: OrchestrationV2AppThread["delegatedRole"],
+    runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+    sdkSettings: ClaudeSdkSettings | undefined,
+  ) {
+    const canonicalRoleSkill = delegatedLeafSkill(delegatedRole);
+    if (canonicalRoleSkill === undefined) return undefined;
+
+    const allowExternalReadRules = !(
+      sandboxPolicyKindForClaudeRuntimePolicy(runtimePolicy) === "readOnly" &&
+      !readOnlyPolicyAllowsGlobalReads(runtimePolicy)
+    );
+    const entries = yield* discoverClaudeSkillEntries(
+      adapterOptions.settings,
+      runtimePolicy.cwd ?? undefined,
+      adapterOptions.environment,
+    ).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    const isModelInvocable = (
+      name: string,
+      skill?: { readonly enabled: boolean; readonly userInvocationOnly?: boolean | undefined },
+    ) =>
+      sdkSettings?.skillOverrides?.[name] !== "off" &&
+      sdkSettings?.skillOverrides?.[name] !== "user-invocable-only" &&
+      (skill === undefined || (skill.enabled && skill.userInvocationOnly !== true));
+    const enabled = entries.filter(({ skill }) => isModelInvocable(skill.name, skill));
+    const discoveredRoleEntry = entries.find(({ skill }) => skill.name === canonicalRoleSkill);
+    let rolePath: string | undefined;
+    let roleIsProjectScoped = false;
+    if (discoveredRoleEntry !== undefined) {
+      rolePath = isModelInvocable(canonicalRoleSkill, discoveredRoleEntry.skill)
+        ? discoveredRoleEntry.skill.path
+        : undefined;
+      roleIsProjectScoped =
+        discoveredRoleEntry.pluginDirectory === undefined &&
+        discoveredRoleEntry.skill.scope === "project";
+    } else {
+      const resolvedRolePath = yield* resolveDelegatedLeafSkillPath(delegatedRole, homePath, {
+        fileSystem,
+        path,
+      });
+      const roleName =
+        resolvedRolePath === undefined ? undefined : path.basename(path.dirname(resolvedRolePath));
+      const matchingEntry =
+        roleName === undefined ? undefined : entries.find(({ skill }) => skill.name === roleName);
+      rolePath =
+        roleName !== undefined && !isModelInvocable(roleName, matchingEntry?.skill)
+          ? undefined
+          : resolvedRolePath;
+      roleIsProjectScoped =
+        matchingEntry !== undefined &&
+        matchingEntry.pluginDirectory === undefined &&
+        matchingEntry.skill.scope === "project";
+    }
+    const pluginDirectories = new Set(
+      enabled.flatMap(({ pluginDirectory }) =>
+        pluginDirectory === undefined ? [] : [pluginDirectory],
+      ),
+    );
+    const readRules = new Set<string>();
+    const realPath = (target: string) =>
+      fileSystem.realPath(target).pipe(Effect.orElseSucceed(() => undefined));
+    const allowReads = (directory: string, realDirectory: string) => {
+      // A symlinked skill needs both its installed path and canonical directory to match.
+      for (const alias of [directory, realDirectory]) {
+        const rule = claudeReadDirectoryRule(path, alias);
+        if (rule !== undefined) readRules.add(rule);
+      }
+    };
+    const isWithinDirectory = (parent: string, candidate: string) =>
+      candidate === parent || candidate.startsWith(parent + path.sep);
+    const realPluginDirectories = new Map<string, string>();
+    for (const directory of pluginDirectories) {
+      const resolved = yield* realPath(directory);
+      if (resolved === undefined) continue;
+      realPluginDirectories.set(directory, resolved);
+      if (!allowExternalReadRules) continue;
+      const referencesDir = path.join(directory, "references");
+      const resolvedReferences = yield* realPath(referencesDir);
+      if (resolvedReferences !== undefined && isWithinDirectory(resolved, resolvedReferences)) {
+        allowReads(referencesDir, resolvedReferences);
+        const canonicalReferences = path.join(resolved, "references");
+        if (canonicalReferences !== referencesDir && canonicalReferences !== resolvedReferences) {
+          allowReads(canonicalReferences, resolvedReferences);
+        }
+      }
+    }
+    const advertisedSkills: Array<{ readonly name: string; readonly path: string }> = [];
+    for (const { skill, pluginDirectory } of enabled) {
+      if (pluginDirectory === undefined && skill.scope === "project") {
+        advertisedSkills.push(skill);
+        continue;
+      }
+      const directory = path.dirname(skill.path);
+      const resolvedDir = yield* realPath(directory);
+      const resolvedFile = yield* realPath(skill.path);
+      if (resolvedDir === undefined || resolvedFile === undefined) continue;
+      const resolvedFileDir = path.dirname(resolvedFile);
+      if (pluginDirectory !== undefined) {
+        const plugin = realPluginDirectories.get(pluginDirectory);
+        if (
+          plugin === undefined ||
+          !isWithinDirectory(plugin, resolvedDir) ||
+          !isWithinDirectory(plugin, resolvedFileDir)
+        ) {
+          continue;
+        }
+      }
+      advertisedSkills.push(skill);
+      if (allowExternalReadRules) {
+        allowReads(directory, resolvedDir);
+        if (resolvedFileDir !== resolvedDir && resolvedFileDir !== directory) {
+          const fileRule = claudeReadFileRule(path, resolvedFile);
+          if (fileRule !== undefined) readRules.add(fileRule);
+        }
+      }
+    }
+    if (allowExternalReadRules && rolePath !== undefined && !roleIsProjectScoped) {
+      const directory = path.dirname(rolePath);
+      const resolvedDir = yield* realPath(directory);
+      const resolvedFile = yield* realPath(rolePath);
+      if (resolvedDir !== undefined) allowReads(directory, resolvedDir);
+      if (resolvedFile !== undefined) {
+        const resolvedFileDir = path.dirname(resolvedFile);
+        if (resolvedFileDir !== resolvedDir && resolvedFileDir !== directory) {
+          const fileRule = claudeReadFileRule(path, resolvedFile);
+          if (fileRule !== undefined) readRules.add(fileRule);
+        }
+      }
+    }
+    return {
+      rolePath,
+      skills: advertisedSkills,
+      readRules: [...readRules],
+    } satisfies ClaudeLeafSkills;
+  });
 
   // Outlives sessions: idle release reopens one every few minutes. A connected server is forgotten,
   // so losing its sign-in later is announced again.
@@ -14552,10 +14741,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             nativeThreadId,
             title: turnInput.appThread.title,
             delegatedRole: turnInput.appThread.delegatedRole,
-            delegatedRoleSkillPath: yield* resolveDelegatedLeafSkillPath(
+            leafSkills: yield* resolveLeafSkills(
               turnInput.appThread.delegatedRole,
-              claudeConfigDirOf(path, adapterOptions.environment, yield* HostProcess.HomeDirectory),
-              { fileSystem, path },
+              turnInput.runtimePolicy,
+              sdkSettings,
             ),
             resume: shouldResume,
             ...(resumeSessionAt === undefined ? {} : { resumeSessionAt }),

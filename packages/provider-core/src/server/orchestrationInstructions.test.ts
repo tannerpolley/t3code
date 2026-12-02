@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import type { OrchestratorMcpTaskRole } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -40,6 +41,45 @@ it.effect("only directs a leaf worker to a role skill that exists on its host", 
     yield* fileSystem.writeFileString(skillPath, "---\nname: role-reviewer\n---\n");
 
     assert.include(delegatedLeafInstructions("role-reviewer", yield* resolveSkill), skillPath);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("prefers canonical role skills across roots and supports older installations", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const home = yield* fileSystem.makeTempDirectoryScoped();
+    const providerHome = path.join(home, ".claude");
+    const providerSkills = path.join(providerHome, "skills");
+    const agentSkills = path.join(home, ".agents", "skills");
+    const resolveSkill = (role: OrchestratorMcpTaskRole) =>
+      resolveDelegatedLeafSkillPath(role, providerHome, { fileSystem, path }).pipe(
+        Effect.provideService(HostProcess.HomeDirectory, home),
+      );
+    const writeSkill = (root: string, name: string) =>
+      Effect.gen(function* () {
+        const dir = path.join(root, name);
+        const file = path.join(dir, "SKILL.md");
+        yield* fileSystem.makeDirectory(dir, { recursive: true });
+        yield* fileSystem.writeFileString(file, `---\nname: ${name}\n---\n`);
+        return file;
+      });
+    const legacyDesign = yield* writeSkill(providerSkills, "role-designer");
+    const legacyImplementor = yield* writeSkill(agentSkills, "role-implementor");
+    for (const [role, legacyPath] of [
+      ["design", legacyDesign],
+      ["research", legacyImplementor],
+      ["test", legacyImplementor],
+    ] as const) {
+      assert.equal(yield* resolveSkill(role), legacyPath);
+    }
+
+    const architect = yield* writeSkill(agentSkills, "role-architect");
+    assert.equal(yield* resolveSkill("design"), architect);
+    for (const file of [undefined, legacyImplementor]) {
+      assert.include(delegatedLeafInstructions("role-researcher", file), "read-only");
+      assert.include(delegatedLeafInstructions("role-tester", file), "authorized scope");
+    }
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

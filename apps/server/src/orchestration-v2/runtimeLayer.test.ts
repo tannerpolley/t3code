@@ -9785,7 +9785,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
   });
 
   it.effect.each(["Antigravity", "Codex", "unset", "disabled", "unavailable", "broken"] as const)(
-    "opens a fresh native session and sends the handoff with the expected selection (Coordinator: %s)",
+    "opens a fresh native session with an automatically drafted handoff (Coordinator: %s)",
     (state) => {
       const claude = makeStartFreshProvider(
         {
@@ -9831,6 +9831,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       return Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        const sink = yield* EventSink.EventSinkV2;
         const management = yield* ThreadManagementService.ThreadManagementService;
         const settings = yield* ServerSettings.ServerSettingsService;
         const fileSystem = yield* FileSystem.FileSystem;
@@ -9848,28 +9849,65 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           },
         });
         yield* createStartFreshSource(threadId, sourceSelection, workspaceRoot);
-        yield* orchestrator.dispatch({
-          type: "message.dispatch",
-          commandId: CommandId.make(`${threadId}:first`),
-          threadId,
-          messageId: MessageId.make(`${threadId}:first`),
-          text: "Begin on Claude.",
-          attachments: [],
-          dispatchMode: { type: "start_immediately" },
-          createdBy: "user",
-          creationSource: "web",
-        });
+        const afterSequence = yield* orchestrator.getThreadEventSequence(threadId);
+        const start = yield* management.startFresh({ threadId }).pipe(Effect.forkChild);
+        const created = yield* orchestrator
+          .streamStoredEventsFrom({ threadId, afterSequence, eventType: "run.created" })
+          .pipe(Stream.runHead);
+        if (Option.isNone(created) || created.value.event.type !== "run.created")
+          return yield* Effect.die("Missing handoff draft run");
+        const draftRun = created.value.event.payload;
         yield* worker.drain();
         assert.lengthOf(claude.startTurn.mock.calls, 1);
         const sourceTurn = claude.startTurn.mock.calls[0]![0];
+        assert.notMatch(sourceTurn.message.text, /coordinator/i);
+        assert.include(sourceTurn.message.text, "separate authorized active work");
+        assert.include(
+          sourceTurn.message.text,
+          "waits for the owner before starting unauthorized work",
+        );
         claude.openSession.mockClear();
         claude.startTurn.mockClear();
 
         const handoff = "Continue the migration from the same checkout.";
-        const { successorThreadId } = yield* management.startFresh({
-          threadId,
-          handoff,
+        const now = yield* DateTime.now;
+        const draftMessageId = MessageId.make(`${threadId}:draft-reply`);
+        const { runs } = yield* orchestrator.getThreadRecords(threadId, ["runs"]);
+        const runningDraft = runs.find((run) => run.id === draftRun.id)!;
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make(`${draftMessageId}:event`),
+              type: "message.updated",
+              threadId,
+              runId: runningDraft.id,
+              occurredAt: now,
+              payload: {
+                id: draftMessageId,
+                threadId,
+                runId: runningDraft.id,
+                nodeId: runningDraft.rootNodeId,
+                role: "assistant",
+                text: handoff,
+                attachments: [],
+                streaming: false,
+                createdBy: "agent",
+                creationSource: "provider",
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+            {
+              id: EventId.make(`${draftMessageId}:completed`),
+              type: "run.updated",
+              threadId,
+              runId: runningDraft.id,
+              occurredAt: now,
+              payload: { ...runningDraft, status: "completed", completedAt: now },
+            },
+          ],
         });
+        const { successorThreadId } = yield* Fiber.join(start);
         yield* worker.drain();
 
         const successor = yield* orchestrator.getThreadProjection(successorThreadId);
@@ -9896,6 +9934,14 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         );
         assert.deepEqual(firstTurn.modelSelection, expected);
         assert.include(firstTurn.message.text, handoff);
+        if (destination !== claude) {
+          assert.include(
+            firstTurn.message.text,
+            "You are taking over this thread as its Coordinator.",
+          );
+        } else {
+          assert.equal(successor.messages[0]?.text, handoff);
+        }
       }).pipe(
         Effect.provide(
           Layer.fresh(

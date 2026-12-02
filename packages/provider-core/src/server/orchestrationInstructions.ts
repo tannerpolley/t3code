@@ -52,6 +52,14 @@ export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
 When browser work was asked, \`preview_*\` is the browser you share with the user: \`preview_status\` first, then \`preview_open\` if no tab can be automated. Prefer snapshot locators over coordinates. Switch browsers only if the tools are absent or \`preview_open\` says unsupported, the user asks, or two preview calls fail on one step. Then quote the error and switch.
 `;
 
+type DelegatedLeafSkill = NonNullable<ReturnType<typeof delegatedLeafSkill>>;
+
+const legacyLeafSkillNames: Partial<Record<DelegatedLeafSkill, string>> = {
+  "role-architect": "role-designer",
+  "role-researcher": "role-implementor",
+  "role-tester": "role-implementor",
+};
+
 export const resolveDelegatedLeafSkillPath = Effect.fn("resolveDelegatedLeafSkillPath")(function* (
   role: OrchestratorMcpTaskRole | undefined,
   providerHome: string | undefined,
@@ -65,8 +73,11 @@ export const resolveDelegatedLeafSkillPath = Effect.fn("resolveDelegatedLeafSkil
     ...(providerHome === undefined ? [] : [path.resolve(providerHome, "skills")]),
     path.join(home, ".agents", "skills"),
   ];
-  for (const root of roots) {
-    const skillPath = path.join(root, skill, "SKILL.md");
+  const legacy = legacyLeafSkillNames[skill];
+  const candidates = legacy === undefined ? [skill] : [skill, legacy];
+  for (const skillPath of candidates.flatMap((name) =>
+    roots.map((root) => path.join(root, name, "SKILL.md")),
+  )) {
     const readableFile = yield* fileSystem.stat(skillPath).pipe(
       Effect.flatMap((info) =>
         info.type === "File"
@@ -80,17 +91,32 @@ export const resolveDelegatedLeafSkillPath = Effect.fn("resolveDelegatedLeafSkil
   return undefined;
 });
 
-export function delegatedLeafInstructions(
-  skill: NonNullable<ReturnType<typeof delegatedLeafSkill>>,
-  skillPath?: string,
-) {
-  const roleInstructions =
-    skillPath !== undefined
-      ? `Read and follow the role skill at \`${skillPath}\`.`
-      : skill === "role-reviewer"
-        ? "Review the work without editing files. Report concrete findings with severity, evidence, and file locations."
-        : "Carry out the brief, run the focused checks it calls for, and report results and anything you could not verify.";
-  return `Work directly and hand the result back to your parent. ${roleInstructions} Follow any skills required by the project instructions. Use \`request_secret\` for credentials only the user can provide.`;
+const leafRoleInstructions: Record<DelegatedLeafSkill, string> = {
+  "role-architect":
+    "Compare viable approaches and report a design with trade-offs and open decisions. Edit files only if the brief authorizes it.",
+  "role-implementor":
+    "Carry out the brief, run the focused checks it calls for, and report results and anything you could not verify.",
+  "role-researcher":
+    "Start with read-only exploration. Edit files only if the brief authorizes it. Report findings with evidence and open questions.",
+  "role-reviewer":
+    "Review the work without editing files. Report concrete findings with severity, evidence, and file locations.",
+  "role-tester":
+    "Run the checks in the brief. Edit files only within its authorized scope. Report what passed, what failed, and what remains unverified.",
+  "role-writer":
+    "Write or revise the requested material within the brief's scope. Preserve the author's intent and flag anything you could not verify.",
+};
+
+export function delegatedLeafInstructions(skill: DelegatedLeafSkill, skillPath?: string) {
+  return [
+    "Work directly and hand the result back to your parent.",
+    ...(skillPath === undefined ? [] : [`Read and follow the role skill at \`${skillPath}\`.`]),
+    // The legacy implementor skill needs the child's role-specific scope.
+    ...(skillPath === undefined || skill === "role-researcher" || skill === "role-tester"
+      ? [leafRoleInstructions[skill]]
+      : []),
+    "Follow any skills required by the project instructions.",
+    "Use `request_secret` for credentials only the user can provide.",
+  ].join(" ");
 }
 
 const T3_CODE_DEVICE_TOOLS = ["device_list", "device_open", "device_screenshot", "device_close"];

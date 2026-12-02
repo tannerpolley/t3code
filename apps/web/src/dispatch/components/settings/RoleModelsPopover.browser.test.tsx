@@ -63,6 +63,7 @@ it("labels the aligned columns and keeps the provider name accessible on its ico
     roleModels: {
       implementation: { routine: codex, complex: claude },
       research: { complex: codex },
+      design: { routine: claude },
     },
   };
   const initialValues = [
@@ -93,6 +94,9 @@ it("labels the aligned columns and keeps the provider name accessible on its ico
   }
   await expect
     .element(dialog.getByRole("combobox", { name: "Coordinator provider: Use thread model" }))
+    .toBeVisible();
+  await expect
+    .element(dialog.getByRole("combobox", { name: "Architect (Routine) provider: Claude" }))
     .toBeVisible();
 
   const codexTrigger = dialog.getByRole("combobox", {

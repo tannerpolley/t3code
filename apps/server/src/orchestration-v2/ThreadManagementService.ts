@@ -1673,7 +1673,7 @@ const make = Effect.gen(function* () {
           threadId,
           commandId: CommandId.make(`start-fresh:draft:${id}`),
           messageId: MessageId.make(`start-fresh:draft:${id}`),
-          text: "Write a short handoff for the successor T3 thread. Include the goal, decisions, pending work and approvals, and how to verify progress. Identify running workers and explain that their results will arrive separately. Reply with the handoff only, in at most 600 words.",
+          text: "Write a short handoff for the successor T3 thread. Clearly separate authorized active work from pending or unauthorized work so the successor waits for the owner before starting unauthorized work. Include the goal, decisions, standing approvals, and how to verify progress. Identify running workers and explain that their results will arrive separately. Reply with the handoff only, in at most 600 words.",
           attachments: [],
           mode: "queue",
           createdBy: "user",
