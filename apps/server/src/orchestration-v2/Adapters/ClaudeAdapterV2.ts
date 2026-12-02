@@ -6661,7 +6661,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
     );
     const isModelInvocable = (
       name: string,
-      skill?: { enabled: boolean; userInvocationOnly?: boolean },
+      skill?: { readonly enabled: boolean; readonly userInvocationOnly?: boolean | undefined },
     ) =>
       sdkSettings?.skillOverrides?.[name] !== "off" &&
       sdkSettings?.skillOverrides?.[name] !== "user-invocable-only" &&
