@@ -15007,6 +15007,370 @@ describe("AcpAdapterV2", () => {
         assert.notInclude(prompts.at(-1) ?? "", "external_mcp_app_item-1");
       }).pipe(Effect.provide(layerTest)),
   );
+
+  it.live(
+    "restarts and resumes the ACP runtime after a concurrent steer prompt fails while an earlier prompt is unsettled",
+    () =>
+      Effect.gen(function* () {
+        const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const selfInvocation = yield* resolveSelfInvocation();
+        const mockAgentPath = yield* bundledMockAgentPath;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const testScope = yield* Effect.scope;
+        const instanceId = ProviderInstanceId.make("acp-test-concurrent-steer-error-restart");
+        const threadId = ThreadId.make("thread-acp-concurrent-steer-error-restart");
+        type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
+        let elicitationHandler: Parameters<RuntimeService["handleElicitation"]>[0] | undefined;
+        let runtimeCount = 0;
+        let runtime1PromptCalls = 0;
+        let runtime2PromptCalls = 0;
+        const prompt1Started = yield* Deferred.make<void>();
+        const prompt1NeverSettles = yield* Deferred.make<
+          EffectAcpSchema.PromptResponse,
+          EffectAcpErrors.AcpError
+        >();
+        const elicitationResult = yield* Deferred.make<unknown>();
+
+        const adapter = yield* makeAcpAdapterV2({
+          instanceId,
+          selfInvocation,
+          flavor: {
+            driver: ACP_TEST_DRIVER,
+            capabilities: AcpProviderCapabilitiesV2,
+            steersWithPrompt: () => true,
+            makeRuntime: makeMockRuntime({
+              childProcessSpawner,
+              mockAgentPath,
+              wrapRuntime: (runtime, runtimeOrdinal) => {
+                runtimeCount = runtimeOrdinal;
+                return {
+                  ...runtime,
+                  handleElicitation: (handler) =>
+                    Effect.sync(() => {
+                      if (runtimeOrdinal === 1) {
+                        elicitationHandler = handler;
+                      }
+                    }).pipe(Effect.andThen(runtime.handleElicitation(handler))),
+                  prompt: (_payload, promptOptions) =>
+                    Effect.gen(function* () {
+                      if (promptOptions?.dispatched) {
+                        yield* Deferred.succeed(promptOptions.dispatched, undefined);
+                      }
+                      if (runtimeOrdinal === 1) {
+                        const call = ++runtime1PromptCalls;
+                        if (call === 1) {
+                          yield* Deferred.succeed(prompt1Started, undefined);
+                          return yield* Deferred.await(prompt1NeverSettles);
+                        }
+                        if (call === 2) {
+                          // Race an open elicitation on prompt #1 right before prompt #2 fails.
+                          yield* elicitationHandler!(
+                            {
+                              mode: "form",
+                              sessionId: "mock-session-1",
+                              message: "Pick a mode",
+                              requestedSchema: {
+                                type: "object",
+                                properties: {
+                                  choice: { type: "string", enum: ["a", "b"] },
+                                },
+                                required: ["choice"],
+                              },
+                            },
+                            {
+                              requestId: "elicit-concurrent-steer-1",
+                              method: "elicitation/create",
+                            },
+                          ).pipe(
+                            Effect.tap((response) => Deferred.succeed(elicitationResult, response)),
+                            Effect.ignore,
+                            Effect.forkIn(testScope),
+                          );
+                          yield* Effect.yieldNow;
+                        }
+                        // Both the concurrent steer and any follow-up on the wedged runtime fail immediately.
+                        return yield* new EffectAcpErrors.AcpRequestError({
+                          code: -32603,
+                          errorMessage: "Prompt already in progress",
+                          method: "session/prompt",
+                        });
+                      }
+                      runtime2PromptCalls += 1;
+                      return { stopReason: "end_turn" as const };
+                    }),
+                };
+              },
+            }),
+          },
+        });
+        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: process.cwd(),
+        });
+        const modelSelection = { instanceId, model: "default" } as const;
+        const runtime = yield* adapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make(
+            "provider-session-acp-concurrent-steer-error-restart",
+          ),
+          modelSelection,
+          runtimePolicy,
+        });
+        const providerThread = yield* runtime.ensureThread({
+          threadId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const sessionId = providerThread.nativeThreadRef?.nativeId;
+        if (sessionId == null) return assert.fail("expected native session id");
+        const providerTurnId = idAllocator.derive.providerTurn({
+          driver: ACP_TEST_DRIVER,
+          nativeTurnId: acpScopedNativeId(instanceId, `${sessionId}:turn:1`),
+        });
+
+        const turn1EventsFiber = yield* runtime.events.pipe(
+          Stream.takeUntil((event) => event.type === "turn.terminal"),
+          Stream.runCollect,
+          Effect.forkScoped,
+        );
+        yield* runtime.startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread,
+            instanceId,
+            runtimePolicy,
+            now: yield* DateTime.now,
+            ordinal: 1,
+            messageText: "Turn 1",
+          }),
+        );
+        yield* Deferred.await(prompt1Started);
+
+        yield* runtime.steerTurn({
+          threadId,
+          runId: RunId.make(`run:${threadId}:1`),
+          providerThread,
+          providerTurnId,
+          message: {
+            createdBy: "user",
+            creationSource: "web",
+            messageId: MessageId.make("steer-concurrent-error"),
+            text: "Concurrent steer",
+            attachments: [],
+          },
+        });
+
+        const turn1Events = Array.from(yield* Fiber.join(turn1EventsFiber));
+        const turn1Terminal = turn1Events.at(-1);
+        assert.equal(
+          turn1Terminal?.type === "turn.terminal" ? turn1Terminal.status : null,
+          "failed",
+        );
+        assert.isTrue(
+          turn1Events.some(
+            (event) =>
+              event.type === "runtime_request.updated" &&
+              event.runtimeRequest.status === "cancelled",
+          ),
+          "open elicitation should be cancelled when the turn fails with stranded wire state",
+        );
+        assert.isFalse(
+          yield* Deferred.isDone(elicitationResult),
+          "quarantined runtime should not receive a late elicitation response",
+        );
+
+        // Next turn must restart the wedged runtime and succeed instead of failing on runtime #1.
+        const turn2EventsFiber = yield* runtime.events.pipe(
+          Stream.takeUntil((event) => event.type === "turn.terminal"),
+          Stream.runCollect,
+          Effect.forkScoped,
+        );
+        yield* runtime.startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread,
+            instanceId,
+            runtimePolicy,
+            now: yield* DateTime.now,
+            ordinal: 2,
+            messageText: "continue",
+          }),
+        );
+        const turn2Events = Array.from(yield* Fiber.join(turn2EventsFiber));
+        const turn2Terminal = turn2Events.at(-1);
+        assert.equal(
+          turn2Terminal?.type === "turn.terminal" ? turn2Terminal.status : null,
+          "completed",
+        );
+        assert.equal(runtimeCount, 2, "wedged runtime must be replaced before the next turn");
+        assert.equal(runtime1PromptCalls, 2, "turn 2 must not reuse the wedged runtime");
+        assert.equal(runtime2PromptCalls, 1);
+      }).pipe(Effect.provide(layerTest), Effect.scoped),
+  );
+
+  it.live(
+    "declines steersWithPrompt while a user_input elicitation is pending without wedging the turn",
+    () =>
+      Effect.gen(function* () {
+        const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const selfInvocation = yield* resolveSelfInvocation();
+        const mockAgentPath = yield* bundledMockAgentPath;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const instanceId = ProviderInstanceId.make("acp-test-steer-declined-pending-elicitation");
+        const threadId = ThreadId.make("thread-acp-steer-declined-pending-elicitation");
+        type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
+        let elicitationHandler: Parameters<RuntimeService["handleElicitation"]>[0] | undefined;
+        let ackOutgoingResponse: AcpAdapterV2RuntimeInput["onOutgoingResponse"];
+        let promptCalls = 0;
+        let capturedElicitationResponse: unknown;
+
+        const adapter = yield* makeAcpAdapterV2({
+          instanceId,
+          selfInvocation,
+          flavor: {
+            driver: ACP_TEST_DRIVER,
+            capabilities: AcpProviderCapabilitiesV2,
+            steersWithPrompt: () => true,
+            makeRuntime: makeMockRuntime({
+              childProcessSpawner,
+              mockAgentPath,
+              wrapOutgoingResponse: (onOutgoingResponse) => {
+                ackOutgoingResponse = onOutgoingResponse;
+                return onOutgoingResponse;
+              },
+              wrapRuntime: (runtime) => ({
+                ...runtime,
+                handleElicitation: (handler) =>
+                  Effect.sync(() => {
+                    elicitationHandler = handler;
+                  }).pipe(Effect.andThen(runtime.handleElicitation(handler))),
+                prompt: (_payload, promptOptions) =>
+                  Effect.gen(function* () {
+                    promptCalls += 1;
+                    if (promptOptions?.dispatched) {
+                      yield* Deferred.succeed(promptOptions.dispatched, undefined);
+                    }
+                    capturedElicitationResponse = yield* elicitationHandler!(
+                      {
+                        mode: "form",
+                        sessionId: "mock-session-1",
+                        message: "Choose an option",
+                        requestedSchema: {
+                          type: "object",
+                          properties: {
+                            answer: { type: "string", enum: ["yes", "no"] },
+                          },
+                          required: ["answer"],
+                        },
+                      },
+                      { requestId: "elicit-pending-steer-1", method: "elicitation/create" },
+                    );
+                    yield* ackOutgoingResponse?.("elicit-pending-steer-1") ?? Effect.void;
+                    return { stopReason: "end_turn" as const };
+                  }),
+              }),
+            }),
+          },
+        });
+        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: process.cwd(),
+        });
+        const modelSelection = { instanceId, model: "default" } as const;
+        const runtime = yield* adapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make(
+            "provider-session-acp-steer-declined-pending-elicitation",
+          ),
+          modelSelection,
+          runtimePolicy,
+        });
+        const providerThread = yield* runtime.ensureThread({
+          threadId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const sessionId = providerThread.nativeThreadRef?.nativeId;
+        if (sessionId == null) return assert.fail("expected native session id");
+        const providerTurnId = idAllocator.derive.providerTurn({
+          driver: ACP_TEST_DRIVER,
+          nativeTurnId: acpScopedNativeId(instanceId, `${sessionId}:turn:1`),
+        });
+
+        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        yield* runtime.events.pipe(
+          Stream.runForEach((event) => Queue.offer(events, event)),
+          Effect.forkScoped,
+        );
+        const nextMatching = (
+          predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean,
+        ) =>
+          Effect.gen(function* () {
+            while (true) {
+              const event = yield* Queue.take(events);
+              if (predicate(event)) return event;
+            }
+          });
+
+        yield* runtime.startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread,
+            instanceId,
+            runtimePolicy,
+            now: yield* DateTime.now,
+            ordinal: 1,
+            messageText: "Ask me a question",
+          }),
+        );
+        const pendingEvent = yield* nextMatching(
+          (event) =>
+            event.type === "runtime_request.updated" &&
+            event.runtimeRequest.kind === "user_input" &&
+            event.runtimeRequest.status === "pending",
+        );
+        if (pendingEvent.type !== "runtime_request.updated") {
+          return assert.fail("expected pending user_input request");
+        }
+
+        const steerExit = yield* runtime
+          .steerTurn({
+            threadId,
+            runId: RunId.make(`run:${threadId}:1`),
+            providerThread,
+            providerTurnId,
+            message: {
+              createdBy: "user",
+              creationSource: "web",
+              messageId: MessageId.make("steer-while-elicitation-open"),
+              text: "Child completed",
+              attachments: [],
+            },
+          })
+          .pipe(Effect.exit);
+        assert.isTrue(Exit.isFailure(steerExit), "steer must decline while elicitation is open");
+        if (Exit.isFailure(steerExit)) {
+          assert.instanceOf(
+            Cause.squash(steerExit.cause),
+            ProviderAdapter.ProviderAdapterSteerDeclinedError,
+          );
+        }
+        assert.equal(promptCalls, 1, "declined steer must not send a second session/prompt");
+
+        yield* runtime.respondToRuntimeRequest({
+          requestId: pendingEvent.runtimeRequest.id,
+          answers: { answer: "yes" },
+        });
+        const terminal = yield* nextMatching((event) => event.type === "turn.terminal");
+        assert.equal(terminal.type === "turn.terminal" ? terminal.status : null, "completed");
+        assert.deepEqual(capturedElicitationResponse, {
+          action: "accept",
+          content: { answer: "yes" },
+        });
+      }).pipe(Effect.provide(layerTest), Effect.scoped),
+  );
 });
 
 describe("acpPostSettleContinuationOfferEvidence", () => {
