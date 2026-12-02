@@ -58,6 +58,7 @@ export * from "./dispatch/sidebarLayout.ts";
 export * from "./dispatch/settings.ts";
 export * from "./workspaceFolders.ts";
 export * from "./dispatch/projectArtifacts.ts";
+export * from "./dispatch/projectMemory.ts";
 export * from "./dispatch/projectBoard.ts";
 export * from "./dispatch/projectWorkflow.ts";
 export * from "./dispatch/projectWorkflowTemplates.ts";

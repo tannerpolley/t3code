@@ -1,6 +1,7 @@
 import { IssueUnavailableError } from "@t3tools/contracts";
 import {
   ProjectArtifactError,
+  ProjectMemoryError,
   SidebarLayoutError,
   type SidebarLayoutRecord,
   AgentToolsListError,
@@ -258,6 +259,7 @@ import { linkCreatedPullRequest } from "./git/linkCreatedPullRequest.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
 import * as ProjectArtifacts from "./dispatch/project/ProjectArtifacts.ts";
+import * as ProjectMemory from "./dispatch/project/ProjectMemory.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
@@ -1678,6 +1680,9 @@ export const layerWsRpc = (
       const artifactDispatch = requireDispatch(
         new ProjectArtifactError({ reason: "dispatch-disabled" }),
       );
+      const memoryDispatch = requireDispatch(
+        new ProjectMemoryError({ reason: "dispatch-disabled" }),
+      );
       const hostEnvironment = yield* HostProcess.Environment;
       const secretResolver = yield* SecretResolver.SecretResolver;
       const peerLinks = yield* PeerLinks.PeerLinks;
@@ -1689,6 +1694,7 @@ export const layerWsRpc = (
       const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
       const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
       const projectArtifacts = yield* ProjectArtifacts.ProjectArtifacts;
+      const projectMemory = yield* ProjectMemory.ProjectMemory;
       const taskFolders = yield* TaskFolders.TaskFolders;
       const layoutCommandApprovalWrites =
         yield* LayoutCommandApprovalWrites.LayoutCommandApprovalWrites;
@@ -3472,6 +3478,12 @@ export const layerWsRpc = (
           artifactDispatch.pipe(Effect.andThen(projectArtifacts.update(input))),
         [WS_METHODS.projectArtifactsRemove]: (input) =>
           artifactDispatch.pipe(Effect.andThen(projectArtifacts.remove(input))),
+        [WS_METHODS.projectMemorySubscribe]: ({ projectId }) =>
+          Stream.unwrap(memoryDispatch.pipe(Effect.as(projectMemory.subscribe(projectId)))),
+        [WS_METHODS.projectMemorySave]: (input) =>
+          memoryDispatch.pipe(Effect.andThen(projectMemory.save(input))),
+        [WS_METHODS.projectMemoryDelete]: (input) =>
+          memoryDispatch.pipe(Effect.andThen(projectMemory.remove(input))),
         [WS_METHODS.workspaceListFolders]: (input) => workspaceFolders.list(input),
         [WS_METHODS.workspaceScanFolders]: (input) => workspaceFolders.scan(input),
         [WS_METHODS.workspaceTaskFolder]: (input) =>

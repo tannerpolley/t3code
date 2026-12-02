@@ -47,6 +47,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   Bookmark,
+  NotebookPen,
   Bot,
   CircleDotIcon,
   Smartphone,
@@ -174,6 +175,7 @@ export interface RightPanelTabsProps {
   onAddDiff: () => void;
   onAddFiles: () => void;
   onAddArtifacts?: (() => void) | undefined;
+  onAddProjectMemory?: (() => void) | undefined;
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
   /** Absent where the project has no repository issue board. */
@@ -359,6 +361,7 @@ function RightPanelEmptyState(props: {
   onAddDiff: () => void;
   onAddFiles: () => void;
   onAddArtifacts?: (() => void) | undefined;
+  onAddProjectMemory?: (() => void) | undefined;
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
   /** Absent where the project has no repository issue board. */
@@ -414,6 +417,18 @@ function RightPanelEmptyState(props: {
             available: true,
             disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.files),
             onClick: props.onAddArtifacts,
+          },
+        ]
+      : []),
+    ...(props.onAddProjectMemory
+      ? [
+          {
+            label: msg("Project Memory"),
+            icon: NotebookPen,
+            shortcut: "E",
+            available: true,
+            disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.files),
+            onClick: props.onAddProjectMemory,
           },
         ]
       : []),
@@ -651,6 +666,8 @@ function surfaceTitle(
       return resolve(msg("Files"));
     case "artifacts":
       return resolve(msg("Artifacts"));
+    case "project-memory":
+      return resolve(msg("Project Memory"));
     case "file":
       return surface.relativePath.slice(
         Math.max(surface.relativePath.lastIndexOf("/"), surface.relativePath.lastIndexOf("\\")) + 1,
@@ -748,6 +765,8 @@ function SurfaceIcon({
       return <Files className="size-3 shrink-0" />;
     case "artifacts":
       return <Bookmark className="size-3 shrink-0" />;
+    case "project-memory":
+      return <NotebookPen className="size-3 shrink-0" />;
     case "file":
       return (
         <PierreEntryIcon
@@ -1344,6 +1363,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           },
         ]
       : []),
+    ...(props.onAddProjectMemory
+      ? [
+          {
+            label: msg("Project Memory"),
+            icon: NotebookPen,
+            shortcut: "E",
+            available: true,
+            disabledReason: messages(SURFACE_DISABLED_REASONS.files),
+            onClick: props.onAddProjectMemory,
+          },
+        ]
+      : []),
     {
       label: msg("Diff"),
       icon: FileDiff,
@@ -1891,6 +1922,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddDiff={props.onAddDiff}
             onAddFiles={props.onAddFiles}
             onAddArtifacts={props.onAddArtifacts}
+            onAddProjectMemory={props.onAddProjectMemory}
             onAddPullRequest={props.onAddPullRequest}
             onAddPullRequests={props.onAddPullRequests}
             onAddIssues={props.onAddIssues}

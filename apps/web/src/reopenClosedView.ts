@@ -119,6 +119,7 @@ export async function reopenClosedView(
     !options.workspaceAvailable &&
     (surface.kind === "files" ||
       surface.kind === "artifacts" ||
+      surface.kind === "project-memory" ||
       (surface.kind === "file" && !surface.attachment))
   )
     return false;

@@ -1,3 +1,5 @@
+import * as ProjectMemory from "../../dispatch/project/ProjectMemory.ts";
+import { ProjectMemoryToolkit } from "../../dispatch/mcp/toolkits/projectMemory/tools.ts";
 // @effect-diagnostics nodeBuiltinImport:off -- workflow fixtures use files and the fake Claude CLI uses Node streams
 import * as NodeEvents from "node:events";
 import * as NodeFS from "node:fs";
@@ -883,6 +885,7 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
       ...Object.values(ThreadToolkit.tools),
       ...Object.values(WorktreeToolkit.tools),
       ...Object.values(ProjectToolkit.tools),
+      ...Object.values(ProjectMemoryToolkit.tools),
       ...Object.values(EnvironmentToolkit.tools),
       ...Object.values(ThemeToolkit.tools),
       ...Object.values(PreviewControlsToolkit.tools),
@@ -8500,6 +8503,58 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.deepEqual(noticesAfterTurn, [1, 1, 1, 2]);
       }).pipe(
         Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+
+  it.effect(
+    "sends project memory in the first Claude prompt for coordinators and delegated children",
+    () =>
+      Effect.gen(function* () {
+        for (const mode of ["coordinator", "delegated child", "empty"] as const) {
+          const harness = yield* makeWakeHarness;
+          const input = makeClaudeTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make(`project-memory-${mode}`),
+            text: "Read the workspace.",
+            attachments: [],
+          });
+          const appThread =
+            mode === "delegated child"
+              ? { ...input.appThread, delegatedRole: "research" as const }
+              : input.appThread;
+          const appContext = ProjectMemory.memoryAppContext(
+            {
+              entries:
+                mode === "empty"
+                  ? []
+                  : [{ key: "storage", title: "Persistence", summary: "Use SQLite." }],
+              nextOffset: null,
+            },
+            appThread,
+          );
+          yield* harness.runtime.startTurn({ ...input, appThread, appContext });
+          const content = harness.offeredMessages.at(-1)?.message.content;
+          if (mode === "empty") {
+            assert.deepEqual(appContext, []);
+            assert.equal(content, "Ultrathink:\nRead the workspace.");
+          } else {
+            const prompt = JSON.stringify(content);
+            assert.include(prompt, "<external_t3_project_memory>");
+            assert.include(prompt, "storage | Persistence: Use SQLite.");
+            assert.equal(prompt.includes("record owner corrections"), mode === "coordinator");
+          }
+        }
+      }).pipe(
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,

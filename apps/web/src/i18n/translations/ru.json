@@ -13514,5 +13514,16 @@
   "bfa07604bcb1eb3d": "Hidden ({count})",
   "f1c3053bb04a034c": "Unhide {name}",
   "c3d3392960181c62": "Collapse all agent and task sections",
-  "dbac868688de3988": "Expand all agent and task sections"
+  "dbac868688de3988": "Expand all agent and task sections",
+  "4a049d3194560d95": "Project Memory",
+  "c487946094e28f52": "Project access is required.",
+  "fcf1b8d774d2107b": "Add memory entry",
+  "9dca192f8c9334f8": "Loading project memory…",
+  "cdbcae8a7e722f9e": "Project memory is empty. Save decisions, constraints, and corrections here.",
+  "8b4eabdfc58b5fa0": "Edit",
+  "da49b8271b9dffa0": "Delete",
+  "03db6f1c3fdbcfc9": "Edit memory entry",
+  "d42f1b846c2b32ea": "Entry title",
+  "8bd248811909c277": "Memory entry",
+  "40d0ec9d10cd6098": "Delete memory entry?"
 }
