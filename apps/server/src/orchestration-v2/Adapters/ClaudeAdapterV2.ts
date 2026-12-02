@@ -786,6 +786,7 @@ const CLAUDE_LEAF_DISALLOWED_TOOLS = [
   "TaskList",
   "TaskOutput",
   "TaskStop",
+  // A skill with `context: fork` can launch a subagent even when Agent is blocked.
   "Skill",
 ] as const;
 
@@ -2696,6 +2697,7 @@ export function makeClaudeQueryOptions(input: {
   }
   const pluginDirectories =
     input.settings === undefined ? [] : claudeLaunchArgPluginDirectories(input.settings.launchArgs);
+  const configDir = input.environment?.CLAUDE_CONFIG_DIR ?? "~/.claude";
   // A bare --plugin-dir still reaches Claude, which reports the missing path.
   if (launchArgPluginDir === null) extraArgs["plugin-dir"] = null;
   const threadIdentity: ClaudeAgentSdkThreadIdentity = input.resume
@@ -2838,7 +2840,10 @@ export function makeClaudeQueryOptions(input: {
                 : "")),
         ...(leafSkill === undefined
           ? []
-          : [delegatedLeafInstructions(leafSkill, input.delegatedRoleSkillPath)]),
+          : [
+              delegatedLeafInstructions(leafSkill, input.delegatedRoleSkillPath),
+              `Load required skills by opening their \`SKILL.md\` files with \`Read\`. Check \`.claude/skills\` and \`.agents/skills\` in the project, and \`${configDir}/skills\` and \`~/.agents/skills\` for user skills. For a plugin skill, find the plugin's install path in \`${configDir}/plugins/installed_plugins.json\` or the configured plugin directories, then open the named skill under \`skills/\`.`,
+            ]),
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },

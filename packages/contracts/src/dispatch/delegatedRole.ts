@@ -27,9 +27,15 @@ export function delegatedLeafSkill(role: OrchestratorMcpTaskRole | undefined) {
     case "review":
       return "role-reviewer";
     case "implementation":
-    case "research":
-    case "test":
       return "role-implementor";
+    case "design":
+      return "role-architect";
+    case "writer":
+      return "role-writer";
+    case "research":
+      return "role-researcher";
+    case "test":
+      return "role-tester";
     default:
       return undefined;
   }

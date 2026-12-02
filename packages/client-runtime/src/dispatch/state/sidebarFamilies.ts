@@ -260,7 +260,7 @@ export function countSidebarAgentStates<T>(
 export const sidebarRoleSectionLabels: Record<SidebarAgentRole, string> = {
   implementation: msg("Implementors"),
   review: msg("Reviewers"),
-  design: msg("Designers"),
+  design: msg("Architects"),
   writer: msg("Writers"),
   research: msg("Researchers"),
   test: msg("Testers"),

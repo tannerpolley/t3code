@@ -116,7 +116,7 @@ export interface AntigravityAdapterV2Options {
 
 // Orchestrator mode's built-in executor would otherwise bypass the Role models setting.
 const ANTIGRAVITY_SUBAGENT_INSTRUCTIONS = `<t3_code_subagents>
-Use your native subagents, including Orchestrator mode's executor, only for read-only lookups. When \`delegate_task\` is available, send implementation, review and writing work to it with a \`role\`, so T3 Code's Role models setting picks the model.
+Use your native subagents, including Orchestrator mode's executor, only for read-only lookups. When \`delegate_task\` is available, send implementation, architecture/design, research, testing, review, and writing work to it with a \`role\`, so T3 Code's Role models setting picks the model.
 </t3_code_subagents>`;
 
 /**

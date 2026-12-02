@@ -36,7 +36,7 @@ function sidebarModelParts(label: string) {
 export const sidebarRoleLabels = {
   implementation: msg("Implementor"),
   review: msg("Reviewer"),
-  design: msg("Designer"),
+  design: msg("Architect"),
   writer: msg("Writer"),
   research: msg("Researcher"),
   test: msg("Tester"),

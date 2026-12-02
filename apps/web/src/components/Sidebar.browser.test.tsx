@@ -587,7 +587,7 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   );
   await expect.element(reviewers).toHaveTextContent("Reviewers1");
   // Archived children and empty roles stay out.
-  await expect.element(screen.getByText("Designers", { exact: true })).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Architects", { exact: true })).not.toBeInTheDocument();
   const item = (locator: { element: () => Element }) => locator.element().closest("li");
   expect(item(implementors)?.nextElementSibling).toBe(item(implementor));
   expect(item(implementor)?.nextElementSibling).toBe(item(reviewers));
@@ -796,9 +796,10 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
     reviewer,
     root,
     { ...owner, pendingBackgroundTasks: [] },
-    archived,
+    { ...archived, archivedAt: null },
   ]);
   await screen.rerender(tree("remount"));
+  await expect.element(screen.getByText("Architects", { exact: true })).toBeVisible();
   await expect
     .element(screen.getByRole("button", { name: /^Implement nested sidebar rows, Input,/ }))
     .toBeVisible();

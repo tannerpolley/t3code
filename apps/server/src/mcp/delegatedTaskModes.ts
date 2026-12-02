@@ -168,7 +168,7 @@ export function delegatedTaskRole(
   if (input.role !== undefined && input.role !== "general") return input.role;
   const openingLine = input.task.trimStart().split(/\r?\n/, 1)[0];
   switch (
-    /^Use the role-(implementor|reviewer|designer|writer) skill\b/i
+    /^Use the role-(implementor|reviewer|architect|designer|writer|researcher|tester) skill\b/i
       .exec(openingLine ?? "")?.[1]
       ?.toLowerCase()
   ) {
@@ -176,10 +176,15 @@ export function delegatedTaskRole(
       return "implementation";
     case "reviewer":
       return "review";
+    case "architect":
     case "designer":
       return "design";
     case "writer":
       return "writer";
+    case "researcher":
+      return "research";
+    case "tester":
+      return "test";
     default:
       return input.role;
   }
@@ -189,5 +194,5 @@ export function delegatedTaskRole(
 export function taskPrompt(input: OrchestratorMcpDelegateTaskInput): string {
   return input.role === undefined || input.role === "general"
     ? input.task
-    : `Act as the ${input.role} sub-agent for this task.\n\n${input.task}`;
+    : `Act as the ${input.role === "design" ? "architect" : input.role} sub-agent for this task.\n\n${input.task}`;
 }

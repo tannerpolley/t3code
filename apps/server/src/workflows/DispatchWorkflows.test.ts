@@ -216,7 +216,21 @@ it.effect("admits Todo issues when the tracker explicitly has no linked board", 
       recordPipeline(recorded);
       recorded.delete("admission");
       expect(yield* run("issue-pipeline", { project, url })).toEqual({ pr, head: "reviewed" });
-      expect(agent).toHaveBeenCalledWith("implement", expect.anything());
+      for (const [step, model] of [
+        ["implement", "gpt-6.2-sol"],
+        ["review", "gpt-6.2-astra"],
+      ]) {
+        expect(agent).toHaveBeenCalledWith(
+          step,
+          expect.objectContaining({
+            model: {
+              instanceId: "codex",
+              model,
+              options: [{ id: "reasoningEffort", value: "high" }],
+            },
+          }),
+        );
+      }
       expect(setState).toHaveBeenCalledWith({ project, url }, "In progress", {
         projectStatus: false,
       });

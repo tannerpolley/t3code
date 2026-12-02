@@ -5218,6 +5218,27 @@ describe("OrchestratorMcpService provider resolution", () => {
             target: { model: "other-model" },
             expected: { instanceId: codexInstanceId, model: "other-model" },
           },
+          ...[
+            ["architect", "design"],
+            ["designer", "design"],
+            ["researcher", "research"],
+            ["tester", "test"],
+          ].map(([skill, expectedRole]) => ({
+            name: `the opening ${skill} skill labels the task without pinning its model`,
+            task: `Use the role-${skill} skill. Follow the brief.`,
+            expectedRole,
+            target: { model: "other-model" },
+            expected: { instanceId: codexInstanceId, model: "other-model" },
+          })),
+          {
+            name: "an explicit design role introduces the child as an architect",
+            role: "design",
+            task: "Compare the approaches.",
+            expectedTask:
+              "Act as the architect sub-agent for this task.\n\nCompare the approaches.",
+            target: { model: "other-model" },
+            expected: { instanceId: codexInstanceId, model: "other-model" },
+          },
           {
             name: "the owner pick replaces the delegate provider, model, and effort",
             role: "review",
@@ -5487,6 +5508,12 @@ describe("OrchestratorMcpService provider resolution", () => {
               assert.include(commands[0] as object, {
                 role: testCase.expectedRole,
                 task: testCase.task,
+              });
+            }
+            if ("expectedTask" in testCase) {
+              assert.include(commands[0] as object, {
+                role: "design",
+                task: testCase.expectedTask,
               });
             }
             if ("roleModels" in testCase) {

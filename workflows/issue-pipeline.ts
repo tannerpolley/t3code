@@ -246,7 +246,11 @@ const worker = workflow(
     const implementation = yield* agent("implement", {
       project,
       issue,
-      model: { instanceId: "codex", model: "gpt-6.2-sol" },
+      model: {
+        instanceId: "codex",
+        model: "gpt-6.2-sol",
+        options: [{ id: "reasoningEffort", value: "high" }],
+      },
       workspace: { type: "worktree", baseRef: baseHead, branch },
       runtimeMode: "full-access",
       timeout: "30 minutes",
@@ -295,7 +299,11 @@ const worker = workflow(
       const verdict = yield* agent(name, {
         project,
         issue,
-        model: { instanceId: "codex", model: "gpt-6.2-astra" },
+        model: {
+          instanceId: "codex",
+          model: "gpt-6.2-astra",
+          options: [{ id: "reasoningEffort", value: "high" }],
+        },
         workspace: { type: "existing_worktree", worktreePath: worktree, branch },
         runtimeMode: "approval-required",
         timeout: "15 minutes",
