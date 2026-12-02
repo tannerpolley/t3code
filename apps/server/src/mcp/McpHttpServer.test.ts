@@ -28,12 +28,14 @@ import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
+import * as SqlClient from "effect/sql/SqlClient";
 import { TestClock } from "effect/testing";
 import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 import { HttpBody, HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/http";
 import * as NetAddress from "effect/net/NetAddress";
 
 import * as ProjectService from "../project/ProjectService.ts";
+import * as ProjectMemory from "../dispatch/project/ProjectMemory.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
@@ -2690,4 +2692,191 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       ]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect(
+  "exposes project memory tools via tool_search with coordinator write and leaf read access",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scopeFor = (
+          token: string,
+          leafWorker = false,
+        ): McpInvocationContext.McpThreadInvocationScope => ({
+          environmentId,
+          requestNamespace: token,
+          thread: {
+            threadId: ThreadId.make(`thread-${token}`),
+            providerSessionId: token,
+            providerInstanceId: ProviderInstanceId.make("codex"),
+            subagent: leafWorker,
+            leafWorker,
+          },
+          client: undefined,
+          capabilities: new Set(["orchestration"]),
+          issuedAt: 1,
+        });
+        const scopes = new Map<string, McpInvocationContext.McpThreadInvocationScope>([
+          ["deferringToken", scopeFor("deferringToken")],
+          ["proxyToken", scopeFor("proxyToken")],
+          ["leafToken", scopeFor("leafToken", true)],
+        ]);
+        const memoryContext = yield* Layer.build(
+          ProjectMemory.layer.pipe(
+            Layer.provideMerge(Sqlite.layerMemory),
+            Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+          ),
+        );
+        const sql = Context.get(memoryContext, SqlClient.SqlClient);
+        yield* sql`
+        INSERT INTO projection_projects (project_id, title, workspace_root, scripts_json, created_at, updated_at)
+        VALUES ('project:mcp-test', 'Memory', '/project', '[]', '2026-01-01', '2026-01-01')
+      `;
+        const settingsContext = yield* Layer.build(ServerSettings.layerTest());
+        const settings = Context.get(settingsContext, ServerSettings.ServerSettingsService);
+        const serverLayer = McpHttpServer.layerMcpTransport(
+          Layer.mergeAll(McpHttpServer.layerToolSearch, McpHttpServer.layerProjectMemoryTools),
+        ).pipe(
+          Layer.provide(Layer.succeedContext(settingsContext)),
+          Layer.provide(Layer.succeedContext(memoryContext)),
+          Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
+          Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+          Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-memory-test-" })),
+          Layer.provide(
+            Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+              resolve: (token) => Effect.succeed(scopes.get(token)),
+            }),
+          ),
+        );
+        yield* HttpRouter.serve(serverLayer, { disableListenLog: true, disableLogger: true }).pipe(
+          Layer.build,
+        );
+        const httpClient = yield* HttpClient.HttpClient;
+        const session = (token: string, exposure?: "deferred" | "deferred-proxy") =>
+          Effect.gen(function* () {
+            const headers = {
+              accept: "application/json, text/event-stream",
+              authorization: `Bearer ${token}`,
+              ...(exposure === undefined ? {} : { "t3-tool-exposure": exposure }),
+            };
+            const initialize = yield* httpClient.post("/mcp", {
+              headers,
+              body: HttpBody.text(
+                `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1.0.0"}}}`,
+                "application/json",
+              ),
+            });
+            const rpcRaw = (method: string, params: object) =>
+              httpClient
+                .post("/mcp", {
+                  headers: {
+                    ...headers,
+                    "mcp-session-id": initialize.headers["mcp-session-id"]!,
+                    "mcp-protocol-version": "2025-06-18",
+                  },
+                  body: HttpBody.text(
+                    JSON.stringify({ jsonrpc: "2.0", id: 2, method, params }),
+                    "application/json",
+                  ),
+                })
+                .pipe(Effect.flatMap((response) => response.text));
+            const rpc = (method: string, params: object) =>
+              rpcRaw(method, params).pipe(
+                Effect.map((text): unknown =>
+                  text
+                    .split("\n")
+                    .filter((line) => line.startsWith("data: ") || line.startsWith("{"))
+                    .map((line) => JSON.parse(line.replace(/^data: /u, "")) as { id?: number })
+                    .find((message) => message.id === 2),
+                ),
+              );
+            return {
+              listed: rpc("tools/list", {}).pipe(
+                Effect.map((body) =>
+                  (body as { result: { tools: ReadonlyArray<{ name: string }> } }).result.tools
+                    .map((listed) => listed.name)
+                    .sort(),
+                ),
+              ),
+              callRaw: (name: string, args: object) =>
+                rpcRaw("tools/call", { name, arguments: args }),
+              call: (name: string, args: object) =>
+                rpc("tools/call", { name, arguments: args }).pipe(
+                  Effect.map(
+                    (body) =>
+                      body as {
+                        readonly result?: {
+                          readonly isError?: boolean;
+                          readonly structuredContent?: unknown;
+                        };
+                        readonly error?: { readonly message: string };
+                      },
+                  ),
+                ),
+            };
+          });
+
+        const deferring = yield* session("deferringToken", "deferred");
+        const proxying = yield* session("proxyToken", "deferred-proxy");
+        const leaf = yield* session("leafToken");
+        const leafProxy = yield* session("leafToken", "deferred-proxy");
+
+        const names = (body: unknown) =>
+          (body as { readonly tools: ReadonlyArray<{ readonly name: string }> }).tools
+            .map((tool) => tool.name)
+            .sort();
+        const query = { query: "t3_project_memory" };
+        expect(
+          names((yield* deferring.call("tool_search", query)).result?.structuredContent),
+        ).toEqual([
+          "t3_project_memory_delete",
+          "t3_project_memory_index",
+          "t3_project_memory_read",
+          "t3_project_memory_save",
+        ]);
+        expect(yield* deferring.listed).toContain("t3_project_memory_read");
+        expect(
+          names((yield* leafProxy.call("tool_search", query)).result?.structuredContent),
+        ).toEqual(["t3_project_memory_index", "t3_project_memory_read"]);
+
+        const draft = { title: "Storage decision", body: "Store memory in SQLite." };
+        const callMemory = (name: string, args: object) =>
+          proxying.call("tool_call", { name: `t3_project_memory_${name}`, arguments: args });
+        const created = (yield* callMemory("save", draft)).result?.structuredContent;
+        expect(created).toEqual({ ...draft, key: expect.any(String) });
+        const { key } = created as { key: string };
+        const updated = { title: draft.title, key, body: "Use the environment database." };
+        expect((yield* callMemory("save", updated)).result?.structuredContent).toEqual(updated);
+        expect(
+          (yield* leaf.call("t3_project_memory_read", { key })).result?.structuredContent,
+        ).toEqual(updated);
+        expect((yield* leaf.call("t3_project_memory_index", {})).result?.structuredContent).toEqual(
+          {
+            entries: [{ key, title: updated.title, summary: updated.body }],
+            nextOffset: null,
+          },
+        );
+        expect(yield* leaf.callRaw("t3_project_memory_save", draft)).toContain('"error"');
+        expect(
+          (yield* leafProxy.call("tool_call", {
+            name: "t3_project_memory_delete",
+            arguments: { key },
+          })).error?.message,
+        ).toContain("Unknown tool 't3_project_memory_delete'");
+        expect((yield* callMemory("delete", { key })).result?.isError).toBeFalsy();
+        expect((yield* callMemory("read", { key })).result?.isError).toBe(true);
+        expect((yield* callMemory("index", {})).result?.structuredContent).toEqual({
+          entries: [],
+          nextOffset: null,
+        });
+
+        yield* settings.updateSettings({ dispatchEnabled: false });
+        expect(
+          names((yield* deferring.call("tool_search", query)).result?.structuredContent),
+        ).toEqual([]);
+        expect((yield* callMemory("save", draft)).error?.message).toContain(
+          "Unknown tool 't3_project_memory_save'",
+        );
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

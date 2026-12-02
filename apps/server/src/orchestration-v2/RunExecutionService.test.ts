@@ -1,3 +1,4 @@
+import * as ProjectMemory from "../dispatch/project/ProjectMemory.ts";
 import { assert, it } from "@effect/vitest";
 import {
   CheckpointScopeId,
@@ -19,6 +20,7 @@ import {
   type OrchestrationV2StoredEvent,
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
+  ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderSessionId,
@@ -917,96 +919,138 @@ it.effect("rechecks run ownership immediately before calling the provider", () =
   }).pipe(Effect.provide(layerRunExecutionTest)),
 );
 
-it.effect("passes the thread's MCP app context to the provider under a safe key", () =>
-  Effect.gen(function* () {
-    const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
-    const started = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2TurnInput>();
-    const threadId = ThreadId.make("thread:run-execution-app-context");
-    const providerInstanceId = ProviderInstanceId.make("codex");
-    const attemptId = RunAttemptId.make("attempt:run-execution-app-context");
-    const session = {
-      events: Stream.never,
-      startTurn: (input: ProviderAdapter.ProviderAdapterV2TurnInput) =>
-        Deferred.succeed(started, input),
-    } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+it.effect.each(["coordinator", "delegated child", "empty", "Dispatch off"] as const)(
+  "passes app notes and the appropriate project memory context to a new %s thread",
+  (mode) =>
+    Effect.gen(function* () {
+      if (mode === "Dispatch off") {
+        const settings = yield* ServerSettings.ServerSettingsService;
+        yield* settings.updateSettings({ dispatchEnabled: false });
+      }
+      const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
+      const started = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2TurnInput>();
+      const threadId = ThreadId.make("thread:run-execution-app-context");
+      const providerInstanceId = ProviderInstanceId.make("codex");
+      const attemptId = RunAttemptId.make("attempt:run-execution-app-context");
+      const session = {
+        events: Stream.never,
+        startTurn: (input: ProviderAdapter.ProviderAdapterV2TurnInput) =>
+          Deferred.succeed(started, input),
+      } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
 
-    yield* runExecution.startRootRun({
-      commandId: CommandId.make("command:run-execution-app-context"),
-      appThread: rootAppThread(threadId),
-      providerSessionId: ProviderSessionId.make("session:run-execution-app-context"),
-      session,
-      run: {
-        id: RunId.make("run:run-execution-app-context"),
-        threadId,
-        ordinal: 1,
-        providerInstanceId,
-      } as OrchestrationV2Run,
-      rootNode: {
-        id: NodeId.make("node:run-execution-app-context"),
-      } as OrchestrationV2ExecutionNode,
-      checkpointScope: {
-        id: CheckpointScopeId.make("checkpoint-scope:run-execution-app-context"),
-      } as OrchestrationV2CheckpointScope,
-      providerThread: {
-        id: ProviderThreadId.make("provider-thread:run-execution-app-context"),
-        driver,
-      } as OrchestrationV2ProviderThread,
-      attempt: { id: attemptId, providerTurnId: null } as OrchestrationV2RunAttempt,
-      attemptId,
-      providerTurnOrdinal: 1,
-      message: {
-        messageId: MessageId.make("message:run-execution-app-context"),
-        text: "What is on my list?",
-        attachments: [],
-        createdBy: "user",
-        creationSource: "web",
-      },
-      modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
-      runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: process.cwd() },
-    });
+      yield* runExecution.startRootRun({
+        commandId: CommandId.make("command:run-execution-app-context"),
+        appThread: {
+          ...rootAppThread(threadId),
+          projectId: ProjectId.make(mode === "empty" ? "empty" : "with-memory"),
+          ...(mode === "delegated child"
+            ? {
+                lineage: {
+                  rootThreadId: ThreadId.make("coordinator"),
+                  parentThreadId: ThreadId.make("coordinator"),
+                  relationshipToParent: "subagent",
+                },
+              }
+            : {}),
+        },
+        providerSessionId: ProviderSessionId.make("session:run-execution-app-context"),
+        session,
+        run: {
+          id: RunId.make("run:run-execution-app-context"),
+          threadId,
+          ordinal: 1,
+          providerInstanceId,
+        } as OrchestrationV2Run,
+        rootNode: {
+          id: NodeId.make("node:run-execution-app-context"),
+        } as OrchestrationV2ExecutionNode,
+        checkpointScope: {
+          id: CheckpointScopeId.make("checkpoint-scope:run-execution-app-context"),
+        } as OrchestrationV2CheckpointScope,
+        providerThread: {
+          id: ProviderThreadId.make("provider-thread:run-execution-app-context"),
+          driver,
+        } as OrchestrationV2ProviderThread,
+        attempt: { id: attemptId, providerTurnId: null } as OrchestrationV2RunAttempt,
+        attemptId,
+        providerTurnOrdinal: 1,
+        message: {
+          messageId: MessageId.make("message:run-execution-app-context"),
+          text: "What is on my list?",
+          attachments: [],
+          createdBy: "user",
+          creationSource: "web",
+        },
+        modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+        runtimePolicy: {
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: process.cwd(),
+        },
+      });
 
-    const input = yield* Deferred.await(started);
-    assert.deepEqual(input.appContext, [
-      {
-        key: "mcp_app_turn-item_provider_codex_native-item_call-1",
-        text: "2 overdue",
-        updatedAt: "2026-11-23T14:02:17.000Z",
-      },
-    ]);
-  }).pipe(
-    Effect.provide(
-      RunExecutionService.layer.pipe(
-        Layer.provide(
-          Layer.mergeAll(
-            PreviewAgentActivity.layer,
-            Layer.mock(McpAppModelContext.McpAppModelContext)({
-              forThread: () =>
-                Effect.succeed([
-                  {
-                    itemId: "turn-item:provider:codex:native-item:call-1",
-                    server: "my tools>",
-                    tool: "list",
-                    text: "2 overdue",
-                    updatedAt: "2026-11-23T14:02:17.000Z",
-                  },
-                ]),
-            }),
-            Layer.mock(CheckpointService.CheckpointServiceV2)({
-              captureBaseline: () => Effect.void,
-            }),
-            layerTurnItemPositionsTest,
-            mockEventSink({}),
-            IdAllocator.layer,
-            ThreadCommandExecutor.layer,
-            Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
-              ingestNormalized: () => Effect.succeed([]),
-            }),
-            ServerSettings.layerTest(),
+      const input = yield* Deferred.await(started);
+      const index = input.appContext?.find((entry) => entry.key === "t3_project_memory");
+      if (mode === "empty" || mode === "Dispatch off") {
+        assert.isUndefined(index);
+      } else {
+        assert.include(index?.text, "storage | Persistence: Use SQLite.");
+        assert.equal(index?.text.includes("record owner corrections"), mode === "coordinator");
+      }
+      assert.deepEqual(
+        input.appContext?.filter((entry) => entry.key !== "t3_project_memory"),
+        [
+          {
+            key: "mcp_app_turn-item_provider_codex_native-item_call-1",
+            text: "2 overdue",
+            updatedAt: "2026-11-23T14:02:17.000Z",
+          },
+        ],
+      );
+    }).pipe(
+      Effect.provide(
+        RunExecutionService.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              PreviewAgentActivity.layer,
+              Layer.mock(ProjectMemory.ProjectMemory)({
+                index: (projectId) =>
+                  Effect.succeed({
+                    entries:
+                      projectId === "empty"
+                        ? []
+                        : [{ key: "storage", title: "Persistence", summary: "Use SQLite." }],
+                    nextOffset: null,
+                  }),
+              }),
+              Layer.mock(McpAppModelContext.McpAppModelContext)({
+                forThread: () =>
+                  Effect.succeed([
+                    {
+                      itemId: "turn-item:provider:codex:native-item:call-1",
+                      server: "my tools>",
+                      tool: "list",
+                      text: "2 overdue",
+                      updatedAt: "2026-11-23T14:02:17.000Z",
+                    },
+                  ]),
+              }),
+              Layer.mock(CheckpointService.CheckpointServiceV2)({
+                captureBaseline: () => Effect.void,
+              }),
+              layerTurnItemPositionsTest,
+              mockEventSink({}),
+              IdAllocator.layer,
+              ThreadCommandExecutor.layer,
+              Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
+                ingestNormalized: () => Effect.succeed([]),
+              }),
+            ),
           ),
+          Layer.provideMerge(ServerSettings.layerTest()),
         ),
       ),
     ),
-  ),
 );
 
 it.effect("fails the run when its ownership check cannot be read before calling the provider", () =>

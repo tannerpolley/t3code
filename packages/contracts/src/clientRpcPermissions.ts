@@ -27,6 +27,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.projectArtifactsAdd]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectArtifactsUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectArtifactsRemove]: AuthOrchestrationOperateScope,
+  [WS_METHODS.projectMemorySave]: AuthOrchestrationOperateScope,
+  [WS_METHODS.projectMemoryDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.sidebarLayoutUpdate]: AuthSettingsWriteScope,
   [WS_METHODS.sidebarFolderProjects]: AuthFilesystemReadScope,
   [WS_METHODS.sidebarAddFolderProjects]: AuthOrchestrationOperateScope,

@@ -2,6 +2,7 @@ import { makeAssistantStreamingFilter } from "./assistantStreaming.ts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   isDelegatedAppThread,
+  linkOriginIsFenced,
   isOrchestrationV2WorkActive,
   CommandId,
   type EventId,
@@ -34,6 +35,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
@@ -44,6 +46,7 @@ import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ProjectMemory from "../dispatch/project/ProjectMemory.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -735,6 +738,27 @@ export const layer: Layer.Layer<
     const providerEventIngestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
     const serverSettings = yield* ServerSettings.ServerSettingsService;
     const mcpAppModelContext = yield* McpAppModelContext.McpAppModelContext;
+    const projectMemory = yield* Effect.serviceOption(ProjectMemory.ProjectMemory);
+
+    const projectMemoryContext = Effect.fn("RunExecutionService.projectMemoryContext")(function* (
+      input: RunExecutionServiceV2StartRootRunInput,
+    ) {
+      const thread = input.appThread;
+      if (
+        Option.isNone(projectMemory) ||
+        (input.run.ordinal !== 1 && input.nativeThreadHasTurns === true) ||
+        (thread.linkOrigin !== undefined && linkOriginIsFenced(thread.linkOrigin))
+      )
+        return [];
+      const settings = yield* Effect.option(serverSettings.getSettings);
+      if (Option.isNone(settings) || settings.value.dispatchEnabled === false) return [];
+      const index = yield* projectMemory.value.index(thread.projectId).pipe(
+        Effect.tapError((error) => Effect.logWarning(error.message)),
+        Effect.option,
+      );
+      if (Option.isNone(index)) return [];
+      return ProjectMemory.memoryAppContext(index.value, thread);
+    });
     const previewAgentActivity = yield* PreviewAgentActivity.PreviewAgentActivity;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const finalizationObserver = yield* RunFinalizationService.RunFinalizationObserver;
@@ -2284,10 +2308,9 @@ export const layer: Layer.Layer<
           }),
         );
         yield* touchMcpCredential;
-        const appContext = yield* McpAppModelContext.forProvider(
-          mcpAppModelContext,
-          input.run.threadId,
-        );
+        const notes = yield* McpAppModelContext.forProvider(mcpAppModelContext, input.run.threadId);
+        const memory = yield* projectMemoryContext(input);
+        const appContext = [...memory, ...notes];
         const turnInput = {
           appThread: input.appThread,
           threadId: input.run.threadId,

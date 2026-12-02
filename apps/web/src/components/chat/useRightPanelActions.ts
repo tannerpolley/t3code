@@ -160,6 +160,10 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     if (!activeThreadRef || !activeProject) return;
     useRightPanelStore.getState().open(activeThreadRef, "artifacts");
   });
+  const addProjectMemorySurfaceStable = useStableCallback(() => {
+    if (!activeThreadRef || !activeProject) return;
+    useRightPanelStore.getState().open(activeThreadRef, "project-memory");
+  });
   const addPullRequestsSurface = () => {
     if (!activeThreadRef || !pullRequestsSurfaceAvailable) return;
     useRightPanelStore.getState().open(activeThreadRef, "pull-requests");
@@ -354,6 +358,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     addDiffSurfaceStable,
     addFilesSurfaceStable,
     addArtifactsSurfaceStable,
+    addProjectMemorySurfaceStable,
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,
     addIssuesSurfaceStable,

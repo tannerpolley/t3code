@@ -1211,7 +1211,11 @@ export default function ChatView(props: ChatViewProps) {
   const shownSurfaces = dispatchEnabled
     ? rightPanelState.surfaces
     : rightPanelState.surfaces.filter(
-        ({ kind }) => kind !== "issue" && kind !== "issues" && kind !== "artifacts",
+        ({ kind }) =>
+          kind !== "issue" &&
+          kind !== "issues" &&
+          kind !== "artifacts" &&
+          kind !== "project-memory",
       );
   const rightPanelPresenceValue = {
     activeSurface:
@@ -2591,6 +2595,7 @@ export default function ChatView(props: ChatViewProps) {
     addDiffSurfaceStable,
     addFilesSurfaceStable,
     addArtifactsSurfaceStable,
+    addProjectMemorySurfaceStable,
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,
     addIssuesSurfaceStable,
@@ -4385,6 +4390,9 @@ export default function ChatView(props: ChatViewProps) {
           onAddDiff={addDiffSurfaceStable}
           onAddFiles={addFilesSurfaceStable}
           onAddArtifacts={dispatchEnabled && activeProject ? addArtifactsSurfaceStable : undefined}
+          onAddProjectMemory={
+            dispatchEnabled && activeProject ? addProjectMemorySurfaceStable : undefined
+          }
           onAddPullRequest={addPullRequestSurfaceStable}
           onAddPullRequests={addPullRequestsSurfaceStable}
           onAddIssues={issuesSurfaceAvailable ? addIssuesSurfaceStable : undefined}

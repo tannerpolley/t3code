@@ -1,3 +1,4 @@
+import * as ProjectMemory from "../../dispatch/project/ProjectMemory.ts";
 import * as NodeSqlite from "node:sqlite";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -1837,7 +1838,13 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
     runtimePolicy,
   });
   const now = yield* DateTime.now;
-  const startTurn = (ordinal: number, continuation: boolean) =>
+  const startTurn = (
+    ordinal: number,
+    continuation: boolean,
+    context?: Pick<ProviderAdapter.ProviderAdapterV2TurnInput, "appContext"> & {
+      readonly delegatedRole?: "research";
+    },
+  ) =>
     session.startTurn({
       appThread: {
         createdBy: "user",
@@ -1845,6 +1852,7 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
         id: threadId,
         projectId: ProjectId.make("project-antigravity-wake"),
         title: "Antigravity wake",
+        ...(context?.delegatedRole === undefined ? {} : { delegatedRole: context.delegatedRole }),
         providerInstanceId: instanceId,
         modelSelection,
         runtimeMode: "full-access",
@@ -1866,6 +1874,7 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
       runId: RunId.make(`run-antigravity-wake-${ordinal}`),
       runOrdinal: ordinal,
       providerTurnOrdinal: ordinal,
+      ...(context?.appContext === undefined ? {} : { appContext: context.appContext }),
       attemptId: RunAttemptId.make(`attempt-antigravity-wake-${ordinal}`),
       rootNodeId: NodeId.make(`node-antigravity-wake-${ordinal}`),
       providerThread,
@@ -1915,6 +1924,49 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
     ),
   };
 });
+
+it.effect(
+  "sends project memory in the first Antigravity prompt for coordinators and delegated children",
+  () =>
+    Effect.gen(function* () {
+      for (const mode of ["coordinator", "delegated child", "empty"] as const) {
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const { prompts, threadId, startTurn, throughPromptSettled } =
+              yield* openSessionWithRunningCommand({ IsDaemon: true });
+            const role = mode === "delegated child" ? { delegatedRole: "research" as const } : {};
+            const appContext = ProjectMemory.memoryAppContext(
+              {
+                entries:
+                  mode === "empty"
+                    ? []
+                    : [{ key: "storage", title: "Persistence", summary: "Use SQLite." }],
+                nextOffset: null,
+              },
+              {
+                lineage: {
+                  rootThreadId: threadId,
+                  parentThreadId: null,
+                  relationshipToParent: null,
+                },
+                ...role,
+              },
+            );
+            yield* startTurn(1, false, { ...role, appContext });
+            yield* throughPromptSettled;
+            const prompt = JSON.stringify(prompts[0]?.prompt);
+            if (mode === "empty") {
+              assert.notInclude(prompt, "<external_t3_project_memory>");
+            } else {
+              assert.include(prompt, "<external_t3_project_memory>");
+              assert.include(prompt, "storage | Persistence: Use SQLite.");
+              assert.equal(prompt.includes("record owner corrections"), mode === "coordinator");
+            }
+          }),
+        );
+      }
+    }).pipe(Effect.provide(layerSession)),
+);
 
 describe("AntigravityAdapterV2 work after the prompt ends", () => {
   // agy sets `IsDaemon` on a command it does not wait for. When it exits, the agent replies

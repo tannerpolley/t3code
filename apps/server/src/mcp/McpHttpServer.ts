@@ -1,4 +1,4 @@
-import { isDispatchTool } from "../dispatch/features.ts";
+import { isDispatchTool, isProjectMemoryTool } from "../dispatch/features.ts";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -85,6 +85,8 @@ import { ThemeToolkit } from "./toolkits/theme/tools.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
 import { ProjectArtifactsToolkit } from "../dispatch/mcp/toolkits/projectArtifacts/tools.ts";
 import * as ProjectArtifactsHandlers from "../dispatch/mcp/toolkits/projectArtifacts/handlers.ts";
+import { ProjectMemoryToolkit } from "../dispatch/mcp/toolkits/projectMemory/tools.ts";
+import * as ProjectMemoryHandlers from "../dispatch/mcp/toolkits/projectMemory/handlers.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import * as ProjectHandlers from "./toolkits/project/handlers.ts";
 import { AttachmentToolkit } from "./toolkits/attachment/tools.ts";
@@ -1617,7 +1619,12 @@ const visibleToInvocation = (
   scope: McpInvocationContext.McpInvocationScope | undefined,
 ) =>
   McpInvocationContext.visibleToDelegatedRole(name, scope?.thread?.leafWorker) &&
-  (scope?.dispatchEnabled !== false || !isDispatchTool(name));
+  (scope?.dispatchEnabled !== false || !isDispatchTool(name)) &&
+  (!isProjectMemoryTool(name) ||
+    (scope?.thread !== undefined &&
+      (!(scope.thread.subagent || scope.thread.leafWorker) ||
+        name === "t3_project_memory_index" ||
+        name === "t3_project_memory_read")));
 
 const layerDelegatedToolVisibility = McpServer.visibility(
   ({ target }) =>
@@ -1858,6 +1865,11 @@ const layerDeferredListing = McpServer.visibility(
 );
 
 /** Outside layerTools: the clients its budget measures never list `tool_search` or `tool_call`. */
+export const layerProjectMemoryTools = toolkitRegistration(
+  ProjectMemoryToolkit,
+  ProjectMemoryHandlers.layer,
+);
+
 export const layerToolSearch = Layer.mergeAll(
   toolkitRegistration(ToolSearchToolkit, ToolSearchHandlers.layer),
   Layer.effectDiscard(registerToolCall()),
@@ -1926,7 +1938,7 @@ export const layerMilestoneEvents = Layer.effectDiscard(
 );
 
 export const layer = layerMcpTransport(
-  Layer.mergeAll(layerTools, layerToolSearch, layerMilestoneEvents).pipe(
+  Layer.mergeAll(layerTools, layerProjectMemoryTools, layerToolSearch, layerMilestoneEvents).pipe(
     Layer.provide(ToolFailures.layer),
   ),
 );
