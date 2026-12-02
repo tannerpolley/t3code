@@ -292,7 +292,7 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
   }
 }
 
-query DispatchProjectTarget($owner: String!, $name: String!, $workflow: Boolean! = false) {
+query DispatchProjectTarget($owner: String!, $name: String!, $workflow: Boolean!) {
   repository(owner: $owner, name: $name) {
     id
     viewerPermission
@@ -312,7 +312,7 @@ query DispatchProjectTarget($owner: String!, $name: String!, $workflow: Boolean!
   }
 }
 
-query DispatchIssueProjectItems($nodeId: ID!, $cursor: String, $withStatus: Boolean! = false) {
+query DispatchIssueProjectItems($nodeId: ID!, $cursor: String, $withStatus: Boolean!) {
   node(id: $nodeId) {
     ... on Issue {
       projectItems(first: 100, after: $cursor, includeArchived: false) {

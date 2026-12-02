@@ -385,7 +385,7 @@ export const make = Effect.gen(function* () {
     const result = yield* client
       .DispatchProjectTarget({
         ...repo(scope),
-        ...(fields ? { workflow: true } : {}),
+        workflow: fields,
       })
       .pipe(
         call("projectTarget"),
@@ -459,7 +459,7 @@ export const make = Effect.gen(function* () {
           .DispatchIssueProjectItems({
             nodeId,
             cursor,
-            ...(from ? { withStatus: true } : {}),
+            withStatus: from !== undefined,
           })
           .pipe(
             call("findProjectItem"),
@@ -707,7 +707,7 @@ export const make = Effect.gen(function* () {
 
   const creationTarget = Effect.fn("GitHubProjects.creationTarget")(function* (scope: string) {
     const { repository, viewer } = yield* client
-      .DispatchProjectTarget(repo(scope))
+      .DispatchProjectTarget({ ...repo(scope), workflow: false })
       .pipe(call("projectTarget"), Effect.mapError(mutationError("projectTarget")));
     if (!repository || !writable(repository.viewerPermission))
       return yield* boardError(
