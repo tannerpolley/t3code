@@ -1111,6 +1111,16 @@ export const OrchestrationV2RemoteTaskChild = Schema.Struct({
 });
 export type OrchestrationV2RemoteTaskChild = typeof OrchestrationV2RemoteTaskChild.Type;
 
+export const OrchestrationV2SubagentVerification = Schema.Struct({
+  state: Schema.Literals(["pending", "passed", "escalated"]),
+  round: Schema.Literals([0, 1, 2]),
+  baseSha: Schema.String,
+  verifierThreadId: Schema.optional(ThreadId),
+  reviewedSha: Schema.optional(Schema.String),
+  note: Schema.optional(Schema.String),
+});
+export type OrchestrationV2SubagentVerification = typeof OrchestrationV2SubagentVerification.Type;
+
 export const OrchestrationV2Subagent = Schema.Struct({
   id: NodeId,
   threadId: ThreadId,
@@ -1145,6 +1155,7 @@ export const OrchestrationV2Subagent = Schema.Struct({
   ]),
   progress: Schema.optional(Schema.String),
   workflow: Schema.optional(OrchestrationV2SubagentWorkflow),
+  verification: Schema.optional(OrchestrationV2SubagentVerification),
   result: Schema.NullOr(Schema.String),
   startedAt: Schema.NullOr(Schema.DateTimeUtc),
   completedAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -3956,6 +3967,7 @@ export const OrchestrationV2Command = Schema.Union([
     runtimeMode: RuntimeMode,
     interactionMode: ProviderInteractionMode,
     workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
+    verify: Schema.optional(Schema.Struct({ baseSha: Schema.String })),
     // Defaults to settled_only; fire-and-forget wakes require always.
     completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
     createdAt: Schema.optional(Schema.DateTimeUtc),
@@ -4181,6 +4193,13 @@ const OrchestrationV2InternalCommand = Schema.Union([
     commandId: CommandId,
     parentThreadId: ThreadId,
     taskId: NodeId,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("delegated_task.verification.update"),
+    commandId: CommandId,
+    parentThreadId: ThreadId,
+    taskId: NodeId,
+    verification: OrchestrationV2SubagentVerification,
   }),
   Schema.Struct({
     type: Schema.Literal("checkpoint.rollback.fail"),

@@ -1,6 +1,4 @@
 import {
-  DelegationComplexity,
-  DelegationModelRole,
   CommandId,
   isDelegationModelRole,
   type RunId,
@@ -62,7 +60,6 @@ import {
   type ScheduledTask,
   type ScheduledTaskUpsertInput,
   scheduledTaskThreadMode,
-  type ServerSettings as ServerSettingsShape,
   type ServerProvider,
   type ServerProviderModel,
   ThreadId,
@@ -77,12 +74,10 @@ import {
   offeredCodexServiceTier,
   withLegacyUltracodeEffort,
   withoutCodexSpeed,
-  readCustomModelEntries,
 } from "@t3tools/shared/model";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { isModelHidden } from "@t3tools/shared/serverSettings";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { threadPullRequestUpdatedAtMs } from "@t3tools/shared/threadPullRequests";
 import {
@@ -149,6 +144,7 @@ import {
 } from "./McpInvocationContext.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import {
+  availableRoleModels,
   interactionModeRank,
   refuseAgentModePick,
   resolveInteractionMode,
@@ -1761,46 +1757,6 @@ const make = Effect.gen(function* () {
     return { parent, target, shell, runCount } as const;
   });
 
-  const availableRoleModels = (
-    settings: ServerSettingsShape,
-    providers: ReadonlyArray<ServerProvider>,
-  ) => {
-    const { coordinator: _coordinator, ...roleModels } = settings.roleModels;
-    for (const role of DelegationModelRole.literals) {
-      if (roleModels[role] === undefined) continue;
-      const levels = { ...roleModels[role] };
-      for (const level of DelegationComplexity.literals) {
-        const pick = levels[level];
-        if (!pick) continue;
-        const provider = providers.find((entry) => entry.instanceId === pick.instanceId);
-        const builtIn = provider?.models.some(
-          (model) => model.slug === pick.model && !model.isCustom,
-        );
-        const config = settings.providerInstances[pick.instanceId]?.config as
-          | { customModels?: unknown }
-          | undefined;
-        const isCustom =
-          !builtIn &&
-          provider?.driver !== "antigravity" &&
-          readCustomModelEntries(config?.customModels).some((model) => model.slug === pick.model);
-        if (
-          isModelHidden(
-            { slug: pick.model, isCustom },
-            settings.providerModelPreferences?.[pick.instanceId]?.hiddenModels,
-          )
-        ) {
-          delete levels[level];
-        }
-      }
-      if (levels.routine || levels.complex) {
-        roleModels[role] = levels;
-      } else {
-        delete roleModels[role];
-      }
-    }
-    return roleModels;
-  };
-
   const loadProviders = providerRegistry.getProviders;
 
   /** The folder the composer's model picker scans for this thread. */
@@ -2109,10 +2065,18 @@ const make = Effect.gen(function* () {
       (yield* threadManagement
         .delegatedTaskResultPending(task.childThreadId, childRun?.delegatedTaskId)
         .pipe(Effect.mapError(threadManagementFailure)));
+    const heldForVerification =
+      task.result === null &&
+      taskWorkState === "result_available" &&
+      task.verification?.state === "pending" &&
+      task.cancelledRunId === undefined &&
+      task.completionDelivery?.state !== "disposed" &&
+      taskStatusForRun(taskResultRun ?? childRun) === "completed";
+    const held = heldForRestart || heldForVerification;
     const terminalRun = latestTerminalResultRun(
       childControls,
       childRun,
-      heldForRestart ? taskResultRun : undefined,
+      held ? taskResultRun : undefined,
     );
     // Only the task's own result looks back for its report, and only among its own runs.
     const reportRuns =
@@ -2144,8 +2108,7 @@ const make = Effect.gen(function* () {
         { ...childProjection, runs: run.id === taskResultRun?.id ? reportRuns : [] },
         run,
       ).text;
-    const workState =
-      task.result !== null ? "result_available" : heldForRestart ? "working" : taskWorkState;
+    const workState = task.result !== null ? "result_available" : held ? "working" : taskWorkState;
     const runStatus = taskStatusForRun(taskResultRun ?? childRun);
     const status =
       task.result !== null
@@ -3113,8 +3076,14 @@ const make = Effect.gen(function* () {
       if (input.target !== undefined && environmentId !== undefined) {
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
+        if (scope.dispatchEnabled !== false && input.verify === true) {
+          return yield* failure(
+            "invalid_request",
+            "Delegated task verification requires a local worktree task and cannot be used with target.environmentId.",
+          );
+        }
         // The task's child runs as an ordinary thread there; this thread keeps the task.
-        const { issue, ...remoteInput } = input;
+        const { issue, verify: _verify, ...remoteInput } = input;
         const { taskId } = yield* remoteDelegation.delegate(scope, {
           ...remoteInput,
           ...(title === undefined ? {} : { title }),
@@ -3131,6 +3100,16 @@ const make = Effect.gen(function* () {
           : readTask(scope, taskId, false, true);
       }
       const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
+      if (
+        scope.dispatchEnabled !== false &&
+        input.verify === true &&
+        input.isolation !== "worktree"
+      ) {
+        return yield* failure(
+          "invalid_request",
+          'Delegated task verification requires isolation "worktree".',
+        );
+      }
       if (
         input.target?.projectId !== undefined &&
         input.target.projectId !== parent.thread.projectId
@@ -3171,17 +3150,19 @@ const make = Effect.gen(function* () {
           : readTask(scope, taskId, false, true);
       }
       const providers = yield* loadProviders;
-      const roleModel =
-        role === undefined
-          ? undefined
-          : availableRoleModels(
-              yield* serverSettings.getSettings.pipe(
-                Effect.mapError(() =>
-                  failure("orchestration_error", "Unable to read server settings."),
-                ),
+      const settings =
+        role !== undefined ||
+        (dispatchEnabled && input.isolation === "worktree" && input.verify !== false)
+          ? yield* serverSettings.getSettings.pipe(
+              Effect.mapError(() =>
+                failure("orchestration_error", "Unable to read server settings."),
               ),
-              providers,
-            )[role]?.[input.complexity ?? "routine"];
+            )
+          : undefined;
+      const roleModel =
+        role === undefined || settings === undefined
+          ? undefined
+          : availableRoleModels(settings, providers)[role]?.[input.complexity ?? "routine"];
       const target = yield* resolveTargetRechecking({
         parent,
         target: roleModel ? roleModelTarget(roleModel, input.target?.options) : input.target,
@@ -3201,11 +3182,18 @@ const make = Effect.gen(function* () {
         input.interactionMode,
       );
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
+      let verify: { readonly baseSha: string } | undefined;
       if (
         input.isolation === "worktree" &&
         !isRetryOfAcceptedDelegation &&
         (yield* threadLaunch.isNonGitProject(parent.thread.projectId))
       ) {
+        if (dispatchEnabled && input.verify === true) {
+          return yield* failure(
+            "invalid_request",
+            "Delegated task verification requires a Git project.",
+          );
+        }
         // A plain project folder has no commit of its own; `HEAD` leaves each repository on its default branch.
         workspaceStrategy = { type: "worktree", baseRef: "HEAD" };
       } else if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
@@ -3251,6 +3239,14 @@ const make = Effect.gen(function* () {
           baseRef: branchAtBase ? branch : base.commitSha,
           startFromOrigin: false,
         };
+        const projectDefaultVerify =
+          settings !== undefined &&
+          resolveProjectSettings(settings, parent.thread.projectId).settings.verifyDelegatedTasks &&
+          delegatedRole !== "review" &&
+          delegatedRole !== "orchestrator";
+        if (dispatchEnabled && (input.verify ?? projectDefaultVerify)) {
+          verify = { baseSha: base.commitSha };
+        }
       }
       const parentNodeId = parentRun.rootNodeId;
       // The command commits the child's preparing run, which only this call
@@ -3276,6 +3272,7 @@ const make = Effect.gen(function* () {
               runtimeMode,
               interactionMode,
               ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
+              ...(verify === undefined ? {} : { verify }),
               // Async delegations wake the parent on every child terminal; wait
               // delegations deliver through the blocking tool call until `awaitTask`
               // gives up the wait (timeout, cancelled call) and upgrades the wake.

@@ -562,5 +562,16 @@ describe("server model preferences", () => {
     const input = { favorites: [], providerModelPreferences: {} };
     expect(encodeServerSettings(decodeServerSettings(input))).toMatchObject(input);
     expect(decodeServerSettingsPatch(input)).toEqual(input);
+    expect(DEFAULT_SERVER_SETTINGS.verifyDelegatedTasks).toBe(false);
+    expect(PROJECT_SCOPED_SERVER_SETTING_KEYS).toContain("verifyDelegatedTasks");
+    expect(
+      decodeServerSettingsPatch({
+        verifyDelegatedTasks: true,
+        projectSettingsOverrides: { "project-1": { verifyDelegatedTasks: false } },
+      }),
+    ).toMatchObject({
+      verifyDelegatedTasks: true,
+      projectSettingsOverrides: { "project-1": { verifyDelegatedTasks: false } },
+    });
   });
 });
