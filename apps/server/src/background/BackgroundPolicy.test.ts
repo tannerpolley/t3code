@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerSettings from "../serverSettings.ts";
 import * as BackgroundPolicy from "./BackgroundPolicy.ts";
@@ -64,7 +65,8 @@ function layerFor(
     }),
   );
   return BackgroundPolicy.layer.pipe(
-    Layer.provide(Layer.merge(layerHost, ServerSettings.layerTest(settingsOverrides))),
+    Layer.provideMerge(layerHost),
+    Layer.provide(ServerSettings.layerTest(settingsOverrides)),
   );
 }
 
@@ -260,5 +262,75 @@ describe("BackgroundPolicy", () => {
         ),
       ),
     ),
+  );
+
+  it.effect(
+    "treats recent local client interaction as active host presence, not remote or mobile",
+    () =>
+      Effect.gen(function* () {
+        const policy = yield* BackgroundPolicy.BackgroundPolicy;
+        assert.equal(yield* policy.isLocalHostActive, false);
+
+        yield* policy.reportClientActivity(
+          AuthSessionId.make("remote-web"),
+          RpcClientId.make(1),
+          makeReport({ clientKind: "web", recentlyInteracted: true }),
+          { local: false },
+        );
+        yield* policy.reportClientActivity(
+          AuthSessionId.make("mobile"),
+          RpcClientId.make(2),
+          makeReport({ clientKind: "mobile", recentlyInteracted: true }),
+          { local: true },
+        );
+        assert.equal(yield* policy.isLocalHostActive, false);
+
+        yield* policy.reportClientActivity(
+          AuthSessionId.make("local-web"),
+          RpcClientId.make(3),
+          makeReport({ clientKind: "web", recentlyInteracted: true }),
+          { local: true },
+        );
+        assert.equal(yield* policy.isLocalHostActive, true);
+
+        yield* TestClock.adjust(`${BackgroundPolicy.LOCAL_HOST_ACTIVITY_WINDOW_MS} millis`);
+        assert.equal(yield* policy.isLocalHostActive, false);
+      }).pipe(Effect.provide(layerFor(nominalHostPower))),
+  );
+
+  it.effect("uses non-stale host power activity and immediately clears when locked", () =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const hostPowerMonitor = yield* HostPowerMonitor.HostPowerMonitor;
+      const policy = yield* BackgroundPolicy.BackgroundPolicy;
+
+      yield* hostPowerMonitor.report({
+        ...nominalHostPower,
+        source: "electron-main",
+        idle: "false",
+        idleSeconds: 5,
+        locked: "false",
+        stale: false,
+        updatedAt: now,
+      });
+      assert.equal(yield* policy.isLocalHostActive, true);
+
+      yield* policy.reportClientActivity(
+        AuthSessionId.make("local-desktop"),
+        RpcClientId.make(1),
+        makeReport({ clientKind: "desktop-renderer", recentlyInteracted: true }),
+        { local: true },
+      );
+      yield* hostPowerMonitor.report({
+        ...nominalHostPower,
+        source: "electron-main",
+        idle: "true",
+        idleSeconds: 10,
+        locked: "true",
+        stale: false,
+        updatedAt: DateTime.add(now, { seconds: 1 }),
+      });
+      assert.equal(yield* policy.isLocalHostActive, false);
+    }).pipe(Effect.provide(layerFor(nominalHostPower))),
   );
 });

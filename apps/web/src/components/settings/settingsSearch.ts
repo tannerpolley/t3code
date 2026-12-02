@@ -831,6 +831,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
+    id: "notification-ntfy-events",
+    title: msg("ntfy alert events"),
+    to: "/settings/general",
+    searchTerms: [msg("ntfy filter input approval completion failure quiet")],
+  },
+  {
     id: "language",
     title: msg("Language"),
     to: "/settings/general",

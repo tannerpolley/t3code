@@ -1,5 +1,6 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import { useGT, useMessages } from "gt-react";
+import { NotificationNtfyEvents } from "@t3tools/contracts";
+import { msg, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import {
@@ -140,14 +141,21 @@ export function NotificationPresenceSettings() {
   );
 }
 
+const NTFY_EVENT_LABELS = {
+  input_and_approval: msg("Input and approval only"),
+  all: msg("All thread alerts"),
+} satisfies Record<NotificationNtfyEvents, string>;
+
 export function NtfyNotificationSettings() {
   const gt = useGT();
+  const m = useMessages();
   const setting = useSearchableSetting();
   const { targets } = useSettingsScope();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const mixedServer = useScopedSettingsMixed(["notificationNtfyServerUrl"]);
   const mixedTopic = useScopedSettingsMixed(["notificationNtfyTopic"]);
+  const mixedEvents = useScopedSettingsMixed(["notificationNtfyEvents"]);
   const rows = [
     {
       id: "notification-ntfy-server",
@@ -166,51 +174,98 @@ export function NtfyNotificationSettings() {
       mixed: mixedTopic,
     },
   ] as const;
-  return rows.map(({ id, key, label, description, mixed }) => {
-    const value = mixed ? "" : settings[key];
-    return (
+  return (
+    <>
+      {rows.map(({ id, key, label, description, mixed }) => {
+        const value = mixed ? "" : settings[key];
+        return (
+          <SettingsRow
+            key={id}
+            serverScoped
+            settingKeys={[key]}
+            {...setting(id)}
+            description={description}
+            control={
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  key={JSON.stringify([
+                    targets.map((target) => target.environmentId),
+                    mixed,
+                    value,
+                  ])}
+                  size="sm"
+                  className="w-full sm:w-56"
+                  aria-label={label}
+                  defaultValue={value}
+                  placeholder={mixed ? gt("Mixed values") : undefined}
+                  onBlur={(event) => {
+                    const next = event.currentTarget.value.trim();
+                    if (next !== value) updateSettings({ [key]: next });
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing)
+                      event.currentTarget.blur();
+                  }}
+                />
+                {key === "notificationNtfyTopic" && !mixed && !value ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const random = crypto.getRandomValues(new Uint8Array(24));
+                      const token = Array.from(random, (byte) =>
+                        byte.toString(16).padStart(2, "0"),
+                      ).join("");
+                      updateSettings({ notificationNtfyTopic: `t3-${token}` });
+                    }}
+                  >
+                    {gt("Generate topic")}
+                  </Button>
+                ) : null}
+              </div>
+            }
+          />
+        );
+      })}
       <SettingsRow
-        key={id}
         serverScoped
-        settingKeys={[key]}
-        {...setting(id)}
-        description={description}
+        settingKeys={["notificationNtfyEvents"]}
+        {...setting("notification-ntfy-events")}
+        description={gt(
+          "Choose which away thread events send ntfy phone alerts. Input and approval only skips completion and failure alerts.",
+        )}
         control={
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              key={JSON.stringify([targets.map((target) => target.environmentId), mixed, value])}
+          <Select
+            value={mixedEvents ? null : settings.notificationNtfyEvents}
+            onValueChange={(value) => {
+              if (NotificationNtfyEvents.literals.includes(value as NotificationNtfyEvents)) {
+                updateSettings({ notificationNtfyEvents: value as NotificationNtfyEvents });
+              }
+            }}
+          >
+            <SelectTrigger
               size="sm"
               className="w-full sm:w-56"
-              aria-label={label}
-              defaultValue={value}
-              placeholder={mixed ? gt("Mixed values") : undefined}
-              onBlur={(event) => {
-                const next = event.currentTarget.value.trim();
-                if (next !== value) updateSettings({ [key]: next });
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.nativeEvent.isComposing)
-                  event.currentTarget.blur();
-              }}
-            />
-            {key === "notificationNtfyTopic" && !mixed && !value ? (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  const random = crypto.getRandomValues(new Uint8Array(24));
-                  const token = Array.from(random, (byte) =>
-                    byte.toString(16).padStart(2, "0"),
-                  ).join("");
-                  updateSettings({ notificationNtfyTopic: `t3-${token}` });
-                }}
-              >
-                {gt("Generate topic")}
-              </Button>
-            ) : null}
-          </div>
+              aria-label={gt("ntfy alert events")}
+            >
+              <SelectValue>
+                {(value: NotificationNtfyEvents | null) =>
+                  value === null
+                    ? gt("Mixed", { $context: "values differ across targets" })
+                    : m(NTFY_EVENT_LABELS[value])
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectPopup align="end" alignItemWithTrigger={false}>
+              {NotificationNtfyEvents.literals.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {m(NTFY_EVENT_LABELS[option])}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
         }
       />
-    );
-  });
+    </>
+  );
 }

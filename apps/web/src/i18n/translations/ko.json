@@ -9346,6 +9346,8 @@
       "c": "자세히 알아보기"
     }
   ],
+  "87b2922e8cb1bd26": "Input and approval only",
+  "454e46218f82bcc9": "All thread alerts",
   "78196d04f05923d0": "스레드가 완료되거나 실패하거나, 입력 또는 승인이 필요할 때 시스템 알림을 표시합니다. T3 Code가 열려 있는 동안 이 기기에 적용됩니다.",
   "24a0ac9e7e55975c": "알림을 사용하려면 HTTPS로 접속한 지원 브라우저나 데스크톱 앱이 필요합니다. 소리만 사용하는 옵션은 계속 사용할 수 있습니다.",
   "6b0b1dd4d399d3c6": "이 브라우저에서는 알림을 사용할 수 없습니다. 소리만 사용하는 옵션은 계속 사용할 수 있습니다.",
@@ -9359,6 +9361,8 @@
   "a4739b023dc96d9a": "ntfy topic",
   "fa74035ae7d791cf": "Subscribe to this topic in the ntfy app on your phone. Keep the topic private. Leave it blank to turn off ntfy alerts.",
   "b9418d854bf3a44b": "Generate topic",
+  "4ec05e3fd2495762": "Choose which away thread events send ntfy phone alerts. Input and approval only skips completion and failure alerts.",
+  "b5a33a8afeb7d5a6": "ntfy alert events",
   "a6b7c9465fe9a7f8": "라이선스 매니페스트 요청이 {status} 상태로 실패했습니다.",
   "037d111c1f1ec1f2": "라이선스 매니페스트를 불러올 수 없습니다.",
   "a317709af3d4e2bb": "라이선스 매니페스트를 불러오는 데 너무 오래 걸렸습니다.",
@@ -12235,6 +12239,7 @@
   "f1122dcb3209f91b": "스레드 시간 제한 활동 사이드바",
   "c62e6427de46783e": "알림 소리 경고 완료 입력 승인 데스크톱",
   "39267ba6064b8fac": "알림 토스트 팝업 완료 입력 승인 실패",
+  "fe6836667a77dfc9": "ntfy filter input approval completion failure quiet",
   "c32fde5fa4e76709": "로캘 번역 언어 english 영어 deutsch 독일어 español 스페인어 français 프랑스어 português 포르투갈어 brasil 브라질 중국어 中文 일본어 日本語 한국어 korean русский 스웨덴어 swedish svenska 러시아어 sprache idioma langue 语言 言語 язык",
   "6ebe7130c2aedf31": "타임스탬프 시계 로캘 시스템 브라우저 OS 12시간 24시간",
   "23f7dd84f1f777f0": "출력 토큰 문단 버퍼링 대기 턴 레거시",

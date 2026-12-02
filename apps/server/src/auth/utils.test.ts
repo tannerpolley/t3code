@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { deriveAuthClientMetadata, resolveSessionCookieName } from "./utils.ts";
+import { deriveAuthClientMetadata, isLocalHostRequest, resolveSessionCookieName } from "./utils.ts";
 
 describe("deriveAuthClientMetadata", () => {
   it("labels Electron user agents as Electron instead of Chrome", () => {
@@ -172,5 +172,37 @@ describe("session cookie isolation", () => {
     });
 
     expect(first).toBe(second);
+  });
+});
+
+describe("isLocalHostRequest", () => {
+  it("distinguishes direct loopback requests from proxied and remote clients", () => {
+    expect(
+      isLocalHostRequest({
+        headers: {},
+        source: { remoteAddress: "::ffff:127.0.0.1" },
+      } as never),
+    ).toBe(true);
+    expect(
+      isLocalHostRequest({
+        headers: {
+          "x-forwarded-for": "100.64.0.2",
+          "x-forwarded-host": "host-a.tailnet-name.ts.net",
+        },
+        source: { remoteAddress: "127.0.0.1" },
+      } as never),
+    ).toBe(false);
+    expect(
+      isLocalHostRequest({
+        headers: { "cf-connecting-ip": "203.0.113.10" },
+        source: { remoteAddress: "127.0.0.1" },
+      } as never),
+    ).toBe(false);
+    expect(
+      isLocalHostRequest({
+        headers: {},
+        source: { remoteAddress: "10.0.0.72" },
+      } as never),
+    ).toBe(false);
   });
 });

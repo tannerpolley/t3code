@@ -5,6 +5,7 @@ import {
   EventId,
   MessageId,
   NodeId,
+  type NotificationNtfyEvents,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
@@ -173,6 +174,7 @@ const makeTestRelay = Effect.fnUntraced(function* (
   options: {
     readonly presence?: () => Effect.Effect<"home" | "away" | "off">;
     readonly ntfyTopic?: string;
+    readonly ntfyEvents?: NotificationNtfyEvents;
     readonly respondToNtfy?: (attempt: number) => Response;
     readonly respond?: (attempt: number) => Response;
     readonly failSecretRead?: (name: string) => boolean;
@@ -350,6 +352,9 @@ const makeTestRelay = Effect.fnUntraced(function* (
               notificationPresencePeer: "pixel-9",
               notificationNtfyServerUrl: NTFY_URL,
               notificationNtfyTopic: options.ntfyTopic ?? "",
+              ...(options.ntfyEvents === undefined
+                ? {}
+                : { notificationNtfyEvents: options.ntfyEvents }),
             }),
           ),
         ),
@@ -426,6 +431,7 @@ describe("AgentAwarenessRelay", () => {
         const { relay, publications, ntfyRequests, currentShell } = yield* makeTestRelay({
           presence: () => Ref.get(presence),
           ntfyTopic: NTFY_TOPIC,
+          ntfyEvents: "all",
         });
         yield* relay.start();
         yield* relay.publishThread(THREAD_ID);
@@ -452,6 +458,90 @@ describe("AgentAwarenessRelay", () => {
           ntfyRequests.map(({ body }) => body),
           [phase === "completed" ? "Project / Thread finished." : "Project / Thread failed."],
         );
+      }),
+  );
+
+  it.effect(
+    "filters completed and failed alerts from ntfy under default input_and_approval while keeping relay publishes",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(NOW)));
+        const { relay, publications, ntfyRequests, currentShell } = yield* makeTestRelay({
+          presence: () => Effect.succeed("away"),
+          ntfyTopic: NTFY_TOPIC,
+        });
+        yield* relay.publishThread(THREAD_ID);
+
+        yield* Ref.set(
+          currentShell,
+          shell({
+            pendingRuntimeRequest: {
+              id: RuntimeRequestId.make("req-approval"),
+              kind: "command",
+              createdAt: DateTime.makeUnsafe(NOW),
+            },
+          }),
+        );
+        yield* relay.publishThread(THREAD_ID);
+
+        yield* Ref.set(
+          currentShell,
+          shell({
+            pendingRuntimeRequest: {
+              id: RuntimeRequestId.make("req-input"),
+              kind: "user_input",
+              createdAt: DateTime.makeUnsafe(NOW),
+            },
+          }),
+        );
+        yield* relay.publishThread(THREAD_ID);
+
+        yield* Ref.set(currentShell, shell({ status: "completed" }));
+        yield* relay.publishThread(THREAD_ID);
+        yield* TestClock.adjust("5 seconds");
+        yield* relay.drain;
+
+        yield* Ref.set(currentShell, shell({ status: "failed", latestRunId: RunId.make("run-2") }));
+        yield* relay.publishThread(THREAD_ID);
+
+        assert.deepStrictEqual(
+          publications.map(({ state }) => state?.phase),
+          ["running", "waiting_for_approval", "waiting_for_input", "completed", "failed"],
+        );
+        assert.deepStrictEqual(
+          ntfyRequests.map(({ body }) => body),
+          ["Project / Thread needs your approval.", "Project / Thread needs your answer."],
+        );
+      }),
+  );
+
+  it.effect(
+    "does not withhold or probe presence for completed/failed in ntfy-only input_and_approval mode",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(NOW)));
+        let presenceReads = 0;
+        const presence = yield* Ref.make<"home" | "away">("home");
+        const { relay, ntfyRequests, currentShell } = yield* makeTestRelay({
+          linked: false,
+          presence: () =>
+            Effect.sync(() => {
+              presenceReads += 1;
+            }).pipe(Effect.andThen(Ref.get(presence))),
+          ntfyTopic: NTFY_TOPIC,
+        });
+        yield* relay.start();
+        yield* Ref.set(currentShell, shell({ status: "completed" }));
+        yield* relay.publishThread(THREAD_ID);
+        yield* Ref.set(currentShell, shell({ status: "failed", latestRunId: RunId.make("run-2") }));
+        yield* relay.publishThread(THREAD_ID);
+        assert.equal(presenceReads, 0);
+
+        yield* Ref.set(presence, "away");
+        yield* TestClock.adjust("30 seconds");
+        yield* relay.drain;
+        assert.lengthOf(ntfyRequests, 0);
+        assert.equal(presenceReads, 0);
       }),
   );
 

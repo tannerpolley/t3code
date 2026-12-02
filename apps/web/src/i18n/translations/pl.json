@@ -9395,6 +9395,8 @@
       "c": "Więcej informacji"
     }
   ],
+  "87b2922e8cb1bd26": "Input and approval only",
+  "454e46218f82bcc9": "All thread alerts",
   "78196d04f05923d0": "Alerty systemowe, gdy wątek się zakończy, zakończy się niepowodzeniem albo wymaga danych lub zatwierdzenia. Dotyczy tego urządzenia, gdy T3 Code jest otwarty.",
   "24a0ac9e7e55975c": "Powiadomienia wymagają obsługiwanej przeglądarki przez HTTPS lub aplikacji pulpitowej. Sam dźwięk nadal jest dostępny.",
   "6b0b1dd4d399d3c6": "Powiadomienia są niedostępne w tej przeglądarce. Sam dźwięk nadal jest dostępny.",
@@ -9408,6 +9410,8 @@
   "a4739b023dc96d9a": "ntfy topic",
   "fa74035ae7d791cf": "Subscribe to this topic in the ntfy app on your phone. Keep the topic private. Leave it blank to turn off ntfy alerts.",
   "b9418d854bf3a44b": "Generate topic",
+  "4ec05e3fd2495762": "Choose which away thread events send ntfy phone alerts. Input and approval only skips completion and failure alerts.",
+  "b5a33a8afeb7d5a6": "ntfy alert events",
   "a6b7c9465fe9a7f8": "Żądanie manifestu licencji nie powiodło się ze statusem {status}.",
   "037d111c1f1ec1f2": "Nie udało się wczytać manifestu licencji.",
   "a317709af3d4e2bb": "Wczytywanie manifestu licencji trwało zbyt długo.",
@@ -12298,6 +12302,7 @@
   "f1122dcb3209f91b": "wątek limit czasu aktywność panel boczny",
   "c62e6427de46783e": "powiadomienie dźwięk alert zakończenie wejście zatwierdzenie pulpit",
   "39267ba6064b8fac": "powiadomienie toast wyskakujące zakończenie wejście zatwierdzenie niepowodzenie",
+  "fe6836667a77dfc9": "ntfy filter input approval completion failure quiet",
   "c32fde5fa4e76709": "locale translation english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 japanese 日本語 korean 한국어 russian русский swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "6ebe7130c2aedf31": "znacznik czasu zegar ustawienia regionalne system przeglądarka system operacyjny 12 godzinny 24 godzinny",
   "23f7dd84f1f777f0": "wyjście token akapit buforowany czekaj tura starszy tryb",

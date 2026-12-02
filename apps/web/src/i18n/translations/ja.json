@@ -9343,6 +9343,8 @@
       "c": "詳細"
     }
   ],
+  "87b2922e8cb1bd26": "Input and approval only",
+  "454e46218f82bcc9": "All thread alerts",
   "78196d04f05923d0": "スレッドが完了、失敗したとき、または入力や承認が必要なときにシステム通知を表示します。T3 Code を開いている間、このデバイスに適用されます。",
   "24a0ac9e7e55975c": "通知には、HTTPS で接続した対応ブラウザーかデスクトップアプリが必要です。「サウンドのみ」は引き続き使用できます。",
   "6b0b1dd4d399d3c6": "このブラウザーでは通知を利用できません。「サウンドのみ」は引き続き使用できます。",
@@ -9356,6 +9358,8 @@
   "a4739b023dc96d9a": "ntfy topic",
   "fa74035ae7d791cf": "Subscribe to this topic in the ntfy app on your phone. Keep the topic private. Leave it blank to turn off ntfy alerts.",
   "b9418d854bf3a44b": "Generate topic",
+  "4ec05e3fd2495762": "Choose which away thread events send ntfy phone alerts. Input and approval only skips completion and failure alerts.",
+  "b5a33a8afeb7d5a6": "ntfy alert events",
   "a6b7c9465fe9a7f8": "ライセンスマニフェストのリクエストがステータス {status} で失敗しました。",
   "037d111c1f1ec1f2": "ライセンスマニフェストを読み込めませんでした。",
   "a317709af3d4e2bb": "ライセンスマニフェストの読み込みに時間がかかりすぎました。",
@@ -12239,6 +12243,7 @@
   "f1122dcb3209f91b": "スレッド タイムアウト アクティビティ サイドバー timeout",
   "c62e6427de46783e": "通知 サウンド アラート 完了 入力 承認 デスクトップ notification sound",
   "39267ba6064b8fac": "通知 トースト ポップアップ 完了 入力 承認 失敗 notification toast",
+  "fe6836667a77dfc9": "ntfy filter input approval completion failure quiet",
   "c32fde5fa4e76709": "言語 ロケール 翻訳 english 英語 deutsch ドイツ語 español スペイン語 français フランス語 português ポルトガル語 brasil chinese 中文 中国語 japanese 日本語 korean 한국어 韓国語 russian русский スウェーデン語 swedish svenska ロシア語 sprache idioma langue 语言 言語 언어 язык language",
   "6ebe7130c2aedf31": "タイムスタンプ 時計 ロケール システム ブラウザー OS 12 時間制 24 時間制 timestamp clock",
   "23f7dd84f1f777f0": "出力 トークン 段落 バッファー 待機 ターン レガシー streaming",

@@ -654,7 +654,10 @@ export const make = Effect.gen(function* () {
     const relayNeedsPublish =
       relayConfig !== null && publishedStateByThread.get(threadId) !== publishIdentity;
     const ntfyNeedsAlert =
-      ntfyDestination !== null && alert !== null && notifiedByNtfy.get(threadId) !== alert;
+      ntfyDestination !== null &&
+      alert !== null &&
+      NtfyAlerts.ntfyAlertsPhase(ntfyDestination.events, snapshot.state?.phase) &&
+      notifiedByNtfy.get(threadId) !== alert;
     if (Option.isNone(thread)) notifiedByNtfy.delete(threadId);
     const withheld = withheldAlerts.get(threadId);
     const pendingReplay = withheld?.identity === alert ? withheld : undefined;
@@ -713,7 +716,13 @@ export const make = Effect.gen(function* () {
       identity: string,
       delegatedRole: AgentAwarenessThread["delegatedRole"],
     ) {
-      if (!ntfyDestination || notifiedByNtfy.get(threadId) === identity) return null;
+      if (
+        !ntfyDestination ||
+        !NtfyAlerts.ntfyAlertsPhase(ntfyDestination.events, state.phase) ||
+        notifiedByNtfy.get(threadId) === identity
+      ) {
+        return null;
+      }
       const result = yield* ntfy.send(ntfyDestination, state, delegatedRole).pipe(Effect.result);
       if (result._tag === "Failure") return result.failure;
       notifiedByNtfy.set(threadId, identity);

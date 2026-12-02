@@ -575,3 +575,19 @@ describe("server model preferences", () => {
     });
   });
 });
+
+describe("ntfy notification settings", () => {
+  it("defaults ntfy events to input_and_approval and accepts explicit all", () => {
+    expect(DEFAULT_SERVER_SETTINGS.notificationNtfyEvents).toBe("input_and_approval");
+    expect(decodeServerSettings({}).notificationNtfyEvents).toBe("input_and_approval");
+    expect(decodeServerSettings({ notificationNtfyEvents: "all" }).notificationNtfyEvents).toBe(
+      "all",
+    );
+    expect(decodeClientServerSettingsPatch({ notificationNtfyEvents: "all" })).toEqual({
+      notificationNtfyEvents: "all",
+    });
+    expect(() =>
+      decodeClientServerSettingsPatch({ notificationNtfyEvents: "invalid" as never }),
+    ).toThrow();
+  });
+});

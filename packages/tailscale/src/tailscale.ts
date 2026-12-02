@@ -316,6 +316,8 @@ const decodeTailnetPeers = Schema.decodeEffect(
             HostName: Schema.String,
             DNSName: Schema.String,
             Online: Schema.Boolean,
+            Active: Schema.optionalKey(Schema.Boolean),
+            CurAddr: Schema.optionalKey(Schema.String),
             TailscaleIPs: Schema.Array(Schema.String),
           }),
         ),
@@ -324,7 +326,25 @@ const decodeTailnetPeers = Schema.decodeEffect(
   ),
 );
 
-export const probeTailnetPeer = Effect.fn("tailscale.probeTailnetPeer")(function* (name: string) {
+export type TailnetPeerProbeResult =
+  | { readonly kind: "direct"; readonly endpoint: string }
+  | { readonly kind: "relayed" }
+  | { readonly kind: "timeout" }
+  | { readonly kind: "offline" };
+
+function extractEndpointAddress(value: string | undefined): string | null {
+  const match = value?.match(/^(?:\[([^\]]+)\]|([^:]+)):\d+$/u);
+  const address = match?.[1] ?? match?.[2];
+  return address !== undefined && NodeNet.isIP(address) !== 0 ? address : null;
+}
+
+export const probeTailnetPeer = Effect.fn("tailscale.probeTailnetPeer")(function* (
+  name: string,
+): Effect.fn.Return<
+  TailnetPeerProbeResult,
+  TailscaleCommandError | TailscaleStatusParseError,
+  ChildProcessSpawner.ChildProcessSpawner
+> {
   const status = yield* readTailscaleOutput("status", ["status", "--json"]).pipe(
     Effect.flatMap((raw) =>
       decodeTailnetPeers(raw).pipe(
@@ -332,7 +352,7 @@ export const probeTailnetPeer = Effect.fn("tailscale.probeTailnetPeer")(function
       ),
     ),
   );
-  if (status.BackendState !== "Running") return null;
+  if (status.BackendState !== "Running") return { kind: "offline" };
   const label = name.toLowerCase().replace(/\.$/u, "");
   const peers = Object.values(status.Peer ?? {}).filter((peer) => {
     const dnsName = peer.DNSName.toLowerCase().replace(/\.$/u, "");
@@ -342,20 +362,39 @@ export const probeTailnetPeer = Effect.fn("tailscale.probeTailnetPeer")(function
   });
   const peer = peers.length === 1 ? peers[0] : undefined;
   const ip = peer?.TailscaleIPs[0];
-  if (!peer?.Online || ip === undefined || NodeNet.isIP(ip) === 0) return null;
+  if (!peer?.Online || ip === undefined || NodeNet.isIP(ip) === 0) return { kind: "offline" };
+  // An active peer already has a live WireGuard endpoint, avoiding a ping that wakes a sleeping phone.
+  if (peer.Active === true) {
+    const activeEndpoint = extractEndpointAddress(peer.CurAddr);
+    if (activeEndpoint !== null) return { kind: "direct", endpoint: activeEndpoint };
+  }
   const output = yield* readTailscaleOutput("ping", [
     "ping",
     "--c=3",
     "--timeout=1s",
     "--until-direct=true",
     ip,
-  ]);
+  ]).pipe(
+    Effect.catchTags({
+      TailscaleCommandTimeoutError: () => Effect.succeed<string | null>(null),
+      TailscaleCommandExitError: (error) =>
+        error.stderrDiagnostic === "not-running" ||
+        error.stderrDiagnostic === "not-logged-in" ||
+        error.stderrDiagnostic === "permission-denied"
+          ? Effect.fail(error)
+          : Effect.succeed<string | null>(null),
+    }),
+  );
+  if (output === null) return { kind: "timeout" };
+  let sawPong = false;
   for (const line of output.trimEnd().split("\n").reverse()) {
     const path = /^pong from .+ via (\S+) in \S+\s*$/u.exec(line)?.[1];
-    const endpoint = path?.match(/^(?:\[([^\]]+)\]|([^:]+)):\d+$/u);
-    if (endpoint) return endpoint[1] ?? endpoint[2] ?? null;
+    if (!path) continue;
+    sawPong = true;
+    const endpoint = extractEndpointAddress(path);
+    if (endpoint !== null) return { kind: "direct", endpoint };
   }
-  return null;
+  return sawPong ? { kind: "relayed" } : { kind: "timeout" };
 });
 
 export const readTailscaleStatus = readTailscaleOutput("status", ["status", "--json"]).pipe(
