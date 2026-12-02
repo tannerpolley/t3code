@@ -56,9 +56,15 @@ type DelegatedLeafSkill = NonNullable<ReturnType<typeof delegatedLeafSkill>>;
 
 const legacyLeafSkillNames: Partial<Record<DelegatedLeafSkill, string>> = {
   "role-architect": "role-designer",
+  "role-software": "role-implementor",
+  "role-scientific": "role-implementor",
   "role-researcher": "role-implementor",
   "role-tester": "role-implementor",
 };
+
+export function legacyDelegatedLeafSkillName(skill: DelegatedLeafSkill) {
+  return legacyLeafSkillNames[skill];
+}
 
 export const resolveDelegatedLeafSkillPath = Effect.fn("resolveDelegatedLeafSkillPath")(function* (
   role: OrchestratorMcpTaskRole | undefined,
@@ -73,7 +79,7 @@ export const resolveDelegatedLeafSkillPath = Effect.fn("resolveDelegatedLeafSkil
     ...(providerHome === undefined ? [] : [path.resolve(providerHome, "skills")]),
     path.join(home, ".agents", "skills"),
   ];
-  const legacy = legacyLeafSkillNames[skill];
+  const legacy = legacyDelegatedLeafSkillName(skill);
   const candidates = legacy === undefined ? [skill] : [skill, legacy];
   for (const skillPath of candidates.flatMap((name) =>
     roots.map((root) => path.join(root, name, "SKILL.md")),
@@ -94,8 +100,10 @@ export const resolveDelegatedLeafSkillPath = Effect.fn("resolveDelegatedLeafSkil
 const leafRoleInstructions: Record<DelegatedLeafSkill, string> = {
   "role-architect":
     "Compare viable approaches and report a design with trade-offs and open decisions. Edit files only if the brief authorizes it.",
-  "role-implementor":
-    "Carry out the brief, run the focused checks it calls for, and report results and anything you could not verify.",
+  "role-software":
+    "Implement the software change in the brief, run focused checks, and report what you verified.",
+  "role-scientific":
+    "Build or run the mathematical, physical, or numerical model or study in the brief. Check assumptions and results, and report verification limits.",
   "role-researcher":
     "Start with read-only exploration. Edit files only if the brief authorizes it. Report findings with evidence and open questions.",
   "role-reviewer":
@@ -107,11 +115,17 @@ const leafRoleInstructions: Record<DelegatedLeafSkill, string> = {
 };
 
 export function delegatedLeafInstructions(skill: DelegatedLeafSkill, skillPath?: string) {
+  const legacySkill = legacyDelegatedLeafSkillName(skill);
+  const usesLegacySkill =
+    legacySkill !== undefined && skillPath?.split(/[/\\]/).at(-2) === legacySkill;
   return [
     "Work directly and hand the result back to your parent.",
     ...(skillPath === undefined ? [] : [`Read and follow the role skill at \`${skillPath}\`.`]),
-    // The legacy implementor skill needs the child's role-specific scope.
-    ...(skillPath === undefined || skill === "role-researcher" || skill === "role-tester"
+    // Older skills can lack the child's role-specific scope.
+    ...(skillPath === undefined ||
+    usesLegacySkill ||
+    skill === "role-researcher" ||
+    skill === "role-tester"
       ? [leafRoleInstructions[skill]]
       : []),
     "Follow any skills required by the project instructions.",

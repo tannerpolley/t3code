@@ -6,6 +6,7 @@ import { ProviderInstanceId } from "../providerInstance.ts";
 
 export const DelegationModelRole = Schema.Literals([
   "implementation",
+  "scientific",
   "research",
   "review",
   "design",
@@ -27,7 +28,9 @@ export function delegatedLeafSkill(role: OrchestratorMcpTaskRole | undefined) {
     case "review":
       return "role-reviewer";
     case "implementation":
-      return "role-implementor";
+      return "role-software";
+    case "scientific":
+      return "role-scientific";
     case "design":
       return "role-architect";
     case "writer":

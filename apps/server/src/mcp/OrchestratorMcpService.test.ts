@@ -5219,6 +5219,8 @@ describe("OrchestratorMcpService provider resolution", () => {
             expected: { instanceId: codexInstanceId, model: "other-model" },
           },
           ...[
+            ["software", "implementation"],
+            ["scientific", "scientific"],
             ["architect", "design"],
             ["designer", "design"],
             ["researcher", "research"],
@@ -5238,6 +5240,26 @@ describe("OrchestratorMcpService provider resolution", () => {
               "Act as the architect sub-agent for this task.\n\nCompare the approaches.",
             target: { model: "other-model" },
             expected: { instanceId: codexInstanceId, model: "other-model" },
+          },
+          {
+            name: "an explicit Software role keeps the implementation key",
+            role: "implementation",
+            task: "Implement the change.",
+            expectedTask: "Act as the software sub-agent for this task.\n\nImplement the change.",
+            target: { model: "other-model" },
+            expected: { instanceId: codexInstanceId, model: "other-model" },
+          },
+          {
+            name: "an explicit Scientific role applies its own model pick",
+            role: "scientific",
+            task: "Validate the model.",
+            expectedTask: "Act as the scientific sub-agent for this task.\n\nValidate the model.",
+            roleModels: { scientific: roleModels.review },
+            target: { model: "other-model" },
+            expected: {
+              ...reviewPick,
+              options: [{ id: "thought_level", value: "medium" }],
+            },
           },
           {
             name: "the owner pick replaces the delegate provider, model, and effort",
@@ -5512,7 +5534,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             }
             if ("expectedTask" in testCase) {
               assert.include(commands[0] as object, {
-                role: "design",
+                role: testCase.role,
                 task: testCase.expectedTask,
               });
             }
@@ -5526,7 +5548,7 @@ describe("OrchestratorMcpService provider resolution", () => {
               assert.equal(result.model, testCase.expected.model);
               if ("expectedRole" in testCase) return;
               const settings = yield* ServerSettings.ServerSettingsService;
-              yield* settings.updateSettings({ roleModels: { review: null } });
+              yield* settings.updateSettings({ roleModels: { [testCase.role]: null } });
               const retried = yield* service.delegateTask(scope, request);
               assert.equal(retried.taskId, result.taskId);
               assert.equal(retried.model, result.model);

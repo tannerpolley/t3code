@@ -560,7 +560,7 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
     name: /^Implement nested sidebar rows, Working,/,
   });
   const doneReviewer = screen.getByRole("button", { name: /^Review compact sidebar, Done,/ });
-  const implementors = screen.getByRole("button", { name: /^Implementors/ });
+  const implementors = screen.getByRole("button", { name: /^Software/ });
   const reviewers = screen.getByRole("button", { name: /^Reviewers/ });
   await expect.element(screen.getByText("In progress", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Release checklist", { exact: true })).toBeVisible();
@@ -803,7 +803,7 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   await expect
     .element(screen.getByRole("button", { name: /^Implement nested sidebar rows, Input,/ }))
     .toBeVisible();
-  await expect.element(implementors).toHaveTextContent("Implementors11 waiting on you");
+  await expect.element(implementors).toHaveTextContent("Software11 waiting on you");
 
   const section = screen.getByRole("button", { name: "In progress" });
   const folder = screen.getByRole("button", { name: /^T3 Code/ });

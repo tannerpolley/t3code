@@ -3195,6 +3195,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     { delegatedRole: "orchestrator", contextWindow: "872000", contextWindowTokens: 872_000 },
     { delegatedRole: "review", contextWindow: undefined, contextWindowTokens: undefined },
     { delegatedRole: "review", contextWindow: "default", contextWindowTokens: undefined },
+    { delegatedRole: "scientific", contextWindow: undefined, contextWindowTokens: undefined },
   ] as const)(
     "applies the $delegatedRole preset and context window $contextWindow to Codex child start and resume",
     ({ delegatedRole, contextWindow, contextWindowTokens }) =>
@@ -3298,7 +3299,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         });
         yield* harness.runtime.resumeThread({ providerThread, delegatedRole, modelSelection });
         const directMcpConfig =
-          delegatedRole === "review"
+          delegatedRole !== "orchestrator"
             ? { url: "http://127.0.0.1:43123/mcp", enabled: false }
             : { enabled_tools: ["t3_thread_wait", "delegate_task"] };
         assert.deepEqual(
@@ -3313,7 +3314,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           }
           const directMcp = config["mcp_servers.t3-code-direct"];
           assert.deepInclude(directMcp, directMcpConfig);
-          if (delegatedRole === "review") {
+          if (delegatedRole !== "orchestrator") {
             assert.deepInclude(config, leafConfig, method);
           } else {
             assert.notProperty(directMcp, "enabled", method);
@@ -3333,8 +3334,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         const prompt = JSON.stringify(turn.additionalContext);
         assert.include(prompt, "request_secret");
         assert.include(prompt, "link_pull_request");
-        if (delegatedRole === "review") {
-          assert.include(prompt, "without editing files");
+        if (delegatedRole !== "orchestrator") {
+          assert.include(
+            prompt,
+            delegatedRole === "review" ? "without editing files" : "numerical model",
+          );
           assert.notInclude(prompt, "delegate_task");
         } else {
           assert.include(prompt, "delegate_task");
