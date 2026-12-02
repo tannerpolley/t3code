@@ -1644,6 +1644,11 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
     registrations: Layer.mergeAll(registrations, layerDelegatedToolVisibility),
   }).pipe(Layer.provide(layerMcpAuthMiddleware));
 
+export const layerProjectMemoryTools = toolkitRegistration(
+  ProjectMemoryToolkit,
+  ProjectMemoryHandlers.layer,
+);
+
 /** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
 export const layerTools = Layer.mergeAll(
   layerPreviewToolkit,
@@ -1653,6 +1658,7 @@ export const layerTools = Layer.mergeAll(
   layerAttachmentToolkit,
   layerProjectRegistration,
   toolkitRegistration(ProjectArtifactsToolkit, ProjectArtifactsHandlers.layer),
+  layerProjectMemoryTools,
   layerFeedbackToolkit,
   layerEnvironmentToolkit,
   layerThemeToolkit,
@@ -1865,11 +1871,6 @@ const layerDeferredListing = McpServer.visibility(
 );
 
 /** Outside layerTools: the clients its budget measures never list `tool_search` or `tool_call`. */
-export const layerProjectMemoryTools = toolkitRegistration(
-  ProjectMemoryToolkit,
-  ProjectMemoryHandlers.layer,
-);
-
 export const layerToolSearch = Layer.mergeAll(
   toolkitRegistration(ToolSearchToolkit, ToolSearchHandlers.layer),
   Layer.effectDiscard(registerToolCall()),
@@ -1938,7 +1939,7 @@ export const layerMilestoneEvents = Layer.effectDiscard(
 );
 
 export const layer = layerMcpTransport(
-  Layer.mergeAll(layerTools, layerProjectMemoryTools, layerToolSearch, layerMilestoneEvents).pipe(
+  Layer.mergeAll(layerTools, layerToolSearch, layerMilestoneEvents).pipe(
     Layer.provide(ToolFailures.layer),
   ),
 );

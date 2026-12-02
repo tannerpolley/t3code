@@ -62,9 +62,9 @@ const quote = (text: string) =>
 export function formatPromptIndex(index: ProjectMemoryIndex, canWrite: boolean): string {
   if (index.entries.length === 0) return "";
   let text =
-    "Project memory index. Use tool_search for t3_project_memory_read to open an entry by key." +
+    "Project memory index. Use t3_project_memory_read to open an entry by key." +
     (canWrite
-      ? " Record project decisions and constraints in project memory and record owner corrections as soon as they are made. Use tool_search for t3_project_memory_save."
+      ? " Record project decisions and constraints in project memory and record owner corrections as soon as they are made with t3_project_memory_save."
       : "");
   const more = "\nUse t3_project_memory_index to see more entries.";
   for (const { key, title, summary } of index.entries) {
