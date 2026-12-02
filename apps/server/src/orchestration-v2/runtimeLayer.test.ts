@@ -9896,6 +9896,17 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         );
         assert.deepEqual(firstTurn.modelSelection, expected);
         assert.include(firstTurn.message.text, handoff);
+        if (destination !== claude) {
+          assert.include(
+            firstTurn.message.text,
+            "You are taking over this thread as its Coordinator.",
+          );
+        } else {
+          assert.notInclude(
+            firstTurn.message.text,
+            "You are taking over this thread as its Coordinator.",
+          );
+        }
       }).pipe(
         Effect.provide(
           Layer.fresh(

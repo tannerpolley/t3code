@@ -16834,6 +16834,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           resolveProjectProviderInstanceEnabled(settings, thread.projectId, instanceId);
         const coordinator = settings.roleModels.coordinator;
         let modelSelection = thread.modelSelection;
+        let usedCoordinatorPick = false;
         if (coordinator !== undefined && enabled(coordinator.instanceId)) {
           const instance = yield* providerInstances.getInstance(coordinator.instanceId);
           const snapshot = yield* instance?.snapshot.getSnapshot ?? Effect.undefined;
@@ -16853,6 +16854,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 ? {}
                 : { options: [coordinator.effort] }),
             };
+            usedCoordinatorPick = true;
           }
         }
         if (!enabled(modelSelection.instanceId)) {
@@ -16862,6 +16864,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             cause: "The provider for the successor thread is disabled.",
           });
         }
+        const coordinatorPreamble =
+          "You are taking over this thread as its Coordinator. Verify the baseline, keep this thread lean, and delegate substantive implementation, architecture/design, research, testing, review, and writing to T3 children via `delegate_task` (`role-orchestrator`) instead of executing them directly. Wait for the owner before starting unauthorized pending work.\n\n";
+        const initialHandoffText =
+          usedCoordinatorPick && !command.handoff.startsWith(coordinatorPreamble)
+            ? `${coordinatorPreamble}${command.handoff}`
+            : command.handoff;
         const create = {
           type: "thread.create",
           commandId: command.commandId,
@@ -16878,7 +16886,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           initialMessage: {
             messageId: command.messageId,
             senderThreadId: thread.id,
-            text: command.handoff,
+            text: initialHandoffText,
             attachments: [],
           },
         } satisfies Extract<OrchestrationV2Command, { type: "thread.create" }>;
