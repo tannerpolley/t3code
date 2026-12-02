@@ -2204,4 +2204,124 @@ describe("Dispatch Projects", () => {
         });
       }),
   );
+
+  it.effect(
+    "resolves label and assignee node IDs from JSON REST responses when creating a Project issue",
+    () =>
+      Effect.gen(function* () {
+        const restPaths: string[] = [];
+        let createVariables: Record<string, unknown> | undefined;
+        const http = HttpClient.make((request) => {
+          const url = new URL(request.url);
+          if (url.pathname === "/graphql") {
+            if (request.body._tag !== "Uint8Array")
+              return Effect.die("Expected a GraphQL JSON request.");
+            const { query, variables } = decodeVariables(
+              new TextDecoder().decode(request.body.body),
+            );
+            const operation = /(?:query|mutation)\s+(\w+)/.exec(query)?.[1] ?? "";
+            let body: unknown;
+            switch (operation) {
+              case "DispatchProjectTarget":
+                body = apiTarget([dispatchStatus]);
+                break;
+              case "DispatchIssueOptions":
+                body = { data: { repository: { id: "R_1" } } };
+                break;
+              case "DispatchCreateIssue":
+                createVariables = variables;
+                body = {
+                  data: {
+                    createIssue: {
+                      issue: {
+                        id: "I_43",
+                        number: 43,
+                        url: "https://github.com/acme/web/issues/43",
+                      },
+                    },
+                  },
+                };
+                break;
+              case "DispatchAddIssue":
+                body = addProjectIssueReply;
+                break;
+              case "DispatchMoveIssue":
+                body = movedProjectIssueReply;
+                break;
+              default:
+                return Effect.die(`Unexpected GraphQL operation: ${operation}`);
+            }
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(JSON.stringify(body), {
+                  headers: { "content-type": "application/json" },
+                }),
+              ),
+            );
+          }
+
+          expect(request.method).toBe("GET");
+          restPaths.push(url.pathname);
+          const restBodies: Record<string, string> = {
+            "/repos/acme/web/labels/bug": JSON.stringify({
+              id: 1,
+              node_id: "LA_bug",
+              name: "bug",
+            }),
+            "/repos/acme/web/labels/needs%20triage": JSON.stringify({
+              id: 2,
+              node_id: "LA_triage",
+              name: "needs triage",
+            }),
+            "/users/octocat": JSON.stringify({
+              id: 10,
+              node_id: "U_octocat",
+              login: "octocat",
+            }),
+          };
+          const rawJson = restBodies[url.pathname];
+          if (rawJson === undefined) return Effect.die(`Unexpected REST path: ${url.pathname}`);
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              new Response(rawJson, {
+                headers: { "content-type": "application/json" },
+              }),
+            ),
+          );
+        });
+
+        const api = yield* GitHubIssueTracker.make.pipe(Effect.provide(transport(http)));
+        const created = yield* api.create({
+          ...dispatchTarget,
+          useProject: true,
+          title: "Bug with metadata",
+          body: "Details",
+          labels: ["bug", "needs triage"],
+          assignees: ["octocat"],
+        });
+
+        expect(created).toEqual({
+          key: "43",
+          displayKey: "#43",
+          url: "https://github.com/acme/web/issues/43",
+        });
+        expect(restPaths).toEqual([
+          "/repos/acme/web/labels/bug",
+          "/repos/acme/web/labels/needs%20triage",
+          "/users/octocat",
+        ]);
+        expect(createVariables).toMatchObject({
+          input: {
+            repositoryId: "R_1",
+            title: "Bug with metadata",
+            body: "Details",
+            labelIds: ["LA_bug", "LA_triage"],
+            assigneeIds: ["U_octocat"],
+            projectV2Ids: ["PV_1"],
+          },
+        });
+      }),
+  );
 });

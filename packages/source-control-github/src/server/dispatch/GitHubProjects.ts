@@ -37,7 +37,9 @@ import {
 } from "./projects.graphql.ts";
 
 const host = "github.com";
-const decodeNodeId = Schema.decodeUnknownEffect(Schema.Struct({ node_id: Schema.String }));
+const decodeNodeId = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ node_id: Schema.String })),
+);
 const isResponseError = Schema.is(Policy.GitHubApiResponseError);
 const grantsRequired = (error: unknown) =>
   isResponseError(error) &&
