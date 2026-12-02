@@ -92,7 +92,7 @@ const OrchestratorCapabilitiesTool = Tool.make("orchestrator_capabilities", {
 
 const DelegateTaskTool = Tool.make("delegate_task", {
   description:
-    "Start a child with only `task`. No history or secrets. Local `issue` links both threads and moves its card to the Project's mapped active status when available. `complexity` selects the role pick (default `routine`). It overrides provider/model/options, except effort `orchestrator` keeps your `target.options` (omitting `options` uses the model's effective default). `isolation:'worktree'` separates checkouts. Keep `taskId` for `task_status`/`task_cancel`.",
+    "Start a child with only `task`. No history or secrets. Local `issue` links threads and moves its card to mapped active status. `complexity` picks the role model (default `routine`), overriding provider/model/options. Effort `orchestrator` keeps `target.options` (effective model default if omitted). `isolation:'worktree'` separates checkouts. Keep `taskId` for `task_status`/`task_cancel`.",
   parameters: OrchestratorMcpDelegateTaskInput,
   success: OrchestratorMcpDelegateTaskResult,
   failure: OrchestratorMcpFailure,
