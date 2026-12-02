@@ -98,6 +98,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as RoleModelsContext from "../dispatch/orchestration-v2/RoleModelsContext.ts";
 import * as IssueService from "../issue/IssueService.ts";
 import * as ThreadIssueService from "../orchestration-v2/ThreadIssueService.ts";
 import { assertNotLinked } from "./linkOrigin.ts";
@@ -1440,6 +1441,7 @@ const make = Effect.gen(function* () {
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
   const issues = yield* IssueService.IssueService;
   const threadIssues = yield* ThreadIssueService.ThreadIssueService;
+  const roleModelsContext = yield* Effect.serviceOption(RoleModelsContext.RoleModelsContext);
 
   const linkDelegatedIssue = Effect.fn("OrchestratorMcpService.linkDelegatedIssue")(
     function* (
@@ -2983,6 +2985,17 @@ const make = Effect.gen(function* () {
         Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
       );
       const roleModels = availableRoleModels(settings, providers);
+      if (
+        Option.isSome(roleModelsContext) &&
+        parent !== undefined &&
+        parent.thread.activeProviderThreadId !== null &&
+        RoleModelsContext.canDelegateWithRoleModels(parent.thread)
+      ) {
+        yield* roleModelsContext.value.recordObserved({
+          providerThreadId: parent.thread.activeProviderThreadId,
+          roleModels,
+        });
+      }
       const inherited = parent?.thread.modelSelection;
       const inheritedProvider = providers.find(
         ({ instanceId }) => instanceId === inherited?.instanceId,

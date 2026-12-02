@@ -67,6 +67,7 @@ import {
   OrchestratorThreadAboveModeLimitError,
 } from "../orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as RoleModelsContext from "../dispatch/orchestration-v2/RoleModelsContext.ts";
 import * as ServerConfig from "../config.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -5556,6 +5557,54 @@ describe("OrchestratorMcpService provider resolution", () => {
             }
           }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provideMerge(dependencies))));
         }
+      }),
+  );
+
+  it.effect(
+    "records observed roleModels for orchestrator-capable threads on capabilities calls",
+    () =>
+      Effect.gen(function* () {
+        const providerThreadId = ProviderThreadId.make("provider-thread:cap-observed");
+        const driver = ProviderDriverKind.make("codex");
+        const observed: Array<{
+          readonly providerThreadId: ProviderThreadId;
+          readonly roleModels: RoleModelsContext.DelegationRoleModels;
+        }> = [];
+        const roleModels = {
+          scientific: {
+            complex: { instanceId: codexInstanceId, model: "gpt-6.2-sol" },
+          },
+        };
+        const threadShell = {
+          ...liveThreadShell(parentThreadId),
+          providerInstanceId: codexInstanceId,
+          modelSelection: { instanceId: codexInstanceId, model: "gpt-5.4" },
+          activeProviderThreadId: providerThreadId,
+        };
+        const dependencies = Layer.mergeAll(
+          NodeCrypto.layer,
+          ServerSettings.layerTest({ roleModels }),
+          Layer.mock(ThreadManagementService.ThreadManagementService)({
+            getThreadRecords: () => Effect.succeed(idleThreadProjection(threadShell)),
+          }),
+          providerRegistryLayer([
+            providerSnapshot({ instanceId: codexInstanceId, driver, model: "gpt-5.4" }),
+          ]),
+          adapterRegistryLayer([codexInstanceId]),
+          Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
+          Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+          Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+          Layer.mock(RoleModelsContext.RoleModelsContext)({
+            recordObserved: (input) => Effect.sync(() => void observed.push(input)),
+          }),
+        );
+        yield* Effect.gen(function* () {
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          const result = yield* service.capabilities(scope);
+          assert.deepEqual(result.roleModels, roleModels);
+        }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provideMerge(dependencies))));
+        assert.deepEqual(observed, [{ providerThreadId, roleModels }]);
       }),
   );
 
