@@ -223,7 +223,7 @@ function UpdateEverythingDialogContent({
           </div>
           {skipped.length > 0 ? (
             <Collapsible>
-              <CollapsibleTrigger className="flex items-center gap-1 text-muted-foreground text-xs hover:text-foreground data-panel-open:[&_svg]:rotate-90">
+              <CollapsibleTrigger className="-mx-1.5 flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-muted-foreground text-xs outline-none transition-[background-color,color,scale] hover:bg-accent hover:text-foreground active:scale-[0.98] active:bg-accent/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-panel-open:[&_svg]:rotate-90">
                 <ChevronRightIcon className="size-3.5 transition-transform" aria-hidden />
                 {gt("{count, plural, one {{count} skipped} other {{count} skipped}}", {
                   count: skipped.length,

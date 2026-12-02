@@ -1459,7 +1459,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <>
         <button
           type="button"
-          className="inline-flex shrink-0 items-center gap-0.5 text-xs tabular-nums text-muted-foreground"
+          className="inline-flex h-5 shrink-0 cursor-pointer items-center gap-0.5 rounded-sm px-1 text-xs tabular-nums text-muted-foreground outline-none transition-[background-color,color,scale] hover:bg-foreground/10 hover:text-foreground active:scale-95 active:bg-foreground/15 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           aria-label={gt(
             "{count, plural, one {{count} child agent} other {{count} child agents}}",
             {

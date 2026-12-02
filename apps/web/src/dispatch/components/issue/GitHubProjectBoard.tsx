@@ -1014,9 +1014,9 @@ function BoardGroup({
   const gt = useGT();
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} {...dropHandlers}>
-      <CollapsibleTrigger className="group flex w-full items-start gap-2 rounded-lg bg-muted/35 px-3 py-2 text-start">
+      <CollapsibleTrigger className="group flex w-full items-start gap-2 rounded-lg bg-muted/35 px-3 py-2 text-start outline-none transition-colors hover:bg-muted/65 active:bg-muted/85 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         <ChevronDownIcon
-          className="mt-0.5 size-4 shrink-0 -rotate-90 group-data-panel-open:rotate-0"
+          className="mt-0.5 size-4 shrink-0 -rotate-90 text-muted-foreground transition-[color,transform] group-hover:text-foreground group-active:text-foreground group-data-panel-open:rotate-0"
           aria-hidden
         />
         <span className="min-w-0">

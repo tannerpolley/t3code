@@ -24,11 +24,11 @@ export function SidebarCollapsibleSection(props: {
       aria-expanded={!props.collapsed}
       onClick={(event) => props.onToggle(props.id, event.altKey)}
       style={{ paddingInlineStart: `calc(var(--sidebar-row-content-inset) + 16px + ${offset}px)` }}
-      className="flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-(--control-radius) pe-(--sidebar-row-content-inset) text-left text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-(--control-radius) pe-(--sidebar-row-content-inset) text-left text-xs text-sidebar-muted-foreground outline-none transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground active:bg-sidebar-row-active active:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <ChevronDownIcon
         aria-hidden
-        className={cn("size-3 shrink-0", props.collapsed && "-rotate-90")}
+        className={cn("size-3 shrink-0 transition-transform", props.collapsed && "-rotate-90")}
       />
       <span className="shrink-0 font-medium">{props.label}</span>
       {props.children}
