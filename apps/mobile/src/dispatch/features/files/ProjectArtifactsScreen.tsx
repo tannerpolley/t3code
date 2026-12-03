@@ -101,7 +101,7 @@ export function ProjectArtifactsScreen({
                       )
                     }
                   >
-                    <SymbolView name="doc" size={18} tintColorClassName="foreground-muted" />
+                    <SymbolView name="doc" size={18} tintColorClassName="accent-foreground-muted" />
                     <View className="min-w-0 flex-1">
                       <AppText className="text-sm font-t3-medium" numberOfLines={1}>
                         {title}
@@ -124,7 +124,11 @@ export function ProjectArtifactsScreen({
                         void remove({ environmentId, input: { projectId, id: artifact.id } })
                       }
                     >
-                      <SymbolView name="trash" size={17} tintColorClassName="foreground-muted" />
+                      <SymbolView
+                        name="trash"
+                        size={17}
+                        tintColorClassName="accent-foreground-muted"
+                      />
                     </RowPressable>
                   ) : null}
                 </View>

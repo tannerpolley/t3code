@@ -972,8 +972,8 @@ export function ThreadListV2ProjectSectionHeader({
         size={18}
         tintColorClassName={
           item.sectionColor
-            ? projectIconColorClassNames(item.sectionColor).text
-            : "foreground-muted"
+            ? projectIconColorClassNames(item.sectionColor).tint
+            : "accent-foreground-muted"
         }
       />
       <Text className="min-w-0 flex-1 text-sm font-t3-medium" numberOfLines={1}>
@@ -982,7 +982,7 @@ export function ThreadListV2ProjectSectionHeader({
       <SymbolView
         name={item.expanded ? "chevron.down" : "chevron.right"}
         size={12}
-        tintColorClassName="foreground-muted"
+        tintColorClassName="accent-foreground-muted"
       />
     </RowPressable>
   );
@@ -1034,7 +1034,7 @@ export function ThreadListV2ProjectFolderHeader({
         <SymbolView
           name={item.expanded ? "chevron.down" : "chevron.right"}
           size={12}
-          tintColorClassName="foreground-muted"
+          tintColorClassName="accent-foreground-muted"
         />
       </RowPressable>
       <IconButton
@@ -1080,7 +1080,7 @@ export function ThreadListV2AgentSectionHeader({
       <SymbolView
         name={item.expanded ? "chevron.down" : "chevron.right"}
         size={12}
-        tintColorClassName="foreground-muted"
+        tintColorClassName="accent-foreground-muted"
       />
       <Text className="min-w-0 shrink text-sm font-t3-medium" numberOfLines={1}>
         {m(

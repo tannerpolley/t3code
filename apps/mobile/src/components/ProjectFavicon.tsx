@@ -74,7 +74,7 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
       <SymbolView
         name={props.open ? "folder.open" : "folder.fill"}
         size={size}
-        tintColorClassName={projectIconColorClassNames(props.sectionColor).text}
+        tintColorClassName={projectIconColorClassNames(props.sectionColor).tint}
         type="monochrome"
       />
     );
