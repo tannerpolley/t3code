@@ -1689,7 +1689,12 @@ const make = Effect.gen(function* () {
             threadId,
             commandId: CommandId.make(`${START_FRESH_DRAFT_MESSAGE_PREFIX}${id}`),
             messageId: MessageId.make(`${START_FRESH_DRAFT_MESSAGE_PREFIX}${id}`),
-            text: "Write a short handoff for the successor T3 thread. Clearly separate authorized active work from pending or unauthorized work so the successor waits for the owner before starting unauthorized work. Include the goal, decisions, standing approvals, and how to verify progress. Identify running workers and explain that their results will arrive separately. Reply with the handoff only, in at most 600 words.",
+            text:
+              "Write a handoff of at most 150 words for the successor T3 thread. Include only session details the successor cannot recover from git, GitHub issues, or repo docs.\n\n" +
+              "- Separate authorized active work from pending or unauthorized work. Flag what needs the owner's approval and tell the successor to wait for it.\n" +
+              "- List running workers, watched PRs, and pending approvals by identifier. Worker results and PR watch updates arrive separately.\n" +
+              "- Capture session-only decisions still missing from an issue or repo file.\n\n" +
+              "Omit repo and git status, commit history, issue catalogs, standing rules and approvals, and verification commands. Reply with the handoff only.",
             attachments: [],
             mode: "queue",
             createdBy: "user",

@@ -1,4 +1,4 @@
-import { MAX_THREAD_RETIREMENT_COMPACTIONS } from "@t3tools/contracts";
+import { MAX_THREAD_RETIREMENT_COMPACTIONS, MAX_THREAD_RETIREMENT_RUNS } from "@t3tools/contracts";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
@@ -2197,27 +2197,44 @@ export function ThreadsSettingsPanel() {
         (entry) => entry.serverConfig?.environment.capabilities.threadStartFresh === true,
       ) ? (
         <SettingsSection id="thread-retirement" title={gt("Thread retirement")}>
-          <SettingsRow
-            serverScoped
-            settingKeys={["threadRetirementCompactions"]}
-            title={gt("Compactions before the ring turns amber")}
-            control={
-              <NumberField
-                size="sm"
-                min={1}
-                max={MAX_THREAD_RETIREMENT_COMPACTIONS}
-                value={settings.threadRetirementCompactions}
-                onValueCommitted={(value) => {
-                  if (value !== null && Number.isSafeInteger(value) && value >= 1)
-                    updateSettings({ threadRetirementCompactions: value });
-                }}
-              >
-                <NumberFieldGroup>
-                  <NumberFieldInput aria-label={gt("Compactions before the ring turns amber")} />
-                </NumberFieldGroup>
-              </NumberField>
-            }
-          />
+          {(
+            [
+              [
+                "threadRetirementCompactions",
+                gt("Compactions before the ring turns amber"),
+                MAX_THREAD_RETIREMENT_COMPACTIONS,
+              ],
+              [
+                "threadRetirementRuns",
+                gt("Runs before the ring turns amber"),
+                MAX_THREAD_RETIREMENT_RUNS,
+              ],
+            ] as const
+          ).map(([key, title, max]) => (
+            <SettingsRow
+              key={key}
+              serverScoped
+              settingKeys={[key]}
+              title={title}
+              description={gt("Set to 0 to disable this threshold.")}
+              control={
+                <NumberField
+                  size="sm"
+                  min={0}
+                  max={max}
+                  value={settings[key] ?? 0}
+                  onValueCommitted={(value) => {
+                    if (value !== null && Number.isSafeInteger(value) && value >= 0 && value <= max)
+                      updateSettings({ [key]: value === 0 ? null : value });
+                  }}
+                >
+                  <NumberFieldGroup>
+                    <NumberFieldInput aria-label={title} />
+                  </NumberFieldGroup>
+                </NumberField>
+              }
+            />
+          ))}
         </SettingsSection>
       ) : null}
       {hasServerTargets ? (

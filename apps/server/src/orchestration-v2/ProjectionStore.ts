@@ -1303,6 +1303,7 @@ export type AgentAwarenessThread = ProjectThreadAwarenessV2Input["thread"] &
 
 type ShellThreadRow = {
   readonly compaction_count: number | null;
+  readonly run_count: number | null;
   readonly context_used_tokens: number | null;
   readonly context_window_tokens: number | null;
   readonly context_usage_at: string | null;
@@ -2203,6 +2204,7 @@ function isActivityRunForShell(
 type ShellThreadState = {
   readonly contextFillPercent: number | undefined;
   readonly compactionCount: number | null;
+  readonly runCount: number | null;
   readonly retiringWorkerCount: number | null;
   readonly thread: OrchestrationV2ThreadProjection["thread"];
   readonly latestRunId: RunId | null;
@@ -2353,6 +2355,9 @@ function shellFromState(input: {
     ...(input.state.compactionCount === null || input.state.compactionCount === 0
       ? {}
       : { compactionCount: input.state.compactionCount }),
+    ...(input.state.runCount === null || input.state.runCount === 0
+      ? {}
+      : { runCount: input.state.runCount }),
     ...(input.state.thread.retirement === undefined
       ? {}
       : {
@@ -3042,25 +3047,30 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               break;
             }
             case "provider-thread.updated": {
-              const existingRows = (event.payload.pendingBackgroundTasks ?? []).some(
+              const needsTaskAttribution = (event.payload.pendingBackgroundTasks ?? []).some(
                 (task) => task.runId === undefined,
-              )
-                ? yield* sql<PayloadRow>`
-                    SELECT payload_json
-                    FROM orchestration_v2_projection_provider_threads
-                    WHERE provider_thread_id = ${event.payload.id}
-                    LIMIT 1
-                  `
-                : [];
-              const existing = existingRows[0];
+              );
+              const [existing] = yield* sql<PayloadRow>`
+                SELECT payload_json
+                FROM orchestration_v2_projection_provider_threads
+                WHERE provider_thread_id = ${event.payload.id}
+                  AND (${booleanInt(needsTaskAttribution)} = 1 OR
+                    json_extract(payload_json, '$.nativeCompactionCount') IS NOT NULL)
+              `;
+              const previous =
+                existing === undefined
+                  ? undefined
+                  : yield* decodeProviderThreadPayload(existing.payload_json);
+              const attributed = attributePendingBackgroundTasks(
+                event.payload,
+                previous,
+                event.runId,
+              );
+              const previousCompactions = previous?.nativeCompactionCount ?? 0;
               const payloadJson = yield* encodeProviderThreadPayload(
-                attributePendingBackgroundTasks(
-                  event.payload,
-                  existing === undefined
-                    ? undefined
-                    : yield* decodeProviderThreadPayload(existing.payload_json),
-                  event.runId,
-                ),
+                previousCompactions > (attributed.nativeCompactionCount ?? 0)
+                  ? { ...attributed, nativeCompactionCount: previousCompactions }
+                  : attributed,
               );
               const payload = parseEncodedPayload(payloadJson);
               yield* sql`
@@ -8719,6 +8729,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   WHERE compaction_item.thread_id = t.thread_id
                     AND compaction_item.type = 'compaction' AND compaction_item.status = 'completed'
                 ) END AS compaction_count,
+              CASE WHEN json_extract(t.payload_json, '$.lineage.parentThreadId') IS NULL
+                AND json_extract(t.payload_json, '$.delegatedFrom') IS NULL
+                THEN (SELECT COUNT(*) FROM orchestration_v2_projection_runs run
+                  WHERE run.thread_id = t.thread_id)
+                END AS run_count,
               CASE WHEN json_type(t.payload_json, '$.retirement') = 'object' THEN (
                 SELECT COUNT(*) FROM json_each(t.payload_json, '$.retirement.pendingTaskIds') pending
                 JOIN orchestration_v2_projection_subagents task ON task.subagent_id = pending.value
@@ -8740,6 +8755,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               NULL AS latest_compaction_at,
               NULL AS latest_compaction_tokens,
               NULL AS compaction_count,
+              NULL AS run_count,
               NULL AS retiring_worker_count,
               `
               }
@@ -9805,12 +9821,19 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             pullRequests: thread.pullRequests,
           }),
         ];
+        const providerThreads = providerThreadsByThreadId.get(thread.id) ?? [];
         const providerThread =
           row.compaction_count === null
             ? undefined
-            : providerThreadsByThreadId
-                .get(thread.id)
-                ?.find((candidate) => candidate.id === thread.activeProviderThreadId);
+            : providerThreads.find((candidate) => candidate.id === thread.activeProviderThreadId);
+        // Turn items can already represent the same native checkpoints.
+        const compactionCount =
+          row.compaction_count === null
+            ? null
+            : providerThreads.reduce(
+                (count, candidate) => Math.max(count, candidate.nativeCompactionCount ?? 0),
+                row.compaction_count,
+              );
         const providerUsage = providerThread?.contextUsage;
         const usageAt =
           row.context_usage_at === null
@@ -9833,7 +9856,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             usedTokens == null || compactionPoint === undefined || compactionPoint <= 0
               ? undefined
               : Math.min(100, Math.round((100 * usedTokens) / compactionPoint)),
-          compactionCount: row.compaction_count,
+          compactionCount,
+          runCount: row.run_count,
           retiringWorkerCount: row.retiring_worker_count,
           latestRunId,
           latestRunStatus,

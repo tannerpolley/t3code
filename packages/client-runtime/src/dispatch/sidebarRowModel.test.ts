@@ -57,25 +57,38 @@ describe("sidebar row speed", () => {
 });
 
 describe("thread life ring", () => {
-  const shell = (compactionCount: number, contextFillPercent?: number) =>
+  const shell = (compactionCount?: number, runCount?: number) =>
     ({
       lineage: { parentThreadId: null },
       compactionCount,
-      ...(contextFillPercent === undefined ? {} : { contextFillPercent }),
+      runCount,
+      contextFillPercent: 90,
     }) as unknown as OrchestrationV2ThreadShell;
 
-  it("fills with compactions toward the limit, never with the current context", () => {
-    expect(threadLifeRing(shell(2, 90), 5)).toEqual({
-      count: 2,
-      context: 90,
-      fill: 40,
-      warning: false,
-    });
-    expect(threadLifeRing(shell(0, 99), 5)?.fill).toBe(0);
-  });
+  it.each([
+    [2, 40, 5, null, 40, false],
+    [5, 0, 5, null, 100, true],
+    [5, 21, null, 35, 60, false],
+    [0, 39, null, 35, 100, true],
+    [2, 21, 5, 35, 60, false],
+    [4, 21, 5, 35, 80, false],
+    [5, 21, 5, 35, 100, true],
+    [2, 35, 5, 35, 100, true],
+    [undefined, undefined, 5, 35, 0, false],
+  ])(
+    "with %s compactions and %s runs against limits %s and %s, fills to %s and warns: %s",
+    (compactionCount, runCount, compactions, runs, fill, warning) => {
+      expect(threadLifeRing(shell(compactionCount, runCount), { compactions, runs })).toEqual({
+        compactionCount: compactionCount ?? 0,
+        runCount: runCount ?? 0,
+        context: 90,
+        fill,
+        warning,
+      });
+    },
+  );
 
-  it("is full and warns once the compaction limit is reached", () => {
-    expect(threadLifeRing(shell(4, 10), 4)).toMatchObject({ fill: 100, warning: true });
-    expect(threadLifeRing(shell(1), 4)?.fill).toBe(25);
+  it("hides the ring when both limits are disabled", () => {
+    expect(threadLifeRing(shell(5, 35), { compactions: null, runs: null })).toBeNull();
   });
 });

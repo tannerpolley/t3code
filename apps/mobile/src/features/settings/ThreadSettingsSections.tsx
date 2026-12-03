@@ -1,4 +1,4 @@
-import { MAX_THREAD_RETIREMENT_COMPACTIONS } from "@t3tools/contracts";
+import { MAX_THREAD_RETIREMENT_COMPACTIONS, MAX_THREAD_RETIREMENT_RUNS } from "@t3tools/contracts";
 import { NumberField } from "../../components/ui/NumberField";
 import { T, useGT, msg, useMessages } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
@@ -165,20 +165,36 @@ export function AutoSettleSettingsRows(props: {
       selectedTargets.every(
         (entry) => entry.serverConfig.environment.capabilities.threadStartFresh === true,
       ) ? (
-        <SettingsSection title={gt("Thread retirement")}>
-          <View className="flex-row items-center gap-4 px-4 py-4">
-            <Text className="flex-1 text-foreground">
-              <T>Compactions before the ring turns amber</T>
-            </Text>
-            <NumberField
-              label={gt("Compactions before the ring turns amber")}
-              min={1}
-              max={MAX_THREAD_RETIREMENT_COMPACTIONS}
-              value={referenceSettings.threadRetirementCompactions}
-              disabled={disabledFor("threadRetirementCompactions")}
-              onValueChange={(value) => props.write({ threadRetirementCompactions: value })}
-            />
-          </View>
+        <SettingsSection
+          title={gt("Thread retirement")}
+          footer={gt("Set a threshold to 0 to disable it.")}
+        >
+          {(
+            [
+              [
+                "threadRetirementCompactions",
+                gt("Compactions before the ring turns amber"),
+                MAX_THREAD_RETIREMENT_COMPACTIONS,
+              ],
+              [
+                "threadRetirementRuns",
+                gt("Runs before the ring turns amber"),
+                MAX_THREAD_RETIREMENT_RUNS,
+              ],
+            ] as const
+          ).map(([key, title, max]) => (
+            <View key={key} className="flex-row items-center gap-4 px-4 py-4">
+              <Text className="flex-1 text-foreground">{title}</Text>
+              <NumberField
+                label={title}
+                min={0}
+                max={max}
+                value={referenceSettings[key] ?? 0}
+                disabled={disabledFor(key)}
+                onValueChange={(value) => props.write({ [key]: value === 0 ? null : value })}
+              />
+            </View>
+          ))}
         </SettingsSection>
       ) : null}
       <SettingsSection title={gt("Auto-settle")}>
