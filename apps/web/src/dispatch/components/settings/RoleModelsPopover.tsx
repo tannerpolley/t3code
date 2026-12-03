@@ -313,7 +313,7 @@ function RoleModelsEditor({
       {
         onSaved: () => {
           onSettled();
-          if (level === "light") setLightExpanded(role, false);
+          if (level === "light") setLightExpanded(role, pick !== null);
         },
         onFailed: onSettled,
       },

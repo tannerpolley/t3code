@@ -101,10 +101,16 @@ it("labels the role models and saves or clears an optional Light pick", async ()
     registry.dispose(),
   );
   for (const [atom] of initialValues) resources.defer(registry.mount<unknown>(atom));
+  const pendingSettingsUpdates: Array<() => void> = [];
+  const flushSettingsUpdates = () => {
+    for (const apply of pendingSettingsUpdates.splice(0)) apply();
+  };
   updateSettings
     .mockReset()
     .mockImplementation((patch: ServerSettingsPatch, { onSaved }: { onSaved: () => void }) => {
-      registry.set(settingsAtom, applyServerSettingsPatch(registry.get(settingsAtom)!, patch));
+      pendingSettingsUpdates.push(() =>
+        registry.set(settingsAtom, applyServerSettingsPatch(registry.get(settingsAtom)!, patch)),
+      );
       onSaved();
     });
   await using screen = await render(
@@ -154,15 +160,21 @@ it("labels the role models and saves or clears an optional Light pick", async ()
 
   const software = dialog.getByRole("group", { name: "Software", exact: true });
   await software.getByRole("button", { name: "+ Light" }).click();
-  await software
-    .getByRole("combobox", { name: "Software (Light) provider: Same as Routine" })
-    .click();
+  const emptyLightTrigger = software.getByRole("combobox", {
+    name: "Software (Light) provider: Same as Routine",
+  });
+  const emptyLightElement = emptyLightTrigger.element();
+  await emptyLightTrigger.click();
   await page.getByRole("option", { name: "Claude", exact: true }).click();
   expect(updateSettings.mock.calls[0]?.[0]).toEqual({
     roleModels: { implementation: { light: { ...claude, effort: "orchestrator" } } },
   });
+  await expect.element(emptyLightTrigger).toBeVisible();
+  expect(emptyLightTrigger.element()).toBe(emptyLightElement);
+  flushSettingsUpdates();
   const light = software.getByRole("combobox", { name: "Software (Light) provider: Claude" });
   await expect.element(light).toBeVisible();
+  expect(light.element()).toBe(emptyLightElement);
   expect(
     light.element().compareDocumentPosition(codexTrigger.element()) &
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -173,6 +185,7 @@ it("labels the role models and saves or clears an optional Light pick", async ()
   expect(updateSettings.mock.calls[1]?.[0]).toEqual({
     roleModels: { implementation: { light: null } },
   });
+  flushSettingsUpdates();
   await expect.element(software.getByRole("button", { name: "+ Light" })).toBeVisible();
   await expect.element(light).not.toBeInTheDocument();
   await expect.element(codexTrigger).toBeVisible();
