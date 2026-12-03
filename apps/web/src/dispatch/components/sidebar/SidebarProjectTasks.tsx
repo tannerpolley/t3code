@@ -1,6 +1,9 @@
 import type { ProjectTask, ProjectTaskKind } from "@t3tools/client-runtime/state/project-tasks";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { MonitorIcon, TerminalIcon, WorkflowIcon } from "lucide-react";
 import { msg, useGT, useMessages } from "gt-react";
+import { PullRequestChecksPopover } from "../../../components/pullRequest/PullRequestChecksPopover";
+import { pullRequestPanelReference } from "../../../components/pullRequest/usePullRequestDetail";
 import { SidebarRunningCount } from "../../../components/sidebar/SidebarRunningCount";
 import { SidebarCollapsibleSection } from "./SidebarCollapsibleSection";
 
@@ -77,32 +80,66 @@ export function SidebarProjectTasks(props: {
                 />
               </SidebarCollapsibleSection>
               {!collapsed &&
-                tasks.map((task) => (
-                  <button
-                    key={`${task.thread.environmentId}:${task.thread.id}:${task.id}`}
-                    type="button"
-                    data-sidebar-parent={id}
-                    onClick={() => props.onOpen(task)}
-                    style={{ paddingInlineStart: inset }}
-                    className="flex w-full items-center gap-2 rounded-(--control-radius) py-1 pe-2 text-left text-xs hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                  >
-                    <Icon aria-hidden className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate">{task.description}</span>
-                    {props.hideTitle ? null : (
-                      <span className="max-w-20 truncate text-sidebar-muted-foreground">
-                        {task.thread.title}
-                      </span>
-                    )}
-                    {task.startedAt && (
-                      <time
-                        className="shrink-0 tabular-nums text-sidebar-muted-foreground"
-                        dateTime={task.startedAt}
-                      >
-                        {Math.max(0, Math.floor((props.now - Date.parse(task.startedAt)) / 60000))}m
-                      </time>
-                    )}
-                  </button>
-                ))}
+                tasks.map((task) => {
+                  const key = `${task.thread.environmentId}:${task.thread.id}:${task.id}`;
+                  const rowProps = {
+                    type: "button",
+                    "data-sidebar-parent": id,
+                    style: { paddingInlineStart: inset },
+                    className:
+                      "flex w-full items-center gap-2 rounded-(--control-radius) py-1 pe-2 text-left text-xs hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  } as const;
+                  const content = (
+                    <>
+                      <Icon
+                        aria-hidden
+                        className="size-3.5 shrink-0 text-sidebar-muted-foreground"
+                      />
+                      <span className="min-w-0 flex-1 truncate">{task.description}</span>
+                      {props.hideTitle ? null : (
+                        <span className="max-w-20 truncate text-sidebar-muted-foreground">
+                          {task.thread.title}
+                        </span>
+                      )}
+                      {task.startedAt && (
+                        <time
+                          className="shrink-0 tabular-nums text-sidebar-muted-foreground"
+                          dateTime={task.startedAt}
+                        >
+                          {Math.max(
+                            0,
+                            Math.floor((props.now - Date.parse(task.startedAt)) / 60000),
+                          )}
+                          m
+                        </time>
+                      )}
+                    </>
+                  );
+                  const link = task.pullRequest;
+                  // A PR watch shows its CI checks in place, even when another thread is open.
+                  return link ? (
+                    <PullRequestChecksPopover
+                      key={key}
+                      checksState={link.snapshot?.checksState ?? "pending"}
+                      environmentId={task.thread.environmentId}
+                      reference={pullRequestPanelReference({
+                        projectId: task.thread.projectId,
+                        repository: link.repository,
+                        number: link.number,
+                        host: link.host.toLowerCase(),
+                      })}
+                      threadRef={scopeThreadRef(task.thread.environmentId, task.thread.id)}
+                      variant="count"
+                      render={<button {...rowProps} />}
+                    >
+                      {content}
+                    </PullRequestChecksPopover>
+                  ) : (
+                    <button key={key} {...rowProps} onClick={() => props.onOpen(task)}>
+                      {content}
+                    </button>
+                  );
+                })}
             </div>
           );
         })}

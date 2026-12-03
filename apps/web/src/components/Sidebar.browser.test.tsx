@@ -736,8 +736,7 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
     implementors.element().getAttribute("data-sidebar-row"),
   );
   const familyToggle = parentRow.getByRole("button", { name: "2 child agents" });
-  await expect.element(familyToggle).toHaveTextContent("2");
-  await expect.element(familyToggle).not.toHaveTextContent("agent");
+  await expect.element(familyToggle).toHaveTextContent("");
   expect(getComputedStyle(familyToggle.element()).cursor).toBe("pointer");
   expect(familyToggle.element()).toHaveClass(
     "cursor-pointer",

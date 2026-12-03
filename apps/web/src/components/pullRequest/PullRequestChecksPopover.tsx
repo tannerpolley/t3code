@@ -151,6 +151,7 @@ export function PullRequestChecksPopover({
   variant = "icon",
   className,
   render,
+  children,
 }: {
   checksState: PullRequestChecksState;
   checks?: ReadonlyArray<PullRequestCheck>;
@@ -161,6 +162,8 @@ export function PullRequestChecksPopover({
   variant?: "icon" | "count";
   className?: string;
   render?: React.ReactElement;
+  /** Replaces the icon and count inside a `count` trigger. */
+  children?: React.ReactNode;
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -190,10 +193,14 @@ export function PullRequestChecksPopover({
         }
         onClick={(event) => event.stopPropagation()}
       >
-        <presentation.Icon aria-hidden className={cn("size-3.5", presentation.toneClassName)} />
-        {variant === "count" && countLabel !== null ? (
-          <span className="min-w-0 truncate tabular-nums">{countLabel}</span>
-        ) : null}
+        {children ?? (
+          <>
+            <presentation.Icon aria-hidden className={cn("size-3.5", presentation.toneClassName)} />
+            {variant === "count" && countLabel !== null ? (
+              <span className="min-w-0 truncate tabular-nums">{countLabel}</span>
+            ) : null}
+          </>
+        )}
       </PopoverTrigger>
       <PopoverPopup
         align="start"

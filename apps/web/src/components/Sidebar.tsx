@@ -911,7 +911,6 @@ function useSidebarThreads(input: {
     visibleWorkingThreads,
     familyRows,
     hiddenWorkByRow,
-    agentCountByKey: childrenByParent,
     orderedThreadKeys,
     threadByKey,
     settledThreadKeys,
@@ -1925,7 +1924,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     visibleWorkingThreads,
     familyRows,
     hiddenWorkByRow,
-    agentCountByKey,
     orderedThreadKeys,
     threadByKey,
     settledThreadKeys,
@@ -4406,7 +4404,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           folderDepth={folderDepth}
                           familyDepth={depth}
                           childCount={family.descendantCount}
-                          agentCount={agentCountByKey.get(threadKey)?.length ?? 0}
                           titleIsThreadTitle={parentKey !== undefined}
                           familyExpanded={family.expanded}
                           onToggleFamily={setSidebarFamilyExpanded}
