@@ -9861,11 +9861,12 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         assert.lengthOf(claude.startTurn.mock.calls, 1);
         const sourceTurn = claude.startTurn.mock.calls[0]![0];
         assert.notMatch(sourceTurn.message.text, /coordinator/i);
-        assert.include(sourceTurn.message.text, "separate authorized active work");
-        assert.include(
+        assert.match(sourceTurn.message.text, /at most 150 words/i);
+        assert.match(
           sourceTurn.message.text,
-          "waits for the owner before starting unauthorized work",
+          /separate authorized active work from pending or unauthorized work/i,
         );
+        assert.match(sourceTurn.message.text, /owner's approval.*wait for it/i);
         claude.openSession.mockClear();
         claude.startTurn.mockClear();
 

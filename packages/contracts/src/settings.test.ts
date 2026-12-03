@@ -53,9 +53,13 @@ it("defaults Dispatch on and keeps an explicit off setting through a save", () =
 });
 
 it("adds the run threshold to existing settings and preserves disabled retirement thresholds", () => {
+  expect(decodeServerSettings({})).toMatchObject({
+    threadRetirementCompactions: 1,
+    threadRetirementRuns: 30,
+  });
   expect(decodeServerSettings({ threadRetirementCompactions: 8 })).toMatchObject({
     threadRetirementCompactions: 8,
-    threadRetirementRuns: 35,
+    threadRetirementRuns: 30,
   });
   const disabled = { threadRetirementCompactions: null, threadRetirementRuns: null };
   expect(decodeClientServerSettingsPatch(disabled)).toEqual(disabled);
