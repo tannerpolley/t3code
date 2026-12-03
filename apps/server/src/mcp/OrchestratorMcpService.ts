@@ -99,6 +99,7 @@ import * as Stream from "effect/Stream";
 
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as RoleModelsContext from "../dispatch/orchestration-v2/RoleModelsContext.ts";
+import * as IssueStatusSync from "../dispatch/project/IssueStatusSync.ts";
 import * as IssueService from "../issue/IssueService.ts";
 import * as ThreadIssueService from "../orchestration-v2/ThreadIssueService.ts";
 import { assertNotLinked } from "./linkOrigin.ts";
@@ -1442,6 +1443,7 @@ const make = Effect.gen(function* () {
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
   const issues = yield* IssueService.IssueService;
   const threadIssues = yield* ThreadIssueService.ThreadIssueService;
+  const issueStatusSync = yield* Effect.serviceOption(IssueStatusSync.IssueStatusSync);
   const roleModelsContext = yield* Effect.serviceOption(RoleModelsContext.RoleModelsContext);
 
   const linkDelegatedIssue = Effect.fn("OrchestratorMcpService.linkDelegatedIssue")(
@@ -1473,7 +1475,11 @@ const make = Effect.gen(function* () {
         source: "agent",
       });
       yield* assertNotLinked({ scope, caller: parent }, "change an issue's state");
-      if (issues.startIssue)
+      const syncsCard =
+        Option.isSome(issueStatusSync) && ref.tracker === "github" && ref.host === "github.com"
+          ? yield* issueStatusSync.value.sync(ref.projectId)
+          : false;
+      if (!syncsCard && issues.startIssue)
         yield* issues.startIssue({
           projectId: ref.projectId,
           tracker: ref.tracker,

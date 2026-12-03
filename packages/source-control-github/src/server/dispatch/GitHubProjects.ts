@@ -19,6 +19,7 @@ import {
 import {
   IssueTrackerError,
   type IssueTrackerApi,
+  type ProjectIssueMove,
 } from "@t3tools/source-control-core/server/IssueTracker";
 import { Cache, Effect, Equal, Exit, PubSub, Result, Schema, Semaphore, Stream } from "effect";
 import { GraphQLClient } from "effect/graphql";
@@ -597,29 +598,55 @@ export const make = Effect.gen(function* () {
     return true;
   });
 
+  const liveStatusField = Effect.fn("GitHubProjects.liveStatusField")(function* (
+    scope: string,
+    { boardId, fieldId, optionId }: Pick<ProjectBoardMoveInput, "boardId" | "fieldId" | "optionId">,
+    workflows: DispatchWorkflows,
+  ) {
+    const project = yield* target(scope, {
+      strict: true,
+      fields: Object.keys(workflows).length > 0,
+    });
+    const liveFieldId = project && workflowFor(project, workflows).fieldId;
+    const options = project && targetFields(project).find(({ id }) => id === liveFieldId)?.options;
+    if (
+      project?.id !== boardId ||
+      !liveFieldId ||
+      (fieldId !== undefined && fieldId !== liveFieldId) ||
+      !options?.some(({ id }) => id === optionId)
+    )
+      return yield* boardError(
+        "setProjectStatus",
+        "This Status option is no longer on the linked GitHub Project.",
+      );
+    return liveFieldId;
+  });
+
+  const moveIssue = Effect.fn("GitHubProjects.moveIssue")(function* (
+    scope: string,
+    issueId: string,
+    move: ProjectIssueMove,
+    workflows: DispatchWorkflows,
+  ) {
+    const fieldId = yield* liveStatusField(scope, move, workflows);
+    return yield* moveIssueCard(
+      scope,
+      issueId,
+      move.boardId,
+      fieldId,
+      move.optionId,
+      move.fromOptionId,
+    );
+  });
+
   const move = Effect.fn("GitHubProjects.move")(
     function* (
       scope: string,
-      { boardId, fieldId, itemId, optionId }: Omit<ProjectBoardMoveInput, "projectId">,
+      input: Omit<ProjectBoardMoveInput, "projectId">,
       workflows: DispatchWorkflows = {},
     ) {
-      const project = yield* target(scope, {
-        strict: true,
-        fields: Object.keys(workflows).length > 0,
-      });
-      const liveFieldId = project && workflowFor(project, workflows).fieldId;
-      const options =
-        project && targetFields(project).find(({ id }) => id === liveFieldId)?.options;
-      if (
-        project?.id !== boardId ||
-        !liveFieldId ||
-        (fieldId !== undefined && fieldId !== liveFieldId) ||
-        !options?.some(({ id }) => id === optionId)
-      )
-        return yield* boardError(
-          "setProjectStatus",
-          "This Status option is no longer on the linked GitHub Project.",
-        );
+      const { boardId, itemId, optionId } = input;
+      const liveFieldId = yield* liveStatusField(scope, input, workflows);
       const liveItemId = yield* findItem({ itemId, scope }, boardId);
       if (!liveItemId) {
         yield* invalidate(scope, boardId);
@@ -764,10 +791,7 @@ export const make = Effect.gen(function* () {
           "GitHub did not return the selected workflow options.",
         );
       yield* save(project.id, settings);
-      const seedOptionId =
-        template === "dispatch"
-          ? uniqueStatusOption(configured.options, "Backlog")?.id
-          : settings.roles.intake;
+      const seedOptionId = settings.roles.intake;
       if (!seedOptionId)
         return yield* boardError("configureProject", "GitHub did not return the initial Status.");
       for (const id of openIssues) yield* put(project.id, id, configured.id, seedOptionId);
@@ -908,6 +932,7 @@ export const make = Effect.gen(function* () {
       return option && fieldId ? { fieldId, optionId: option.id } : undefined;
     },
     moveIssueCard,
+    moveIssue,
     move,
     addStatuses: (scope: string, boardId: string) =>
       createLock.withPermits(1)(addStatuses(scope, boardId)),

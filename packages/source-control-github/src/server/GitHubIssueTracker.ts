@@ -245,6 +245,10 @@ export const make = Effect.gen(function* () {
         const { id } = yield* verifiedIssue(input, "setProjectRole");
         return yield* projects.setRole(input.scope, id, input.move, input.dispatchWorkflows);
       }),
+      moveIssue: Effect.fn("GitHubIssueTracker.moveProjectIssue")(function* (input) {
+        const { id } = yield* verifiedIssue(input, "moveProjectIssue");
+        return yield* projects.moveIssue(input.scope, id, input.move, input.dispatchWorkflows);
+      }),
       completeCard: Effect.fn("GitHubIssueTracker.completeProjectCard")(function* (input) {
         const { id } = yield* verifiedIssue(input, "completeProjectCard");
         return yield* projects.completeCard(input.scope, id, input.dispatchWorkflows);

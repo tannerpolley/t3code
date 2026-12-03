@@ -15,6 +15,7 @@ const optionColors = {
   Ready: "BLUE",
   Todo: "BLUE",
   "In progress": "YELLOW",
+  "Needs you": "RED",
   "In review": "PURPLE",
   Done: "ORANGE",
   Canceled: "GRAY",
@@ -30,18 +31,26 @@ type Option = NamedOption & { readonly description: string };
 
 export const dispatchTemplates = {
   dispatch: {
-    statuses: ["Triage", "Backlog", "Ready", "In progress", "In review", "Done"],
+    statuses: ["Backlog", "Ready", "In progress", "Needs you", "In review", "Done"],
     roles: {
-      intake: "Triage",
+      intake: "Backlog",
       ready: "Ready",
       active: "In progress",
+      waiting: "Needs you",
       review: "In review",
       done: "Done",
     },
   },
   simple: {
     statuses: ["Todo", "In progress", "Done"],
-    roles: { intake: "Todo", ready: "Todo", active: "In progress", review: null, done: "Done" },
+    roles: {
+      intake: "Todo",
+      ready: "Todo",
+      active: "In progress",
+      waiting: null,
+      review: null,
+      done: "Done",
+    },
   },
   linear: {
     statuses: ["Triage", "Backlog", "Todo", "In progress", "In review", "Done", "Canceled"],
@@ -49,13 +58,21 @@ export const dispatchTemplates = {
       intake: "Backlog",
       ready: "Todo",
       active: "In progress",
+      waiting: null,
       review: "In review",
       done: "Done",
     },
   },
   bugs: {
     statuses: ["New", "Triaged", "Confirmed", "Fixed", "Verified"],
-    roles: { intake: "New", ready: "Confirmed", active: null, review: "Fixed", done: "Verified" },
+    roles: {
+      intake: "New",
+      ready: "Confirmed",
+      active: null,
+      waiting: null,
+      review: "Fixed",
+      done: "Verified",
+    },
   },
 } as const satisfies Record<
   DispatchTemplate,
@@ -111,12 +128,13 @@ export function addMissingTemplateStatuses<A extends NamedOption>(
   template: DispatchTemplate,
   existing: readonly A[],
 ) {
+  const statuses: readonly StatusName[] = dispatchTemplates[template].statuses;
   const options: Array<A | ReturnType<typeof statusOption>> = [...existing];
   for (const name of missingTemplateStatuses(template, existing)) {
-    const backlog =
-      name === "Triage" ? existing.findIndex(({ name }) => name.toLowerCase() === "backlog") : -1;
+    const previous = statuses[statuses.indexOf(name) - 1]?.toLowerCase();
+    const index = options.findIndex((option) => option.name.toLowerCase() === previous);
     options.splice(
-      name === "Triage" ? Math.max(0, backlog) : options.length,
+      index === -1 && previous !== undefined ? options.length : index + 1,
       0,
       statusOption(name),
     );

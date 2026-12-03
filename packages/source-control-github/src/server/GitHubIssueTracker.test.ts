@@ -1107,62 +1107,129 @@ describe("Dispatch Projects", () => {
     }),
   );
 
-  it.effect(
-    "adds missing statuses ahead of Backlog without replacing linked-board option IDs",
-    () =>
-      Effect.gen(function* () {
-        const custom = {
-          id: "extra",
-          name: "Blocked",
-          color: "RED",
-          description: "Awaiting a decision",
-        };
-        let field = {
-          ...dispatchStatus.field,
-          options: [
-            ...dispatchStatus.field.options,
-            { id: "ready", name: "Ready", color: "PINK", description: "Ready for pickup" },
-            { id: "review", name: "In Review", color: "BLUE", description: "Needs review" },
-            { id: "done", name: "Done", color: "GREEN", description: "Finished" },
-            custom,
-          ],
-        };
-        const existingOptions = field.options;
-        const { tracker, requests } = dispatchFixture((operation, variables) => {
-          if (operation === "DispatchProjectTarget")
+  it.effect("moves a card by issue only while it holds the expected status", () =>
+    Effect.gen(function* () {
+      const field = { ...dispatchStatus.field, name: "Status", dataType: "SINGLE_SELECT" };
+      const { tracker, requests } = dispatchFixture((operation) => {
+        switch (operation) {
+          case "IssueNodeId":
+            return verifiedIssueReply;
+          case "DispatchProjectTarget":
             return apiTarget([{ ...dispatchStatus, field }]);
-          if (operation === "DispatchConfigureStatus") {
-            const configured = configuredStatusReply(variables);
-            field = configured.field;
-            return configured.reply;
-          }
-          throw new Error(`Unexpected request: ${operation}`);
+          case "DispatchIssueProjectItems":
+            return {
+              data: {
+                node: {
+                  __typename: "Issue",
+                  projectItems: {
+                    nodes: [
+                      {
+                        id: "LIVE_CARD_42",
+                        project: { id: "PV_1" },
+                        fieldValues: {
+                          nodes: [
+                            {
+                              __typename: "ProjectV2ItemFieldSingleSelectValue",
+                              field: { __typename: "ProjectV2SingleSelectField", id: field.id },
+                              optionId: "progress",
+                            },
+                          ],
+                        },
+                      },
+                    ],
+                    pageInfo: { hasNextPage: false, endCursor: null },
+                  },
+                },
+              },
+            };
+          case "DispatchMoveIssue":
+            return movedProjectIssueReply;
+          default:
+            throw new Error(`Unexpected request: ${operation}`);
+        }
+      });
+      const api = yield* tracker;
+      const move = (optionId: string, fromOptionId: string) =>
+        api.projectBoard.moveIssue({
+          ...dispatchTarget,
+          dispatchWorkflows: {},
+          move: { boardId: "PV_1", fieldId: field.id, optionId, fromOptionId },
         });
-        const api = yield* tracker;
-        expect(yield* api.projectBoard.addStatuses("acme/web", "PV_1")).toEqual({
-          status: "created",
-        });
-        expect(requests[1]).toMatchObject([
-          "DispatchConfigureStatus",
-          {
-            input: {
-              singleSelectOptions: [{ name: "Triage" }, ...existingOptions],
-            },
+      expect(yield* move("backlog", "backlog")).toBe(false);
+      expect((yield* Effect.result(move("deleted", "progress")))._tag).toBe("Failure");
+      expect(requests.some(([method]) => method === "DispatchMoveIssue")).toBe(false);
+      expect(yield* move("backlog", "progress")).toBe(true);
+      expect(requests.at(-1)).toEqual([
+        "DispatchMoveIssue",
+        {
+          input: {
+            fieldId: field.id,
+            projectId: "PV_1",
+            itemId: "LIVE_CARD_42",
+            value: { singleSelectOptionId: "backlog" },
           },
-        ]);
-        const save = vi.fn(() => Effect.void);
-        expect((yield* Effect.result(api.projectBoard.create("acme/web", "bugs", save)))._tag).toBe(
-          "Failure",
-        );
-        expect(yield* api.projectBoard.addStatuses("acme/web", "PV_1")).toEqual({
-          status: "created",
-        });
-        expect(requests.slice(2).map(([operation]) => operation)).toEqual([
-          "DispatchProjectTarget",
-          "DispatchProjectTarget",
-        ]);
-        expect(save).not.toHaveBeenCalled();
-      }),
+        },
+      ]);
+    }),
+  );
+
+  it.effect("adds Needs you after In progress without replacing linked-board option IDs", () =>
+    Effect.gen(function* () {
+      const custom = {
+        id: "extra",
+        name: "Blocked",
+        color: "RED",
+        description: "Awaiting a decision",
+      };
+      let field = {
+        ...dispatchStatus.field,
+        options: [
+          ...dispatchStatus.field.options,
+          { id: "ready", name: "Ready", color: "PINK", description: "Ready for pickup" },
+          { id: "review", name: "In Review", color: "BLUE", description: "Needs review" },
+          { id: "done", name: "Done", color: "GREEN", description: "Finished" },
+          custom,
+        ],
+      };
+      const existingOptions = field.options;
+      const { tracker, requests } = dispatchFixture((operation, variables) => {
+        if (operation === "DispatchProjectTarget") return apiTarget([{ ...dispatchStatus, field }]);
+        if (operation === "DispatchConfigureStatus") {
+          const configured = configuredStatusReply(variables);
+          field = configured.field;
+          return configured.reply;
+        }
+        throw new Error(`Unexpected request: ${operation}`);
+      });
+      const api = yield* tracker;
+      expect(yield* api.projectBoard.addStatuses("acme/web", "PV_1")).toEqual({
+        status: "created",
+      });
+      expect(requests[1]).toMatchObject([
+        "DispatchConfigureStatus",
+        {
+          input: {
+            singleSelectOptions: [
+              ...existingOptions.slice(0, 2),
+              { name: "Needs you", color: "RED" },
+              ...existingOptions.slice(2),
+            ],
+          },
+        },
+      ]);
+      const save = vi.fn(() => Effect.void);
+      expect((yield* Effect.result(api.projectBoard.create("acme/web", "bugs", save)))._tag).toBe(
+        "Failure",
+      );
+      expect(yield* api.projectBoard.addStatuses("acme/web", "PV_1")).toEqual({
+        status: "created",
+      });
+      expect(requests.slice(2).map(([operation]) => operation)).toEqual([
+        "DispatchProjectTarget",
+        "DispatchProjectTarget",
+      ]);
+      expect(save).not.toHaveBeenCalled();
+    }),
   );
 
   it.effect.each(["archived", "hidden", "absent"] as const)(
@@ -2078,7 +2145,7 @@ describe("Dispatch Projects", () => {
   );
 
   it.effect(
-    "configures and seeds a new Dispatch Project, then files a typed sub-issue in Triage",
+    "configures and seeds a new Dispatch Project, then files a typed sub-issue in Backlog",
     () =>
       Effect.gen(function* () {
         let created = false;
@@ -2150,7 +2217,6 @@ describe("Dispatch Projects", () => {
         expect(requests[4]?.[1]).toMatchObject({
           input: {
             singleSelectOptions: [
-              { name: "Triage", color: "GRAY" },
               { id: "backlog", name: "Backlog", color: "GREEN", description: "Waiting to start" },
               { name: "Ready", color: "BLUE" },
               {
@@ -2159,6 +2225,7 @@ describe("Dispatch Projects", () => {
                 color: "YELLOW",
                 description: "Work has started",
               },
+              { name: "Needs you", color: "RED" },
               { name: "In review", color: "PURPLE" },
               { name: "Done", color: "ORANGE" },
             ],
@@ -2200,7 +2267,7 @@ describe("Dispatch Projects", () => {
           },
         });
         expect(requests.at(-1)?.[1]).toMatchObject({
-          input: { value: { singleSelectOptionId: "triage" } },
+          input: { value: { singleSelectOptionId: "backlog" } },
         });
       }),
   );

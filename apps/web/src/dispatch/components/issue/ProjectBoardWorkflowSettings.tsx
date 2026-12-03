@@ -148,6 +148,7 @@ function WorkflowSettingsForm({
     intake: gt("Intake"),
     ready: gt("Ready", { $context: "Dispatch workflow role" }),
     active: gt("Active", { $context: "Dispatch workflow role" }),
+    waiting: gt("Needs you", { $context: "Dispatch workflow role" }),
     review: gt("Review", { $context: "Dispatch workflow role" }),
     done: gt("Done", { $context: "Dispatch workflow role" }),
   };

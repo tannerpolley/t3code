@@ -1,7 +1,8 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { ProjectBoard, ProjectBoardItem } from "./projectBoard.ts";
 
-export const DISPATCH_ROLES = ["intake", "ready", "active", "review", "done"] as const;
+export const DISPATCH_ROLES = ["intake", "ready", "active", "waiting", "review", "done"] as const;
 export const DispatchRole = Schema.Literals(DISPATCH_ROLES);
 export type DispatchRole = typeof DispatchRole.Type;
 
@@ -12,6 +13,7 @@ export const DispatchWorkflowSettings = Schema.Struct({
     intake: Choice,
     ready: Choice,
     active: Choice,
+    waiting: Choice,
     review: Choice,
     done: Choice,
   }),
@@ -33,6 +35,7 @@ export const DispatchWorkflow = Schema.Struct({
     intake: RoleResolution,
     ready: RoleResolution,
     active: RoleResolution,
+    waiting: RoleResolution.pipe(Schema.withDecodingDefault(Effect.succeed({ optionId: null }))),
     review: RoleResolution,
     done: RoleResolution,
   }),
@@ -67,6 +70,7 @@ const automaticNames = {
   intake: "Backlog",
   ready: "Ready",
   active: "In progress",
+  waiting: "Needs you",
   review: "In review",
   done: "Done",
 };
@@ -105,15 +109,27 @@ export function resolveDispatchWorkflow(
       choice === undefined
         ? uniqueStatusOption(field.options, name)
         : field.options.find(({ id }) => id === choice);
-    return option ? { optionId: option.id } : { optionId: null, problem: "missing-option" };
+    if (option) return { optionId: option.id };
+    return role === "waiting" && choice === undefined
+      ? { optionId: null }
+      : { optionId: null, problem: "missing-option" };
   };
   const roles = {
     intake: resolve("intake"),
     ready: resolve("ready"),
     active: resolve("active"),
+    waiting: resolve("waiting"),
     review: resolve("review"),
     done: resolve("done"),
   };
+  // An automatic waiting status must not break a board that already uses that option for a role.
+  if (
+    settings?.roles.waiting === undefined &&
+    DISPATCH_ROLES.some(
+      (role) => role !== "waiting" && roles[role].optionId === roles.waiting.optionId,
+    )
+  )
+    roles.waiting = { optionId: null };
   const shareIntake =
     typeof settings?.roles.intake === "string" && settings.roles.intake === settings.roles.ready;
   const conflicted = DISPATCH_ROLES.filter((role) => {
