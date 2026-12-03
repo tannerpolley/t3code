@@ -10,6 +10,9 @@ import {
   type UsagePricing,
   type UsageSummary,
   type UsageSummaryInput,
+  type UsageActivity,
+  type UsageActivityInput,
+  type UsageActivityReadError,
   UsageReadError,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -28,6 +31,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { HttpClient, HttpClientResponse } from "effect/http";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { formatMalformedUsageWarning } from "@t3tools/shared/usageFormat";
@@ -47,6 +51,7 @@ import {
   usageTimestampFilter,
   UsageAggregator,
 } from "./usageAggregation.ts";
+import { readActivity } from "./usageActivity.ts";
 import {
   createOverrideRateTable,
   isUnlistedModel,
@@ -167,11 +172,15 @@ export class UsageService extends Context.Service<
   UsageService,
   {
     readonly readSummary: (input: UsageSummaryInput) => Effect.Effect<UsageSummary, UsageReadError>;
+    readonly readActivity: (
+      input: UsageActivityInput,
+    ) => Effect.Effect<UsageActivity, UsageActivityReadError>;
     readonly refreshRates: Effect.Effect<UsagePricing>;
   }
 >()("t3/usage/UsageService") {}
 
 export const make = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const config = yield* ServerConfig.ServerConfig;
@@ -1309,7 +1318,13 @@ export const make = Effect.gen(function* () {
     return yield* Deferred.await(deferred);
   });
 
-  return { readSummary, refreshRates, awaitPersisted } as const;
+  return {
+    readSummary,
+    readActivity: (input: UsageActivityInput) =>
+      readActivity(input).pipe(Effect.provideService(SqlClient.SqlClient, sql)),
+    refreshRates,
+    awaitPersisted,
+  } as const;
 });
 
 export const layer = Layer.effect(UsageService, make);

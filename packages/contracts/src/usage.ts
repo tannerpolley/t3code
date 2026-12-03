@@ -1,6 +1,12 @@
 import * as Schema from "effect/Schema";
 
-import { ForwardCompatibleArray, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  ForwardCompatibleArray,
+  NonNegativeInt,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
+import { OrchestratorMcpTaskRole } from "./dispatch/delegatedRole.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 /** Bump for incompatible UsageSummary changes; skipped unknown array variants need no bump. */
@@ -19,6 +25,51 @@ export const UsageProviderKind = Schema.Literals([
   "muse",
 ]);
 export type UsageProviderKind = typeof UsageProviderKind.Type;
+
+export const UsageActivityInput = Schema.Struct({
+  hiddenDrivers: Schema.Array(ProviderDriverKind),
+});
+export type UsageActivityInput = typeof UsageActivityInput.Type;
+
+const UsageActivityTotals = {
+  runs: NonNegativeInt,
+  recordedTokens: Schema.NullOr(NonNegativeInt),
+};
+
+const UsageActivityPeriod = Schema.Struct({
+  breakdown: Schema.Array(
+    Schema.Struct({
+      driver: ProviderDriverKind,
+      model: TrimmedNonEmptyString,
+      effort: Schema.NullOr(TrimmedNonEmptyString),
+      role: Schema.Union([OrchestratorMcpTaskRole, Schema.Literals(["coordinator", "delegated"])]),
+      ...UsageActivityTotals,
+    }),
+  ),
+  topThreads: Schema.Array(
+    Schema.Struct({
+      threadId: ThreadId,
+      title: TrimmedNonEmptyString,
+      ...UsageActivityTotals,
+    }),
+  ),
+});
+export type UsageActivityPeriod = typeof UsageActivityPeriod.Type;
+
+export const UsageActivity = Schema.Struct({
+  last24Hours: UsageActivityPeriod,
+  last7Days: UsageActivityPeriod,
+});
+export type UsageActivity = typeof UsageActivity.Type;
+
+export class UsageActivityReadError extends Schema.TaggedError<UsageActivityReadError>()(
+  "UsageActivityReadError",
+  { cause: Schema.Defect() },
+) {
+  override get message(): string {
+    return "Could not read recent run activity.";
+  }
+}
 
 const USAGE_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 

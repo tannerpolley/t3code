@@ -2,9 +2,11 @@ import { ChatGptUsageButton } from "../settings/ChatGptUsageButton";
 import { usesChatGptSharing } from "@t3tools/shared/usageLimits";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { useAtomValue } from "@effect/atom-react";
+import { Link } from "@tanstack/react-router";
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Atom } from "effect/reactivity";
 import {
+  AuthOrchestrationReadScope,
   USAGE_CONTRACT_VERSION,
   type EnvironmentId,
   type UsageProviderKind,
@@ -41,6 +43,7 @@ import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
+import { readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   enumerateDays,
@@ -78,6 +81,7 @@ import {
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
+import { UsageActivitySection } from "./UsageActivity";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
@@ -211,6 +215,13 @@ export function UsagePage() {
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
   const hiddenProviders = new Set(preferences.hiddenProviders);
+  const activityInput = {
+    hiddenDrivers: [
+      ...new Set(
+        [...hiddenProviders].map((provider) => PROVIDER_PRESENTATION[provider].driverKind),
+      ),
+    ].sort(),
+  };
   const { days: windowDays, window } = windowSelection;
   const isPast24Hours = windowDays === 1;
   const {
@@ -246,6 +257,8 @@ export function UsagePage() {
   const canReadDiagnostics = selectedEnvironments.some(
     (environment) => environment.canReadDiagnostics,
   );
+  const roleModelsEnvironmentId =
+    selectedEnvironments.length === 1 ? selectedEnvironments[0]?.environmentId : undefined;
 
   const updatePreferences = (patch: Partial<UsagePagePreferences>) => {
     const nextPreferences = { ...preferences, ...patch };
@@ -271,6 +284,11 @@ export function UsagePage() {
         Array.from(presentations, ([environmentId, presentation]) => {
           if (selectedEnvironmentIds !== null && !selectedEnvironmentIds.has(environmentId)) return;
           if (presentation.connection.phase === "connected" && presentation.serverConfig !== null) {
+            if (!automatic && readEnvironmentScope(environmentId, AuthOrchestrationReadScope)) {
+              appAtomRegistry.refresh(
+                serverEnvironment.usageActivity({ environmentId, input: activityInput }),
+              );
+            }
             return refreshUsageLimits(
               environmentId,
               () => refreshProviders({ environmentId, input: { limitsOnly: true } }),
@@ -552,11 +570,32 @@ export function UsagePage() {
                     : gt("Select an environment to see usage.")}
               </p>
             ) : showingLimits ? (
-              <UsageLimitsSection
-                selectedEnvironmentIds={selectedEnvironmentIds}
-                hiddenProviders={hiddenProviders}
-                now={limitsNow}
-              />
+              <div className="space-y-8">
+                <div className="flex justify-end">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    render={
+                      <Link
+                        to="/settings/providers"
+                        search={
+                          roleModelsEnvironmentId ? { environmentId: roleModelsEnvironmentId } : {}
+                        }
+                        hash="role-models"
+                        hashScrollIntoView={false}
+                      />
+                    }
+                  >
+                    <T>Role models</T>
+                  </Button>
+                </div>
+                <UsageLimitsSection
+                  selectedEnvironmentIds={selectedEnvironmentIds}
+                  hiddenProviders={hiddenProviders}
+                  now={limitsNow}
+                />
+                <UsageActivitySection environments={selectedEnvironments} input={activityInput} />
+              </div>
             ) : shown === null ? (
               <UsageSkeleton />
             ) : !canReadDiagnostics ? (

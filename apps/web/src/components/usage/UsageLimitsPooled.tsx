@@ -10,9 +10,10 @@ import {
   type LimitPoolWindow,
   paceRemainingPercent,
   remainingPercent,
+  weeklyQuotaPace,
   type ResetCreditChoice,
 } from "@t3tools/shared/usageLimits";
-import { T, Var, useGT, useMessages } from "gt-react";
+import { T, Var, useGT, useLocale, useMessages } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { AlertTriangleIcon, ExternalLinkIcon, TicketIcon } from "lucide-react";
@@ -608,6 +609,10 @@ function PoolWindowCard({
 }) {
   const m = useMessages();
   const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
+  const weeklyPaces = pool.members.flatMap(({ account, window }) => {
+    const pace = weeklyQuotaPace(window, now);
+    return pace === null ? [] : [{ account, pace }];
+  });
   return (
     <div className="grid items-center gap-x-6 gap-y-3 rounded-lg border border-border/60 p-4 md:grid-cols-[11rem_minmax(0,1fr)]">
       <div className="flex flex-col gap-1">
@@ -637,10 +642,73 @@ function PoolWindowCard({
         ) : null}
       </div>
       <PoolBar pool={pool} color={color} now={now} />
+      {weeklyPaces.length > 0 ? (
+        <ul className="space-y-1.5 md:col-span-2">
+          {weeklyPaces.map(({ account, pace }) => (
+            <li key={account.key} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
+              {pool.columns.length > 1 ? (
+                <AccountName account={account} className="min-w-0 font-medium text-foreground" />
+              ) : null}
+              <WeeklyPaceDetails pace={pace} now={now} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {description ? (
         <p className="text-xs text-muted-foreground md:col-span-2">{description}</p>
       ) : null}
     </div>
+  );
+}
+
+function WeeklyPaceDetails({
+  pace,
+  now,
+}: {
+  readonly pace: NonNullable<ReturnType<typeof weeklyQuotaPace>>;
+  readonly now: number;
+}) {
+  const locale = useLocale();
+  const gt = useGT();
+  const m = useMessages();
+  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const percent = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  const used = percent.format(pace.usedPercent);
+  const elapsed = percent.format(pace.elapsedPercent);
+  const multiplier =
+    pace.multiplier === null
+      ? null
+      : new Intl.NumberFormat(locale, { maximumSignificantDigits: 2 }).format(pace.multiplier);
+  const resetsAt = formatUpcomingTimestamp(pace.resetsAt, timestampFormat, now, undefined, m);
+  const status =
+    multiplier === null
+      ? pace.pace === "ahead"
+        ? gt("Ahead of schedule")
+        : null
+      : pace.pace === "ahead"
+        ? gt("{multiplier}× pace · ahead of schedule", { multiplier })
+        : pace.pace === "under"
+          ? gt("{multiplier}× pace · surplus", { multiplier })
+          : gt("{multiplier}× pace · on schedule", { multiplier });
+  return (
+    <>
+      <span className="text-muted-foreground tabular-nums">
+        {multiplier === null && pace.elapsedPercent > 0
+          ? gt("{used}% used · less than 1% elapsed", { used })
+          : gt("{used}% used · {elapsed}% elapsed", { used, elapsed })}
+      </span>
+      {status !== null ? (
+        <span
+          className={cn(
+            "font-medium tabular-nums",
+            pace.pace === "ahead" ? "text-destructive" : "text-foreground",
+          )}
+        >
+          {status}
+        </span>
+      ) : null}
+      <span className="text-muted-foreground">{gt("Resets {resetsAt}", { resetsAt })}</span>
+    </>
   );
 }
 
@@ -732,16 +800,21 @@ export function UsageLimitsPooled({
               <h3 className="text-sm font-medium">{account.label}</h3>
               {account.windows.map((window) => {
                 const reset = formatResetsIn(window, now, m);
+                const pace = weeklyQuotaPace(window, now);
                 return (
-                  <div
-                    key={window.id}
-                    className="flex justify-between gap-3 text-sm text-muted-foreground"
-                  >
-                    <span>{window.label}</span>
-                    <span>
-                      {gt("{remaining}% left", { remaining: remainingPercent(window) })}
-                      {reset ? ` · ${reset}` : ""}
-                    </span>
+                  <div key={window.id} className="space-y-1 text-muted-foreground">
+                    <div className="flex justify-between gap-3 text-sm">
+                      <span>{window.label}</span>
+                      <span>
+                        {gt("{remaining}% left", { remaining: remainingPercent(window) })}
+                        {reset ? ` · ${reset}` : ""}
+                      </span>
+                    </div>
+                    {pace ? (
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
+                        <WeeklyPaceDetails pace={pace} now={now} />
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}

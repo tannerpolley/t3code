@@ -26,6 +26,7 @@ import {
   paceRemainingPercent,
   usesChatGptSharing,
   resolveNewThreadModelSelection,
+  weeklyQuotaPace,
 } from "./usageLimits.ts";
 import { collectLimitNotices, resetCreditChoices } from "./usageLimitsCopy.ts";
 
@@ -235,6 +236,60 @@ describe("pace", () => {
     expect(paceOf(window, now)).toBe("under");
     expect(paceOf({ ...window, usedPercent: 62 }, now)).toBe("on");
     expect(paceOf({ ...window, usedPercent: 80 }, now)).toBe("ahead");
+  });
+
+  const week = {
+    kind: "weekly",
+    usedPercent: 52,
+    resetsAt: "2026-09-09T02:24:00Z",
+  } as const;
+
+  it("uses each weekly pool's own reset and assumed duration when none is reported", () => {
+    expect(weeklyQuotaPace(week, now)).toMatchObject({ usedPercent: 52, pace: "ahead" });
+    expect(weeklyQuotaPace(week, now)?.multiplier).toBeCloseTo(2.6);
+    const fable = weeklyQuotaPace(
+      { ...week, usedPercent: 21, resetsAt: "2026-09-07T00:00:00Z", windowDurationMins: 10_080 },
+      now,
+    );
+    expect(fable).toMatchObject({
+      usedPercent: 21,
+      elapsedPercent: 50,
+      multiplier: 0.42,
+      pace: "under",
+    });
+  });
+
+  it("uses a five-point margin for the pace status and retains zero use", () => {
+    const half = { ...week, resetsAt: "2026-09-07T00:00:00Z" };
+    expect(weeklyQuotaPace({ ...half, usedPercent: 44 }, now)?.pace).toBe("under");
+    expect(weeklyQuotaPace({ ...half, usedPercent: 45 }, now)?.pace).toBe("on");
+    expect(weeklyQuotaPace({ ...half, usedPercent: 55 }, now)?.pace).toBe("on");
+    expect(weeklyQuotaPace({ ...half, usedPercent: 56 }, now)?.pace).toBe("ahead");
+    expect(weeklyQuotaPace({ ...half, usedPercent: 0 }, now)).toMatchObject({
+      usedPercent: 0,
+      multiplier: 0,
+      pace: "under",
+    });
+    expect(weeklyQuotaPace({ ...half, usedPercent: 140 }, now)).toMatchObject({
+      usedPercent: 100,
+      multiplier: 2,
+    });
+  });
+
+  it("avoids a ratio near the start and omits nonweekly or stale reset clocks", () => {
+    const justReset = { ...week, resetsAt: "2026-09-10T12:00:00Z" };
+    expect(weeklyQuotaPace(justReset, now - 60_000)).toMatchObject({
+      elapsedPercent: 0,
+      multiplier: null,
+    });
+    const early = weeklyQuotaPace(justReset, now + 60_000);
+    expect(early?.elapsedPercent).toBeGreaterThan(0);
+    expect(early?.multiplier).toBeNull();
+    expect(weeklyQuotaPace({ ...week, resetsAt: undefined }, now)).toBeNull();
+    expect(weeklyQuotaPace({ ...week, resetsAt: "invalid" }, now)).toBeNull();
+    expect(weeklyQuotaPace(week, Date.parse(week.resetsAt))).toBeNull();
+    expect(weeklyQuotaPace({ ...week, kind: "session" }, now)).toBeNull();
+    expect(weeklyQuotaPace({ ...week, windowDurationMins: 300 }, now)).toBeNull();
   });
 });
 

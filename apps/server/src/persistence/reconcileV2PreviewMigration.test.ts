@@ -46,6 +46,7 @@ describe("V2 preview upgrade", () => {
       assert.deepStrictEqual(yield* runMigrations(), [
         [121, "AgentFeedbackErrorCode"],
         [122, "LatestProviderTurnUsage"],
+        [123, "RecentUsageActivity"],
       ]);
       assert.deepStrictEqual(
         yield* sql`SELECT migration_id, name FROM effect_sql_migrations
@@ -54,6 +55,7 @@ describe("V2 preview upgrade", () => {
           { migration_id: 120, name: "PeerLinkReachabilityErrors" },
           { migration_id: 121, name: "AgentFeedbackErrorCode" },
           { migration_id: 122, name: "LatestProviderTurnUsage" },
+          { migration_id: 123, name: "RecentUsageActivity" },
         ],
       );
       assert.deepStrictEqual(
@@ -148,6 +150,7 @@ describe("V2 preview upgrade", () => {
         [120, "PeerLinkReachabilityErrors"],
         [121, "AgentFeedbackErrorCode"],
         [122, "LatestProviderTurnUsage"],
+        [123, "RecentUsageActivity"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -293,6 +296,7 @@ describe("V2 preview upgrade", () => {
         [120, "PeerLinkReachabilityErrors"],
         [121, "AgentFeedbackErrorCode"],
         [122, "LatestProviderTurnUsage"],
+        [123, "RecentUsageActivity"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
