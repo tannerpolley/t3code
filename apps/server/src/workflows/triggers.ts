@@ -38,14 +38,15 @@ export interface WebhookTrigger {
   readonly key: ((request: WebhookRequest) => string | undefined) | undefined;
 }
 /** New issues or pull requests of a project, which the engine looks for by itself. */
-export interface OpenedTrigger {
-  readonly kind: "issues" | "pullRequests";
+export type OpenedTrigger = {
   /** Stable across restarts: where this trigger keeps how far it has looked. */
   readonly id: string;
-  readonly project: string;
   readonly labels?: ReadonlyArray<string> | undefined;
   readonly query?: string | undefined;
-}
+} & (
+  | { readonly kind: "issues"; readonly project: string }
+  | { readonly kind: "pullRequests"; readonly project: string | null }
+);
 /** `Fires` is what the trigger gives the run it starts. */
 export type Trigger<Fires> = (ScheduleTrigger | WebhookTrigger | OpenedTrigger) & {
   readonly fires?: (value: Fires) => void;
@@ -179,12 +180,23 @@ export const issuesOpened = (options: {
 
 /**
  * A run for each pull request opened against the project's repository from now on, with the pull
- * request as its payload (`PullRequest`). `query` is free text for the host.
+ * request as its payload (`PullRequest`). Use `projects: "worktree-cleanup"` to watch registered
+ * projects with merged-worktree cleanup enabled. `query` is free text for the host.
  */
-export const pullRequestsOpened = (options: {
-  readonly project: string;
-  readonly query?: string;
-}): Trigger<PullRequest> => {
-  checkOptions("pullRequests.opened", options, ["project", "query"]);
-  return { kind: "pullRequests", id: openedId("pullRequests", options), ...options };
+export const pullRequestsOpened = (
+  options: (
+    | { readonly project: string; readonly projects?: never }
+    | { readonly project?: never; readonly projects: "worktree-cleanup" }
+  ) & { readonly query?: string },
+): Trigger<PullRequest> => {
+  checkOptions("pullRequests.opened", options, ["project", "projects", "query"]);
+  const project = options.projects === "worktree-cleanup" ? null : options.project;
+  if (project === undefined)
+    throw new Error("pullRequests.opened needs a project or project scope.");
+  return {
+    kind: "pullRequests",
+    id: openedId("pullRequests", { project, query: options.query }),
+    project,
+    query: options.query,
+  };
 };

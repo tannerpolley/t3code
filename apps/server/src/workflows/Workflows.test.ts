@@ -25,6 +25,7 @@ import { issues, pullRequests } from "./forgeApi.ts";
 import { cancel, runs, signalAll, start, withdraw } from "./stepServices.ts";
 import {
   type InRun,
+  type WorkflowDefinition,
   invoke,
   skip,
   sleep,
@@ -49,6 +50,7 @@ import WorkflowRunSubjectMigration from "../persistence/Migrations/119_WorkflowR
 import * as WorkflowEngine from "./WorkflowEngine.ts";
 import {
   Issue,
+  PullRequest,
   pullRequestReferenceOf,
   type SubjectInput,
   unavailable,
@@ -904,6 +906,7 @@ const triage = workflow(
   }),
 );
 const decodeIssue = Schema.decodeSync(Issue);
+const decodePullRequest = Schema.decodeSync(PullRequest);
 const land = workflow(
   "land",
   { version: 1, payload: Schema.Struct({ url: Schema.String }), returns: Schema.String },
@@ -947,6 +950,9 @@ const asTheServerReads = <A>(answer: () => A) =>
 
 const fakeForge = () => {
   const open: Array<Issue> = [];
+  const registeredProjects: ProjectId[] = [];
+  const openedPullRequests: PullRequest[] = [];
+  const pullRequestQueries: string[] = [];
   const asked: Array<Parameters<WorkflowForge["Service"]["issues"]["list"]>[0]> = [];
   const comments: Array<string> = [];
   const pullRequest = {
@@ -960,10 +966,19 @@ const fakeForge = () => {
     asked,
     comments,
     pullRequest,
+    registeredProjects,
+    openedPullRequests,
+    pullRequestQueries,
     service: WorkflowForge.of({
       ...unavailable,
       pullRequests: {
         ...unavailable.pullRequests,
+        registeredProjects: () => asTheServerReads(() => registeredProjects),
+        list: ({ project }) =>
+          asTheServerReads(() => {
+            pullRequestQueries.push(project);
+            return openedPullRequests.filter(({ projectId }) => projectId === project);
+          }),
         // Only what a wait looks at; the rest of a pull request is the host's business.
         read: () =>
           asTheServerReads(() => structuredClone(pullRequest)).pipe(
@@ -1045,7 +1060,10 @@ const harness = Effect.fnUntraced(function* (store?: typeof WorkflowStore.layer)
     about,
     aboutFinder,
   ];
-  const engineOf = (registered: typeof all, isPaused?: (name: string) => boolean) =>
+  const engineOf = (
+    registered: ReadonlyArray<WorkflowDefinition>,
+    isPaused?: (name: string) => boolean,
+  ) =>
     WorkflowEngine.layer(registered, store, isPaused).pipe(
       Layer.provide(Layer.succeed(WorkflowAgents, agents.service)),
       Layer.provide(Layer.succeed(WorkflowForge, forge.service)),
@@ -1059,7 +1077,7 @@ const harness = Effect.fnUntraced(function* (store?: typeof WorkflowStore.layer)
   /** With `registered`, a server whose files define only those. */
   const boot = <A, E>(
     use: Effect.Effect<A, E, Workflows.Workflows>,
-    registered = all,
+    registered: ReadonlyArray<WorkflowDefinition> = all,
     isPaused?: (name: string) => boolean,
   ) =>
     Effect.raceFirst(
@@ -2420,6 +2438,74 @@ it.effect("an unrepresentable workflow interval does not block a healthy schedul
         ] as const
       ).map(([name, trigger]) =>
         workflow(name, { version: 1, payload: Tick, triggers: [trigger] }, () => Effect.void),
+      ),
+    );
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+);
+
+it.effect("starts pull request workflows for registered projects with merge cleanup enabled", () =>
+  Effect.gen(function* () {
+    const { boot, forge } = yield* harness();
+    const enabled = ProjectId.make("merge-cleanup-enabled");
+    const disabled = ProjectId.make("merge-cleanup-disabled");
+    forge.registeredProjects.push(enabled, disabled);
+    const cleanup = workflow(
+      "watch-merged-worktrees",
+      {
+        version: 1,
+        payload: PullRequest,
+        triggers: [pullRequests.opened({ projects: "worktree-cleanup" })],
+        returns: Schema.String,
+      },
+      (pullRequest) => Effect.succeed(pullRequest.projectId),
+    );
+    yield* boot(
+      Effect.gen(function* () {
+        const workflows = yield* Workflows.Workflows;
+        yield* workflows.sweep;
+        const createdAt = DateTime.formatIso(yield* DateTime.now);
+        for (const projectId of [enabled, disabled]) {
+          forge.openedPullRequests.push(
+            decodePullRequest({
+              provider: "github",
+              host: "github.com",
+              projectId,
+              projectTitle: projectId,
+              repository: `me/${projectId}`,
+              number: 7,
+              title: "New change",
+              url: `https://github.com/me/${projectId}/pull/7`,
+              author: null,
+              headBranch: "feature",
+              baseBranch: "main",
+              state: "open",
+              isDraft: false,
+              mergeability: "mergeable",
+              additions: 0,
+              deletions: 0,
+              createdAt,
+              updatedAt: createdAt,
+              viewerReviewRequested: false,
+              labels: [],
+            }),
+          );
+        }
+        yield* TestClock.adjust("2 minutes");
+        yield* workflows.sweep;
+        const [started, ...others] = yield* workflows.list();
+        assert.deepStrictEqual(others, []);
+        assert.exists(started);
+        const done = yield* workflows.waitFor(started!.runId, status("completed"));
+        assert.equal(done.result, enabled);
+        assert.deepStrictEqual(new Set(forge.pullRequestQueries), new Set([enabled]));
+      }),
+      [cleanup],
+    ).pipe(
+      Effect.provide(
+        ServerSettings.layerTest({
+          storageCleanup: { worktreeOnMerge: true },
+          projectSettingsOverrides: { [disabled]: { worktreeCleanup: { mode: "off" } } },
+        }),
       ),
     );
   }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),

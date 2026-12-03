@@ -206,6 +206,7 @@ export interface GitDeleteLocalBranchInput {
   readonly cwd: string;
   readonly refName: string;
   readonly force?: boolean;
+  readonly mergedInto?: string;
 }
 
 export interface GitPushResult {

@@ -79,6 +79,7 @@ import {
 } from "./Workflows.ts";
 import * as WorkflowStore from "./WorkflowStore.ts";
 import { routineSpan, withoutRoutineSpans } from "@t3tools/shared/observability";
+import { resolveWorktreeCleanup } from "@t3tools/shared/projectSettings";
 
 const SWEEP_EVERY = Duration.seconds(15);
 const LOOK_EVERY = Duration.minutes(1);
@@ -154,6 +155,9 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
       create: plain(trackers.issues.create),
     },
     pullRequests: {
+      ...(trackers.pullRequests.registeredProjects
+        ? { registeredProjects: plain(trackers.pullRequests.registeredProjects) }
+        : {}),
       cleanUpCreator: plain(trackers.pullRequests.cleanUpCreator),
       list: plain(trackers.pullRequests.list),
       read: plain(trackers.pullRequests.read),
@@ -427,7 +431,11 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
   yield* store.triggersKeep(
     [...latestDefinitions, ...pausedDefinitions].flatMap((definition) =>
       definition.triggers.flatMap((trigger) =>
-        trigger.kind === "webhook" ? [] : [stateId(definition, trigger)],
+        trigger.kind === "webhook"
+          ? []
+          : trigger.kind === "pullRequests" && trigger.project === null
+            ? savedIds.filter((id) => id.startsWith(`${stateId(definition, trigger)}/`))
+            : [stateId(definition, trigger)],
       ),
     ),
   );
@@ -488,16 +496,41 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
   const turnedDown = new Set<string>();
   const millisOf = (at: string) =>
     Option.match(DateTime.make(at), { onNone: () => undefined, onSome: DateTime.toEpochMillis });
+  const opened = latestDefinitions.flatMap((definition) =>
+    definition.triggers.flatMap((trigger) =>
+      trigger.kind === "issues" || trigger.kind === "pullRequests" ? [{ definition, trigger }] : [],
+    ),
+  );
+  const watchesMergeCleanupProjects = opened.some(({ trigger }) => trigger.project === null);
+  const mergeCleanupProjects = Effect.gen(function* () {
+    if (
+      !watchesMergeCleanupProjects ||
+      forge.pullRequests.registeredProjects === undefined ||
+      Option.isNone(settings)
+    )
+      return [];
+    const current = yield* settings.value.getSettings;
+    const projects = yield* forge.pullRequests.registeredProjects();
+    return projects.filter((project) => resolveWorktreeCleanup(current, project).worktreeOnMerge);
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning("Could not find projects for merge cleanup", { error }).pipe(Effect.as([])),
+    ),
+  );
   /**
    * Start a run for each issue or pull request opened since the trigger last looked. The first
    * look only notes the time, so a workflow never starts on everything that was already there.
    */
   const fireOpened = Effect.gen(function* () {
     const now = yield* DateTime.now;
-    for (const definition of latestDefinitions) {
-      for (const trigger of definition.triggers) {
-        if (trigger.kind !== "issues" && trigger.kind !== "pullRequests") continue;
-        const id = stateId(definition, trigger);
+    const projects = yield* mergeCleanupProjects;
+    for (const { definition, trigger } of opened) {
+      const triggerId = stateId(definition, trigger);
+      const targets =
+        trigger.project === null
+          ? projects.map((project) => ({ project, id: `${triggerId}/${project}` }))
+          : [{ project: trigger.project, id: triggerId }];
+      for (const { id, project } of targets) {
         const since = yield* store.triggerNext(id);
         if (since === undefined) {
           yield* store.triggerSet(id, DateTime.formatIso(now));
@@ -510,7 +543,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
         const found =
           trigger.kind === "issues"
             ? forge.issues.list({
-                project: trigger.project,
+                project,
                 // Closed ones too: an item can open and close between two looks.
                 state: "all",
                 sort: "created",
@@ -519,7 +552,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
                 query: trigger.query,
               })
             : forge.pullRequests.list({
-                project: trigger.project,
+                project,
                 state: "all",
                 limit: LOOK_AT_MOST,
                 query: trigger.query,
@@ -946,6 +979,8 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
   const triggerText = (trigger: WorkflowDefinition["triggers"][number]) => {
     if (trigger.kind === "webhook") return `webhook ${trigger.name}`;
     if (trigger.kind !== "schedule") {
+      if (trigger.project === null)
+        return "new pull requests in projects with merge cleanup enabled";
       return `new ${trigger.kind === "issues" ? "issues" : "pull requests"} in ${trigger.project}`;
     }
     if (trigger.schedule.type === "interval") {

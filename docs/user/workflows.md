@@ -138,14 +138,17 @@ are kept for you to resolve. To retry a stopped issue, return it to the mapped R
 
 ## Clean up after a delegated pull request merges
 
-Enable Dispatch and Workflows, point `T3CODE_WORKFLOWS` at the fork's `workflows` directory, and set
-`T3_MERGE_CLEANUP_PROJECTS` to a JSON array of absolute repository roots registered as
-T3 projects. When a project tracks several repositories, register each repository
-separately and run its implementation children in that project.
+Enable Dispatch and Workflows, point `T3CODE_WORKFLOWS` at the fork's `workflows` directory,
+and enable merged-worktree cleanup in Settings. The workflow watches registered projects
+that have this rule enabled. To limit it to specific projects, set
+`T3_MERGE_CLEANUP_PROJECTS` to a JSON array of their absolute repository roots. When a project
+tracks several repositories, register each repository separately and run its implementation
+children in that project.
 
 The [merge cleanup workflow](../../workflows/merge-cleanup.ts) watches new pull requests.
 After a merge and the creator's current turn, it archives the delegated thread and
-removes its worktree if it is clean and still at the merged head. It deletes the remote
-head branch through the host and keeps the local branch. Issue references in the PR
-title or description identify the issues to complete. The run records any worktree it kept
-and why.
+removes its worktree if it meets the project's local file policy and is still at the merged
+head. Merge cleanup keeps worktrees with untracked files that Git does not ignore.
+The workflow deletes the remote head branch through the host and asks Git to delete the local
+branch if its commit is on the remote default branch. Issue references in the PR title or
+description identify the issues to complete. The run records any worktree it kept and why.

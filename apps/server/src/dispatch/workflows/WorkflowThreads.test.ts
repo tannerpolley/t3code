@@ -1,6 +1,7 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- The fixture runs Git in a temporary repository.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeUtil from "node:util";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
@@ -18,15 +19,14 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { ChildProcessSpawner } from "effect/process";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as GitWorkflow from "../../git/GitWorkflowService.ts";
+import * as ServerConfig from "../../config.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import { v2PullRequestThread } from "../../orchestration-v2/testkit/pullRequestFixtures.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as Sqlite from "../../persistence/Sqlite.ts";
 import * as ServerSettings from "../../serverSettings.ts";
-import * as VcsProcess from "../../vcs/VcsProcess.ts";
+import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import * as WorkflowThreads from "./WorkflowThreads.ts";
 
 const exec = NodeUtil.promisify(NodeChildProcess.execFile);
@@ -48,8 +48,19 @@ const commit = (cwd: string, message: string) =>
 
 const encodePayload = Schema.encodeEffect(Schema.fromJsonString(Schema.Json));
 
-it.live.each(["running", "dirty", "advanced"] as const)(
-  "archives only the creator with a %s checkout and preserves the local ref",
+const checkoutStates = [
+  "running",
+  "untracked",
+  "tracked",
+  "staged",
+  "ignored",
+  "strict",
+  "advanced",
+  "disabled",
+] as const;
+
+it.live.each(checkoutStates)(
+  "cleans up only the merged creator under the %s policy and checkout state",
   (status) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -62,12 +73,27 @@ it.live.each(["running", "dirty", "advanced"] as const)(
       const branch = "fixture-branch";
       const ref = `refs/heads/${branch}`;
       yield* git(workspaceRoot, "init", "-b", "main");
+      yield* fs.writeFileString(path.join(workspaceRoot, ".gitignore"), ".venv/\n");
+      yield* git(workspaceRoot, "add", ".gitignore");
       yield* commit(workspaceRoot, "initial");
       yield* git(workspaceRoot, "worktree", "add", "-b", branch, worktreePath);
+      yield* commit(worktreePath, "creator work");
       const headSha = (yield* git(worktreePath, "rev-parse", "HEAD")).stdout.trim();
+      const remote = yield* fs.makeTempDirectoryScoped({ prefix: "workflow-cleanup-remote-" });
+      yield* git(remote, "init", "--bare", "-b", "main");
+      yield* git(workspaceRoot, "remote", "add", "origin", remote);
+      yield* git(workspaceRoot, "push", "origin", `${branch}:main`);
       if (status === "advanced") yield* commit(worktreePath, "post-merge change");
-      if (status === "dirty")
+      if (status === "untracked")
         yield* fs.writeFileString(path.join(worktreePath, "keep.txt"), "uncommitted");
+      if (status === "tracked" || status === "staged") {
+        yield* fs.writeFileString(path.join(worktreePath, ".gitignore"), "changed\n");
+        if (status === "staged") yield* git(worktreePath, "add", ".gitignore");
+      }
+      if (status === "ignored" || status === "strict") {
+        yield* fs.makeDirectory(path.join(worktreePath, ".venv"));
+        yield* fs.writeFileString(path.join(worktreePath, ".venv", "activate"), "ignored");
+      }
       const tip = (yield* git(worktreePath, "rev-parse", "HEAD")).stdout.trim();
       const head = {
         projectId,
@@ -101,7 +127,12 @@ it.live.each(["running", "dirty", "advanced"] as const)(
         }) satisfies ThreadPullRequestLink;
       const dependencies = Layer.mergeAll(
         Sqlite.layerMemory,
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({
+          storageCleanup: {
+            worktreeOnMerge: status !== "disabled",
+            ...(status === "strict" ? { worktreeKeepWhen: "any-local-files" } : {}),
+          },
+        }),
         Layer.mock(ThreadManagement.ThreadManagementService)({
           getThreadShell: (id) =>
             Effect.sync(() => ({
@@ -149,21 +180,10 @@ it.live.each(["running", "dirty", "advanced"] as const)(
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
           getThreadWorktreePaths: () => Effect.succeed([]),
         }),
-        Layer.mock(VcsProcess.VcsProcess)({
-          run: ({ cwd, args }) =>
-            git(cwd, ...args).pipe(
-              Effect.map((output) => ({
-                ...output,
-                exitCode: ChildProcessSpawner.ExitCode(0),
-                stdoutTruncated: false,
-                stderrTruncated: false,
-              })),
-            ),
-        }),
-        Layer.mock(GitWorkflow.GitWorkflowService)({
-          removeWorktree: ({ cwd, path, force }) =>
-            git(cwd, "worktree", "remove", ...(force ? ["--force"] : []), path).pipe(Effect.asVoid),
-        }),
+        GitVcsDriver.layer.pipe(
+          Layer.provide(ServerConfig.layerTest(workspaceRoot, { prefix: "workflow-cleanup-git-" })),
+          Layer.provide(NodeCrypto.layer),
+        ),
       );
       yield* Effect.gen(function* () {
         const service = yield* WorkflowThreads.WorkflowThreads;
@@ -173,12 +193,12 @@ it.live.each(["running", "dirty", "advanced"] as const)(
             pullRequests: [link(id)],
           });
           yield* sql`
-            INSERT INTO orchestration_v2_projection_threads (
-              thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
-              created_at, updated_at, payload_json
-            ) VALUES (${id}, ${projectId}, ${id}, 'codex', 'full-access', 'default',
-              ${createdAt}, ${createdAt}, ${payload})
-          `;
+              INSERT INTO orchestration_v2_projection_threads (
+                thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+                created_at, updated_at, payload_json
+              ) VALUES (${id}, ${projectId}, ${id}, 'codex', 'full-access', 'default',
+                ${createdAt}, ${createdAt}, ${payload})
+            `;
         }
         const cleanup = yield* service.cleanUpCreator(head).pipe(Effect.forkChild);
         if (status === "running") {
@@ -188,10 +208,13 @@ it.live.each(["running", "dirty", "advanced"] as const)(
           yield* Deferred.succeed(finishTurn, undefined);
         }
         const result = yield* Fiber.join(cleanup);
-        assert.deepEqual(archived, [child]);
-        assert.equal((yield* git(workspaceRoot, "rev-parse", ref)).stdout.trim(), tip);
-        assert.equal(yield* fs.exists(worktreePath), status !== "running");
-        if (status === "dirty") assert.include(result, "local files or changes");
+        const removed = status === "running" || status === "ignored";
+        assert.deepEqual(archived, status === "disabled" ? [] : [child]);
+        const branchTip = yield* git(workspaceRoot, "for-each-ref", "--format=%(objectname)", ref);
+        assert.equal(branchTip.stdout.trim(), removed ? "" : tip);
+        assert.equal(yield* fs.exists(worktreePath), !removed);
+        if (["untracked", "tracked", "staged", "strict"].includes(status))
+          assert.include(result, "local files or changes");
         if (status === "advanced") assert.include(result, "branch or commit changed");
       }).pipe(Effect.provide(WorkflowThreads.layer.pipe(Layer.provideMerge(dependencies))));
     }).pipe(Effect.provide(NodeServices.layer)),
@@ -225,8 +248,7 @@ it.effect(
         Sqlite.layerMemory,
         ServerSettings.layerTest(),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
-        Layer.mock(GitWorkflow.GitWorkflowService)({}),
-        Layer.mock(VcsProcess.VcsProcess)({}),
+        Layer.mock(GitVcsDriver.GitVcsDriver)({}),
         Layer.mock(ThreadManagement.ThreadManagementService)({
           getShellSnapshot: () =>
             Effect.succeed({
