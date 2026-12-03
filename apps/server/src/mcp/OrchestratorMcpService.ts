@@ -3114,11 +3114,15 @@ const make = Effect.gen(function* () {
           : readTask(scope, taskId, false, true);
       }
       const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
-      if (
-        scope.dispatchEnabled !== false &&
-        input.verify === true &&
-        input.isolation !== "worktree"
-      ) {
+      // Tracked-issue implementation workers get their own checkout unless the caller opts into "shared".
+      const issueWorkerRole =
+        scope.dispatchEnabled !== false ? delegatedTaskRole(input) : undefined;
+      const implicitWorktree =
+        input.isolation === undefined &&
+        input.issue !== undefined &&
+        (issueWorkerRole === "implementation" || issueWorkerRole === "scientific");
+      const isolation = input.isolation ?? (implicitWorktree ? "worktree" : "shared");
+      if (scope.dispatchEnabled !== false && input.verify === true && isolation !== "worktree") {
         return yield* failure(
           "invalid_request",
           'Delegated task verification requires isolation "worktree".',
@@ -3166,7 +3170,7 @@ const make = Effect.gen(function* () {
       const providers = yield* loadProviders;
       const settings =
         role !== undefined ||
-        (dispatchEnabled && input.isolation === "worktree" && input.verify !== false)
+        (dispatchEnabled && isolation === "worktree" && input.verify !== false)
           ? yield* serverSettings.getSettings.pipe(
               Effect.mapError(() =>
                 failure("orchestration_error", "Unable to read server settings."),
@@ -3195,10 +3199,12 @@ const make = Effect.gen(function* () {
         parent.thread.interactionMode,
         input.interactionMode,
       );
+      const allowImplicitSharedFallback =
+        implicitWorktree && !(dispatchEnabled && input.verify === true);
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
       let verify: { readonly baseSha: string } | undefined;
       if (
-        input.isolation === "worktree" &&
+        isolation === "worktree" &&
         !isRetryOfAcceptedDelegation &&
         (yield* threadLaunch.isNonGitProject(parent.thread.projectId))
       ) {
@@ -3209,57 +3215,84 @@ const make = Effect.gen(function* () {
           );
         }
         // A plain project folder has no commit of its own; `HEAD` leaves each repository on its default branch.
-        workspaceStrategy = { type: "worktree", baseRef: "HEAD" };
-      } else if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
+        const candidateStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy = {
+          type: "worktree",
+          baseRef: "HEAD",
+        };
+        if (allowImplicitSharedFallback) {
+          const resolved = yield* threadLaunch.resolveClientWorkspaceStrategy({
+            projectId: parent.thread.projectId,
+            workspaceStrategy: candidateStrategy,
+          });
+          if (resolved.type === "worktree") {
+            workspaceStrategy = resolved;
+          }
+        } else {
+          workspaceStrategy = candidateStrategy;
+        }
+      } else if (isolation === "worktree" && !isRetryOfAcceptedDelegation) {
         const project = yield* requireProject(parent.thread.projectId);
-        const base = yield* gitDriver
-          .resolveCommit({
-            cwd: parent.thread.worktreePath ?? project.workspaceRoot,
-            revision: "HEAD",
-          })
-          .pipe(
-            Effect.mapError(() =>
-              failure("invalid_request", "Unable to resolve the parent checkout commit."),
-            ),
-          );
+        const resolveParentCommit = gitDriver.resolveCommit({
+          cwd: parent.thread.worktreePath ?? project.workspaceRoot,
+          revision: "HEAD",
+        });
+        const base = allowImplicitSharedFallback
+          ? yield* resolveParentCommit.pipe(Effect.orElseSucceed(() => undefined))
+          : yield* resolveParentCommit.pipe(
+              Effect.mapError(() =>
+                failure("invalid_request", "Unable to resolve the parent checkout commit."),
+              ),
+            );
         // Launch preparation creates the worktree from the project root, so a
         // parent checkout in another repository (such as a Git folder inside
         // Scratch) would hand it a commit it cannot find.
-        if (parent.thread.worktreePath !== null) {
-          yield* gitDriver
-            .resolveCommit({ cwd: project.workspaceRoot, revision: base.commitSha })
-            .pipe(
-              Effect.mapError(() =>
-                failure(
-                  "invalid_request",
-                  `Isolation "worktree" creates the child checkout in project "${project.title}" (${project.workspaceRoot}), which does not contain the parent checkout's commit. Use isolation "shared" to work in the parent's checkout.`,
+        let baseInProjectRoot = base !== undefined;
+        if (base !== undefined && parent.thread.worktreePath !== null) {
+          const checkRootCommit = gitDriver.resolveCommit({
+            cwd: project.workspaceRoot,
+            revision: base.commitSha,
+          });
+          baseInProjectRoot = allowImplicitSharedFallback
+            ? yield* checkRootCommit.pipe(
+                Effect.as(true),
+                Effect.orElseSucceed(() => false),
+              )
+            : yield* checkRootCommit.pipe(
+                Effect.as(true),
+                Effect.mapError(() =>
+                  failure(
+                    "invalid_request",
+                    `Isolation "worktree" creates the child checkout in project "${project.title}" (${project.workspaceRoot}), which does not contain the parent checkout's commit. Use isolation "shared" to work in the parent's checkout.`,
+                  ),
                 ),
-              ),
-            );
+              );
         }
-        // Other repositories in the project can only match a branch name, so name the
-        // parent's branch when it still points at the parent's commit.
-        const branch = parent.thread.branch;
-        const branchAtBase =
-          branch !== null &&
-          (yield* gitDriver
-            .resolveCommit({ cwd: project.workspaceRoot, revision: `refs/heads/${branch}` })
-            .pipe(
-              Effect.map((resolved) => resolved.commitSha === base.commitSha),
-              Effect.orElseSucceed(() => false),
-            ));
-        workspaceStrategy = {
-          type: "worktree",
-          baseRef: branchAtBase ? branch : base.commitSha,
-          startFromOrigin: false,
-        };
-        const projectDefaultVerify =
-          settings !== undefined &&
-          resolveProjectSettings(settings, parent.thread.projectId).settings.verifyDelegatedTasks &&
-          delegatedRole !== "review" &&
-          delegatedRole !== "orchestrator";
-        if (dispatchEnabled && (input.verify ?? projectDefaultVerify)) {
-          verify = { baseSha: base.commitSha };
+        if (base !== undefined && baseInProjectRoot) {
+          // Other repositories in the project can only match a branch name, so name the
+          // parent's branch when it still points at the parent's commit.
+          const branch = parent.thread.branch;
+          const branchAtBase =
+            branch !== null &&
+            (yield* gitDriver
+              .resolveCommit({ cwd: project.workspaceRoot, revision: `refs/heads/${branch}` })
+              .pipe(
+                Effect.map((resolved) => resolved.commitSha === base.commitSha),
+                Effect.orElseSucceed(() => false),
+              ));
+          workspaceStrategy = {
+            type: "worktree",
+            baseRef: branchAtBase ? branch : base.commitSha,
+            startFromOrigin: false,
+          };
+          const projectDefaultVerify =
+            settings !== undefined &&
+            resolveProjectSettings(settings, parent.thread.projectId).settings
+              .verifyDelegatedTasks &&
+            delegatedRole !== "review" &&
+            delegatedRole !== "orchestrator";
+          if (dispatchEnabled && (input.verify ?? projectDefaultVerify)) {
+            verify = { baseSha: base.commitSha };
+          }
         }
       }
       const parentNodeId = parentRun.rootNodeId;
