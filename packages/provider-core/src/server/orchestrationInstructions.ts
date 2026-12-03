@@ -167,7 +167,7 @@ const T3_CODE_ACP_MCP_FALLBACK_INSTRUCTIONS = `ACP fallback: if the T3 tools are
 
 const T3_CODE_ACP_DEFAULT_MODE_INSTRUCTIONS = `## T3 Code interaction mode: Default
 
-Prefer making reasonable assumptions and carrying out the user's request. Ask a concise question only when a missing user decision would materially change the result. Treat this mode as active until T3 Code supplies a different interaction-mode instruction.`;
+Prefer making reasonable assumptions and carrying out the user's request. When a user decision, judgment call, or go-ahead is needed before continuing, call your native question tool (such as \`ask_question\`) with concrete options instead of ending the turn passively in text. Treat this mode as active until T3 Code supplies a different interaction-mode instruction.`;
 
 const T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS = `## T3 Code interaction mode: Plan
 
