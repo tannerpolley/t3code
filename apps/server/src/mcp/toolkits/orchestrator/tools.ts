@@ -16,6 +16,12 @@ import {
   OrchestratorMcpDeleteScheduledTaskInput,
   OrchestratorMcpDeleteScheduledTaskResult,
   OrchestratorMcpEnvironmentTarget,
+  BackgroundJob,
+  OrchestratorMcpJobStartInput,
+  OrchestratorMcpJobStartResult,
+  OrchestratorMcpJobStatusInput,
+  OrchestratorMcpJobStatusResult,
+  OrchestratorMcpJobStopInput,
   OrchestratorMcpRequestSecretInput,
   OrchestratorMcpRequestSecretResult,
   OrchestratorMcpFailure,
@@ -45,6 +51,7 @@ import { McpSchema, Tool, Toolkit } from "effect/ai";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
+import * as BackgroundJobs from "../../../backgroundJobs/BackgroundJobs.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
@@ -60,6 +67,7 @@ const dependencies = [
   ThreadManagementService.ThreadManagementService,
   OrchestratorMcpService.OrchestratorMcpService,
 ];
+const jobDependencies = [...dependencies, BackgroundJobs.BackgroundJobs];
 /** Listing this environment's links. */
 const linkDependencies = [...dependencies, PeerForwarding.PeerForwarding];
 /** Making and forgetting links. */
@@ -170,6 +178,47 @@ const BackgroundWaitTool = Tool.make("t3_background_wait", {
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutBackgroundWait);
+
+const JobStartTool = Tool.make("t3_job_start", {
+  description:
+    "Run a long command (a build, test campaign or solver expected to take 10+ minutes) as a job that survives T3 Code restarts. Runs in a fresh non-interactive bash in `cwd`; activate environments inside `command`. T3 messages this thread with the exit code and log tail when it ends, so end your turn instead of polling. Short commands and dev servers stay in your own shell. Not for `t3_background_wait`.",
+  parameters: OrchestratorMcpJobStartInput,
+  success: OrchestratorMcpJobStartResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: jobDependencies,
+})
+  .annotate(Tool.Title, "Start a background job")
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutBackgroundJobs);
+
+const JobStatusTool = Tool.make("t3_job_status", {
+  description: "List this thread's jobs, or read one job's state and log tail.",
+  parameters: OrchestratorMcpJobStatusInput,
+  success: OrchestratorMcpJobStatusResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: jobDependencies,
+})
+  .annotate(Tool.Title, "Check background jobs")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutBackgroundJobs);
+
+const JobStopTool = Tool.make("t3_job_stop", {
+  description: "Stop a job this thread started.",
+  parameters: OrchestratorMcpJobStopInput,
+  success: BackgroundJob,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: jobDependencies,
+})
+  .annotate(Tool.Title, "Stop a background job")
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutBackgroundJobs);
 
 const ScheduleTaskTool = Tool.make("schedule_task", {
   description:
@@ -400,6 +449,9 @@ export const OrchestratorToolkit = Toolkit.make(
   TaskCancelTool,
   WorkflowStopTool,
   BackgroundWaitTool,
+  JobStartTool,
+  JobStatusTool,
+  JobStopTool,
   ScheduleTaskTool,
   ListScheduledTasksTool,
   DeleteScheduledTaskTool,

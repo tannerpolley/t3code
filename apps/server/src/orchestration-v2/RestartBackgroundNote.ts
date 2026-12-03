@@ -389,10 +389,12 @@ export function delegatedTaskAwaitsWork(
     readonly providerThreads: ReadonlyArray<
       Pick<OrchestrationV2ProviderThread, "pendingBackgroundTasks">
     >;
+    readonly openBackgroundJob?: true;
   },
 ): boolean {
   const runIds = new Set<string | null>(runs.map((run) => run.id));
   return (
+    child.openBackgroundJob === true ||
     child.subagents.some((task) => runIds.has(task.runId) && subagentHoldsCompletion(task)) ||
     child.providerThreads.some((thread) =>
       backgroundWorkHoldsCompletion(

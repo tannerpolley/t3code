@@ -58,6 +58,7 @@ import * as ServerConfig from "../config.ts";
 import * as ServerHttp from "../http.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { advertisedJsonSchema } from "./advertisedJsonSchema.ts";
+import * as BackgroundJobs from "../backgroundJobs/BackgroundJobs.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolAccessTestkit from "./McpToolAccess.testkit.ts";
@@ -1888,6 +1889,94 @@ it.effect("hides tools for links and refuses another environment while the beta 
       });
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect.each([true, false])(
+  "lists background job tools only where jobs can run: %s",
+  (available) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const token = "jobsToken";
+        const scope: McpInvocationContext.McpThreadInvocationScope = {
+          environmentId,
+          requestNamespace: token,
+          thread: {
+            threadId: ThreadId.make("thread-jobs"),
+            providerSessionId: token,
+            providerInstanceId: ProviderInstanceId.make("codex"),
+          },
+          client: undefined,
+          capabilities: new Set(["orchestration"]),
+          issuedAt: 1,
+        };
+        const probe = {
+          success: Schema.Struct({ ran: Schema.Boolean }),
+          failure: OrchestratorMcpFailure,
+          failureMode: "return" as const,
+          dependencies: [McpInvocationContext.McpInvocationContext],
+        };
+        const JobsToolkit = Toolkit.make(
+          Tool.make("jobs", probe).annotate(
+            McpSchema.EnabledWhen,
+            McpInvocationContext.hiddenWithoutBackgroundJobs,
+          ),
+          Tool.make("other", probe),
+        );
+        const serverLayer = McpHttpServer.layerMcpTransport(
+          McpHttpServer.toolkitRegistration(
+            JobsToolkit,
+            McpToolAccess.toLayer(JobsToolkit, {
+              jobs: McpToolAccess.readsAsCaller(() => Effect.succeed({ ran: true })),
+              other: McpToolAccess.reads(() => Effect.succeed({ ran: true })),
+            }),
+          ),
+        ).pipe(
+          Layer.provide(ServerSettings.layerTest()),
+          Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
+          Layer.provide(
+            Layer.mock(BackgroundJobs.BackgroundJobs)({ available: Effect.succeed(available) }),
+          ),
+          Layer.provide(
+            Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+              resolve: (presented) => Effect.succeed(presented === token ? scope : undefined),
+            }),
+          ),
+        );
+        yield* HttpRouter.serve(serverLayer, { disableListenLog: true, disableLogger: true }).pipe(
+          Layer.build,
+        );
+        const httpClient = yield* HttpClient.HttpClient;
+        const headers = {
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${token}`,
+        };
+        const initialize = yield* httpClient.post("/mcp", {
+          headers,
+          body: HttpBody.text(
+            `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1.0.0"}}}`,
+            "application/json",
+          ),
+        });
+        const listed = yield* httpClient
+          .post("/mcp", {
+            headers: {
+              ...headers,
+              "mcp-session-id": initialize.headers["mcp-session-id"]!,
+              "mcp-protocol-version": "2025-06-18",
+            },
+            body: HttpBody.text(
+              `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`,
+              "application/json",
+            ),
+          })
+          .pipe(Effect.flatMap((response) => response.json));
+        expect(
+          (listed as { result: { tools: ReadonlyArray<{ name: string }> } }).result.tools.map(
+            (tool) => tool.name,
+          ),
+        ).toEqual(available ? ["jobs", "other"] : ["other"]);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
 it.effect("offers agent feedback tools only while the setting is on, to every client", () =>

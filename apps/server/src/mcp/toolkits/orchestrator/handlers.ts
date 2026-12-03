@@ -2,16 +2,42 @@ import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
 
+import * as BackgroundJobs from "../../../backgroundJobs/BackgroundJobs.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
-import { readCaller } from "../../threadAccess.ts";
+import { assertNotLinked } from "../../linkOrigin.ts";
+import { assertFullAccess, readCaller } from "../../threadAccess.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
+
+const jobCaller = Effect.fnUntraced(function* (tool: string) {
+  const { scope } = yield* readCaller();
+  const { thread } = yield* McpInvocationContext.requireThreadScope(scope, tool);
+  return { jobs: yield* BackgroundJobs.BackgroundJobs, threadId: thread.threadId };
+});
+
+const jobFailure = Effect.mapError(
+  (
+    cause:
+      | BackgroundJobs.BackgroundJobsUnavailableError
+      | BackgroundJobs.BackgroundJobNotFoundError
+      | BackgroundJobs.BackgroundJobCwdError
+      | BackgroundJobs.BackgroundJobStartError
+      | BackgroundJobs.BackgroundJobsError,
+  ) =>
+    new OrchestratorMcpFailure({
+      code:
+        cause._tag === "BackgroundJobStartError" || cause._tag === "BackgroundJobsError"
+          ? "orchestration_error"
+          : "invalid_request",
+      message: cause.message,
+    }),
+);
 
 const handlers = {
   orchestrator_capabilities: McpToolAccess.reads((input) =>
@@ -109,6 +135,30 @@ const handlers = {
               }),
           ),
         );
+    }),
+  ),
+  t3_job_start: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const caller = yield* readCaller();
+      yield* assertNotLinked(caller, "start background jobs");
+      yield* assertFullAccess(
+        caller,
+        "Starting a background job needs a full-access thread outside plan mode, because the job runs without approvals.",
+      );
+      const { jobs, threadId } = yield* jobCaller("t3_job_start");
+      return yield* jobs.start({ ...input, threadId }).pipe(jobFailure);
+    }),
+  ),
+  t3_job_status: McpToolAccess.readsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { jobs, threadId } = yield* jobCaller("t3_job_status");
+      return { jobs: yield* jobs.status({ ...input, threadId }).pipe(jobFailure) };
+    }),
+  ),
+  t3_job_stop: McpToolAccess.actsAsCaller(({ jobId }) =>
+    Effect.gen(function* () {
+      const { jobs, threadId } = yield* jobCaller("t3_job_stop");
+      return yield* jobs.stop({ jobId, threadId }).pipe(jobFailure);
     }),
   ),
   schedule_task: McpToolAccess.either(

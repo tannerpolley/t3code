@@ -658,13 +658,14 @@ export const layerExecutor: Layer.Layer<
                   }),
               ),
             );
-          // Archive and delete queue this one per-thread teardown, so it also releases the
-          // thread's device claims; the devices stay booted for other threads.
+          // Archive and delete queue this one per-thread teardown, so it also stops its
+          // jobs and releases its device claims; the devices stay booted for other threads.
           case "terminal.cleanup":
             return Effect.partition(
               [
                 resourceCleanup.cleanupTerminals(effect.threadId),
                 resourceCleanup.cleanupDevices(effect.threadId),
+                resourceCleanup.cleanupBackgroundJobs(effect.threadId),
               ],
               (cleanup) => cleanup,
             ).pipe(

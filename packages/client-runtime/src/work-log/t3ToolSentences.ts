@@ -314,6 +314,30 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
+    "Start\nStarting\nStarted\na background job",
+    {
+      detail: msg(
+        "{status, select, inProgress {Starting a background job} completed {Started a background job} failed {Failed to start a background job} declined {Declined to start a background job} stopped {Stopped starting a background job} other {Starting a background job}}",
+      ),
+    },
+  ],
+  [
+    "Check\nChecking\nChecked\nbackground jobs",
+    {
+      detail: msg(
+        "{status, select, inProgress {Checking background jobs} completed {Checked background jobs} failed {Failed to check background jobs} declined {Declined to check background jobs} stopped {Stopped checking background jobs} other {Checking background jobs}}",
+      ),
+    },
+  ],
+  [
+    "Stop\nStopping\nRequested a stop for\na background job",
+    {
+      detail: msg(
+        "{status, select, inProgress {Stopping a background job} completed {Requested a stop for a background job} failed {Failed to stop a background job} declined {Declined to stop a background job} stopped {Stopped stopping a background job} other {Stopping a background job}}",
+      ),
+    },
+  ],
+  [
     "Interrupt\nInterrupting\nRequested an interrupt of\na T3 thread",
     {
       detail: msg(

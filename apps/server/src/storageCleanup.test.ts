@@ -127,15 +127,24 @@ describe("V2 storage cleanup eligibility", () => {
   const candidate = () => shell({ branch: "feature", worktreePath: "/worktrees/feature" });
 
   it("allows an idle worktree and rejects the project checkout", () => {
-    expect(storageCleanupThreadIdle(candidate(), NOW_MS, DEFAULT_SERVER_SETTINGS)).toBe(true);
-    expect(storageCleanupThreadIdle(shell(), NOW_MS, DEFAULT_SERVER_SETTINGS)).toBe(false);
+    expect(storageCleanupThreadIdle(candidate(), NOW_MS, DEFAULT_SERVER_SETTINGS, new Set())).toBe(
+      true,
+    );
+    expect(storageCleanupThreadIdle(shell(), NOW_MS, DEFAULT_SERVER_SETTINGS, new Set())).toBe(
+      false,
+    );
   });
 
   it.each(["running", "starting", "preparing", "waiting", "queued"] as const)(
     "retains a worktree while its thread is %s",
     (status) => {
       expect(
-        storageCleanupThreadIdle(candidateWithStatus(status), NOW_MS, DEFAULT_SERVER_SETTINGS),
+        storageCleanupThreadIdle(
+          candidateWithStatus(status),
+          NOW_MS,
+          DEFAULT_SERVER_SETTINGS,
+          new Set(),
+        ),
       ).toBe(false);
     },
   );
@@ -151,6 +160,7 @@ describe("V2 storage cleanup eligibility", () => {
           },
           NOW_MS,
           DEFAULT_SERVER_SETTINGS,
+          new Set(),
         ),
       ).toBe(false);
     },
@@ -171,10 +181,18 @@ describe("V2 storage cleanup eligibility", () => {
           },
           NOW_MS,
           DEFAULT_SERVER_SETTINGS,
+          new Set(),
         ),
       ).toBe(false);
     },
   );
+
+  it("retains a worktree while one of its thread's background jobs is open", () => {
+    const { id } = candidate();
+    expect(
+      storageCleanupThreadIdle(candidate(), NOW_MS, DEFAULT_SERVER_SETTINGS, new Set([id])),
+    ).toBe(false);
+  });
 
   it("retains an active run even if the shell status is idle", () => {
     expect(
@@ -182,6 +200,7 @@ describe("V2 storage cleanup eligibility", () => {
         { ...candidate(), activeRunId: RunId.make("run") },
         NOW_MS,
         DEFAULT_SERVER_SETTINGS,
+        new Set(),
       ),
     ).toBe(false);
   });
@@ -192,6 +211,7 @@ describe("V2 storage cleanup eligibility", () => {
         { ...candidate(), latestUserMessageAt: at(-1_000) },
         NOW_MS,
         DEFAULT_SERVER_SETTINGS,
+        new Set(),
       ),
     ).toBe(false);
   });
@@ -257,6 +277,7 @@ describe("V2 storage cleanup eligibility", () => {
           },
           NOW_MS,
           { autoResumeLimitedThreads: autoResumeSetting, snoozeLimitedThreads: !settingsOff },
+          new Set(),
         ),
       ).toBe(idle);
     },
@@ -362,6 +383,7 @@ const cleanupFixture = (
     };
     let threads = [shell({ branch: "feature", worktreePath: worktree })];
     let deletedThreads: OrchestrationV2ThreadShell[] = [];
+    let openJobThreadIds: ReadonlySet<ThreadId> = new Set();
     let storedWorktreePaths: string[] = [worktree];
     let projectRoots = [repo];
     let editBeforeRemoval = false;
@@ -452,6 +474,7 @@ const cleanupFixture = (
           ),
         getThreadShell: (threadId: ThreadId) =>
           Effect.sync(() => threads.find((thread) => thread.id === threadId) ?? null),
+        listOpenBackgroundJobThreadIds: () => Effect.sync(() => openJobThreadIds),
       } as unknown as ProjectionStore.ProjectionStoreV2["Service"]),
       Effect.provideService(ThreadManagement.ThreadManagementService, {
         getShellSnapshot: (input?: { threadIds?: ReadonlyArray<ThreadId> }) =>
@@ -601,6 +624,9 @@ const cleanupFixture = (
       },
       setThreads: (next: typeof threads) => {
         threads = next;
+      },
+      setOpenJobThreadIds: (next: typeof openJobThreadIds) => {
+        openJobThreadIds = next;
       },
       setBranchPullRequests: (next: typeof branchPullRequests) => {
         branchPullRequests = next;
@@ -1947,6 +1973,7 @@ describe("subagent worktree ownership", () => {
   it.effect.each([
     "running",
     "pending",
+    "background-job",
     "activity",
     "unrelated",
     "settled",
@@ -1991,6 +2018,7 @@ describe("subagent worktree ownership", () => {
           },
           ...(change === "unrelated" ? [shell({ ...root, id: ThreadId.make("other") })] : []),
         ]);
+        if (change === "background-job") fixture.setOpenJobThreadIds(new Set([child.id]));
         yield* Deferred.succeed(fixture.resume, undefined);
         expect((yield* Fiber.join(run)).entries[0]).toMatchObject({
           outcome: "kept",

@@ -167,6 +167,18 @@ describe("delegatedStall", () => {
       ),
     ).toEqual([]);
 
+    // T3 wakes the child when its background job ends
+    expect(
+      stalledTasks(
+        makeParent(),
+        {
+          threads: new Map([[childId, { ...quietChild, openBackgroundJob: true }]]),
+          defaultLastEventAt: T0_MS,
+        },
+        AFTER_GRACE_MS,
+      ),
+    ).toEqual([]);
+
     // Waiting child run (turn ended) IS eligible to stall, whereas queued unheld child run is executing
     expect(
       stalledTasks(
