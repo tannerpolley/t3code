@@ -1,5 +1,4 @@
 import type { ProjectTask, ProjectTaskKind } from "@t3tools/client-runtime/state/project-tasks";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { MonitorIcon, TerminalIcon, WorkflowIcon } from "lucide-react";
 import { msg, useGT, useMessages } from "gt-react";
 import { PullRequestChecksPopover } from "../../../components/pullRequest/PullRequestChecksPopover";
@@ -122,15 +121,17 @@ export function SidebarProjectTasks(props: {
                       key={key}
                       checksState={link.snapshot?.checksState ?? "pending"}
                       environmentId={task.thread.environmentId}
-                      reference={pullRequestPanelReference({
-                        projectId: task.thread.projectId,
-                        repository: link.repository,
-                        number: link.number,
-                        host: link.host.toLowerCase(),
-                      })}
-                      threadRef={scopeThreadRef(task.thread.environmentId, task.thread.id)}
+                      reference={{
+                        ...pullRequestPanelReference({
+                          projectId: task.thread.projectId,
+                          repository: link.repository,
+                          number: link.number,
+                          host: link.host.toLowerCase(),
+                        }),
+                        allowStale: false,
+                      }}
                       variant="count"
-                      render={<button {...rowProps} />}
+                      render={<button {...rowProps} aria-label={task.description} />}
                     >
                       {content}
                     </PullRequestChecksPopover>

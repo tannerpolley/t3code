@@ -46,7 +46,7 @@ describe("SidebarProjectTasks", () => {
         />
       </ul>,
     );
-    await userEvent.click(page.getByRole("button", { name: /Open checks/ }));
+    await userEvent.click(page.getByRole("button", { name: "Watching pull request #441" }));
     await expect.element(page.getByText("All checks have passed")).toBeInTheDocument();
     expect(onOpen).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
