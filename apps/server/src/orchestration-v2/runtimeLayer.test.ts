@@ -10460,6 +10460,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             firstTurn.message.text,
             "You are taking over this thread as its Coordinator.",
           );
+          assert.include(firstTurn.message.text, "`role-coordinator`");
+          assert.include(firstTurn.message.text, "native question tool");
         } else {
           assert.equal(successor.messages[0]?.text, handoff);
         }
