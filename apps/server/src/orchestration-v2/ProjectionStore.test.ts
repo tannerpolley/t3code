@@ -492,7 +492,9 @@ it.effect("record reads restrict provider histories to delivery identities", () 
         },
       });
     }
-    assert.equal((yield* store.getThreadShell(threadId))?.contextFillPercent, 60);
+    const shell = yield* store.getThreadShell(threadId);
+    assert.equal(shell?.contextFillPercent, 60);
+    assert.equal(shell?.contextWindowUsedTokens, 30);
     assert.deepEqual(
       (yield* store.getThreadRecords(threadId, ["providerTurns"], {
         providerTurnAttemptIds: [RunAttemptId.make("current")],

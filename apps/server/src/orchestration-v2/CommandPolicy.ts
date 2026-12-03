@@ -86,6 +86,8 @@ export function isNativeMaintenanceCommand(message: {
 }
 
 export const START_FRESH_DRAFT_MESSAGE_PREFIX = "start-fresh:draft:";
+export const AUTO_START_FRESH_DRAFT_MESSAGE_PREFIX = `${START_FRESH_DRAFT_MESSAGE_PREFIX}auto:`;
+export const AUTO_START_FRESH_HANDOFF_MESSAGE_PREFIX = "start-fresh:handoff:auto:";
 
 /** A handoff-drafting prompt sent by Start fresh; steers must not hijack it into general work. */
 export function isStartFreshDraftMessageId(messageId: MessageId): boolean {

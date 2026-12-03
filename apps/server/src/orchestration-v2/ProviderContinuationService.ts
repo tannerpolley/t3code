@@ -143,7 +143,17 @@ export const layer = Layer.effectDiscard(
                 : [request.delegatedCompletion.messageId],
           },
         );
-        if (projection.thread.archivedAt !== null || projection.thread.deletedAt !== null) {
+        let targetThreadId = request.threadId;
+        let target = projection.thread;
+        // Buffered output belongs to its native session. App-owned notices can follow the handoff.
+        if (request.delivery === "message_text" && request.delegatedCompletion === undefined) {
+          while (target.retirement?.successorThreadId !== undefined) {
+            targetThreadId = target.retirement.successorThreadId;
+            const next = yield* threads.getThreadRecords(targetThreadId, []);
+            target = next.thread;
+          }
+        }
+        if (target.archivedAt !== null || target.deletedAt !== null) {
           yield* Effect.logInfo("orchestration-v2.provider-continuation.thread-archived", {
             threadId: request.threadId,
             providerThreadId: request.providerThreadId,
@@ -248,7 +258,7 @@ export const layer = Layer.effectDiscard(
           .dispatch({
             type: "message.dispatch",
             commandId,
-            threadId: request.threadId,
+            threadId: targetThreadId,
             messageId,
             text: request.detail ?? CONTINUATION_MESSAGE_TEXT,
             notification: request.notification ?? {
@@ -262,7 +272,15 @@ export const layer = Layer.effectDiscard(
             // Only buffered wakes use creationSource "provider"; Claude would drain an empty buffer instead of prompting message_text.
             creationSource: request.delivery === "message_text" ? "server" : "provider",
           })
-          .pipe(Effect.tap((dispatched) => releaseIfNeverStarted(request, messageId, dispatched)));
+          .pipe(
+            Effect.tap((dispatched) =>
+              releaseIfNeverStarted(
+                { ...request, threadId: targetThreadId },
+                messageId,
+                dispatched,
+              ),
+            ),
+          );
         // Catch after dispatchIfCurrent so adapters see raw failures first; clearIfCurrent is idempotent and covers others.
         const logInstanceDisabled = (
           error: ThreadManagementService.ThreadManagementProviderInstanceDisabledError,

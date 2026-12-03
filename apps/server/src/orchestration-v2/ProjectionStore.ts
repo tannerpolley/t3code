@@ -2203,6 +2203,7 @@ function isActivityRunForShell(
 
 type ShellThreadState = {
   readonly contextFillPercent: number | undefined;
+  readonly contextWindowUsedTokens: number | undefined;
   readonly compactionCount: number | null;
   readonly runCount: number | null;
   readonly retiringWorkerCount: number | null;
@@ -2352,6 +2353,9 @@ function shellFromState(input: {
     ...(input.state.contextFillPercent === undefined
       ? {}
       : { contextFillPercent: input.state.contextFillPercent }),
+    ...(input.state.contextWindowUsedTokens === undefined
+      ? {}
+      : { contextWindowUsedTokens: input.state.contextWindowUsedTokens }),
     ...(input.state.compactionCount === null || input.state.compactionCount === 0
       ? {}
       : { compactionCount: input.state.compactionCount }),
@@ -9856,6 +9860,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             usedTokens == null || compactionPoint === undefined || compactionPoint <= 0
               ? undefined
               : Math.min(100, Math.round((100 * usedTokens) / compactionPoint)),
+          contextWindowUsedTokens: row.run_count === null ? undefined : (usedTokens ?? undefined),
           compactionCount,
           runCount: row.run_count,
           retiringWorkerCount: row.retiring_worker_count,

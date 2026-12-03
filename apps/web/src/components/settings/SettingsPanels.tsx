@@ -1,4 +1,8 @@
-import { MAX_THREAD_RETIREMENT_COMPACTIONS, MAX_THREAD_RETIREMENT_RUNS } from "@t3tools/contracts";
+import {
+  MAX_THREAD_RETIREMENT_COMPACTIONS,
+  MAX_THREAD_RETIREMENT_CONTEXT_TOKENS,
+  MAX_THREAD_RETIREMENT_RUNS,
+} from "@t3tools/contracts";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
@@ -2197,6 +2201,24 @@ export function ThreadsSettingsPanel() {
         (entry) => entry.serverConfig?.environment.capabilities.threadStartFresh === true,
       ) ? (
         <SettingsSection id="thread-retirement" title={gt("Thread retirement")}>
+          <SettingsRow
+            serverScoped
+            title={gt("Start fresh automatically")}
+            description={gt(
+              "When a thread reaches a retirement threshold, continue unfinished work in a fresh thread.",
+            )}
+            settingKeys={["autoStartFreshOnRetirement"]}
+            control={
+              <ScopedSwitch
+                settingKeys={["autoStartFreshOnRetirement"]}
+                checked={settings.autoStartFreshOnRetirement}
+                onCheckedChange={(checked) =>
+                  updateSettings({ autoStartFreshOnRetirement: Boolean(checked) })
+                }
+                aria-label={gt("Start fresh automatically")}
+              />
+            }
+          />
           {(
             [
               [
@@ -2208,6 +2230,11 @@ export function ThreadsSettingsPanel() {
                 "threadRetirementRuns",
                 gt("Runs before the ring turns amber"),
                 MAX_THREAD_RETIREMENT_RUNS,
+              ],
+              [
+                "threadRetirementContextTokens",
+                gt("Context tokens before the ring turns amber"),
+                MAX_THREAD_RETIREMENT_CONTEXT_TOKENS,
               ],
             ] as const
           ).map(([key, title, max]) => (

@@ -59,6 +59,7 @@ import * as RunFinalizationService from "./RunFinalizationService.ts";
 import * as ResourceCleanupService from "./ResourceCleanupService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
+import * as ThreadAutoRetirement from "./ThreadAutoRetirement.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
@@ -460,7 +461,19 @@ export const layer = Layer.mergeAll(
   RoleModelsContext.layer,
 );
 
+const layerThreadAutoRetirement = ThreadAutoRetirement.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      layerThreadManagementProvided,
+      layerOrchestratorProvided,
+      layerEventSink,
+      ServerDrain.layer,
+    ),
+  ),
+);
+
 export const layerProduction = Layer.mergeAll(
+  layerThreadAutoRetirement,
   WorktreeBranchSync.layer.pipe(
     Layer.provide(Layer.merge(layerThreadManagementProvided, ProjectionStore.layer)),
   ),

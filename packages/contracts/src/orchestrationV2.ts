@@ -2531,6 +2531,33 @@ export const OrchestrationV2PendingRuntimeRequestSummary = Schema.Struct({
 export type OrchestrationV2PendingRuntimeRequestSummary =
   typeof OrchestrationV2PendingRuntimeRequestSummary.Type;
 
+export function threadRetirementProgress(
+  usage: Pick<
+    OrchestrationV2ThreadShell,
+    "compactionCount" | "runCount" | "contextWindowUsedTokens"
+  >,
+  thresholds: {
+    readonly compactions: number | null;
+    readonly runs: number | null;
+    readonly contextTokens: number | null;
+  },
+): number | null {
+  if (
+    thresholds.compactions === null &&
+    thresholds.runs === null &&
+    thresholds.contextTokens === null
+  ) {
+    return null;
+  }
+  return Math.max(
+    thresholds.compactions === null ? 0 : (usage.compactionCount ?? 0) / thresholds.compactions,
+    thresholds.runs === null ? 0 : (usage.runCount ?? 0) / thresholds.runs,
+    thresholds.contextTokens === null
+      ? 0
+      : (usage.contextWindowUsedTokens ?? 0) / thresholds.contextTokens,
+  );
+}
+
 export function isOrchestratorOwnedQuestion(
   thread: Pick<OrchestrationV2ThreadShell, "lineage" | "creationSource" | "pendingRuntimeRequest">,
 ): boolean {
@@ -2553,6 +2580,7 @@ export type OrchestrationV2LatestVisibleMessageSummary =
 
 export const OrchestrationV2ThreadShell = Schema.Struct({
   contextFillPercent: Schema.optionalKey(NonNegativeInt),
+  contextWindowUsedTokens: Schema.optionalKey(NonNegativeInt),
   compactionCount: Schema.optionalKey(NonNegativeInt),
   runCount: Schema.optionalKey(NonNegativeInt),
   successorThreadId: Schema.optionalKey(ThreadId),

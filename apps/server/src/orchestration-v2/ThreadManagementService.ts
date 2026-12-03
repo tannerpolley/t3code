@@ -84,6 +84,8 @@ import {
   isAutomaticWakeMessage,
   isProviderSignOutPrompt,
   START_FRESH_DRAFT_MESSAGE_PREFIX,
+  AUTO_START_FRESH_DRAFT_MESSAGE_PREFIX,
+  AUTO_START_FRESH_HANDOFF_MESSAGE_PREFIX,
 } from "./CommandPolicy.ts";
 import { checkOutput, outputRequestProblem } from "./runOutput.ts";
 import { routineSpan } from "@t3tools/shared/observability";
@@ -1676,6 +1678,10 @@ const make = Effect.gen(function* () {
       return yield* new OrchestrationV2StartFreshError({ threadId, reason: "unavailable" });
     }
     const id = yield* random.uuidV4();
+    const automatic = (yield* Orchestrator.AutoRetirementSourceRun) !== undefined;
+    const draftPrefix = automatic
+      ? AUTO_START_FRESH_DRAFT_MESSAGE_PREFIX
+      : START_FRESH_DRAFT_MESSAGE_PREFIX;
     let draftCompleted = false;
     let retired = false;
     return yield* Effect.gen(function* () {
@@ -1687,8 +1693,8 @@ const make = Effect.gen(function* () {
           const { run } = yield* sendToThread({
             projectId: thread.projectId,
             threadId,
-            commandId: CommandId.make(`${START_FRESH_DRAFT_MESSAGE_PREFIX}${id}`),
-            messageId: MessageId.make(`${START_FRESH_DRAFT_MESSAGE_PREFIX}${id}`),
+            commandId: CommandId.make(`${draftPrefix}${id}`),
+            messageId: MessageId.make(`${draftPrefix}${id}`),
             text:
               "Write a handoff of at most 150 words for the successor T3 thread. Include only session details the successor cannot recover from git, GitHub issues, or repo docs.\n\n" +
               "- Separate authorized active work from pending or unauthorized work. Flag what needs the owner's approval and tell the successor to wait for it.\n" +
@@ -1772,7 +1778,9 @@ const make = Effect.gen(function* () {
           commandId,
           threadId,
           successorThreadId: ThreadId.make(id),
-          messageId: MessageId.make(id),
+          messageId: MessageId.make(
+            automatic ? `${AUTO_START_FRESH_HANDOFF_MESSAGE_PREFIX}${id}` : id,
+          ),
           handoff: resolvedHandoff,
         });
         const { thread: retiredThread } = yield* orchestrator.getThreadRecords(threadId, []);

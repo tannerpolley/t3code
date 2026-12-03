@@ -1,4 +1,8 @@
-import { MAX_THREAD_RETIREMENT_COMPACTIONS, MAX_THREAD_RETIREMENT_RUNS } from "@t3tools/contracts";
+import {
+  MAX_THREAD_RETIREMENT_COMPACTIONS,
+  MAX_THREAD_RETIREMENT_CONTEXT_TOKENS,
+  MAX_THREAD_RETIREMENT_RUNS,
+} from "@t3tools/contracts";
 import { NumberField } from "../../components/ui/NumberField";
 import { T, useGT, msg, useMessages } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
@@ -13,13 +17,13 @@ import { AutoSettleDaysField } from "./components/AutoSettleDaysField";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
-import { AppText as Text } from "../../components/ui/AppText";
+import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { useEnvironments } from "../../state/environments";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { serverEnvironment } from "../../state/server";
@@ -35,6 +39,43 @@ import {
   resolveMobileSettingsTargets,
   uniformMobileSetting,
 } from "./settings-scoped-server";
+
+function ContextTokenThresholdInput(props: {
+  readonly value: number;
+  readonly disabled: boolean;
+  readonly onValueChange: (value: number) => void;
+}) {
+  const gt = useGT();
+  const [draft, setDraft] = useState<string | null>(null);
+  const label = gt("Context tokens before the ring turns amber");
+  return (
+    <View className="flex-row items-center gap-4 px-4 py-4">
+      <Text className="flex-1 text-foreground">{label}</Text>
+      <AppTextInput
+        accessibilityLabel={label}
+        className="min-h-10 min-w-24 rounded-xl bg-subtle px-3 text-right text-base text-foreground"
+        keyboardType="number-pad"
+        editable={!props.disabled}
+        value={draft ?? String(props.value)}
+        onChangeText={setDraft}
+        onEndEditing={({ nativeEvent }) => {
+          const text = nativeEvent.text.trim();
+          const value = Number(text);
+          setDraft(null);
+          if (
+            !props.disabled &&
+            /^\d+$/.test(text) &&
+            Number.isSafeInteger(value) &&
+            value <= MAX_THREAD_RETIREMENT_CONTEXT_TOKENS &&
+            value !== props.value
+          ) {
+            props.onValueChange(value);
+          }
+        }}
+      />
+    </View>
+  );
+}
 
 export function SettingsLabsRouteScreen() {
   const gt = useGT();
@@ -169,6 +210,16 @@ export function AutoSettleSettingsRows(props: {
           title={gt("Thread retirement")}
           footer={gt("Set a threshold to 0 to disable it.")}
         >
+          <SettingsSwitchRow
+            icon="arrow.triangle.branch"
+            label={gt("Start fresh automatically")}
+            subtitle={gt(
+              "When a thread reaches a retirement threshold, continue unfinished work in a fresh thread.",
+            )}
+            value={uniformMobileSetting(displayTargets, "autoStartFreshOnRetirement")}
+            disabled={disabledFor("autoStartFreshOnRetirement")}
+            onValueChange={(value) => props.write({ autoStartFreshOnRetirement: value })}
+          />
           {(
             [
               [
@@ -195,6 +246,13 @@ export function AutoSettleSettingsRows(props: {
               />
             </View>
           ))}
+          <ContextTokenThresholdInput
+            value={referenceSettings.threadRetirementContextTokens ?? 0}
+            disabled={disabledFor("threadRetirementContextTokens")}
+            onValueChange={(value) =>
+              props.write({ threadRetirementContextTokens: value === 0 ? null : value })
+            }
+          />
         </SettingsSection>
       ) : null}
       <SettingsSection title={gt("Auto-settle")}>
