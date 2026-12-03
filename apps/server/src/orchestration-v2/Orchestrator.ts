@@ -2740,6 +2740,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : (yield* projectionStore
               .getThreadRecords(threadId, ["subagents"], { subagentIds: missingIds })
               .pipe(
+                // A successor created in the same command is not persisted yet; unknown tasks are not stale.
+                Effect.catchTags({
+                  ProjectionStoreThreadNotFoundError: () => Effect.succeed({ subagents: [] }),
+                }),
                 Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
               )).subagents;
       const tasks = [...known, ...stored];
@@ -2771,8 +2775,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // Command projections omit settled tasks whose result was already handed over.
       (yield* projectionStore
         .getThreadRecords(threadId, ["subagents"], { subagentIds: source.taskIds })
-        .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause }))))
-        .subagents[0];
+        .pipe(
+          Effect.catchTags({
+            ProjectionStoreThreadNotFoundError: () => Effect.succeed({ subagents: [] }),
+          }),
+          Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+        )).subagents[0];
     // An unknown task gives no evidence the question is obsolete.
     if (task === undefined) return false;
     const childThreadId = task.childThreadId;

@@ -10956,6 +10956,29 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           ),
         );
 
+        // Also queue a delegated-task question wake (outcome: "updated") during the draft turn
+        // so Start fresh must relay it onto the brand-new successor without failing staleness lookup.
+        const questionNotification = {
+          source: {
+            kind: "delegated_task",
+            taskIds: [NodeId.make("question-task-in-flight")],
+          },
+          outcome: "updated",
+          summary: 'Delegated task "In-flight worker" has a question',
+        } as const;
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "agent",
+          creationSource: "server",
+          commandId: CommandId.make(`${threadId}:question-wake`),
+          threadId,
+          messageId: MessageId.make(`${threadId}:question-wake`),
+          text: "Delegated task asked a question.",
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+          notification: questionNotification,
+        });
+
         // Complete the handoff draft; Start fresh retires the old thread and relays the wake.
         const t2 = yield* DateTime.now;
         const draftMessageId = MessageId.make(`${threadId}:draft-reply`);
@@ -11010,10 +11033,12 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           summary: 'Delegated task "PR C review" finished',
         } as const;
         const successor = yield* orchestrator.getThreadProjection(successorThreadId);
-        assert.equal(successor.messages.length, 2);
+        assert.equal(successor.messages.length, 3);
         assert.include(successor.messages[0]!.text, "Handoff: continue #408.");
         assert.include(successor.messages[1]!.text, "PR C review verdict: Approve.");
         assert.deepEqual(successor.messages[1]!.notification, expectedNotification);
+        assert.include(successor.messages[2]!.text, "Delegated task asked a question.");
+        assert.deepEqual(successor.messages[2]!.notification, questionNotification);
 
         // Retiring the successor while that relayed notification is still queued preserves it on hop 2 (A -> B -> C).
         assert.equal(
@@ -11025,9 +11050,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           handoff: "Continue on C.",
         });
         const third = yield* orchestrator.getThreadProjection(thirdThreadId);
-        assert.equal(third.messages.length, 2);
+        assert.equal(third.messages.length, 3);
         assert.include(third.messages[1]!.text, "PR C review verdict: Approve.");
         assert.deepEqual(third.messages[1]!.notification, expectedNotification);
+        assert.include(third.messages[2]!.text, "Delegated task asked a question.");
+        assert.deepEqual(third.messages[2]!.notification, questionNotification);
       }).pipe(
         Effect.provide(
           Layer.fresh(
