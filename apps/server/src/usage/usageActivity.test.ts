@@ -5,20 +5,20 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import * as Sqlite from "../persistence/Sqlite.ts";
-import { readActivity } from "./usageActivity.ts";
+import { activityQuery, readActivity } from "./usageActivity.ts";
 
 const now = Date.parse("2026-12-02T18:00:00.000Z");
 const hoursAgo = (hours: number) =>
   DateTime.formatIso(DateTime.makeUnsafe(now - hours * 3_600_000));
 
-it.effect("counts recent runs by provider, model, effort and role, and ranks threads by runs", () =>
+it.effect("groups recent runs and ranks threads by tokens, then runs", () =>
   Effect.gen(function* () {
     yield* TestClock.setTime(now);
     const sql = yield* SqlClient.SqlClient;
     for (const [id, driver, payload] of [
       ["coord", "antigravity", {}],
       ["review", "antigravity", { delegatedRole: "review" }],
-      ["science", "claudeAgent", { delegatedFrom: { role: "scientific_research" } }],
+      ["analysis", "claudeAgent", { delegatedFrom: { role: "scientific_research" } }],
       ["delegate", "codex", { lineage: { relationshipToParent: "subagent" } }],
     ] as const) {
       yield* sql`
@@ -52,12 +52,12 @@ it.effect("counts recent runs by provider, model, effort and role, and ranks thr
         tokens: [],
       },
       {
-        thread: "science",
+        thread: "analysis",
         model: "claude-alias",
         reportedModel: "claude-sonnet",
         options: [{ id: "effort", value: "low" }],
         hours: 168,
-        tokens: [100],
+        tokens: [65],
       },
       { thread: "delegate", model: "gpt", hours: 168.01, tokens: [1000] },
       { thread: "delegate", model: "gpt", hours: 0, tokens: [], active: true },
@@ -145,15 +145,15 @@ it.effect("counts recent runs by provider, model, effort and role, and ranks thr
           effort: "low",
           role: "scientific_research",
           runs: 1,
-          recordedTokens: 105,
+          recordedTokens: 70,
         },
       ],
     );
     assert.deepStrictEqual(
       result.last24Hours.topThreads.map(({ threadId, runs }) => [threadId, runs]),
       [
-        ["coord", 2],
         ["review", 1],
+        ["coord", 2],
         ["delegate", 1],
       ],
     );
@@ -162,7 +162,7 @@ it.effect("counts recent runs by provider, model, effort and role, and ranks thr
       [
         ["review", 2],
         ["coord", 2],
-        ["science", 1],
+        ["analysis", 1],
         ["delegate", 1],
       ],
     );
@@ -172,11 +172,29 @@ it.effect("counts recent runs by provider, model, effort and role, and ranks thr
     });
     assert.deepStrictEqual(
       filtered.last7Days.topThreads.map(({ threadId }) => threadId),
-      ["science", "delegate"],
+      ["analysis", "delegate"],
     );
     assert.deepStrictEqual(
       filtered.last24Hours.breakdown.map(({ driver }) => driver),
       ["codex"],
+    );
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("searches recent turns first even with a competing thread deletion index", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      CREATE INDEX orchestration_v2_threads_deleted_idx
+      ON orchestration_v2_projection_threads(deleted_at, thread_id)
+    `;
+    const plan = yield* sql<{ detail: string }>`
+      EXPLAIN QUERY PLAN ${activityQuery(sql, { hiddenDrivers: [] }, now)}
+    `;
+    assert.match(
+      plan[0]?.detail ?? "",
+      /^SEARCH turn USING INDEX orchestration_v2_projection_provider_turns_activity_idx\b/u,
+      plan.map(({ detail }) => detail).join("\n"),
     );
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );

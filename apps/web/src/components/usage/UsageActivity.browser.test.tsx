@@ -34,8 +34,20 @@ vi.mock(import("../../state/server"), () => {
         {
           threadId: ThreadId.make("review-42"),
           title: "Release review",
-          runs: 3,
-          recordedTokens: null,
+          runs: 1,
+          recordedTokens: 900,
+        },
+        {
+          threadId: ThreadId.make("qa-43"),
+          title: "Quality checks",
+          runs: 4,
+          recordedTokens: 70,
+        },
+        {
+          threadId: ThreadId.make("audit-44"),
+          title: "Audit",
+          runs: 2,
+          recordedTokens: 70,
         },
       ],
     },
@@ -44,7 +56,7 @@ vi.mock(import("../../state/server"), () => {
   return { serverEnvironment: { usageActivity: () => activityAtom } as never };
 });
 
-it("switches activity periods and links the top thread in its own environment", async () => {
+it("switches periods and shows the token-ranked threads in their environment", async () => {
   await using screen = await render(
     <UsageActivitySection
       environments={[{ environmentId: EnvironmentId.make("remote"), label: "Remote" }]}
@@ -55,6 +67,13 @@ it("switches activity periods and links the top thread in its own environment", 
   await screen.getByRole("button", { name: "Last 7d" }).click();
   await expect.element(screen.getByText("gemini-4-carbon high")).toBeVisible();
   await expect.element(screen.getByText("Reviewer")).toBeVisible();
+  await expect
+    .element(screen.getByRole("heading", { name: "Top threads by recorded tokens" }))
+    .toBeVisible();
+  const rows = screen.getByRole("listitem");
+  await expect.element(rows.nth(0)).toHaveTextContent("Release review1 run · 900 tokens");
+  await expect.element(rows.nth(1)).toHaveTextContent("Quality checks4 runs · 70 tokens");
+  await expect.element(rows.nth(2)).toHaveTextContent("Audit2 runs · 70 tokens");
   await expect
     .element(screen.getByRole("link", { name: "Release review" }))
     .toHaveAttribute("href", "/remote/review-42");

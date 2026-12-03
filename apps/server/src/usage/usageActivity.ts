@@ -96,21 +96,18 @@ function period(rows: readonly ActivityRow[]): UsageActivityPeriod {
     topThreads: ranked
       .sort(
         (a, b) =>
-          b.runs - a.runs ||
           (b.recordedTokens ?? 0) - (a.recordedTokens ?? 0) ||
+          b.runs - a.runs ||
           a.threadId.localeCompare(b.threadId),
       )
       .slice(0, TOP_THREADS),
   };
 }
 
-export const readActivity = Effect.fn("UsageService.readActivity")(function* (
-  input: UsageActivityInput,
-) {
-  const sql = yield* SqlClient.SqlClient;
-  const now = yield* Clock.currentTimeMillis;
+export function activityQuery(sql: SqlClient.SqlClient, input: UsageActivityInput, now: number) {
   const daysAgo = (days: number) => DateTime.formatIso(DateTime.makeUnsafe(now - days * DAY_MS));
-  const rows = yield* sql<ActivityRow>`
+  // CROSS JOIN keeps SQLite from starting with the thread deletion index and walking run history.
+  return sql<ActivityRow>`
     SELECT
       run.run_id AS runId,
       thread.thread_id AS threadId,
@@ -142,10 +139,10 @@ export const readActivity = Effect.fn("UsageService.readActivity")(function* (
         + COALESCE(json_extract(turn.payload_json, '$.turnTokenUsage.outputTokens'), 0)
       END AS recordedTokens
     FROM orchestration_v2_projection_provider_turns AS turn
-    JOIN orchestration_v2_projection_run_attempts AS attempt ON attempt.attempt_id = turn.run_attempt_id
-    JOIN orchestration_v2_projection_runs AS run ON run.run_id = attempt.run_id
-    JOIN orchestration_v2_projection_threads AS thread ON thread.thread_id = run.thread_id
-    JOIN orchestration_v2_projection_provider_threads AS provider
+    CROSS JOIN orchestration_v2_projection_run_attempts AS attempt ON attempt.attempt_id = turn.run_attempt_id
+    CROSS JOIN orchestration_v2_projection_runs AS run ON run.run_id = attempt.run_id
+    CROSS JOIN orchestration_v2_projection_threads AS thread ON thread.thread_id = run.thread_id
+    CROSS JOIN orchestration_v2_projection_provider_threads AS provider
       ON provider.provider_thread_id = turn.provider_thread_id
     WHERE turn.run_attempt_id IS NOT NULL
       AND julianday(COALESCE(turn.completed_at, turn.started_at))
@@ -159,7 +156,17 @@ export const readActivity = Effect.fn("UsageService.readActivity")(function* (
           ? sql`AND COALESCE(provider.driver, provider.provider) NOT IN ${sql.in(input.hiddenDrivers)}`
           : sql``
       }
-  `.pipe(Effect.mapError((cause) => new UsageActivityReadError({ cause })));
+  `;
+}
+
+export const readActivity = Effect.fn("UsageService.readActivity")(function* (
+  input: UsageActivityInput,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const now = yield* Clock.currentTimeMillis;
+  const rows = yield* activityQuery(sql, input, now).pipe(
+    Effect.mapError((cause) => new UsageActivityReadError({ cause })),
+  );
   return {
     last24Hours: period(rows.filter((row) => row.last24Hours)),
     last7Days: period(rows),

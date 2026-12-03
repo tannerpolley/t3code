@@ -192,7 +192,7 @@ function ActivityBreakdown({
       </div>
       <div className="min-w-0 space-y-2 rounded-lg border border-border/60 p-3">
         <h4 className="text-xs font-medium">
-          <T>Top threads by runs</T>
+          <T>Top threads by recorded tokens</T>
         </h4>
         <ol className="divide-y divide-border/60">
           {activity.topThreads.map(({ threadId, title, runs, recordedTokens }) => (
