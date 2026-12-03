@@ -184,7 +184,11 @@ export function makeAntigravityAcpAdapterFlavor(
           options.makeRuntime({
             ...input,
             clientFileReads: true,
-            sessionSystemPromptAppend: `${PULL_REQUEST_LINKING_INSTRUCTIONS}\n\n${ANTIGRAVITY_SUBAGENT_INSTRUCTIONS}`,
+            ...(input.leafWorker === true
+              ? {}
+              : {
+                  sessionSystemPromptAppend: `${PULL_REQUEST_LINKING_INSTRUCTIONS}\n\n${ANTIGRAVITY_SUBAGENT_INSTRUCTIONS}`,
+                }),
           }),
         )
         .pipe(Effect.provideService(Scope.Scope, scope));

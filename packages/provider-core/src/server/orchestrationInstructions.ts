@@ -122,7 +122,7 @@ export function delegatedLeafInstructions(skill: DelegatedLeafSkill, skillPath?:
   const usesLegacySkill =
     legacySkill !== undefined && skillPath?.split(/[/\\]/).at(-2) === legacySkill;
   return [
-    "Work directly and hand the result back to your parent.",
+    "Work silently between tool calls. Do the work yourself and give your parent the full result in one concise final message.",
     ...(skillPath === undefined ? [] : [`Read and follow the role skill at \`${skillPath}\`.`]),
     ...(skillPath !== undefined && legacySkill !== undefined && !usesLegacySkill
       ? [`This supersedes \`${legacySkill}\` in the task brief.`]
@@ -178,6 +178,7 @@ export interface T3AcpInstructionState {
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
   readonly toolExposure?: McpToolExposureMode | undefined;
+  readonly leafInstructions?: string;
 }
 
 /** ACP lacks system/developer fields; inject context on first prompt and tool/mode changes. */
@@ -192,14 +193,24 @@ export function t3AcpPromptWithInstructions(input: {
     input.previousState?.interactionMode === input.state.interactionMode &&
     input.previousState.hasT3Mcp === input.state.hasT3Mcp &&
     input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
-    input.previousState.toolExposure === input.state.toolExposure
+    input.previousState.toolExposure === input.state.toolExposure &&
+    input.previousState.leafInstructions === input.state.leafInstructions
   ) {
     return input.prompt;
   }
-  const instructions = [
+  const interactionInstructions =
     input.state.interactionMode === "plan"
       ? T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS
-      : T3_CODE_ACP_DEFAULT_MODE_INSTRUCTIONS,
+      : T3_CODE_ACP_DEFAULT_MODE_INSTRUCTIONS;
+  if (input.state.leafInstructions !== undefined) {
+    const instructions = [interactionInstructions, input.state.leafInstructions];
+    if (input.state.hasT3Mcp && input.state.toolExposure === "deferred-proxy") {
+      instructions.push("Find optional T3 tools with `tool_search` and run them with `tool_call`.");
+    }
+    return prependT3OrchestrationInstructions(input.prompt, instructions.join("\n\n"));
+  }
+  const instructions = [
+    interactionInstructions,
     ...(input.state.hasT3Mcp
       ? [
           T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim(),

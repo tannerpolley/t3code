@@ -215,3 +215,37 @@ describe("T3 device instructions", () => {
     assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "tool_call(");
   });
 });
+
+it("replaces ACP orchestration guidance with leaf instructions and resends on role changes", () => {
+  const prompt = "Check this derivation.";
+  const coordinator = {
+    interactionMode: "default",
+    hasT3Mcp: true,
+    hasDeviceTools: true,
+    toolExposure: "deferred-proxy",
+  } as const;
+  const leaf = {
+    ...coordinator,
+    leafInstructions: delegatedLeafInstructions("role-scientific-researcher"),
+  };
+  const leafPrompt = t3AcpPromptWithInstructions({
+    prompt,
+    state: leaf,
+    previousState: coordinator,
+  });
+  assert.include(leafPrompt, leaf.leafInstructions);
+  assert.include(leafPrompt, "Work silently between tool calls");
+  assert.include(leafPrompt, "`tool_search`");
+  assert.notInclude(leafPrompt, "<t3_code_instructions>");
+  assert.notInclude(leafPrompt, "delegate_task");
+  assert.notInclude(leafPrompt, "## T3 Code devices");
+  assert.equal(t3AcpPromptWithInstructions({ prompt, state: leaf, previousState: leaf }), prompt);
+  assert.equal(t3AcpPromptWithInstructions({ prompt: "/compact", state: leaf }), "/compact");
+  const coordinatorPrompt = t3AcpPromptWithInstructions({
+    prompt,
+    state: coordinator,
+    previousState: leaf,
+  });
+  assert.include(coordinatorPrompt, "<t3_code_instructions>");
+  assert.include(coordinatorPrompt, T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
+});

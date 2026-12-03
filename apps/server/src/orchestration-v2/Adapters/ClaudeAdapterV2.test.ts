@@ -1024,8 +1024,8 @@ it("limits native tools and T3 instructions only for delegated leaf roles", () =
     const leaf = ClaudeAdapterV2.makeClaudeQueryOptions({
       ...base,
       resume,
-      delegatedRole: "writer",
-      environment: { CLAUDE_CONFIG_DIR: "/writer-config" },
+      delegatedRole: "scientific_research",
+      environment: { CLAUDE_CONFIG_DIR: "/research-config" },
     });
     const orchestrator = ClaudeAdapterV2.makeClaudeQueryOptions({
       ...base,
@@ -1054,6 +1054,7 @@ it("limits native tools and T3 instructions only for delegated leaf roles", () =
     assert.include(JSON.stringify(leaf.settings), '"disableClaudeAiConnectors":true');
     const leafPrompt = JSON.stringify(leaf.systemPrompt);
     assert.include(leafPrompt, "with `Read`");
+    assert.include(leafPrompt, "read-only scientific research");
     assert.include(leafPrompt, "request_secret");
     assert.include(leafPrompt, "link_pull_request");
     assert.notInclude(leafPrompt, "delegate_task");
