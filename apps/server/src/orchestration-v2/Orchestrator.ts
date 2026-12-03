@@ -141,9 +141,12 @@ import {
   followUpOwnerRun,
   goalCommandStopsActiveRun,
   hasPendingHumanRuntimeRequest,
+  hasProviderBufferedBackgroundWork,
   isActiveRun,
+  AUTO_START_FRESH_DRAFT_MESSAGE_PREFIX,
   isAutomaticWakeMessage,
   isNativeMaintenanceCommand,
+  isRelayableWakeMessage,
   isStartFreshDraftMessageId,
   providerSwitchWaitsForTurn,
   providerTurnCapabilities,
@@ -430,12 +433,26 @@ export const RequireIdleThread = Context.Reference<boolean>(
   { defaultValue: () => false },
 );
 
+export const AutoRetirementSourceRun = Context.Reference<RunId | undefined>(
+  "t3/orchestration-v2/AutoRetirementSourceRun",
+  { defaultValue: () => undefined },
+);
+
 export class OrchestratorIdleSendDeferred extends Schema.TaggedError<OrchestratorIdleSendDeferred>()(
   "OrchestratorIdleSendDeferred",
   { threadId: ThreadId },
 ) {
   override get message(): string {
     return "The thread has active or queued work.";
+  }
+}
+
+export class OrchestratorAutoRetirementDeferred extends Schema.TaggedError<OrchestratorAutoRetirementDeferred>()(
+  "OrchestratorAutoRetirementDeferred",
+  { threadId: ThreadId },
+) {
+  override get message(): string {
+    return "The source turn is no longer available for automatic Start fresh.";
   }
 }
 
@@ -453,6 +470,7 @@ export const OrchestratorV2Error = Schema.Union([
   OrchestratorThreadAboveModeLimitError,
   OrchestratorProviderSelectionBusyError,
   OrchestratorIdleSendDeferred,
+  OrchestratorAutoRetirementDeferred,
   OrchestratorRuntimeModeAboveCeilingError,
 ]);
 export type OrchestratorV2Error = typeof OrchestratorV2Error.Type;
@@ -1218,7 +1236,7 @@ function usageLimitHoldsQueue(
   return resetAt != null && Date.parse(resetAt) > DateTime.toEpochMillis(now);
 }
 
-function pullRequestSnapshotEndsWatch(
+export function pullRequestSnapshotEndsWatch(
   snapshot: ThreadPullRequestLink["snapshot"],
   watchStartedAt: ThreadPullRequestWatch["startedAt"],
 ): boolean {
@@ -2859,9 +2877,33 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         projection = yield* readCommandProjection(threadId);
       }
       const draining = yield* serverDrain.isDraining;
+      const draft =
+        !draining && options?.userStarted !== true && options?.queuedRunId === undefined
+          ? projection.runs.find(
+              (run) =>
+                run.status === "queued" &&
+                run.queueHeld !== true &&
+                run.userMessageId.startsWith(AUTO_START_FRESH_DRAFT_MESSAGE_PREFIX),
+            )
+          : undefined;
+      // A handoff can take the warm turn ahead of wakes it will relay. Human messages keep their queue order.
+      const draftBeforeWakes =
+        draft !== undefined &&
+        projection.runs.every(
+          (run) =>
+            run.status !== "queued" ||
+            run.id === draft.id ||
+            isAutomaticWakeMessage(
+              projection.messages.find((message) => message.id === run.userMessageId),
+            ),
+        )
+          ? draft
+          : undefined;
       let storedQueuedRun =
         options?.queuedRunId === undefined
-          ? ((draining ? bufferedWakes(projection)[0] : undefined) ?? nextQueuedRun(projection))
+          ? (draftBeforeWakes ??
+            (draining ? bufferedWakes(projection)[0] : undefined) ??
+            nextQueuedRun(projection))
           : projection.runs.find(
               (run) => run.id === options.queuedRunId && run.status === "queued",
             );
@@ -4432,6 +4474,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const dispatchThreadCreate = Effect.fn("orchestrationV2.dispatch.threadCreate")(function* (
     command: Extract<OrchestrationV2Command, { readonly type: "thread.create" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    pullRequests: ReadonlyArray<ThreadPullRequestLink> = [],
   ) {
     yield* Effect.annotateCurrentSpan({
       "orchestration_v2.command_id": command.commandId,
@@ -4466,7 +4509,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       worktreePath: command.worktreePath,
       ...(command.toolOverrides === undefined ? {} : { toolOverrides: command.toolOverrides }),
       activeProviderThreadId: null,
-      pullRequests: [],
+      pullRequests,
       ...(command.linkOrigin === undefined ? {} : { linkOrigin: command.linkOrigin }),
       // Only stamped work names a remote parent, so a client cannot claim one.
       ...(command.linkOrigin === undefined || command.delegatedFrom === undefined
@@ -17113,6 +17156,29 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     readonly queuedRunIds: ReadonlyArray<RunId>;
   };
 
+  const hasBufferedWork = Effect.fn("Orchestrator.hasBufferedWork")(function* (
+    thread: OrchestrationV2AppThread,
+    sourceRun: OrchestrationV2Run,
+  ) {
+    const { providerThreads, turnItems, runs } = yield* projectionStore.getThreadRecords(
+      thread.id,
+      ["providerThreads", "turnItems", "runs"],
+      {
+        turnItemTypes: ["command_execution", "dynamic_tool", "subagent"],
+        turnItemStatuses: ["pending", "running", "waiting"],
+      },
+    );
+    return hasProviderBufferedBackgroundWork(
+      derivePendingBackgroundWork({
+        latestRun: sourceRun,
+        runs,
+        providerThreads,
+        turnItems,
+        activeProviderThreadId: thread.activeProviderThreadId,
+      }),
+    );
+  });
+
   const dispatchOnce = Effect.fn("orchestrationV2.dispatch.once")(function* (
     command: OrchestrationV2ServerCommand,
     cascadeIds: ReadonlyArray<ThreadId>,
@@ -17169,6 +17235,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ])
           .pipe(mapDispatchError(command));
         if (thread.retirement !== undefined) break;
+        const automaticSourceRunId = yield* AutoRetirementSourceRun;
+        const automaticSourceRun = runs.find((run) => run.id === automaticSourceRunId);
+        const canRelayWake =
+          automaticSourceRunId === undefined ? isAutomaticWakeMessage : isRelayableWakeMessage;
         const messagesById = new Map(messages.map((message) => [message.id, message]));
         const queuedInOrder = queuedRunsInDeliveryOrder({ runs, messages });
         const queuedAutomaticWakes: Array<{
@@ -17178,7 +17248,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         let hasNonAutomaticQueuedRun = false;
         for (const run of queuedInOrder) {
           const message = messagesById.get(run.userMessageId);
-          if (isAutomaticWakeMessage(message) && message !== undefined) {
+          if (message !== undefined && canRelayWake(message)) {
             queuedAutomaticWakes.push({ run, message });
           } else {
             hasNonAutomaticQueuedRun = true;
@@ -17191,7 +17261,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           thread.delegatedFrom !== undefined ||
           thread.workflowRun !== undefined ||
           thread.linkOrigin != null ||
-          hasNonAutomaticQueuedRun
+          hasNonAutomaticQueuedRun ||
+          (automaticSourceRun !== undefined &&
+            (yield* hasBufferedWork(thread, automaticSourceRun).pipe(mapDispatchError(command))))
         ) {
           return yield* new OrchestratorDispatchError({
             commandId: command.commandId,
@@ -17260,7 +17332,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             attachments: [],
           },
         } satisfies Extract<OrchestrationV2Command, { type: "thread.create" }>;
-        yield* dispatchThreadCreate(create, events);
+        // The watch cursor follows the new coordinator so future reads can wake it.
+        const watches =
+          automaticSourceRunId === undefined
+            ? []
+            : visibleThreadPullRequests(threadPullRequestsOf(thread)).filter(
+                (link) => link.watch !== undefined,
+              );
+        yield* dispatchThreadCreate(create, events, watches);
         yield* dispatchMessage(threadCreateInitialMessage(create)!, events, effects);
         const now = yield* DateTime.now;
         for (const [index, entry] of queuedAutomaticWakes.entries()) {
@@ -17312,6 +17391,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: now,
           },
         });
+        for (const link of watches) {
+          yield* emit(
+            events,
+            command,
+          )({
+            type: "thread.pull-request-link-updated",
+            threadId: thread.id,
+            occurredAt: now,
+            payload: withPullRequestWatch(link, undefined),
+          });
+        }
         break;
       }
       case "thread.retirement.relay": {
@@ -18029,12 +18119,49 @@ ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
       if (shell !== null) yield* refuseAboveDispatchModeLimit(command, threadId, shell);
     }
 
+    const autoRetirementSourceRun = yield* AutoRetirementSourceRun;
+    const automaticDraft =
+      command.type === "message.dispatch" &&
+      autoRetirementSourceRun !== undefined &&
+      isStartFreshDraftMessageId(command.messageId);
+    if (automaticDraft) {
+      yield* mapDispatchError(command)(requeueUnreadSteers(command.threadId));
+      const { thread, runs, runtimeRequests } = yield* projectionStore
+        .getThreadRecords(command.threadId, ["runs", "runtimeRequests"], {
+          runStatuses: ["queued"],
+          includeLatestExecutedRun: true,
+          runtimeRequestStatuses: ["pending"],
+        })
+        .pipe(mapDispatchError(command));
+      const latest = runs.find((run) => run.status !== "queued");
+      const queued = runs.filter((run) => run.status === "queued");
+      const messages = yield* projectionStore
+        .getMessagesById(
+          command.threadId,
+          queued.map((run) => run.userMessageId),
+        )
+        .pipe(mapDispatchError(command));
+      if (
+        latest?.id !== autoRetirementSourceRun ||
+        latest.status !== "completed" ||
+        thread.retirement !== undefined ||
+        thread.archivedAt !== null ||
+        thread.deletedAt !== null ||
+        runtimeRequests.length > 0 ||
+        queued.some((run) => !isRelayableWakeMessage(messages.get(run.userMessageId))) ||
+        (yield* hasBufferedWork(thread, latest).pipe(mapDispatchError(command)))
+      ) {
+        return yield* new OrchestratorAutoRetirementDeferred({ threadId: command.threadId });
+      }
+    }
+
     // The run-end release can lag behind a new send; start the queue first so the send waits behind it.
     // A restart continuation resumes the ended run, so it must not be overtaken by the queue.
     // A steer follow-up takes its place first and starts the queue after it commits. A send that
     // beats the run-end reaction places the ended run's unread steers before it starts anything.
     if (
       command.type === "message.dispatch" &&
+      !automaticDraft &&
       command.restartContinuationOfRunId === undefined &&
       command.steerFollowUpOfRunId === undefined &&
       (command.dispatchMode.type === "start_immediately" ||

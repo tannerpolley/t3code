@@ -366,11 +366,17 @@ function SidebarThreadTooltip({
           <div className="flex flex-col items-start gap-1">
             {lifeRing ? (
               <>
-                <span>
-                  {lifeRing.context === undefined
-                    ? gt("Context usage unavailable")
-                    : gt("{percent}% of context used", { percent: lifeRing.context })}
-                </span>
+                {lifeRing.context === undefined ? null : (
+                  <span>{gt("{percent}% of context used", { percent: lifeRing.context })}</span>
+                )}
+                {lifeRing.contextTokens === undefined ? null : (
+                  <span>
+                    {gt("{count, number} context tokens used", { count: lifeRing.contextTokens })}
+                  </span>
+                )}
+                {lifeRing.context === undefined && lifeRing.contextTokens === undefined ? (
+                  <span>{gt("Context usage unavailable")}</span>
+                ) : null}
                 <span>
                   {gt("{count, plural, one {{count} compaction} other {{count} compactions}}", {
                     count: lifeRing.compactionCount,
@@ -1027,6 +1033,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const runThreshold = useAtomValue(
     serverEnvironment.threadRetirementRunsAtom(thread.environmentId),
   );
+  const contextTokenThreshold = useAtomValue(
+    serverEnvironment.threadRetirementContextTokensAtom(thread.environmentId),
+  );
   const dispatchEnabled = useAtomValue(
     serverEnvironment.configValueAtom(thread.environmentId),
     isDispatchEnabled,
@@ -1036,7 +1045,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     (config) => config?.environment.capabilities.threadStartFresh === true,
   );
   const lifeRing = dispatchEnabled
-    ? threadLifeRing(thread.source, { compactions: compactionThreshold, runs: runThreshold })
+    ? threadLifeRing(thread.source, {
+        compactions: compactionThreshold,
+        runs: runThreshold,
+        contextTokens: contextTokenThreshold,
+      })
     : null;
   const successorThreadId = thread.source.successorThreadId;
   const retiringLabel =

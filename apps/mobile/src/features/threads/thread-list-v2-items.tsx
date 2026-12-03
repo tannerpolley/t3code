@@ -1510,6 +1510,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const runThreshold = useAtomValue(
     serverEnvironment.threadRetirementRunsAtom(thread.environmentId),
   );
+  const contextTokenThreshold = useAtomValue(
+    serverEnvironment.threadRetirementContextTokensAtom(thread.environmentId),
+  );
   const supportsStartFresh = useAtomValue(
     serverEnvironment.configValueAtom(thread.environmentId),
     (config) => config?.environment.capabilities.threadStartFresh === true,
@@ -1855,7 +1858,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       ? m(sidebarRoleLabels[role])
       : thread.title;
   const lifeRing = dispatchEnabled
-    ? threadLifeRing(thread.source, { compactions: compactionThreshold, runs: runThreshold })
+    ? threadLifeRing(thread.source, {
+        compactions: compactionThreshold,
+        runs: runThreshold,
+        contextTokens: contextTokenThreshold,
+      })
     : null;
   const lifeColor = lifeRing?.warning === true ? "#d97706" : "#787882";
   const agentCountLabel =
@@ -1982,9 +1989,16 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
                   { compactions: lifeRing.compactionCount, runs: lifeRing.runCount },
                 ),
                 lifeRing.context === undefined
-                  ? gt("Context usage unavailable")
+                  ? lifeRing.contextTokens === undefined
+                    ? gt("Context usage unavailable")
+                    : null
                   : gt("{percent}% of context used", { percent: lifeRing.context }),
-              ].join(". ")}
+                lifeRing.contextTokens === undefined
+                  ? null
+                  : gt("{count, number} context tokens used", { count: lifeRing.contextTokens }),
+              ]
+                .filter(Boolean)
+                .join(". ")}
             >
               <Svg width={12} height={12} viewBox="0 0 12 12">
                 <Circle cx={6} cy={6} r={4.5} fill="none" stroke={lifeColor} strokeOpacity={0.3} />

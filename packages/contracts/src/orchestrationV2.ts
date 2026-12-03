@@ -1271,7 +1271,16 @@ function kindUnionWithFallback<
   return Schema.Union([...members, unknownKind]);
 }
 
+export const OrchestrationV2BackgroundWakeDelivery = Schema.Literals([
+  "adapter_buffered",
+  "message_text",
+]);
+export type OrchestrationV2BackgroundWakeDelivery =
+  typeof OrchestrationV2BackgroundWakeDelivery.Type;
+
 const PendingBackgroundTaskFields = {
+  /** Whether the task's wake can prompt a new session using only its message text. */
+  delivery: Schema.optionalKey(OrchestrationV2BackgroundWakeDelivery),
   command: Schema.optional(Schema.String),
   itemId: Schema.optional(TurnItemId),
   sourceThreadId: Schema.optional(ThreadId),
@@ -1304,8 +1313,9 @@ export const OrchestrationV2PendingBackgroundTask = kindUnionWithFallback(
     Schema.Struct({ ...PendingBackgroundTaskFields, kind: Schema.Literal("background_task") }),
   ],
   (kind) => Schema.Struct({ ...PendingBackgroundTaskFields, kind }),
-  ({ taskId, description, parentTaskId }) => ({
+  ({ taskId, description, parentTaskId, delivery }) => ({
     taskId,
+    ...(delivery === undefined ? {} : { delivery }),
     ...(description === undefined ? {} : { description }),
     ...(parentTaskId === undefined ? {} : { parentTaskId }),
     kind: "background_task",
@@ -2531,6 +2541,33 @@ export const OrchestrationV2PendingRuntimeRequestSummary = Schema.Struct({
 export type OrchestrationV2PendingRuntimeRequestSummary =
   typeof OrchestrationV2PendingRuntimeRequestSummary.Type;
 
+export function threadRetirementProgress(
+  usage: Pick<
+    OrchestrationV2ThreadShell,
+    "compactionCount" | "runCount" | "contextWindowUsedTokens"
+  >,
+  thresholds: {
+    readonly compactions: number | null;
+    readonly runs: number | null;
+    readonly contextTokens: number | null;
+  },
+): number | null {
+  if (
+    thresholds.compactions === null &&
+    thresholds.runs === null &&
+    thresholds.contextTokens === null
+  ) {
+    return null;
+  }
+  return Math.max(
+    thresholds.compactions === null ? 0 : (usage.compactionCount ?? 0) / thresholds.compactions,
+    thresholds.runs === null ? 0 : (usage.runCount ?? 0) / thresholds.runs,
+    thresholds.contextTokens === null
+      ? 0
+      : (usage.contextWindowUsedTokens ?? 0) / thresholds.contextTokens,
+  );
+}
+
 export function isOrchestratorOwnedQuestion(
   thread: Pick<OrchestrationV2ThreadShell, "lineage" | "creationSource" | "pendingRuntimeRequest">,
 ): boolean {
@@ -2553,6 +2590,7 @@ export type OrchestrationV2LatestVisibleMessageSummary =
 
 export const OrchestrationV2ThreadShell = Schema.Struct({
   contextFillPercent: Schema.optionalKey(NonNegativeInt),
+  contextWindowUsedTokens: Schema.optionalKey(NonNegativeInt),
   compactionCount: Schema.optionalKey(NonNegativeInt),
   runCount: Schema.optionalKey(NonNegativeInt),
   successorThreadId: Schema.optionalKey(ThreadId),

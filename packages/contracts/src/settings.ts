@@ -117,6 +117,11 @@ export const MAX_THREAD_RETIREMENT_COMPACTIONS = 100;
 const ThreadRetirementCompactions = Schema.Int.check(
   Schema.isBetween({ minimum: 1, maximum: MAX_THREAD_RETIREMENT_COMPACTIONS }),
 );
+const DEFAULT_THREAD_RETIREMENT_CONTEXT_TOKENS = 250_000;
+export const MAX_THREAD_RETIREMENT_CONTEXT_TOKENS = Number.MAX_SAFE_INTEGER;
+const ThreadRetirementContextTokens = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: MAX_THREAD_RETIREMENT_CONTEXT_TOKENS }),
+);
 const DEFAULT_THREAD_RETIREMENT_RUNS = 30;
 export const MAX_THREAD_RETIREMENT_RUNS = 100;
 const ThreadRetirementRuns = Schema.Int.check(
@@ -1585,6 +1590,10 @@ export const ServerSettings = Schema.Struct({
   threadRetirementRuns: Schema.NullOr(ThreadRetirementRuns).pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_THREAD_RETIREMENT_RUNS)),
   ),
+  threadRetirementContextTokens: Schema.NullOr(ThreadRetirementContextTokens).pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_THREAD_RETIREMENT_CONTEXT_TOKENS)),
+  ),
+  autoStartFreshOnRetirement: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   compactIdleThreads: LegacyCompactIdleThreads.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
@@ -2085,6 +2094,8 @@ export const ServerSettingsPatch = Schema.Struct({
   sidebarAutoSettleAfterDays: Schema.optionalKey(Schema.NullOr(SidebarAutoSettleAfterDays)),
   threadRetirementCompactions: Schema.optionalKey(Schema.NullOr(ThreadRetirementCompactions)),
   threadRetirementRuns: Schema.optionalKey(Schema.NullOr(ThreadRetirementRuns)),
+  threadRetirementContextTokens: Schema.optionalKey(Schema.NullOr(ThreadRetirementContextTokens)),
+  autoStartFreshOnRetirement: Schema.optionalKey(Schema.Boolean),
   compactIdleThreads: Schema.optionalKey(LegacyCompactIdleThreads),
   idleCompaction: Schema.optionalKey(IdleCompactionMode),
   sidebarAutoSettleKeepPullRequests: Schema.optionalKey(Schema.Boolean),

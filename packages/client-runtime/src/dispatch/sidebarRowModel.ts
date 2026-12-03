@@ -5,6 +5,7 @@ import type {
   ProviderOptionDescriptor,
   ServerProvider,
 } from "@t3tools/contracts";
+import { threadRetirementProgress } from "@t3tools/contracts";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
   codexSpeedForTier,
@@ -175,25 +176,16 @@ export function shouldRecedeSidebarThread(input: {
 
 export function threadLifeRing(
   thread: OrchestrationV2ThreadShell,
-  thresholds: { readonly compactions: number | null; readonly runs: number | null },
+  thresholds: Parameters<typeof threadRetirementProgress>[1],
 ) {
-  if (
-    thread.lineage.parentThreadId !== null ||
-    thread.delegatedFrom !== undefined ||
-    (thresholds.compactions === null && thresholds.runs === null)
-  ) {
-    return null;
-  }
-  const compactionCount = thread.compactionCount ?? 0;
-  const runCount = thread.runCount ?? 0;
-  const progress = Math.max(
-    thresholds.compactions === null ? 0 : compactionCount / thresholds.compactions,
-    thresholds.runs === null ? 0 : runCount / thresholds.runs,
-  );
+  if (thread.lineage.parentThreadId !== null || thread.delegatedFrom !== undefined) return null;
+  const progress = threadRetirementProgress(thread, thresholds);
+  if (progress === null) return null;
   return {
-    compactionCount,
-    runCount,
+    compactionCount: thread.compactionCount ?? 0,
+    runCount: thread.runCount ?? 0,
     context: thread.contextFillPercent,
+    contextTokens: thread.contextWindowUsedTokens,
     fill: Math.min(100, Math.round(progress * 100)),
     warning: progress >= 1,
   };
