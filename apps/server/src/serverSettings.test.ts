@@ -247,21 +247,34 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       const legacyReview = { ...review, effort };
       yield* fs.writeFileString(
         settingsPath,
-        JSON.stringify({ roleModels: { writer, review: legacyReview } }),
+        JSON.stringify({
+          roleModels: {
+            writer,
+            review: legacyReview,
+            research: { routine: review, complex: writer },
+          },
+        }),
       );
       const writerLevels = { routine: writer, complex: writer };
+      const research = { routine: review, complex: writer };
       assert.deepStrictEqual((yield* settings.getSettings).roleModels, {
         writer: writerLevels,
+        research,
         review: { routine: legacyReview, complex: legacyReview },
       });
 
       const coordinator = { ...review, model: "coordinator-model", effort };
       const complex = { ...review, effort: "orchestrator" } as const;
-      yield* settings.updateSettings({ roleModels: { coordinator, review: { complex } } });
+      yield* settings.updateSettings({
+        roleModels: { coordinator, review: { complex, light: writer } },
+      });
+      yield* settings.updateSettings({ roleModels: { scientific_research: { light: review } } });
       const expected = {
         coordinator,
         writer: writerLevels,
-        review: { routine: legacyReview, complex },
+        review: { routine: legacyReview, complex, light: writer },
+        research,
+        scientific_research: { light: review },
       };
       assert.deepStrictEqual((yield* saved()).roleModels, expected);
       assert.deepStrictEqual(
@@ -269,17 +282,23 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         expected,
       );
 
-      yield* settings.updateSettings({ roleModels: { review: { routine: null } } });
+      yield* settings.updateSettings({ roleModels: { review: { light: null } } });
       assert.deepStrictEqual((yield* saved()).roleModels, {
-        coordinator,
-        writer: writerLevels,
-        review: { complex },
+        ...expected,
+        review: { routine: legacyReview, complex },
       });
+
+      yield* settings.updateSettings({ roleModels: { review: { routine: null } } });
+      assert.deepStrictEqual((yield* saved()).roleModels, { ...expected, review: { complex } });
 
       yield* settings.updateSettings({
         roleModels: { coordinator: null, review: { complex: null } },
       });
-      assert.deepStrictEqual((yield* saved()).roleModels, { writer: writerLevels });
+      assert.deepStrictEqual((yield* saved()).roleModels, {
+        writer: writerLevels,
+        research,
+        scientific_research: { light: review },
+      });
     }).pipe(Effect.provide(layerServerSettings())),
   );
 

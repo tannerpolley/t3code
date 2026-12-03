@@ -41,6 +41,7 @@ import {
   providerOptionDescriptors,
   resolveInteractionMode,
   resolveRuntimeMode,
+  resolveRoleModelPick,
   roleModelTarget,
   taskPrompt,
   delegatedTaskRole,
@@ -329,7 +330,7 @@ const make = Effect.gen(function* () {
       const roleModel =
         role === undefined
           ? undefined
-          : capabilities?.roleModels?.[role]?.[input.complexity ?? "routine"];
+          : resolveRoleModelPick(capabilities?.roleModels?.[role], input.complexity);
       const requested = roleModel ? roleModelTarget(roleModel, target.options) : target;
       const instanceId =
         requested.driverKind === undefined

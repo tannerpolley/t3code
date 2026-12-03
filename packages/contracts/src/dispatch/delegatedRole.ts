@@ -8,6 +8,7 @@ export const DelegationModelRole = Schema.Literals([
   "implementation",
   "scientific",
   "research",
+  "scientific_research",
   "review",
   "design",
   "test",
@@ -37,6 +38,8 @@ export function delegatedLeafSkill(role: OrchestratorMcpTaskRole | undefined) {
       return "role-writer";
     case "research":
       return "role-researcher";
+    case "scientific_research":
+      return "role-scientific-researcher";
     case "test":
       return "role-tester";
     default:
@@ -44,7 +47,7 @@ export function delegatedLeafSkill(role: OrchestratorMcpTaskRole | undefined) {
   }
 }
 
-export const DelegationComplexity = Schema.Literals(["routine", "complex"]);
+export const DelegationComplexity = Schema.Literals(["light", "routine", "complex"]);
 export type DelegationComplexity = typeof DelegationComplexity.Type;
 
 export const RoleModel = Schema.Struct({

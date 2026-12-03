@@ -68,14 +68,14 @@ function canonicalRoleModels(roleModels: DelegationRoleModels): DelegationRoleMo
   for (const role of DelegationModelRole.literals) {
     const levels = roleModels[role];
     if (levels === undefined) continue;
-    const normalizedLevels: { routine?: RoleModel; complex?: RoleModel } = {};
+    const normalizedLevels: Partial<Record<DelegationComplexity, RoleModel>> = {};
     for (const complexity of DelegationComplexity.literals) {
       const pick = levels[complexity];
       if (pick !== undefined) {
         normalizedLevels[complexity] = normalizeRoleModel(pick);
       }
     }
-    if (normalizedLevels.routine !== undefined || normalizedLevels.complex !== undefined) {
+    if (Object.keys(normalizedLevels).length > 0) {
       canonical[role] = normalizedLevels;
     }
   }

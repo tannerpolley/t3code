@@ -150,6 +150,7 @@ import {
   refuseAgentModePick,
   resolveInteractionMode,
   resolveRuntimeMode,
+  resolveRoleModelPick,
   roleModelTarget,
   runtimeModeRank,
   taskPrompt,
@@ -3175,7 +3176,7 @@ const make = Effect.gen(function* () {
       const roleModel =
         role === undefined || settings === undefined
           ? undefined
-          : availableRoleModels(settings, providers)[role]?.[input.complexity ?? "routine"];
+          : resolveRoleModelPick(availableRoleModels(settings, providers)[role], input.complexity);
       const target = yield* resolveTargetRechecking({
         parent,
         target: roleModel ? roleModelTarget(roleModel, input.target?.options) : input.target,

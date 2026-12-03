@@ -99,6 +99,19 @@ it.effect("prefers canonical role skills across roots and supports older install
         );
       }
     }
+    const scientificResearchSkill = "role-scientific-researcher";
+    assert.equal(delegatedLeafSkill("scientific_research"), scientificResearchSkill);
+    assert.isUndefined(yield* resolveSkill("scientific_research"));
+    const researcher = yield* writeSkill(providerSkills, "role-researcher");
+    assert.equal(yield* resolveSkill("scientific_research"), researcher);
+    assert.include(
+      delegatedLeafInstructions(scientificResearchSkill, researcher),
+      "read-only scientific research",
+    );
+    const scientificResearcher = yield* writeSkill(agentSkills, scientificResearchSkill);
+    assert.equal(yield* resolveSkill("scientific_research"), scientificResearcher);
+    assert.equal(yield* resolveSkill("research"), researcher);
+
     for (const file of [undefined, legacyImplementor]) {
       assert.include(delegatedLeafInstructions("role-researcher", file), "read-only");
       assert.include(delegatedLeafInstructions("role-tester", file), "authorized scope");

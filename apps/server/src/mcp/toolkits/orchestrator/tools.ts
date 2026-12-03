@@ -78,7 +78,7 @@ const threadMetadataDependencies = [
 
 const OrchestratorCapabilitiesTool = Tool.make("orchestrator_capabilities", {
   description:
-    "List providers, models, options, and runtime modes for `delegate_task`. `roleModels` lists routine and complex picks by role. `search` finds more models. Any catalog model works.",
+    "List providers, models, options, runtime modes, and role picks (light, routine, complex). Search all catalog models.",
   parameters: OrchestratorMcpCapabilitiesInput,
   success: OrchestratorMcpCapabilitiesResult,
   failure: OrchestratorMcpFailure,
@@ -92,7 +92,7 @@ const OrchestratorCapabilitiesTool = Tool.make("orchestrator_capabilities", {
 
 const DelegateTaskTool = Tool.make("delegate_task", {
   description:
-    "Start a child with only `task`. No history or secrets. Local `issue` links threads and sets its card to active status. `complexity` (default `routine`) picks the role model over provider/model/options. Effort `orchestrator` keeps `target.options` (model default if omitted). `isolation:'worktree'` separates checkouts. Use `taskId` for `task_status`/`task_cancel`.",
+    "Start a child with only `task`. No history or secrets. Local `issue` links threads and activates its card. Role picks override provider/model/options. Defaults to routine. Unset light uses routine. Effort `orchestrator` uses `target.options` or model defaults. Use `taskId` for `task_status`/`task_cancel`. Use research for code research and scientific_research for science.",
   parameters: OrchestratorMcpDelegateTaskInput,
   success: OrchestratorMcpDelegateTaskResult,
   failure: OrchestratorMcpFailure,

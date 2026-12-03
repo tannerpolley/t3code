@@ -51,13 +51,20 @@ export function availableRoleModels(
         delete levels[level];
       }
     }
-    if (levels.routine || levels.complex) {
+    if (levels.light || levels.routine || levels.complex) {
       roleModels[role] = levels;
     } else {
       delete roleModels[role];
     }
   }
   return roleModels;
+}
+
+export function resolveRoleModelPick(
+  levels: ServerSettings["roleModels"][DelegationModelRole],
+  complexity: DelegationComplexity = "routine",
+) {
+  return complexity === "light" ? (levels?.light ?? levels?.routine) : levels?.[complexity];
 }
 
 export function roleModelTarget(
@@ -214,7 +221,7 @@ export function delegatedTaskRole(
   if (input.role !== undefined && input.role !== "general") return input.role;
   const openingLine = input.task.trimStart().split(/\r?\n/, 1)[0];
   switch (
-    /^Use the role-(software|implementor|scientific|reviewer|architect|designer|writer|researcher|tester) skill\b/i
+    /^Use the role-(software|implementor|scientific|scientific-researcher|reviewer|architect|designer|writer|researcher|tester) skill\b/i
       .exec(openingLine ?? "")?.[1]
       ?.toLowerCase()
   ) {
@@ -232,6 +239,8 @@ export function delegatedTaskRole(
       return "writer";
     case "researcher":
       return "research";
+    case "scientific-researcher":
+      return "scientific_research";
     case "tester":
       return "test";
     default:
@@ -243,6 +252,12 @@ export function delegatedTaskRole(
 export function taskPrompt(input: OrchestratorMcpDelegateTaskInput): string {
   const { role, task } = input;
   if (role === undefined || role === "general") return task;
-  const label = role === "implementation" ? "software" : role === "design" ? "architect" : role;
+  const labels: Partial<Record<typeof role, string>> = {
+    implementation: "software",
+    design: "architect",
+    research: "software researcher",
+    scientific_research: "scientific researcher",
+  };
+  const label = labels[role] ?? role;
   return `Act as the ${label} sub-agent for this task.\n\n${task}`;
 }

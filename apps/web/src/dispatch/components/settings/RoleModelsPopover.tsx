@@ -23,6 +23,7 @@ import { roleModelChoices } from "~/modelSelection";
 import { useEnvironment } from "~/state/environments";
 import { providersIgnoringCheckedAtAtom, serverEnvironment } from "~/state/server";
 import { useEnvironmentScope } from "~/state/session";
+import { Button } from "~/components/ui/button";
 import { ProviderInstanceIcon } from "../../../components/chat/ProviderInstanceIcon";
 import {
   Popover,
@@ -98,6 +99,7 @@ function RoleModelRow({
   providers,
   choices,
   pick,
+  hasRoutine = false,
   readOnly,
   onSave,
 }: {
@@ -106,17 +108,18 @@ function RoleModelRow({
   providers: ReadonlyArray<ServerProvider>;
   choices: ReturnType<typeof roleModelChoices>;
   pick: RoleModel | undefined;
+  hasRoutine?: boolean;
   readOnly: boolean;
   onSave: (pick: RoleModel | null, onSettled: () => void) => void;
 }) {
   const gt = useGT();
   const [saving, setSaving] = useState(false);
-  const levelLabel =
-    level === undefined
-      ? undefined
-      : level === "routine"
-        ? gt("Routine", { $context: "delegation complexity" })
-        : gt("Complex", { $context: "delegation complexity" });
+  const levelLabels = {
+    light: gt("Light", { $context: "delegation complexity" }),
+    routine: gt("Routine", { $context: "delegation complexity" }),
+    complex: gt("Complex", { $context: "delegation complexity" }),
+  };
+  const levelLabel = level === undefined ? undefined : levelLabels[level];
   const provider = providers.find((entry) => entry.instanceId === pick?.instanceId);
   const model = provider?.models.find((entry) => entry.slug === pick?.model);
   const providerChoice = choices.find(({ entry }) => entry.instanceId === pick?.instanceId);
@@ -143,7 +146,12 @@ function RoleModelRow({
         ? `option:${pickedEffort.value}`
         : "";
   const coordinatorDecides = gt("Coordinator decides");
-  const unsetProvider = level === undefined ? gt("Use thread model") : coordinatorDecides;
+  const unsetProvider =
+    level === undefined
+      ? gt("Use thread model")
+      : level === "light" && hasRoutine
+        ? gt("Same as Routine")
+        : coordinatorDecides;
   const providerName = provider
     ? resolveProviderInstanceDisplayName(provider)
     : (pick?.instanceId ?? unsetProvider);
@@ -289,6 +297,28 @@ function RoleModelsEditor({
   const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const picksReadOnly = readOnly || !canWrite || settings === null;
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
+  const [expandedLight, setExpandedLight] = useState<Partial<Record<DelegationModelRole, boolean>>>(
+    {},
+  );
+  const setLightExpanded = (role: DelegationModelRole, expanded: boolean) =>
+    setExpandedLight((previous) => ({ ...previous, [role]: expanded }));
+  const saveRoleModel = (
+    role: DelegationModelRole,
+    level: DelegationComplexity,
+    pick: RoleModel | null,
+    onSettled: () => void,
+  ) => {
+    updateSettings(
+      { roleModels: { [role]: { [level]: pick } } },
+      {
+        onSaved: () => {
+          onSettled();
+          if (level === "light") setLightExpanded(role, false);
+        },
+        onFailed: onSettled,
+      },
+    );
+  };
   return (
     <>
       {environmentLabel ? (
@@ -319,6 +349,8 @@ function RoleModelsEditor({
         </div>
         {DelegationModelRole.literals.map((role) => {
           const roleLabel = messages(sidebarRoleLabels[role]);
+          const levels = settings?.roleModels[role];
+          const lightExpanded = levels?.light !== undefined || expandedLight[role] === true;
           return (
             <div
               key={role}
@@ -326,24 +358,34 @@ function RoleModelsEditor({
               aria-label={roleLabel}
               className="col-span-full grid grid-cols-subgrid py-1"
             >
-              <div className="col-span-full text-xs font-medium">{roleLabel}</div>
-              {DelegationComplexity.literals.map((level) => (
-                <RoleModelRow
-                  key={level}
-                  roleLabel={roleLabel}
-                  level={level}
-                  providers={providers}
-                  choices={choices}
-                  pick={settings?.roleModels[role]?.[level]}
-                  readOnly={picksReadOnly}
-                  onSave={(pick, onSettled) =>
-                    updateSettings(
-                      { roleModels: { [role]: { [level]: pick } } },
-                      { onSaved: onSettled, onFailed: onSettled },
-                    )
-                  }
-                />
-              ))}
+              <div className="col-span-full flex items-center justify-between text-xs font-medium">
+                {roleLabel}
+                {levels?.light === undefined && !picksReadOnly ? (
+                  <Button
+                    size="micro"
+                    variant="ghost-muted"
+                    aria-expanded={lightExpanded}
+                    onClick={() => setLightExpanded(role, !lightExpanded)}
+                  >
+                    {lightExpanded ? gt("− Light") : gt("+ Light")}
+                  </Button>
+                ) : null}
+              </div>
+              {DelegationComplexity.literals
+                .filter((level) => level !== "light" || lightExpanded)
+                .map((level) => (
+                  <RoleModelRow
+                    key={level}
+                    roleLabel={roleLabel}
+                    level={level}
+                    providers={providers}
+                    choices={choices}
+                    pick={levels?.[level]}
+                    hasRoutine={levels?.routine !== undefined}
+                    readOnly={picksReadOnly}
+                    onSave={(pick, onSettled) => saveRoleModel(role, level, pick, onSettled)}
+                  />
+                ))}
             </div>
           );
         })}

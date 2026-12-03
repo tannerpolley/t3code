@@ -3177,7 +3177,7 @@ const layerWorkflowRpcTest = Layer.mergeAll(
   Layer.mock(ServerBrowser.ServerBrowser)({}),
 );
 
-it.effect("serves scientific roles only to clients that advertise support", () =>
+it.effect("projects delegated roles and model tiers for each client capability", () =>
   Effect.gen(function* () {
     const now = DateTime.makeUnsafe("2026-10-27T00:00:00.000Z");
     const threadId = ThreadId.make("thread:scientific");
@@ -3195,9 +3195,9 @@ it.effect("serves scientific roles only to clients that advertise support", () =
       branch: null,
       worktreePath: null,
       activeProviderThreadId: null,
-      delegatedRole: "scientific",
+      delegatedRole: "scientific_research",
       delegatedFrom: {
-        role: "scientific",
+        role: "scientific_research",
         environmentId: EnvironmentId.make("parent-environment"),
         threadId: ThreadId.make("thread:parent"),
         title: "Parent",
@@ -3236,7 +3236,9 @@ it.effect("serves scientific roles only to clients that advertise support", () =
     const settings = {
       ...DEFAULT_SERVER_SETTINGS,
       roleModels: {
-        implementation: { routine: modelSelection },
+        implementation: { routine: modelSelection, light: modelSelection },
+        design: { light: modelSelection },
+        scientific_research: { light: modelSelection },
         scientific: { complex: modelSelection },
       },
     };
@@ -3272,14 +3274,15 @@ it.effect("serves scientific roles only to clients that advertise support", () =
     const scopes = [AuthOrchestrationReadScope];
     const browser = yield* ServerBrowser.ServerBrowser;
     for (const [capabilities, expectedRole, expectedModels] of [
-      [
-        { secretReferences: true },
-        "implementation",
-        { implementation: settings.roleModels.implementation },
-      ],
+      [{ secretReferences: true }, "research", { implementation: { routine: modelSelection } }],
       [
         { secretReferences: true, scientificDelegatedRole: true },
-        "scientific",
+        "research",
+        { implementation: { routine: modelSelection }, scientific: { complex: modelSelection } },
+      ],
+      [
+        { secretReferences: true, scientificDelegatedRole: true, roleModelsV2: true },
+        "scientific_research",
         settings.roleModels,
       ],
     ] as const) {

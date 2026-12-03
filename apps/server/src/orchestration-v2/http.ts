@@ -3,7 +3,6 @@ import * as ServerSettings from "../serverSettings.ts";
 import {
   AuthOrchestrationReadScope,
   CLIENT_CAPABILITIES_QUERY_PARAM,
-  SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
   EnvironmentHttpApi,
   type OrchestrationProjectShell,
 } from "@t3tools/contracts";
@@ -46,17 +45,15 @@ import {
 import { encodeThreadSnapshotBody } from "./threadSnapshotBody.ts";
 import { boundedSnapshotResponseFields } from "./ThreadStream.ts";
 import {
-  downgradeScientificProjection,
-  downgradeScientificShell,
+  projectDelegatedThreadProjectionForClient,
+  projectDelegatedShellForClient,
   projectThreadProjectionForWire,
+  readDelegatedRoleCapabilities,
 } from "./WireProjection.ts";
 
-const supportsScientificDelegation = (query: {
+const delegatedRoleCapabilities = (query: {
   readonly [CLIENT_CAPABILITIES_QUERY_PARAM]?: string;
-}) =>
-  query[CLIENT_CAPABILITIES_QUERY_PARAM]
-    ?.split(",")
-    .includes(SCIENTIFIC_DELEGATED_ROLE_CAPABILITY) === true;
+}) => readDelegatedRoleCapabilities(query[CLIENT_CAPABILITIES_QUERY_PARAM]?.split(",") ?? []);
 
 const isInvalidThreadHistoryCursorError = Schema.is(InvalidThreadHistoryCursorError);
 
@@ -221,9 +218,9 @@ export const layer = HttpApiBuilder.group(
           yield* requireEnvironmentScope(AuthOrchestrationReadScope);
           return yield* answerShellSnapshot(args.query).pipe(
             Effect.map((answer) =>
-              "resumable" in answer || supportsScientificDelegation(args.query)
+              "resumable" in answer
                 ? answer
-                : downgradeScientificShell(answer),
+                : projectDelegatedShellForClient(answer, delegatedRoleCapabilities(args.query)),
             ),
             traceLocalHandlerWork,
             Effect.catch((cause) =>
@@ -244,9 +241,10 @@ export const layer = HttpApiBuilder.group(
             Effect.flatMap((snapshot) =>
               encodeThreadSnapshotBody({
                 snapshotSequence: snapshot.snapshotSequence,
-                projection: supportsScientificDelegation(args.query)
-                  ? snapshot.projection
-                  : downgradeScientificProjection(snapshot.projection),
+                projection: projectDelegatedThreadProjectionForClient(
+                  snapshot.projection,
+                  delegatedRoleCapabilities(args.query),
+                ),
               }).pipe(
                 // The same defect, and the same empty 500, as a failed response encoding.
                 Effect.catch((cause) =>
@@ -296,9 +294,10 @@ export const layer = HttpApiBuilder.group(
             args.query.deferWork === "1",
           ).pipe(traceLocalHandlerWork);
           const bounded = buildBoundedThreadProjection({
-            projection: supportsScientificDelegation(args.query)
-              ? snapshot.projection
-              : downgradeScientificProjection(snapshot.projection),
+            projection: projectDelegatedThreadProjectionForClient(
+              snapshot.projection,
+              delegatedRoleCapabilities(args.query),
+            ),
             snapshotSequence: snapshot.snapshotSequence,
           });
           return {

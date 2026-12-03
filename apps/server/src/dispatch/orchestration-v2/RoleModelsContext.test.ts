@@ -285,6 +285,30 @@ it.effect(
     }).pipe(Effect.provide(makeLayer())),
 );
 
+it.effect("notifies when a light-only scientific research pick is set or cleared", () =>
+  Effect.gen(function* () {
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const context = yield* RoleModelsContext.RoleModelsContext;
+    const thread = {
+      thread: rootThread(),
+      providerThreadId: ProviderThreadId.make("research-context"),
+    };
+
+    expect(yield* context.forTurn(thread)).toEqual([]);
+    yield* settings.updateSettings({ roleModels: { scientific_research: { light: gptSol } } });
+    const configured = yield* context.forTurn(thread);
+    expect(configured).toHaveLength(1);
+    expect(configured[0]?.text).toContain(
+      "- scientific_research: light: provider=codex model=gpt-6.2-sol (reasoningEffort=high)",
+    );
+
+    yield* settings.updateSettings({ roleModels: { scientific_research: { light: null } } });
+    const cleared = yield* context.forTurn(thread);
+    expect(cleared).toHaveLength(1);
+    expect(cleared[0]?.text).toContain("No delegation role models are currently configured.");
+  }).pipe(Effect.provide(makeLayer())),
+);
+
 it.effect("respects hidden model filtering via ProviderRegistry and escapes XML characters", () =>
   Effect.gen(function* () {
     const settings = yield* ServerSettings.ServerSettingsService;

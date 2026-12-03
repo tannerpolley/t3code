@@ -1,11 +1,13 @@
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import { sidebarRoleLabels } from "../sidebarRowModel.ts";
 import type { EnvironmentThreadShell } from "../../state/models.ts";
 import {
   countSidebarAgentStates,
   groupSidebarThreadsByProject,
   sidebarFamilyRows,
+  sidebarRoleSectionLabels,
   sidebarOrphanAgents,
   indexSidebarChildren,
 } from "./sidebarFamilies.ts";
@@ -108,6 +110,33 @@ it("keeps each orchestrator's role sections and each worker's native children to
     ["agents:env:first", "env:first", 1],
   ]);
   expect(rows(expanded, "agents:env:first")[1]).toEqual(rows()[1]);
+});
+
+it("groups software and scientific research under separate labels", () => {
+  const parent = thread("parent");
+  const software = thread("software", { parent: "parent", role: "research" });
+  const scientific = thread("scientific", { parent: "parent", role: "scientific_research" });
+  const children = indexSidebarChildren([parent, software, scientific]);
+  const rows = sidebarFamilyRows(
+    [parent],
+    children,
+    new Map([["env:parent", true]]),
+    null,
+    () => true,
+  );
+  const groups = rows
+    .get("env:parent")
+    ?.flatMap((row) =>
+      row.kind === "role"
+        ? [[sidebarRoleSectionLabels[row.role], row.threads.map(({ id }) => id)]]
+        : [],
+    );
+  expect(groups).toEqual([
+    ["Software Research", [software.id]],
+    ["Scientific Research", [scientific.id]],
+  ]);
+  expect(sidebarRoleLabels.research).toBe("Software Research");
+  expect(sidebarRoleLabels.scientific_research).toBe("Scientific Research");
 });
 
 it("puts agents with missing or archived parents under the project Agents row", () => {

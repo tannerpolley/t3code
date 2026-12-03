@@ -1,17 +1,20 @@
-import type {
-  CheckpointId,
-  MessageId,
-  NodeId,
-  OrchestrationV2AppThread,
-  OrchestrationV2Checkpoint,
-  OrchestrationV2DomainEvent,
-  OrchestrationV2ContextHandoff,
-  OrchestrationV2StoredEvent,
-  OrchestrationV2ThreadShell,
-  OrchestrationV2Subagent,
-  OrchestrationV2ThreadProjection,
-  OrchestrationV2ThreadStreamItem,
-  OrchestrationV2TurnItem,
+import {
+  type CheckpointId,
+  type MessageId,
+  type NodeId,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2Checkpoint,
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2ContextHandoff,
+  type OrchestrationV2StoredEvent,
+  type OrchestrationV2ThreadShell,
+  type OrchestrationV2Subagent,
+  type OrchestrationV2ThreadProjection,
+  type OrchestrationV2ThreadStreamItem,
+  type OrchestrationV2TurnItem,
+  ROLE_MODELS_V2_CAPABILITY,
+  SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
+  type OrchestratorMcpTaskRole,
 } from "@t3tools/contracts";
 import {
   dedupeSubagentBodies,
@@ -312,39 +315,65 @@ export function projectContextHandoffForWire(
   return { ...projected, summaryText: "" };
 }
 
-export function downgradeScientificThread<
+export function readDelegatedRoleCapabilities(capabilities: ReadonlyArray<string>) {
+  return {
+    scientificDelegatedRole: capabilities.includes(SCIENTIFIC_DELEGATED_ROLE_CAPABILITY),
+    roleModelsV2: capabilities.includes(ROLE_MODELS_V2_CAPABILITY),
+  };
+}
+
+type DelegatedRoleCapabilities = Partial<ReturnType<typeof readDelegatedRoleCapabilities>>;
+
+function roleForClient<Role extends OrchestratorMcpTaskRole | undefined>(
+  role: Role,
+  client: DelegatedRoleCapabilities,
+) {
+  if (role === "scientific" && !client.scientificDelegatedRole) return "implementation";
+  if (role === "scientific_research" && !client.roleModelsV2) return "research";
+  return role;
+}
+
+export function projectDelegatedThreadForClient<
   Thread extends Pick<OrchestrationV2AppThread, "delegatedRole" | "delegatedFrom">,
->(thread: Thread): Thread {
+>(thread: Thread, client: DelegatedRoleCapabilities): Thread {
   const { delegatedRole, delegatedFrom } = thread;
-  if (delegatedRole !== "scientific" && delegatedFrom?.role !== "scientific") return thread;
+  const role = roleForClient(delegatedRole, client);
+  const fromRole = roleForClient(delegatedFrom?.role, client);
+  if (role === delegatedRole && fromRole === delegatedFrom?.role) return thread;
   return {
     ...thread,
-    ...(delegatedRole === "scientific" ? { delegatedRole: "implementation" } : {}),
-    ...(delegatedFrom?.role === "scientific"
-      ? { delegatedFrom: { ...delegatedFrom, role: "implementation" } }
+    ...(role === delegatedRole ? {} : { delegatedRole: role }),
+    ...(fromRole !== delegatedFrom?.role
+      ? { delegatedFrom: { ...delegatedFrom, role: fromRole } }
       : {}),
   };
 }
 
-export function downgradeScientificShell<
+export function projectDelegatedShellForClient<
   Snapshot extends {
     readonly threads: ReadonlyArray<OrchestrationV2ThreadShell>;
     readonly archivedThreads?: ReadonlyArray<OrchestrationV2ThreadShell>;
   },
->(snapshot: Snapshot): Snapshot {
+>(snapshot: Snapshot, client: DelegatedRoleCapabilities): Snapshot {
+  if (client.scientificDelegatedRole && client.roleModelsV2) return snapshot;
   return {
     ...snapshot,
-    threads: snapshot.threads.map(downgradeScientificThread),
+    threads: snapshot.threads.map((thread) => projectDelegatedThreadForClient(thread, client)),
     ...(snapshot.archivedThreads === undefined
       ? {}
-      : { archivedThreads: snapshot.archivedThreads.map(downgradeScientificThread) }),
+      : {
+          archivedThreads: snapshot.archivedThreads.map((thread) =>
+            projectDelegatedThreadForClient(thread, client),
+          ),
+        }),
   };
 }
 
-export function downgradeScientificProjection(
+export function projectDelegatedThreadProjectionForClient(
   projection: OrchestrationV2ThreadProjection,
+  client: DelegatedRoleCapabilities,
 ): OrchestrationV2ThreadProjection {
-  const thread = downgradeScientificThread(projection.thread);
+  const thread = projectDelegatedThreadForClient(projection.thread, client);
   return thread === projection.thread ? projection : { ...projection, thread };
 }
 
@@ -354,11 +383,12 @@ function hasDelegatedThreadPayload(
   return "delegatedRole" in event.payload || "delegatedFrom" in event.payload;
 }
 
-export function downgradeScientificThreadEvent(
+export function projectDelegatedThreadEventForClient(
   event: OrchestrationV2DomainEvent,
+  client: DelegatedRoleCapabilities,
 ): OrchestrationV2DomainEvent {
   if (!hasDelegatedThreadPayload(event)) return event;
-  const payload = downgradeScientificThread(event.payload);
+  const payload = projectDelegatedThreadForClient(event.payload, client);
   return payload === event.payload ? event : { ...event, payload };
 }
 

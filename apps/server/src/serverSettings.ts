@@ -25,6 +25,7 @@ import {
   isSecretReference,
   type SecretReference,
   withIdleCompaction,
+  DelegationModelRole,
 } from "@t3tools/contracts";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
@@ -157,6 +158,7 @@ export interface SettingsClient {
   readonly secretReferences: boolean;
   readonly httpUsageLimitSources?: boolean;
   readonly scientificDelegatedRole?: boolean;
+  readonly roleModelsV2?: boolean;
   readonly canWriteSettings?: boolean;
 }
 
@@ -175,10 +177,24 @@ export function redactServerSettingsForClient(
     : mapSettingsSecretValues(redacted, (value) =>
         isSecretReference(value) ? SECRET_REDACTED : value,
       );
-  const { scientific: _scientific, ...legacyRoleModels } = shaped.roleModels;
+  const roleModels = { ...shaped.roleModels };
+  if (!client.scientificDelegatedRole) delete roleModels.scientific;
+  if (!client.roleModelsV2) {
+    delete roleModels.scientific_research;
+    for (const role of DelegationModelRole.literals) {
+      const levels = roleModels[role];
+      if (levels?.light === undefined) continue;
+      const { light: _light, ...legacyLevels } = levels;
+      if (legacyLevels.routine || legacyLevels.complex) {
+        roleModels[role] = legacyLevels;
+      } else {
+        delete roleModels[role];
+      }
+    }
+  }
   return redactMcpServerSecrets({
     ...shaped,
-    roleModels: client.scientificDelegatedRole ? shaped.roleModels : legacyRoleModels,
+    roleModels,
     notificationNtfyTopic: client.canWriteSettings ? shaped.notificationNtfyTopic : "",
     secretProviders: withoutUnknownSecretProviderConfigs(shaped),
     // Older clients decode only "cliproxy" sources and reject the whole settings payload otherwise.

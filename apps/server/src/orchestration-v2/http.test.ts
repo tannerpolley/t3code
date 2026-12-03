@@ -7,6 +7,7 @@ import {
   EnvironmentId,
   EventId,
   CLIENT_CAPABILITIES_QUERY_PARAM,
+  ROLE_MODELS_V2_CAPABILITY,
   SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
@@ -434,7 +435,7 @@ it.effect("streams the full snapshot with the endpoint's errors", () =>
   }),
 );
 
-it.effect("negotiates scientific roles on HTTP shell and thread snapshots", () =>
+it.effect("negotiates delegated roles on HTTP shell and thread snapshots", () =>
   Effect.gen(function* () {
     const { eventSink, handler } = yield* serveOrchestrationHttp(() => true);
     yield* eventSink.write({
@@ -444,19 +445,33 @@ it.effect("negotiates scientific roles on HTTP shell and thread snapshots", () =
           type: "thread.metadata-updated",
           threadId: thread.id,
           occurredAt: now,
-          payload: { ...thread, delegatedRole: "scientific" },
+          payload: {
+            ...thread,
+            delegatedRole: "scientific_research",
+            delegatedFrom: {
+              environmentId: EnvironmentId.make("parent-host"),
+              threadId: thread.id,
+              title: "Parent",
+              role: "scientific",
+            },
+          },
         },
       ],
     });
-    for (const supportsScientific of [false, true]) {
+    for (const [capabilities, expectedRole, expectedFrom] of [
+      [[], "research", "implementation"],
+      [[SCIENTIFIC_DELEGATED_ROLE_CAPABILITY], "research", "scientific"],
+      [
+        [SCIENTIFIC_DELEGATED_ROLE_CAPABILITY, ROLE_MODELS_V2_CAPABILITY],
+        "scientific_research",
+        "scientific",
+      ],
+    ] as const) {
       const get = (route: string) =>
         Effect.promise(async () => {
           const url = new URL(`http://localhost/api/orchestration/${route}`);
-          if (supportsScientific) {
-            url.searchParams.set(
-              CLIENT_CAPABILITIES_QUERY_PARAM,
-              SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
-            );
+          if (capabilities.length > 0) {
+            url.searchParams.set(CLIENT_CAPABILITIES_QUERY_PARAM, capabilities.join(","));
           }
           const response = await handler(
             new Request(url, {
@@ -466,17 +481,21 @@ it.effect("negotiates scientific roles on HTTP shell and thread snapshots", () =
           expect(response.status).toBe(200);
           return response.json();
         });
-      const expected = supportsScientific ? "scientific" : "implementation";
+      const expected = { delegatedRole: expectedRole, delegatedFrom: { role: expectedFrom } };
       const shell = yield* get("shell");
       const detail = decodeThreadSnapshot(yield* get(`threads/${thread.id}`));
       expect(shell).toMatchObject({
         threads: expect.arrayContaining([
-          expect.objectContaining({ id: thread.id, delegatedRole: expected }),
+          expect.objectContaining({
+            id: thread.id,
+            ...expected,
+            delegatedFrom: expect.objectContaining(expected.delegatedFrom),
+          }),
         ]),
       });
-      expect(detail.projection.thread.delegatedRole).toBe(expected);
+      expect(detail.projection.thread).toMatchObject(expected);
       const bounded = yield* get(`threads/${thread.id}/bounded`);
-      expect(bounded).toMatchObject({ projection: { thread: { delegatedRole: expected } } });
+      expect(bounded).toMatchObject({ projection: { thread: expected } });
     }
   }),
 );
