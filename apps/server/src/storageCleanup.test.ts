@@ -1499,7 +1499,13 @@ describe("subagent worktree ownership", () => {
   );
 
   it.effect.each([
-    "direct",
+    "merge commit",
+    "fast-forward",
+    "shared branch",
+    "fresh at tip",
+    "fresh behind tip",
+    "missing creation entry",
+    "archived unchanged",
     "advanced remote",
     "unmerged",
     "inactive",
@@ -1512,31 +1518,50 @@ describe("subagent worktree ownership", () => {
       runCleanupTest(
         Effect.gen(function* () {
           yield* TestClock.setTime(NOW_MS);
+          const fresh = scenario === "fresh at tip" || scenario === "fresh behind tip";
           const { service, fs, repo, worktree, command, setThreads } = yield* cleanupFixture({
             ...DEFAULT_SERVER_SETTINGS.storageCleanup,
             worktreeAfterDays: scenario === "inactive" ? 1 : null,
             worktreeOnMerge: true,
+            worktreeUnchanged: true,
             ...(scenario === "untracked" ? { worktreeKeepWhen: "tracked-changes" } : {}),
           });
-          const branch = scenario === "default branch" ? "main" : "feature";
+          const featureBranch = scenario === "shared branch" ? "develop" : "t3/cleanup-feature";
+          const branch = scenario === "default branch" ? "main" : featureBranch;
+          yield* command(worktree, ["branch", "-m", featureBranch]);
           setThreads([
             shell({
               branch,
               worktreePath: worktree,
-              status: scenario === "running" ? "running" : "idle",
+              status: scenario === "running" ? "running" : fresh ? "completed" : "idle",
+              ...(scenario === "archived unchanged" ? { archivedAt: at(-DAY_MS) } : {}),
             }),
           ]);
           const remote = yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-remote-" });
           yield* command(remote, ["init", "--bare", "-b", "main"]);
           yield* command(repo, ["remote", "add", "origin", remote]);
-          yield* command(worktree, ["commit", "--allow-empty", "-m", "feature commit"]);
-          yield* command(repo, ["push", "-u", "origin", "feature"]);
-          if (scenario !== "unmerged")
-            yield* command(repo, ["merge", "--no-ff", "-m", "integrate feature", "feature"]);
+          if (fresh) yield* fs.writeFileString(`${worktree}/.env`, "local config\n");
+          if (scenario === "missing creation entry") {
+            yield* command(worktree, ["reflog", "expire", "--expire=all", `refs/heads/${branch}`]);
+            yield* command(worktree, ["commit", "--allow-empty", "-m", "earlier feature commit"]);
+          }
+          if (!fresh && scenario !== "archived unchanged")
+            yield* command(worktree, ["commit", "--allow-empty", "-m", "feature commit"]);
+          yield* command(repo, ["push", "-u", "origin", featureBranch]);
+          if (scenario === "fresh behind tip")
+            yield* command(repo, ["commit", "--allow-empty", "-m", "advance main"]);
+          if (!fresh && scenario !== "unmerged" && scenario !== "archived unchanged")
+            yield* command(repo, [
+              "merge",
+              scenario === "fast-forward" ? "--ff-only" : "--no-ff",
+              "-m",
+              "integrate feature",
+              featureBranch,
+            ]);
           yield* command(repo, ["push", "origin", "main"]);
           if (scenario === "advanced remote") {
             yield* command(worktree, ["commit", "--allow-empty", "-m", "new remote work"]);
-            yield* command(worktree, ["push", "origin", "feature"]);
+            yield* command(worktree, ["push", "origin", featureBranch]);
             yield* command(worktree, ["reset", "--hard", "HEAD^1"]);
           }
           if (scenario === "default branch") {
@@ -1546,19 +1571,30 @@ describe("subagent worktree ownership", () => {
           if (scenario === "untracked")
             yield* fs.writeFileString(`${worktree}/notes.txt`, "local notes");
 
-          const merged = scenario === "direct" || scenario === "advanced remote";
-          const removed = merged || scenario === "inactive";
+          const merged = [
+            "merge commit",
+            "fast-forward",
+            "shared branch",
+            "advanced remote",
+          ].includes(scenario);
+          const removed = merged || scenario === "inactive" || scenario === "archived unchanged";
           const report = yield* service.runNow;
           expect(report.entries[0]).toMatchObject({
             outcome: removed ? "removed" : "kept",
             ...(merged ? { reason: "Work is on the default branch" } : {}),
+            ...(scenario === "archived unchanged"
+              ? { reason: "No commits beyond the default branch" }
+              : {}),
           });
           expect(yield* fs.exists(worktree)).toBe(!removed);
+          if (fresh) expect(yield* fs.readFileString(`${worktree}/.env`)).toBe("local config\n");
           const ref = `refs/heads/${branch}`;
           const local = yield* command(repo, ["for-each-ref", ref]);
           const published = yield* command(repo, ["ls-remote", "--heads", "origin", ref]);
           expect(local.stdout.trim() !== "").toBe(!merged);
-          expect(published.stdout.trim() !== "").toBe(scenario !== "direct");
+          expect(published.stdout.trim() !== "").toBe(
+            scenario !== "merge commit" && scenario !== "fast-forward",
+          );
         }),
       ),
   );

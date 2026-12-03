@@ -1,4 +1,5 @@
 import type { WorktreeKeepWhen } from "@t3tools/contracts";
+import { isTemporaryWorktreeBranch, WORKTREE_BRANCH_PREFIX } from "@t3tools/shared/git";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -120,6 +121,27 @@ export const readRemoteDefaultBranch = Effect.fn("WorktreeCleanup.readRemoteDefa
   Effect.orElseSucceed(() => null),
 );
 
+export const branchAdvancedSinceCreation = Effect.fn("WorktreeCleanup.branchAdvancedSinceCreation")(
+  function* (execute: ExecuteGit, cwd: string, branch: string, headSha: string) {
+    // The oldest surviving entry may be a commit if Git expired the creation entry.
+    const result = yield* execute({
+      operation: "WorktreeCleanup.branchAdvancedSinceCreation",
+      cwd,
+      args: [
+        "reflog",
+        "show",
+        "-1",
+        "--format=%H",
+        "--grep-reflog=^branch: Created from ",
+        `refs/heads/${branch}`,
+      ],
+    });
+    const creationSha = result.stdout.trim();
+    return /^[0-9a-f]{40,64}$/.test(creationSha) && creationSha !== headSha;
+  },
+  Effect.orElseSucceed(() => false),
+);
+
 export const deleteIntegratedWorktreeBranch = Effect.fn(
   "WorktreeCleanup.deleteIntegratedWorktreeBranch",
 )(
@@ -159,6 +181,8 @@ export const deleteIntegratedWorktreeBranch = Effect.fn(
       ),
     );
     if (!deleted || !input.deleteRemote || remote !== "origin") return;
+    if (!branch.startsWith(`${WORKTREE_BRANCH_PREFIX}/`) && !isTemporaryWorktreeBranch(branch))
+      return;
     const fetch = yield* execute(["remote", "get-url", "--all", remote]);
     const push = yield* execute(["remote", "get-url", "--push", "--all", remote]);
     if (

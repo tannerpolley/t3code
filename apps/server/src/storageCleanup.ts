@@ -64,6 +64,7 @@ import * as CheckpointCaptureIndex from "./vcs/checkpointCaptureIndex.ts";
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
 import { isNonRepositoryGitStderr } from "./vcs/GitVcsDriverCore.ts";
 import {
+  branchAdvancedSinceCreation,
   deleteIntegratedWorktreeBranch,
   localChangesReason,
   mergedWorktreeKeepWhen,
@@ -1712,7 +1713,13 @@ const make = Effect.gen(function* () {
             remote !== null &&
             settings.worktreeOnMerge &&
             thread.branch !== null &&
-            thread.branch !== branch
+            thread.branch !== branch &&
+            (yield* branchAdvancedSinceCreation(
+              git.execute,
+              worktreePath,
+              thread.branch,
+              head.commitSha,
+            ))
           ) {
             eligible = merged = true;
             integration = { branch: thread.branch, remote, defaultBranch: branch };
