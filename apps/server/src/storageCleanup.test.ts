@@ -1498,6 +1498,71 @@ describe("subagent worktree ownership", () => {
     }).pipe(Effect.provide(cleanupTestLayer)),
   );
 
+  it.effect.each([
+    "direct",
+    "advanced remote",
+    "unmerged",
+    "inactive",
+    "running",
+    "default branch",
+    "untracked",
+  ] as const)(
+    "cleans up an idle branch integrated directly into origin's default branch (%s)",
+    (scenario) =>
+      runCleanupTest(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(NOW_MS);
+          const { service, fs, repo, worktree, command, setThreads } = yield* cleanupFixture({
+            ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+            worktreeAfterDays: scenario === "inactive" ? 1 : null,
+            worktreeOnMerge: true,
+            ...(scenario === "untracked" ? { worktreeKeepWhen: "tracked-changes" } : {}),
+          });
+          const branch = scenario === "default branch" ? "main" : "feature";
+          setThreads([
+            shell({
+              branch,
+              worktreePath: worktree,
+              status: scenario === "running" ? "running" : "idle",
+            }),
+          ]);
+          const remote = yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-remote-" });
+          yield* command(remote, ["init", "--bare", "-b", "main"]);
+          yield* command(repo, ["remote", "add", "origin", remote]);
+          yield* command(worktree, ["commit", "--allow-empty", "-m", "feature commit"]);
+          yield* command(repo, ["push", "-u", "origin", "feature"]);
+          if (scenario !== "unmerged")
+            yield* command(repo, ["merge", "--no-ff", "-m", "integrate feature", "feature"]);
+          yield* command(repo, ["push", "origin", "main"]);
+          if (scenario === "advanced remote") {
+            yield* command(worktree, ["commit", "--allow-empty", "-m", "new remote work"]);
+            yield* command(worktree, ["push", "origin", "feature"]);
+            yield* command(worktree, ["reset", "--hard", "HEAD^1"]);
+          }
+          if (scenario === "default branch") {
+            yield* command(repo, ["switch", "-c", "parking"]);
+            yield* command(worktree, ["switch", "main"]);
+          }
+          if (scenario === "untracked")
+            yield* fs.writeFileString(`${worktree}/notes.txt`, "local notes");
+
+          const merged = scenario === "direct" || scenario === "advanced remote";
+          const removed = merged || scenario === "inactive";
+          const report = yield* service.runNow;
+          expect(report.entries[0]).toMatchObject({
+            outcome: removed ? "removed" : "kept",
+            ...(merged ? { reason: "Work is on the default branch" } : {}),
+          });
+          expect(yield* fs.exists(worktree)).toBe(!removed);
+          const ref = `refs/heads/${branch}`;
+          const local = yield* command(repo, ["for-each-ref", ref]);
+          const published = yield* command(repo, ["ls-remote", "--heads", "origin", ref]);
+          expect(local.stdout.trim() !== "").toBe(!merged);
+          expect(published.stdout.trim() !== "").toBe(scenario !== "direct");
+        }),
+      ),
+  );
+
   it.effect.each(["merge", "squash"] as const)(
     "removes an isolated subagent worktree whose branch reached the default branch through its parent's merged pull request (%s)",
     (strategy) =>

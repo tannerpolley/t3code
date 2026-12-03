@@ -413,12 +413,15 @@ it.live("loads the Dispatch workflows from a checkout without installed packages
       import { loadDefinitions } from ${JSON.stringify(new URL("./WorkflowRuntime.ts", import.meta.url).href)};
       process.env.T3_ISSUE_PIPELINE_PROJECTS = "[]";
       process.env.T3_ISSUE_PIPELINE_LIMIT = "4";
-      process.env.T3_MERGE_CLEANUP_PROJECTS = "[]";
+      delete process.env.T3_MERGE_CLEANUP_PROJECTS;
       const program = Effect.gen(function* () {
-        for (const name of ["issue-pipeline", "merge-cleanup"]) {
-          const definitions = yield* loadDefinitions(process.argv[1] + "/" + name + ".ts");
-          console.log(definitions.map((definition) => definition.name).join(","));
-        }
+        const pipeline = yield* loadDefinitions(process.argv[1] + "/issue-pipeline.ts");
+        console.log(pipeline.map((definition) => definition.name).join(","));
+        const cleanup = yield* loadDefinitions(process.argv[1] + "/merge-cleanup.ts");
+        console.log(cleanup[0].name, JSON.stringify(cleanup[0].triggers.map(({ project }) => project)));
+        process.env.T3_MERGE_CLEANUP_PROJECTS = JSON.stringify([process.argv[1]]);
+        const scoped = yield* loadDefinitions(process.argv[1] + "/merge-cleanup.ts", 1);
+        console.log(JSON.stringify(scoped[0].triggers.map(({ project }) => project)));
       });
       await Effect.runPromise(Effect.provide(program, NodeServices.layer));
     `;
@@ -434,7 +437,11 @@ it.live("loads the Dispatch workflows from a checkout without installed packages
       ],
       { concurrency: "unbounded" },
     );
-    assert.equal(stdout.trim(), "issue-pipeline,issue-pipeline-poll\nmerge-cleanup", stderr);
+    assert.equal(
+      stdout.trim(),
+      `issue-pipeline,issue-pipeline-poll\nmerge-cleanup [null]\n${JSON.stringify([workflows])}`,
+      stderr,
+    );
   }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
 );
 

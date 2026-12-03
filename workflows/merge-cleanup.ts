@@ -9,21 +9,25 @@ declare const Schema: typeof T3.Schema;
 
 const { issues, pullRequests, PullRequest, skip, step, subject, title, workflow } = T3;
 
-const configured: unknown = JSON.parse(process.env.T3_MERGE_CLEANUP_PROJECTS ?? "[]");
-if (
-  !Array.isArray(configured) ||
-  !configured.every((path) => typeof path === "string" && NodePath.isAbsolute(path))
-) {
-  throw new Error("T3_MERGE_CLEANUP_PROJECTS must be a JSON array of absolute repository paths");
+const projectScope = process.env.T3_MERGE_CLEANUP_PROJECTS;
+let triggers = [pullRequests.opened({ projects: "worktree-cleanup" })];
+if (projectScope !== undefined) {
+  const configured: unknown = JSON.parse(projectScope);
+  if (
+    !Array.isArray(configured) ||
+    !configured.every((path) => typeof path === "string" && NodePath.isAbsolute(path))
+  ) {
+    throw new Error("T3_MERGE_CLEANUP_PROJECTS must be a JSON array of absolute repository paths");
+  }
+  triggers = [...new Set(configured)].map((project) => pullRequests.opened({ project }));
 }
-const projects: string[] = [...new Set(configured)];
 
 export default workflow(
   "merge-cleanup",
   {
     version: 1,
     payload: PullRequest,
-    triggers: projects.map((project) => pullRequests.opened({ project })),
+    triggers,
   },
   Effect.fn(function* (pullRequest) {
     yield* title(`Clean up ${pullRequest.repository} #${pullRequest.number}`);
@@ -60,7 +64,8 @@ export default workflow(
         };
       }),
     );
-    if (cleanup.worktree === null) return yield* skip("No unique delegated thread created this PR");
+    if (cleanup.worktree === null)
+      return yield* skip("Merge cleanup is disabled or no unique delegated thread created this PR");
 
     const branch = yield* step(
       "delete remote head branch",

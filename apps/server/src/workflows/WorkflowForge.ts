@@ -317,6 +317,10 @@ export class WorkflowForge extends Context.Service<
       }) => Effect.Effect<IssueCreateResult, WorkflowForgeError>;
     };
     readonly pullRequests: {
+      readonly registeredProjects?: () => Effect.Effect<
+        ReadonlyArray<ProjectId>,
+        WorkflowForgeError
+      >;
       readonly cleanUpCreator: WorkflowThreads.WorkflowThreads["Service"]["cleanUpCreator"];
       readonly list: (
         query: PullRequestQuery,
@@ -552,6 +556,14 @@ export const layer = Layer.effect(
         }),
       },
       pullRequests: {
+        registeredProjects: Effect.fn("WorkflowForge.pullRequests.registeredProjects")(
+          function* () {
+            const registered = yield* projects
+              .listShells()
+              .pipe(Effect.mapError(failed("Could not list registered projects")));
+            return registered.map(({ id }) => id);
+          },
+        ),
         cleanUpCreator: Option.isSome(threads)
           ? threads.value.cleanUpCreator
           : unavailable.pullRequests.cleanUpCreator,

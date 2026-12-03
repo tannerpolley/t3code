@@ -7541,11 +7541,53 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
   const deleteLocalBranch: GitVcsDriver.GitVcsDriver["Service"]["deleteLocalBranch"] = Effect.fn(
     "deleteLocalBranch",
   )(function* (input) {
+    const operation = "GitVcsDriver.deleteLocalBranch";
+    let env: NodeJS.ProcessEnv | undefined;
+    if (input.mergedInto !== undefined) {
+      const branchKey = `branch.${input.refName}`;
+      const configured = yield* executeGit(
+        operation,
+        input.cwd,
+        ["config", "--null", "--get-all", `${branchKey}.merge`],
+        { allowNonZeroExit: true },
+      );
+      const mergeRef =
+        configured.exitCode === 1
+          ? `refs/heads/${input.refName}`
+          : configured.stdout.split("\0")[0];
+      if (configured.stdoutTruncated || !mergeRef || ![0, 1].includes(configured.exitCode ?? -1))
+        return yield* new GitCommandError({
+          operation,
+          command: "git config",
+          cwd: input.cwd,
+          detail: "Could not read the branch's upstream configuration.",
+        });
+      const temporaryRemote = `t3-worktree-cleanup-${yield* random.uuidV4()}`;
+      const hostEnv = yield* HostProcess.Environment;
+      // Git uses the first branch.merge entry. Point its lookup at the fetched default ref
+      // for this deletion so a stale checkout or the feature's own upstream cannot decide it.
+      const overrides = [
+        [`${branchKey}.remote`, temporaryRemote],
+        [`${branchKey}.merge`, mergeRef],
+        [`remote.${temporaryRemote}.url`, "."],
+        [`remote.${temporaryRemote}.fetch`, `${mergeRef}:${input.mergedInto}`],
+      ] as const;
+      env = {};
+      for (const [key, value] of overrides) {
+        Object.assign(env, gitConfigEnv({ ...hostEnv, ...env }, key, value, hostPlatform));
+      }
+    }
     yield* executeGit(
-      "GitVcsDriver.deleteLocalBranch",
+      operation,
       input.cwd,
-      ["branch", input.force === true ? "-D" : "-d", "--", input.refName],
+      [
+        "branch",
+        input.mergedInto === undefined && input.force === true ? "-D" : "-d",
+        "--",
+        input.refName,
+      ],
       {
+        ...(env === undefined ? {} : { env }),
         timeoutMs: 10_000,
         fallbackErrorDetail: "git branch delete failed",
         // Under contention Git deletes the ref but keeps its config section.
