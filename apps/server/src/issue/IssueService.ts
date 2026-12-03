@@ -69,6 +69,7 @@ import {
   type StandaloneIssueTrackerApi,
   type TrackerIssueDetail,
   type TrackerIssueLink,
+  type ProjectIssueMove,
 } from "@t3tools/source-control-core/server/IssueTracker";
 import { asIssueTrackerAccount } from "@t3tools/source-control-core/server/IssueTrackerHost";
 import { parseUrl } from "@t3tools/shared/url";
@@ -243,6 +244,10 @@ export class IssueService extends Context.Service<
     readonly setProjectRole?: (
       input: IssueRef,
       move: DispatchRoleMove,
+    ) => Effect.Effect<boolean, IssueError>;
+    readonly moveProjectIssue?: (
+      input: IssueRef,
+      move: ProjectIssueMove,
     ) => Effect.Effect<boolean, IssueError>;
     readonly completeProjectCard?: (input: IssueRef) => Effect.Effect<boolean, IssueError>;
     readonly startIssue?: (input: IssueRef) => Effect.Effect<void, IssueError>;
@@ -1020,6 +1025,28 @@ const make = Effect.gen(function* () {
       );
   });
 
+  const moveProjectIssue = Effect.fn("IssueService.moveProjectIssue")(function* (
+    input: IssueRef,
+    move: ProjectIssueMove,
+  ) {
+    const project = yield* requireWritable(input, "moveProjectIssue");
+    if (project.host !== "github.com" || !project.api.projectBoard || !(yield* dispatchEnabled))
+      return yield* unsupported("moveProjectIssue", "GitHub Projects");
+    return yield* project.api.projectBoard
+      .moveIssue({
+        cwd: project.project.workspaceRoot,
+        host: project.host,
+        scope: project.scope,
+        key: input.key,
+        move,
+        dispatchWorkflows: yield* workflowsFor(input.projectId),
+      })
+      .pipe(
+        Effect.mapError(toIssueError("moveProjectIssue")),
+        Effect.ensuring(invalidateDetail(project, input.key)),
+      );
+  });
+
   const startIssue = Effect.fn("IssueService.startDispatchIssue")(function* (input: IssueRef) {
     const result = yield* issueBoard(input);
     if (result.status === "missing") return yield* setState({ ...input, state: "In progress" });
@@ -1371,6 +1398,7 @@ const make = Effect.gen(function* () {
     ),
     startIssue: interactive(startIssue),
     setProjectRole: interactive(setProjectRole),
+    moveProjectIssue: interactive(moveProjectIssue),
     completeProjectCard: interactive(completeProjectCard),
     issueProjectStatuses: Effect.fn("IssueService.issueProjectStatuses")(function* (
       input: IssueRef,

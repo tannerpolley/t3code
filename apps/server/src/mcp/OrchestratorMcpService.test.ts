@@ -86,6 +86,7 @@ import {
   idleThreadProjection,
   liveThreadShell,
 } from "./McpToolAccess.testkit.ts";
+import * as IssueStatusSync from "../dispatch/project/IssueStatusSync.ts";
 import * as IssueService from "../issue/IssueService.ts";
 import * as ThreadIssueService from "../orchestration-v2/ThreadIssueService.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
@@ -1598,7 +1599,7 @@ describe("OrchestratorMcpService provider resolution", () => {
     issuedAt: 1,
   };
 
-  it.effect.each(["key", "url", "lookup failure", "state failure"] as const)(
+  it.effect.each(["key", "url", "lookup failure", "state failure", "Project board"] as const)(
     "links the delegated issue and keeps the child running with %s",
     (scenario) =>
       Effect.gen(function* () {
@@ -1648,6 +1649,16 @@ describe("OrchestratorMcpService provider resolution", () => {
         const unavailable = new IssueOperationError({ operation: "tracker", detail: "offline" });
         const layerTest = OrchestratorMcpService.layer.pipe(
           Layer.provideMerge(layerThreads),
+          Layer.provide(
+            Layer.mock(IssueStatusSync.IssueStatusSync)({
+              sync: (id) =>
+                Effect.sync(() => {
+                  assert.equal(id, projectId);
+                  if (scenario === "Project board") states.push("synced");
+                  return scenario === "Project board";
+                }),
+            }),
+          ),
           Layer.provide(
             ThreadIssueService.layer.pipe(
               Layer.provide(layerOrchestrator),
@@ -1731,7 +1742,12 @@ describe("OrchestratorMcpService provider resolution", () => {
               scenario === "lookup failure" ? [] : [metadata.url],
             );
           }
-          assert.deepEqual(states, scenario.endsWith("failure") ? [] : ["In progress"]);
+          assert.deepEqual(
+            states,
+            scenario.endsWith("failure")
+              ? []
+              : [scenario === "Project board" ? "synced" : "In progress"],
+          );
         }).pipe(Effect.provide(layerTest));
       }),
   );

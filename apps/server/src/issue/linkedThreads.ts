@@ -1,6 +1,8 @@
 import {
   IssueLinkedThreadsResult,
   IssueOperationError,
+  ProjectId,
+  ThreadId,
   threadIssueKeysEqual,
   type ThreadIssueKey,
 } from "@t3tools/contracts";
@@ -56,6 +58,58 @@ export const listLinkedIssueThreads = Effect.fn("listLinkedIssueThreads")(
         settled: settled === 1,
       }));
     return yield* decodeLinkedThreads({ threads });
+  },
+  Effect.mapError(
+    (cause) =>
+      new IssueOperationError({
+        operation: "linkedThreads",
+        detail: "Could not load linked threads.",
+        cause,
+      }),
+  ),
+);
+
+const IssueThreadLink = Schema.Struct({
+  threadId: ThreadId,
+  projectId: ProjectId,
+  host: Schema.String,
+  scope: Schema.String,
+  key: Schema.String,
+  archived: Schema.BooleanFromBit,
+  worker: Schema.BooleanFromBit,
+});
+export type IssueThreadLink = typeof IssueThreadLink.Type;
+const decodeIssueThreadLinks = Schema.decodeUnknownEffect(Schema.Array(IssueThreadLink));
+
+/**
+ * Every link between an issue and a thread here. A worker is a thread `delegate_task` started for
+ * the issue, not a coordinator, a provider's own subagent, a workflow's agent or a linked caller's.
+ */
+export const listIssueThreadLinks = Effect.fn("listIssueThreadLinks")(
+  function* ({ includeArchived }: { readonly includeArchived: boolean }) {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql`
+      SELECT t.thread_id AS "threadId",
+        json_extract(link.value, '$.projectId') AS "projectId",
+        json_extract(link.value, '$.host') AS host,
+        json_extract(link.value, '$.scope') AS scope,
+        json_extract(link.value, '$.key') AS key,
+        t.archived_at IS NOT NULL AS archived,
+        (json_extract(t.payload_json, '$.lineage.relationshipToParent') IS 'subagent'
+          AND json_extract(t.payload_json, '$.lineage.sideChat') IS NOT 1
+          AND json_extract(t.payload_json, '$.lineage.workflowStep') IS NOT 1
+          AND json_extract(parent.payload_json, '$.lineage.workflowStep') IS NOT 1
+          AND json_extract(t.payload_json, '$.creationSource') IS NOT 'provider'
+          AND json_extract(t.payload_json, '$.delegatedRole') IS NOT 'orchestrator'
+          AND json_extract(t.payload_json, '$.linkOrigin') IS NULL
+          AND json_extract(t.payload_json, '$.delegatedFrom') IS NULL) AS worker
+      FROM orchestration_v2_projection_threads AS t
+      JOIN json_each(t.payload_json, '$.issues') AS link
+      LEFT JOIN orchestration_v2_projection_threads AS parent
+        ON parent.thread_id = json_extract(t.payload_json, '$.lineage.parentThreadId')
+      WHERE t.deleted_at IS NULL${includeArchived ? sql`` : sql` AND t.archived_at IS NULL`}
+    `.pipe(NodeSqliteClient.readOnly);
+    return yield* decodeIssueThreadLinks(rows);
   },
   Effect.mapError(
     (cause) =>

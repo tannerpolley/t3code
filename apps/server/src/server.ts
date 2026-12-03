@@ -243,6 +243,7 @@ import * as RuntimeLayer from "./orchestration-v2/runtimeLayer.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as WorkflowThreads from "./dispatch/workflows/WorkflowThreads.ts";
 import * as CoordinatorReady from "./dispatch/project/CoordinatorReady.ts";
+import * as IssueStatusSync from "./dispatch/project/IssueStatusSync.ts";
 import * as CommandReceiptStore from "./orchestration-v2/CommandReceiptStore.ts";
 import { layerKeyValues } from "./workflows/stepServices.ts";
 import * as WorkflowForge from "./workflows/WorkflowForge.ts";
@@ -492,6 +493,11 @@ const layerIssueService = Layer.merge(IssueService.layer, IssueTrackerConnection
 
 // One instance serves MCP link calls and refreshes snapshots on thread events.
 const layerThreadIssueService = ThreadIssueService.layer;
+
+// One instance follows threads and answers delegate_task, so both share its grace periods.
+const layerIssueStatusSync = IssueStatusSync.layer.pipe(
+  Layer.provide(Layer.mergeAll(layerIssueService, layerThreadIssueService, layerKeyValues)),
+);
 
 const layerGitManager = GitManager.layer.pipe(
   Layer.provide(Layer.merge(ProjectionStoreV2.layer, ProjectStore.layer)),
@@ -809,6 +815,9 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     Layer.provide(CoordinatorReady.layer),
     Layer.provide(Layer.mergeAll(layerIssueService, layerKeyValues, CommandReceiptStore.layer)),
   ),
+  Layer.effectDiscard(
+    IssueStatusSync.IssueStatusSync.pipe(Effect.flatMap((service) => service.start())),
+  ).pipe(Layer.provide(layerIssueStatusSync)),
   DelegatedRoleRestore.layer,
   layerIdleCompactionWorker,
   StorageCleanup.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
@@ -1020,6 +1029,7 @@ const layerMakeRoutes = Layer.mergeAll(
     speechStreamRouteLayer,
   ),
   McpHttpServer.layer.pipe(
+    Layer.provide(layerIssueStatusSync),
     Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
     Layer.provide(McpOAuth.layerMcpClientAuthenticator),
     Layer.provide(ProjectionStoreV2.layer),
