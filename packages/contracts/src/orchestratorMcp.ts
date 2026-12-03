@@ -1094,6 +1094,63 @@ export const OrchestratorMcpDeleteScheduledTaskResult = Schema.Struct({
 export type OrchestratorMcpDeleteScheduledTaskResult =
   typeof OrchestratorMcpDeleteScheduledTaskResult.Type;
 
+export const BackgroundJobId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{12}$/));
+
+export const BackgroundJobReason = Schema.Literals([
+  "oom-kill",
+  "timeout",
+  "signal",
+  "unit-gone",
+  "never-started",
+]);
+export type BackgroundJobReason = typeof BackgroundJobReason.Type;
+
+export const BackgroundJob = Schema.Struct({
+  jobId: BackgroundJobId,
+  label: Schema.String,
+  command: Schema.String,
+  cwd: Schema.String,
+  status: Schema.Literals(["running", "stopping", "exited", "stopped", "lost"]),
+  exitCode: Schema.optional(Schema.Int),
+  reason: Schema.optional(BackgroundJobReason),
+  startedAt: IsoDateTime,
+  endedAt: Schema.optional(IsoDateTime),
+  durationSeconds: Schema.Int,
+  logPath: Schema.String,
+  logBytes: Schema.Int,
+  tail: Schema.optional(Schema.String),
+});
+export type BackgroundJob = typeof BackgroundJob.Type;
+
+export const OrchestratorMcpJobStartInput = Schema.Struct({
+  command: TrimmedNonEmptyString.check(Schema.isMaxLength(8_000)),
+  cwd: Schema.optional(TrimmedNonEmptyString.check(Schema.isPattern(/^\//))).annotate({
+    description: "Absolute path. Defaults to this thread's workspace.",
+  }),
+  label: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(80))),
+  timeoutMinutes: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_440 })),
+  ),
+});
+
+export const OrchestratorMcpJobStartResult = Schema.Struct({
+  jobId: BackgroundJobId,
+  status: Schema.Literal("running"),
+  logPath: Schema.String,
+  startedAt: IsoDateTime,
+});
+
+export const OrchestratorMcpJobStatusInput = Schema.Struct({
+  jobId: Schema.optional(BackgroundJobId),
+  tailLines: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 })),
+  ).annotate({ description: "Default 40. Needs `jobId`." }),
+});
+
+export const OrchestratorMcpJobStatusResult = Schema.Struct({ jobs: Schema.Array(BackgroundJob) });
+
+export const OrchestratorMcpJobStopInput = Schema.Struct({ jobId: BackgroundJobId });
+
 export class OrchestratorMcpFailure extends Schema.TaggedError<OrchestratorMcpFailure>()(
   "OrchestratorMcpFailure",
   {

@@ -34,6 +34,7 @@ import {
 
 import packageJson from "../../package.json" with { type: "json" };
 import { parseBearerToken } from "../auth/EnvironmentAuth.ts";
+import * as BackgroundJobs from "../backgroundJobs/BackgroundJobs.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -327,6 +328,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   );
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
   const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
+  const jobs = yield* Effect.serviceOption(BackgroundJobs.BackgroundJobs);
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
   // Auth runs once per request, so a response that streams on ends when the outside client's
   // session is revoked or expires. `events/stream` ends itself first with
@@ -419,6 +421,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       linkedEnvironments,
       agentFeedback,
       workflows,
+      backgroundJobs: Option.isSome(jobs) && (yield* jobs.value.available),
       origin,
       ...(forge === undefined ? {} : { forge }),
       ...(toolExposure === undefined ? {} : { toolExposure }),

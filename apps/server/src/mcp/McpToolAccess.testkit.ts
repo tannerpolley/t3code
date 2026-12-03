@@ -12,6 +12,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import * as BackgroundJobs from "../backgroundJobs/BackgroundJobs.ts";
 import * as IssueService from "../issue/IssueService.ts";
 import * as ThreadIssueService from "../orchestration-v2/ThreadIssueService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -103,7 +104,8 @@ export const idleThreadProjection = (
   };
 };
 
-export const layerUnusedIssueServices = Layer.merge(
+export const layerUnusedIssueServices = Layer.mergeAll(
+  Layer.mock(BackgroundJobs.BackgroundJobs)({}),
   Layer.mock(IssueService.IssueService)({}),
   Layer.mock(ThreadIssueService.ThreadIssueService)({}),
 );

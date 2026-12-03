@@ -50,6 +50,7 @@ export interface DelegatedStallThreadNode {
   readonly providerThreads?: ReadonlyArray<
     Pick<OrchestrationV2ProviderThread, "pendingBackgroundTasks">
   >;
+  readonly openBackgroundJob?: true;
 }
 
 export interface DelegatedStallTree {
@@ -170,6 +171,8 @@ export function evaluateDelegatedStall(
   }
   const isLive = (node: DelegatedStallThreadNode) =>
     node.runs.some(isExecutingRun) ||
+    // T3 messages the thread when its job ends, so it is not stuck.
+    node.openBackgroundJob === true ||
     node.runtimeRequests.some((request) => request.status === "pending");
   for (const task of descendants) {
     if (task.childThreadId === null || tree.queuedVerifierTaskIds?.has(task.id)) {

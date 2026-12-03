@@ -1,6 +1,7 @@
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import { applyOrchestrationV2ThreadVisit, pendingGuestMessageCount } from "@t3tools/contracts";
 import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts";
+import { isOpenJob } from "../backgroundJobs/openJobs.ts";
 import { projectTurnItemForWire } from "./WireProjection.ts";
 import * as Digest from "effect/crypto/Digest";
 import * as Stream from "effect/Stream";
@@ -475,7 +476,10 @@ export type ProjectionRecordField = Exclude<
 export type ProjectionRecords<K extends ProjectionRecordField> = Pick<
   OrchestrationV2ThreadProjection,
   "thread" | K
->;
+> & {
+  /** Read with `providerThreads`, whose background work it extends with the thread's T3 jobs. */
+  readonly openBackgroundJob?: true;
+};
 
 /**
  * A page holds the oldest matches after `afterPosition`, or with `beforePosition`,
@@ -596,6 +600,11 @@ export interface ProjectionStoreV2Shape {
     threadId: ThreadId,
   ) => Effect.Effect<
     ReadonlyArray<{ readonly threadId: ThreadId; readonly parentThreadId: ThreadId }>,
+    ProjectionStoreV2Error
+  >;
+  /** Threads with a live background job, or one whose result they have not been told. */
+  readonly listOpenBackgroundJobThreadIds: () => Effect.Effect<
+    ReadonlySet<ThreadId>,
     ProjectionStoreV2Error
   >;
   readonly hasPendingDelegatedCompletion: (
@@ -7036,6 +7045,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         ),
         Effect.mapError(controlReadError(threadId)),
       );
+    const listOpenBackgroundJobThreadIds: ProjectionStoreV2Shape["listOpenBackgroundJobThreadIds"] =
+      Effect.fn("ProjectionStore.listOpenBackgroundJobThreadIds")(() =>
+        sql<{ thread_id: string }>`SELECT DISTINCT thread_id FROM background_jobs
+          WHERE ${isOpenJob(sql)}`.pipe(
+          Effect.map((rows) => new Set(rows.map((row) => ThreadId.make(row.thread_id)))),
+          Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
+        ),
+      );
     const hasPendingDelegatedCompletion: ProjectionStoreV2Shape["hasPendingDelegatedCompletion"] =
       Effect.fn("ProjectionStore.hasPendingDelegatedCompletion")((childThreadId) =>
         sql`SELECT 1 FROM orchestration_v2_projection_subagents AS task
@@ -7301,16 +7318,22 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       fields,
       filter,
     ) =>
-      sql.withTransaction(readCanonicalProjection(threadId, undefined, fields, filter)).pipe(
-        Effect.map(
-          (projection) =>
-            Object.fromEntries([
+      sql
+        .withTransaction(
+          Effect.gen(function* () {
+            const projection = yield* readCanonicalProjection(threadId, undefined, fields, filter);
+            const openJobs = (fields as ReadonlyArray<string>).includes("providerThreads")
+              ? yield* sql`SELECT 1 FROM background_jobs
+                  WHERE thread_id = ${threadId} AND ${isOpenJob(sql)} LIMIT 1`
+              : [];
+            return Object.fromEntries([
               ["thread", projection.thread],
               ...fields.map((field) => [field, projection[field]]),
-            ]) as ProjectionRecords<(typeof fields)[number]>,
-        ),
-        Effect.mapError(controlReadError(threadId)),
-      );
+              ...(openJobs.length === 0 ? [] : [["openBackgroundJob", true]]),
+            ]) as ProjectionRecords<(typeof fields)[number]>;
+          }),
+        )
+        .pipe(Effect.mapError(controlReadError(threadId)));
 
     const getRunProviderRecords: ProjectionStoreV2Shape["getRunProviderRecords"] = Effect.fn(
       "ProjectionStore.getRunProviderRecords",
@@ -10627,6 +10650,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getRunCount: readOnReader(getRunCount),
       listAppOwnedChildThreadIds: readOnReader(listAppOwnedChildThreadIds),
       listLiveNestedThreads: readOnReader(listLiveNestedThreads),
+      listOpenBackgroundJobThreadIds: readOnReader(listOpenBackgroundJobThreadIds),
       hasPendingDelegatedCompletion: readOnReader(hasPendingDelegatedCompletion),
       getNextTurnItemOrdinal: readOnReader(getNextTurnItemOrdinal),
       getTurnItem: readOnReader(getTurnItem),

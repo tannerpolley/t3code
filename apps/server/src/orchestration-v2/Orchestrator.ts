@@ -228,6 +228,7 @@ import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
 import { isAutomaticCompletionRun, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
 import { isRuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
+import { BACKGROUND_JOB_MESSAGE_PREFIX } from "../backgroundJobs/openJobs.ts";
 import * as ServerDrain from "./ServerDrain.ts";
 import {
   endOrphanedNativeSubagent,
@@ -7865,6 +7866,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       command.restartContinuationOfRunId === undefined &&
       command.usageLimitContinuationOfRunId === undefined &&
       command.steerFollowUpOfRunId === undefined
+    ) {
+      return yield* retirementRefusal(command, projection.thread.retirement.successorThreadId);
+    }
+    // The job moves to the successor, so a wake already on its way here would run on both threads.
+    if (
+      projection.thread.retirement?.successorThreadId !== undefined &&
+      command.messageId.startsWith(BACKGROUND_JOB_MESSAGE_PREFIX)
     ) {
       return yield* retirementRefusal(command, projection.thread.retirement.successorThreadId);
     }
@@ -15643,6 +15651,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const idle =
           idleChildren.get(task.childThreadId) ??
           (!child.runs.some((run) => run.status === "queued" || isActiveRun(run)) &&
+            child.openBackgroundJob !== true &&
             !child.providerThreads.some(
               (thread) =>
                 thread.status === "active" || (thread.pendingBackgroundTasks?.length ?? 0) > 0,

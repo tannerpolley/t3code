@@ -596,6 +596,7 @@ interface HarnessOptions {
   ) => Effect.Effect<ProjectSetupScriptRunner.ProjectSetupScriptRunnerResult | void>;
   readonly onCloseIdle?: () => Effect.Effect<void>;
   readonly hasActiveSubprocess?: (input: { readonly threadId: string }) => Effect.Effect<boolean>;
+  readonly openBackgroundJobThreadIds?: ReadonlyArray<ThreadId>;
   readonly currentThreads?: ReadonlyArray<OrchestrationV2AppThread>;
   readonly projections?: ProjectionStore.ProjectionStoreV2Shape;
 }
@@ -716,6 +717,8 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
           ),
         ),
       listRetiringThreadIds: () => Effect.succeed([]),
+      listOpenBackgroundJobThreadIds: () =>
+        Effect.succeed(new Set(options.openBackgroundJobThreadIds)),
       ...options.projections,
       getSettlementCandidates: (threadId, readOptions) =>
         Ref.update(candidateReads, (reads) => [...reads, threadId]).pipe(
@@ -1106,6 +1109,29 @@ describe("ThreadSettlementServiceV2 worker", () => {
         const service = yield* ThreadSettlementService.ThreadSettlementServiceV2;
         yield* startHarness(service, fixture.activation, fixture.snapshotReads);
         expect((yield* Ref.get(fixture.commands)).map((command) => command.threadId)).toEqual([]);
+      }).pipe(Effect.provide(fixture.layer));
+    }),
+  );
+
+  it.effect("does not auto-settle a thread with an open background job", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse(NOW));
+      const thread = makeThread("background-job");
+      const idle = makeThread("no-background-job");
+      const fixture = yield* makeHarness({
+        snapshot: makeSnapshot([thread, idle]),
+        settings: {
+          ...DEFAULT_SERVER_SETTINGS,
+          sidebarAutoSettleAfterDays: 3,
+        },
+        openBackgroundJobThreadIds: [thread.id],
+      });
+      yield* Effect.gen(function* () {
+        const service = yield* ThreadSettlementService.ThreadSettlementServiceV2;
+        yield* startHarness(service, fixture.activation, fixture.snapshotReads);
+        expect((yield* Ref.get(fixture.commands)).map((command) => command.threadId)).toEqual([
+          idle.id,
+        ]);
       }).pipe(Effect.provide(fixture.layer));
     }),
   );

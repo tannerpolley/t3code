@@ -1,4 +1,6 @@
 import * as WorktreeBranchSync from "./WorktreeBranchSync.ts";
+import * as BackgroundJobs from "../backgroundJobs/BackgroundJobs.ts";
+import * as JobRunner from "../backgroundJobs/JobRunner.ts";
 import * as GuestShareService from "../guest/GuestShareService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import * as PlannedUpdate from "../desktopUpdate/PlannedUpdate.ts";
@@ -24,6 +26,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ScratchThreadPromotion from "../project/ScratchThreadPromotion.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
@@ -361,6 +364,16 @@ const layerScheduledTaskProvided = ScheduledTaskService.layer.pipe(
     ),
   ),
 );
+const layerBackgroundJobsProvided = BackgroundJobs.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      JobRunner.layer.pipe(Layer.provide(ProcessRunner.layer)),
+      layerThreadManagementProvided,
+      ProjectionStore.layer,
+      ProjectStore.layer,
+    ),
+  ),
+);
 const layerScratchThreadPromotionProvided = ScratchThreadPromotion.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -482,6 +495,7 @@ export const layerProduction = Layer.mergeAll(
   layerThreadLaunchProvided,
   layerThreadImportProvided,
   layerScheduledTaskProvided,
+  layerBackgroundJobsProvided,
   layerWorkflowsProvided,
   layerScratchThreadPromotionProvided,
   layerSecretRequestsProvided,
@@ -503,7 +517,11 @@ export const layerProduction = Layer.mergeAll(
   layerAgentSessionImporterProvided,
   EffectOutbox.layerPruneWorker.pipe(Layer.provide(EffectOutbox.layer)),
 ).pipe(
-  Layer.provide(ResourceCleanupService.layer.pipe(Layer.provide(layerScheduledTaskProvided))),
+  Layer.provide(
+    ResourceCleanupService.layer.pipe(
+      Layer.provide(Layer.merge(layerScheduledTaskProvided, layerBackgroundJobsProvided)),
+    ),
+  ),
   Layer.provideMerge(layerProjectService),
   Layer.provide(Scheduler.layer.pipe(Layer.provide(ServerDrain.layer))),
   Layer.provideMerge(layerEventInfrastructure),

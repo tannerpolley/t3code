@@ -932,6 +932,23 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "background-job": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg(
+              "{count, plural, one {Used background jobs {count} time} other {Used background jobs {count} times}}",
+              { count },
+            ),
+          )
+        : resolve(
+            msg(
+              "{count, plural, one {Tried to use background jobs {count} time} other {Tried to use background jobs {count} times}}",
+              { count },
+            ),
+          );
+      break;
+    }
     case "schedule-list": {
       const count = selected.length;
       label = done

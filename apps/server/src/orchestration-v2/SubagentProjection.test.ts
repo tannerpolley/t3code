@@ -282,6 +282,10 @@ it("waits for nested work and retains the report across monitor acknowledgements
     "waiting_for_children",
   );
   assert.equal(
+    delegatedTaskProgress({ ...projection, openBackgroundJob: true }).state,
+    "waiting_for_children",
+  );
+  assert.equal(
     delegatedTaskProgress({ ...projection, subagents: [{ status: "completed" }] }).state,
     "result_available",
   );

@@ -42,3 +42,12 @@ backend.
 - Cap consecutive crash recoveries per unfinished turn so a crashing turn cannot loop forever.
 - Never auto-continue a turn that is archived, settled, snoozed, user-stopped, or waiting on a
   blocking user action (approval, question, or secret).
+
+## Work that outlives the server
+
+A restart kills everything in the server's own cgroup and in its agents slice, which is stopped on
+purpose so a replaced server leaves no orphans. [Background jobs](../../apps/server/src/backgroundJobs/JobRunner.ts)
+are the exception, so their units must stay outside that per-server slice.
+The exit file a job's script writes is its result, not the unit: systemd unloads a finished unit that
+succeeded, so after a restart a missing unit can mean success, and only a missing unit with no exit
+file means the job was lost.
