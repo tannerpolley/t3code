@@ -121,23 +121,37 @@ export const readRemoteDefaultBranch = Effect.fn("WorktreeCleanup.readRemoteDefa
   Effect.orElseSucceed(() => null),
 );
 
+const AUTHORED_REFLOG_ACTION = /^(?:commit(?:\s*\([^)]+\))?|cherry-pick|revert|am):/;
+
 export const branchAdvancedSinceCreation = Effect.fn("WorktreeCleanup.branchAdvancedSinceCreation")(
   function* (execute: ExecuteGit, cwd: string, branch: string, headSha: string) {
-    // The oldest surviving entry may be a commit if Git expired the creation entry.
+    // Require both the creation entry (still present in reflog) and at least one authored
+    // commit/cherry-pick/revert/am since creation so pulling/fast-forwarding a fresh branch
+    // to main never counts as merged work.
     const result = yield* execute({
       operation: "WorktreeCleanup.branchAdvancedSinceCreation",
       cwd,
-      args: [
-        "reflog",
-        "show",
-        "-1",
-        "--format=%H",
-        "--grep-reflog=^branch: Created from ",
-        `refs/heads/${branch}`,
-      ],
+      args: ["reflog", "show", "--format=%H%x09%gs", `refs/heads/${branch}`],
     });
-    const creationSha = result.stdout.trim();
-    return /^[0-9a-f]{40,64}$/.test(creationSha) && creationSha !== headSha;
+    const entries = result.stdout
+      .split(/\r?\n/)
+      .filter((line) => line.length > 0)
+      .map((line) => {
+        const tab = line.indexOf("\t");
+        return {
+          sha: tab === -1 ? "" : line.slice(0, tab),
+          subject: tab === -1 ? "" : line.slice(tab + 1),
+        };
+      });
+    const createdIndex = entries.findIndex((entry) =>
+      entry.subject.startsWith("branch: Created from "),
+    );
+    if (createdIndex === -1) return false;
+    const creationSha = entries[createdIndex]!.sha;
+    if (!/^[0-9a-f]{40,64}$/.test(creationSha) || creationSha === headSha) return false;
+    return entries
+      .slice(0, createdIndex)
+      .some((entry) => AUTHORED_REFLOG_ACTION.test(entry.subject));
   },
   Effect.orElseSucceed(() => false),
 );

@@ -1504,6 +1504,7 @@ describe("subagent worktree ownership", () => {
     "shared branch",
     "fresh at tip",
     "fresh behind tip",
+    "fresh fast-forwarded to main",
     "missing creation entry",
     "archived unchanged",
     "advanced remote",
@@ -1518,7 +1519,10 @@ describe("subagent worktree ownership", () => {
       runCleanupTest(
         Effect.gen(function* () {
           yield* TestClock.setTime(NOW_MS);
-          const fresh = scenario === "fresh at tip" || scenario === "fresh behind tip";
+          const fresh =
+            scenario === "fresh at tip" ||
+            scenario === "fresh behind tip" ||
+            scenario === "fresh fast-forwarded to main";
           const { service, fs, repo, worktree, command, setThreads } = yield* cleanupFixture({
             ...DEFAULT_SERVER_SETTINGS.storageCleanup,
             worktreeAfterDays: scenario === "inactive" ? 1 : null,
@@ -1548,7 +1552,7 @@ describe("subagent worktree ownership", () => {
           if (!fresh && scenario !== "archived unchanged")
             yield* command(worktree, ["commit", "--allow-empty", "-m", "feature commit"]);
           yield* command(repo, ["push", "-u", "origin", featureBranch]);
-          if (scenario === "fresh behind tip")
+          if (scenario === "fresh behind tip" || scenario === "fresh fast-forwarded to main")
             yield* command(repo, ["commit", "--allow-empty", "-m", "advance main"]);
           if (!fresh && scenario !== "unmerged" && scenario !== "archived unchanged")
             yield* command(repo, [
@@ -1559,6 +1563,11 @@ describe("subagent worktree ownership", () => {
               featureBranch,
             ]);
           yield* command(repo, ["push", "origin", "main"]);
+          if (scenario === "fresh fast-forwarded to main") {
+            yield* command(worktree, ["fetch", "origin", "main"]);
+            yield* command(worktree, ["merge", "--ff-only", "origin/main"]);
+            yield* command(worktree, ["push", "origin", featureBranch]);
+          }
           if (scenario === "advanced remote") {
             yield* command(worktree, ["commit", "--allow-empty", "-m", "new remote work"]);
             yield* command(worktree, ["push", "origin", featureBranch]);
