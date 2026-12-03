@@ -1,4 +1,5 @@
 import {
+  type OrchestrationV2BackgroundWakeDelivery,
   type OrchestrationV2Notification,
   MessageId,
   ProviderDriverKind,
@@ -24,7 +25,7 @@ export interface ProviderContinuationRequest {
     readonly messageId: MessageId;
   };
   /** adapter_buffered (default) ingests existing CLI output; message_text delivers app-owned wake text. */
-  readonly delivery?: "adapter_buffered" | "message_text";
+  readonly delivery?: OrchestrationV2BackgroundWakeDelivery;
   readonly messageId?: MessageId;
   readonly dispatchIfCurrent?: <A, E, R>(
     effect: Effect.Effect<A, E, R>,

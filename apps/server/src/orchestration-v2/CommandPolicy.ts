@@ -1,4 +1,8 @@
 import {
+  isPullRequestWatchTask,
+  type PendingBackgroundWorkTask,
+} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import {
   type ChatAttachment,
   CommandId,
   type MessageId,
@@ -109,6 +113,21 @@ export function isAutomaticWakeMessage(
       message.notification !== undefined ||
       message.scheduledTaskId !== undefined)
   );
+}
+
+export function isRelayableWakeMessage(
+  message:
+    | Pick<
+        OrchestrationV2ConversationMessage,
+        "creationSource" | "notification" | "delegatedCompletion" | "scheduledTaskId"
+      >
+    | undefined,
+): boolean {
+  return message?.creationSource !== "provider" && isAutomaticWakeMessage(message);
+}
+
+export function hasProviderBufferedBackgroundWork(tasks: ReadonlyArray<PendingBackgroundWorkTask>) {
+  return tasks.some((task) => !isPullRequestWatchTask(task) && task.delivery !== "message_text");
 }
 
 /**

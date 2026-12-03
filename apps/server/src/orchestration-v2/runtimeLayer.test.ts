@@ -9806,6 +9806,15 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       work: "background",
       draft: true,
     },
+    { name: "a provider-buffered monitor", threshold: "runs", work: "buffered" },
+    { name: "a watched PR and a provider-buffered monitor", threshold: "runs", work: "mixed" },
+    {
+      name: "a pre-draft refusal followed by an eligible turn",
+      threshold: "runs",
+      work: "background",
+      draft: true,
+      blocker: "refused",
+    },
     { name: "no outstanding work", threshold: "runs", work: "none" },
     { name: "user message queued", threshold: "runs", work: "background", blocker: "queued" },
     { name: "question pending", threshold: "runs", work: "background", blocker: "question" },
@@ -9836,7 +9845,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       blocker: "empty",
     },
   ] as const)("automatic Start fresh at turn end with $name", (testCase) => {
-    const adapter = makeStartFreshProvider(providerInstance, null);
+    const buffered = testCase.work === "buffered" || testCase.work === "mixed";
+    const adapter = makeStartFreshProvider(
+      buffered ? claudeProviderInstance : providerInstance,
+      null,
+    );
     const testRuntime = layerTestRuntime.pipe(
       Layer.provide(makeLayerTestProviderInstanceRegistry([adapter.instance])),
     );
@@ -9845,11 +9858,13 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
       const settings = yield* ServerSettings.ServerSettingsService;
       const sink = yield* EventSink.EventSinkV2;
+      const management = yield* ThreadManagementService.ThreadManagementService;
       const fileSystem = yield* FileSystem.FileSystem;
       const blocker = "blocker" in testCase ? testCase.blocker : undefined;
       const shouldDraft = "draft" in testCase;
-      const hasWatch = testCase.work === "watch" || testCase.work === "unread-watch";
-      const hasSnapshot = testCase.work === "watch";
+      const hasWatch =
+        testCase.work === "watch" || testCase.work === "unread-watch" || testCase.work === "mixed";
+      const hasSnapshot = testCase.work === "watch" || testCase.work === "mixed";
       const parentId = ThreadId.make("auto-retire");
       const barrierId = EventId.make("auto-retire-barrier");
       const previousEventProcessed = yield* Deferred.make<void>();
@@ -9875,24 +9890,6 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           Queue.offerUnsafe(failed, undefined);
         }
       });
-      yield* Layer.build(
-        ThreadAutoRetirement.layer.pipe(
-          Layer.provide(Layer.succeed(EventSink.EventSinkV2, observedSink)),
-          Layer.provide(Logger.layer([logger])),
-        ),
-      );
-      yield* settings.updateSettings({
-        threadRetirementCompactions: testCase.threshold === "compactions" ? 1 : null,
-        threadRetirementRuns: testCase.threshold === "runs" ? 1 : null,
-        threadRetirementContextTokens: testCase.threshold === "tokens" ? 250_000 : null,
-        autoStartFreshOnRetirement: blocker !== "disabled",
-        dispatchEnabled: blocker !== "dispatch-off",
-      });
-      yield* createStartFreshSource(
-        parentId,
-        modelSelection,
-        yield* fileSystem.makeTempDirectoryScoped(),
-      );
       const send = (threadId: ThreadId, key: string, queue = false) =>
         orchestrator.dispatch({
           type: "message.dispatch",
@@ -9906,6 +9903,45 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           createdBy: "user",
           creationSource: "web",
         });
+      const refusalReasons: Array<string> = [];
+      let sentRacingMessage = false;
+      const observedManagement = ThreadManagementService.ThreadManagementService.of({
+        ...management,
+        startFresh: (input) =>
+          Effect.gen(function* () {
+            if (blocker === "refused" && !sentRacingMessage) {
+              sentRacingMessage = true;
+              yield* send(input.threadId, "auto-retire-racing-message").pipe(Effect.orDie);
+              yield* worker.drain().pipe(Effect.orDie);
+            }
+            return yield* management
+              .startFresh(input)
+              .pipe(
+                Effect.tapError((error) => Effect.sync(() => refusalReasons.push(error.reason))),
+              );
+          }),
+      });
+      yield* Layer.build(
+        ThreadAutoRetirement.layer.pipe(
+          Layer.provide(Layer.succeed(EventSink.EventSinkV2, observedSink)),
+          Layer.provide(
+            Layer.succeed(ThreadManagementService.ThreadManagementService, observedManagement),
+          ),
+          Layer.provide(Logger.layer([logger])),
+        ),
+      );
+      yield* settings.updateSettings({
+        threadRetirementCompactions: testCase.threshold === "compactions" ? 1 : null,
+        threadRetirementRuns: testCase.threshold === "runs" ? 1 : null,
+        threadRetirementContextTokens: testCase.threshold === "tokens" ? 250_000 : null,
+        autoStartFreshOnRetirement: blocker !== "disabled",
+        dispatchEnabled: blocker !== "dispatch-off",
+      });
+      yield* createStartFreshSource(
+        parentId,
+        buffered ? { instanceId: claudeInstanceId, model: "claude-test" } : modelSelection,
+        yield* fileSystem.makeTempDirectoryScoped(),
+      );
       yield* send(parentId, blocker === "draft" ? "start-fresh:draft:test" : "auto-retire-start");
       yield* worker.drain();
       let threadId = parentId;
@@ -9937,7 +9973,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       const providerThread = providerThreads[0]!;
       const now = yield* DateTime.now;
       const append = (event: OrchestrationV2DomainEvent) => sink.write({ events: [event] });
-      if (testCase.work === "background") {
+      if (testCase.work === "background" || buffered) {
         yield* append({
           id: EventId.make("auto-retire-background"),
           type: "provider-thread.updated",
@@ -9945,7 +9981,9 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           occurredAt: now,
           payload: {
             ...providerThread,
-            pendingBackgroundTasks: [{ kind: "command", taskId: "tests" }],
+            pendingBackgroundTasks: buffered
+              ? [{ kind: "monitor", taskId: "tests" }]
+              : [{ kind: "command", taskId: "tests", delivery: "message_text" }],
           },
         });
       }
@@ -10048,7 +10086,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           },
         });
       }
-      const afterSequence = yield* orchestrator.getThreadEventSequence(threadId);
+      let afterSequence = yield* orchestrator.getThreadEventSequence(threadId);
       const completion = {
         id: EventId.make("auto-retire-completed"),
         type: "run.updated",
@@ -10070,6 +10108,25 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             ? [completion, { ...completion, id: EventId.make("auto-retire-repeated-completion") }]
             : [completion],
       });
+      if (blocker === "refused") {
+        yield* Queue.take(failed);
+        assert.deepEqual(refusalReasons, ["unavailable"]);
+        const { runs: current } = yield* orchestrator.getThreadRecords(threadId, ["runs"]);
+        assert.isFalse(
+          current.some((candidate) => candidate.userMessageId.startsWith("start-fresh:draft:")),
+        );
+        const racing = current.find(
+          (candidate) => candidate.userMessageId === "auto-retire-racing-message",
+        )!;
+        assert.equal(racing.status, "running");
+        afterSequence = yield* orchestrator.getThreadEventSequence(threadId);
+        yield* append({
+          ...completion,
+          id: EventId.make("auto-retire-racing-completion"),
+          runId: racing.id,
+          payload: { ...racing, status: "completed", completedAt: now },
+        });
+      }
       if (shouldDraft) {
         const drafted = yield* orchestrator
           .streamStoredEventsFrom({ threadId, afterSequence, eventType: "run.created" })
@@ -10115,6 +10172,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         });
         if (blocker === "empty") {
           yield* Queue.take(failed);
+          assert.deepEqual(refusalReasons, ["handoff"]);
           yield* send(threadId, "auto-retire-later-request");
           yield* worker.drain();
           const { runs: laterRuns } = yield* orchestrator.getThreadRecords(threadId, ["runs"]);
@@ -10230,8 +10288,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         candidate.userMessageId.startsWith("start-fresh:draft:"),
       );
       assert.lengthOf(drafts, shouldDraft || blocker === "draft" ? 1 : 0);
-      assert.lengthOf(failures, blocker === "empty" ? 1 : 0);
-      if (hasWatch) {
+      assert.lengthOf(failures, blocker === "empty" || blocker === "refused" ? 1 : 0);
+      if (hasWatch && shouldDraft) {
         const successorId = records.thread.retirement?.successorThreadId;
         assert.isDefined(successorId);
         const { runs: successorRuns } = yield* orchestrator.getThreadRecords(successorId!, [

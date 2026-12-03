@@ -1759,8 +1759,15 @@ const make = Effect.gen(function* () {
               draftingHandoffs.delete(threadId);
             }),
           ),
-          Effect.mapError(
-            (cause) => new OrchestrationV2StartFreshError({ threadId, reason: "handoff", cause }),
+          Effect.mapError((cause) =>
+            cause._tag === "OrchestrationV2StartFreshError"
+              ? cause
+              : new OrchestrationV2StartFreshError({
+                  threadId,
+                  reason:
+                    cause._tag === "OrchestratorAutoRetirementDeferred" ? "unavailable" : "handoff",
+                  cause,
+                }),
           ),
         );
       }

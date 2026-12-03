@@ -14,7 +14,8 @@ import { forkParked, withoutParentSpan } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   AUTO_START_FRESH_HANDOFF_MESSAGE_PREFIX,
-  isAutomaticWakeMessage,
+  hasProviderBufferedBackgroundWork,
+  isRelayableWakeMessage,
   isStartFreshDraftMessageId,
 } from "./CommandPolicy.ts";
 import * as EventSink from "./EventSink.ts";
@@ -85,15 +86,16 @@ const make = Effect.gen(function* () {
       ) {
         return;
       }
-      const workInFlight =
-        shell.pendingBackgroundTasks?.some((task) => !isPullRequestWatchTask(task)) === true ||
+      const watchedPullRequest =
         shell.pullRequests?.some(
           (link) =>
             link.watch !== undefined &&
             link.source !== "stack-dismissed" &&
             !Orchestrator.pullRequestSnapshotEndsWatch(link.snapshot, link.watch.startedAt),
         ) === true;
-      if (!workInFlight && shell.status !== "queued") return;
+      let pending = shell.pendingBackgroundTasks ?? [];
+      if (hasProviderBufferedBackgroundWork(pending)) return;
+      if (!watchedPullRequest && pending.length === 0 && shell.status !== "queued") return;
 
       const { runs } = yield* orchestrator.getThreadRecords(threadId, ["runs"], {
         runStatuses: ["queued"],
@@ -109,13 +111,13 @@ const make = Effect.gen(function* () {
           queued.map((candidate) => candidate.userMessageId),
         );
         if (
-          queued.some((candidate) => !isAutomaticWakeMessage(messages.get(candidate.userMessageId)))
+          queued.some((candidate) => !isRelayableWakeMessage(messages.get(candidate.userMessageId)))
         )
           return;
       }
 
       // With a wake in the queue, the sidebar presents the queued run instead of the settled one.
-      if (!workInFlight) {
+      if (shell.status === "queued") {
         const { providerThreads, turnItems } = yield* orchestrator.getThreadRecords(
           threadId,
           ["providerThreads", "turnItems"],
@@ -124,19 +126,29 @@ const make = Effect.gen(function* () {
             turnItemStatuses: ["pending", "running", "waiting"],
           },
         );
-        const pending = derivePendingBackgroundWork({
+        pending = derivePendingBackgroundWork({
           latestRun: latest,
           providerThreads,
           turnItems,
           activeProviderThreadId: shell.activeProviderThreadId,
         });
-        if (pending.length === 0) return;
+        if (hasProviderBufferedBackgroundWork(pending)) return;
       }
+
+      const workInFlight =
+        watchedPullRequest ||
+        pending.some((task) => !isPullRequestWatchTask(task) && task.delivery === "message_text");
+      if (!workInFlight) return;
 
       attempted.add(threadId);
       yield* threads.startFresh({ threadId }).pipe(
         Effect.provideService(Orchestrator.AutoRetirementSourceRun, run.id),
         Effect.tap(() => Effect.sync(() => attempted.delete(threadId))),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (error.reason === "unavailable") attempted.delete(threadId);
+          }),
+        ),
         Effect.catchCauseIf(
           (cause) => !Cause.hasInterruptsOnly(cause),
           (cause) =>

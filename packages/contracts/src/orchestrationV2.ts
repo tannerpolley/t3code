@@ -1271,7 +1271,16 @@ function kindUnionWithFallback<
   return Schema.Union([...members, unknownKind]);
 }
 
+export const OrchestrationV2BackgroundWakeDelivery = Schema.Literals([
+  "adapter_buffered",
+  "message_text",
+]);
+export type OrchestrationV2BackgroundWakeDelivery =
+  typeof OrchestrationV2BackgroundWakeDelivery.Type;
+
 const PendingBackgroundTaskFields = {
+  /** Whether the task's wake can prompt a new session using only its message text. */
+  delivery: Schema.optionalKey(OrchestrationV2BackgroundWakeDelivery),
   command: Schema.optional(Schema.String),
   itemId: Schema.optional(TurnItemId),
   sourceThreadId: Schema.optional(ThreadId),
@@ -1304,8 +1313,9 @@ export const OrchestrationV2PendingBackgroundTask = kindUnionWithFallback(
     Schema.Struct({ ...PendingBackgroundTaskFields, kind: Schema.Literal("background_task") }),
   ],
   (kind) => Schema.Struct({ ...PendingBackgroundTaskFields, kind }),
-  ({ taskId, description, parentTaskId }) => ({
+  ({ taskId, description, parentTaskId, delivery }) => ({
     taskId,
+    ...(delivery === undefined ? {} : { delivery }),
     ...(description === undefined ? {} : { description }),
     ...(parentTaskId === undefined ? {} : { parentTaskId }),
     kind: "background_task",

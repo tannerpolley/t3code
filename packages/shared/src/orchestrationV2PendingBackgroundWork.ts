@@ -152,13 +152,18 @@ type PendingBackgroundWorkPullRequest = Pick<
 type PendingBackgroundWorkProviderThread = Pick<
   OrchestrationV2ProviderThread,
   "id" | "pendingBackgroundTasks"
-> & { readonly providerInstanceId?: OrchestrationV2ProviderThread["providerInstanceId"] };
+> & {
+  readonly driver?: OrchestrationV2ProviderThread["driver"];
+  readonly providerInstanceId?: OrchestrationV2ProviderThread["providerInstanceId"];
+};
 
 type PendingBackgroundWorkTurnItem = {
   readonly id: OrchestrationV2TurnItem["id"] | string;
   readonly type: OrchestrationV2TurnItem["type"];
   readonly status: OrchestrationV2TurnItem["status"];
   readonly title: string | null;
+  readonly driver?: OrchestrationV2ProviderThread["driver"] | null;
+  readonly origin?: string;
   /** Shell readers join the owner, even when its provider thread belongs to a child app thread. */
   readonly owningProviderInstanceId?: OrchestrationV2ProviderThread["providerInstanceId"];
   readonly runId?: OrchestrationV2Run["id"] | string | null;
@@ -208,6 +213,11 @@ function descriptionFromTurnItem(item: PendingBackgroundWorkTurnItem): string | 
   return undefined;
 }
 
+function codexWakeDelivery(driver: PendingBackgroundWorkTurnItem["driver"]) {
+  // Codex command and subagent wakes carry their result in the app's continuation message.
+  return driver === "codex" ? ("message_text" as const) : undefined;
+}
+
 function pendingTaskFromTurnItem(
   taskId: string,
   item: PendingBackgroundWorkTurnItem,
@@ -215,17 +225,27 @@ function pendingTaskFromTurnItem(
   const description = descriptionFromTurnItem(item);
   const named = { taskId, ...(description === undefined ? {} : { description }) };
   switch (item.type) {
-    case "subagent":
+    case "subagent": {
+      const delivery =
+        item.origin === "app_owned" ? "message_text" : codexWakeDelivery(item.driver);
       return {
         ...named,
         kind: "subagent",
+        ...(delivery === undefined ? {} : { delivery }),
         ...(item.owningProviderInstanceId === undefined
           ? {}
           : { providerInstanceId: item.owningProviderInstanceId }),
         ...(item.childThreadId == null ? {} : { childThreadId: item.childThreadId }),
       };
-    case "command_execution":
-      return { ...named, kind: item.monitor === true ? "monitor" : "command" };
+    }
+    case "command_execution": {
+      const delivery = codexWakeDelivery(item.driver);
+      return {
+        ...named,
+        kind: item.monitor === true ? "monitor" : "command",
+        ...(delivery === undefined ? {} : { delivery }),
+      };
+    }
     default:
       return { ...named, kind: "background_task" };
   }
@@ -299,8 +319,14 @@ export function derivePendingBackgroundWork(input: {
       }
       const { description: rawDescription, ...named } = task;
       const description = rawDescription?.trim();
+      const delivery =
+        task.delivery ??
+        (task.kind === "command" || task.kind === "subagent"
+          ? codexWakeDelivery(providerThread.driver)
+          : undefined);
       byTaskId.set(task.taskId, {
         ...named,
+        ...(delivery === undefined ? {} : { delivery }),
         ...(task.kind === "subagent"
           ? { providerInstanceId: providerThread.providerInstanceId }
           : {}),
