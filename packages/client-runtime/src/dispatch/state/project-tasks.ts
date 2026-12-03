@@ -1,3 +1,6 @@
+import type { ThreadPullRequestLink } from "@t3tools/contracts";
+import { isPullRequestWatchTask } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+
 import type { EnvironmentThreadShell } from "../../state/models.js";
 
 export type ProjectTaskKind = "commands" | "monitors" | "terminals" | "workflows";
@@ -8,6 +11,8 @@ export interface ProjectTask {
   readonly thread: EnvironmentThreadShell;
   readonly description: string;
   readonly startedAt: string | null;
+  /** The linked pull request a pull-request watch monitor follows. */
+  readonly pullRequest?: ThreadPullRequestLink;
 }
 
 /** Collect work once for a project, preserving its owning thread for navigation. */
@@ -30,12 +35,20 @@ export function projectTasks(
             ? "commands"
             : null;
       if (kind === null) continue;
+      const pullRequest = isPullRequestWatchTask(task)
+        ? thread.pullRequests.find(
+            (link) =>
+              task.taskId.slice(task.taskId.indexOf(":") + 1) ===
+              `${link.host.toLowerCase()}/${link.repository.toLowerCase()}#${link.number}`,
+          )
+        : undefined;
       tasks.push({
         kind,
         id: task.taskId,
         thread,
         description: task.description ?? task.taskId,
         startedAt: thread.latestRun?.startedAt ?? null,
+        ...(pullRequest ? { pullRequest } : {}),
       });
     }
     for (const terminal of runningTerminals.get(key) ?? []) {

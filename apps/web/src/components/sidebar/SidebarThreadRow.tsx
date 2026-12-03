@@ -664,8 +664,6 @@ type SidebarThreadRowProps = {
   childCount: number;
   familyExpanded: boolean;
   onToggleFamily: (threadKey: string, expanded: boolean) => void;
-  // Child agents listed in role sections instead of under this row.
-  agentCount: number;
   // Set in a role section, which already names the role.
   titleIsThreadTitle: boolean;
   variantAction: SidebarSweepAction;
@@ -1480,7 +1478,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       {speed !== "standard" ? <FastBolt ultra={speed === "ultrafast"} /> : null}
     </span>
   ) : null;
-  const familyLabel = props.childCount || props.agentCount;
   const FamilyChevron = props.familyExpanded ? ChevronDownIcon : ChevronRightIcon;
   const familyToggle =
     props.childCount > 0 ? (
@@ -1496,11 +1493,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           props.onToggleFamily(threadKey, !props.familyExpanded);
         }}
       >
-        {familyLabel}
         <FamilyChevron aria-hidden className="size-3" />
       </button>
-    ) : props.agentCount > 0 ? (
-      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{familyLabel}</span>
     ) : null;
   const lifeIndicator = lifeRing ? (
     <span data-testid="sidebar-life-ring" className="shrink-0 text-2xs tabular-nums">
