@@ -599,8 +599,6 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         undefined,
       );
 
-      assert.propertyVal(linux, "productName", "Dispatch");
-      assert.nestedPropertyVal(linux, "linux.desktop.entry.Name", "Dispatch");
       assert.nestedPropertyVal(linux, "linux.desktop.entry.StartupWMClass", "com.t3tools.T3Code");
     }),
   );

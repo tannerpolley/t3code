@@ -45,11 +45,3 @@ it.each([
   ]);
   expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
 });
-
-it("uses Dispatch branding for the fork Android build", async () => {
-  vi.stubEnv("T3CODE_MOBILE_DISPATCH", "1");
-  const config = await loadConfig("production");
-  expect(config.name).toBe("Dispatch");
-  expect(config.android?.icon).toBe("./assets/dispatch-icon.png");
-  expect(config.android?.adaptiveIcon?.foregroundImage).toBe("./assets/dispatch-adaptive-icon.png");
-});
