@@ -1046,6 +1046,8 @@ const HttpBaseUrl = TrimmedNonEmptyString.check(
   }),
 );
 const NtfyTopic = TrimmedString.check(Schema.isPattern(/^[-_A-Za-z0-9]{0,64}$/u));
+export const NotificationNtfyEvents = Schema.Literals(["input_and_approval", "all"]);
+export type NotificationNtfyEvents = typeof NotificationNtfyEvents.Type;
 
 /** A model API that only generates text. Its key shares the id namespace with provider instances. */
 export const TextGeneratorConfig = Schema.Struct({
@@ -1654,6 +1656,9 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed("https://ntfy.sh")),
   ),
   notificationNtfyTopic: NtfyTopic.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  notificationNtfyEvents: NotificationNtfyEvents.pipe(
+    Schema.withDecodingDefault(Effect.succeed("input_and_approval" as const)),
+  ),
   /** Null inherits t3.json, then local; omit it on the wire for older clients requiring a literal. */
   defaultThreadEnvMode: OmittedWhenNull(ThreadEnvMode),
   newWorktreesStartFromOrigin: Schema.Boolean.pipe(
@@ -2105,6 +2110,7 @@ export const ServerSettingsPatch = Schema.Struct({
   notificationPresencePeer: Schema.optionalKey(TrimmedString),
   notificationNtfyServerUrl: Schema.optionalKey(HttpBaseUrl),
   notificationNtfyTopic: Schema.optionalKey(NtfyTopic),
+  notificationNtfyEvents: Schema.optionalKey(NotificationNtfyEvents),
   defaultThreadEnvMode: Schema.optionalKey(Schema.NullOr(ThreadEnvMode)),
   newWorktreesStartFromOrigin: Schema.optionalKey(Schema.Boolean),
   worktreeSubmodules: Schema.optionalKey(Schema.NullOr(WorktreeSubmodules)),

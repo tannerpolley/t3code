@@ -9387,6 +9387,8 @@
       "c": "Подробнее"
     }
   ],
+  "87b2922e8cb1bd26": "Input and approval only",
+  "454e46218f82bcc9": "All thread alerts",
   "78196d04f05923d0": "Системные оповещения, когда тред завершается, сталкивается с ошибкой или ждёт ввода либо подтверждения. Действует на этом устройстве, пока T3 Code открыт.",
   "24a0ac9e7e55975c": "Для уведомлений нужен поддерживаемый браузер с HTTPS или десктопное приложение. Режим «Только звук» по-прежнему доступен.",
   "6b0b1dd4d399d3c6": "Уведомления недоступны в этом браузере. Режим «Только звук» по-прежнему доступен.",
@@ -9400,6 +9402,8 @@
   "a4739b023dc96d9a": "ntfy topic",
   "fa74035ae7d791cf": "Subscribe to this topic in the ntfy app on your phone. Keep the topic private. Leave it blank to turn off ntfy alerts.",
   "b9418d854bf3a44b": "Generate topic",
+  "4ec05e3fd2495762": "Choose which away thread events send ntfy phone alerts. Input and approval only skips completion and failure alerts.",
+  "b5a33a8afeb7d5a6": "ntfy alert events",
   "a6b7c9465fe9a7f8": "Запрос манифеста лицензий завершился со статусом {status}.",
   "037d111c1f1ec1f2": "Не удалось загрузить манифест лицензий.",
   "a317709af3d4e2bb": "Манифест лицензий загружался слишком долго.",
@@ -12289,6 +12293,7 @@
   "f1122dcb3209f91b": "тред тайм-аут активность боковая панель",
   "c62e6427de46783e": "уведомление звук сигнал завершение ввод подтверждение рабочий стол",
   "39267ba6064b8fac": "уведомление всплывающее окно завершение ввод подтверждение ошибка",
+  "fe6836667a77dfc9": "ntfy filter input approval completion failure quiet",
   "c32fde5fa4e76709": "локаль перевод english английский deutsch немецкий español испанский français французский português португальский brasil бразильский chinese китайский 中文 japanese японский 日本語 korean корейский 한국어 russian русский шведский swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "6ebe7130c2aedf31": "отметка времени часы локаль система браузер ос 12 часов 24 часа",
   "23f7dd84f1f777f0": "вывод токен абзац буферизация ждать ход устаревший",

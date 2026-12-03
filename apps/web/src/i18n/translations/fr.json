@@ -9388,6 +9388,8 @@
       "c": "En savoir plus"
     }
   ],
+  "87b2922e8cb1bd26": "Input and approval only",
+  "454e46218f82bcc9": "All thread alerts",
   "78196d04f05923d0": "Alertes système quand un fil se termine, échoue ou attend une réponse ou une approbation. S’applique à cet appareil tant que T3 Code est ouvert.",
   "24a0ac9e7e55975c": "Les notifications nécessitent un navigateur compatible via HTTPS, ou l’app de bureau. Le son seul reste disponible.",
   "6b0b1dd4d399d3c6": "Les notifications ne sont pas disponibles dans ce navigateur. Le son seul reste disponible.",
@@ -9401,6 +9403,8 @@
   "a4739b023dc96d9a": "ntfy topic",
   "fa74035ae7d791cf": "Subscribe to this topic in the ntfy app on your phone. Keep the topic private. Leave it blank to turn off ntfy alerts.",
   "b9418d854bf3a44b": "Generate topic",
+  "4ec05e3fd2495762": "Choose which away thread events send ntfy phone alerts. Input and approval only skips completion and failure alerts.",
+  "b5a33a8afeb7d5a6": "ntfy alert events",
   "a6b7c9465fe9a7f8": "La requête du manifeste des licences a échoué avec le statut {status}.",
   "037d111c1f1ec1f2": "Impossible de charger le manifeste des licences.",
   "a317709af3d4e2bb": "Le chargement du manifeste des licences a pris trop de temps.",
@@ -12289,6 +12293,7 @@
   "f1122dcb3209f91b": "fil délai activité barre latérale",
   "c62e6427de46783e": "notification son alerte fin saisie approbation bureau",
   "39267ba6064b8fac": "notification toast popup fin saisie approbation échec",
+  "fe6836667a77dfc9": "ntfy filter input approval completion failure quiet",
   "c32fde5fa4e76709": "langue traduction locale english anglais deutsch allemand español espagnol français french português portugais brasil brésilien chinois 中文 japonais 日本語 coréen 한국어 russe русский suédois swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "6ebe7130c2aedf31": "horodatage horloge locale système navigateur os 12 heures 24 heures",
   "23f7dd84f1f777f0": "sortie jeton paragraphe mis en tampon attendre tour ancien",

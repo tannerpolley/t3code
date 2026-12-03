@@ -1,7 +1,11 @@
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import type { NotificationPresence as Presence } from "@t3tools/contracts";
-import { isTailscaleIpv4Address, probeTailnetPeer } from "@t3tools/tailscale";
+import {
+  isTailscaleIpv4Address,
+  probeTailnetPeer,
+  type TailnetPeerProbeResult,
+} from "@t3tools/tailscale";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -9,9 +13,11 @@ import * as Layer from "effect/Layer";
 import * as Semaphore from "effect/Semaphore";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
 export const PRESENCE_REFRESH_MS = 15_000;
+const TIMEOUTS_BEFORE_AWAY = 2;
 const tailscaleV6 = new NodeNet.BlockList();
 tailscaleV6.addSubnet("fd7a:115c:a1e0::", 48, "ipv6");
 
@@ -40,14 +46,30 @@ function isLanEndpoint(
   return local.check(address, family);
 }
 
+function classifyProbeOutcome(
+  result: TailnetPeerProbeResult,
+  interfaces: ReturnType<typeof NodeOS.networkInterfaces>,
+): "lan" | "non-lan" | "timeout" {
+  switch (result.kind) {
+    case "direct":
+      return isLanEndpoint(result.endpoint, interfaces) ? "lan" : "non-lan";
+    case "timeout":
+      return "timeout";
+    case "relayed":
+    case "offline":
+      return "non-lan";
+  }
+}
+
 export class NotificationPresence extends Context.Service<
   NotificationPresence,
   { readonly read: () => Effect.Effect<Presence> }
 >()("t3/relay/NotificationPresence") {}
 
 export const layerWithProbe = <E>(
-  probe: (peer: string) => Effect.Effect<string | null, E>,
+  probe: (peer: string) => Effect.Effect<TailnetPeerProbeResult, E>,
   interfaces: typeof NodeOS.networkInterfaces,
+  isLocalHostActive: Effect.Effect<boolean> = Effect.succeed(false),
 ) =>
   Layer.effect(
     NotificationPresence,
@@ -59,6 +81,7 @@ export const layerWithProbe = <E>(
             peer: string;
             result: "home" | "away";
             lan: boolean;
+            consecutiveTimeouts: number;
             expiresAt: number;
           }
         | undefined;
@@ -75,19 +98,53 @@ export const layerWithProbe = <E>(
           cached = undefined;
           return "off" as const;
         }
+        const localActive = yield* isLocalHostActive.pipe(
+          Effect.catchCause(() => Effect.succeed(false)),
+        );
+        if (localActive) {
+          cached = {
+            peer,
+            result: "home",
+            lan: true,
+            consecutiveTimeouts: 0,
+            // Expire immediately so locking or idling the desktop probes Tailscale right away.
+            expiresAt: 0,
+          };
+          return "home" as const;
+        }
         const previous = cached?.peer === peer ? cached : undefined;
         const now = yield* Clock.currentTimeMillis;
         if (previous && now < previous.expiresAt) return previous.result;
-        const lan = yield* probe(peer).pipe(
-          Effect.map((endpoint) => isLanEndpoint(endpoint, interfaces())),
-          Effect.catchCause(() => Effect.succeed(false)),
+        const outcome = yield* probe(peer).pipe(
+          Effect.map((probeResult) => classifyProbeOutcome(probeResult, interfaces())),
+          Effect.catchCause(() => Effect.succeed("non-lan" as const)),
         );
-        // Fail over immediately. After an away reading, require two LAN readings to return home.
-        const result = lan && (previous === undefined || previous.lan) ? "home" : "away";
+        let result: "home" | "away";
+        let lan: boolean;
+        let consecutiveTimeouts: number;
+        if (outcome === "lan") {
+          consecutiveTimeouts = 0;
+          lan = true;
+          // After an away reading, require two LAN readings to return home.
+          result =
+            previous === undefined || previous.lan || previous.result === "home" ? "home" : "away";
+        } else if (outcome === "timeout") {
+          // A single Doze ping timeout while previously home does not immediately flip to away.
+          consecutiveTimeouts = (previous?.consecutiveTimeouts ?? 0) + 1;
+          const keepHome =
+            previous?.result === "home" && consecutiveTimeouts < TIMEOUTS_BEFORE_AWAY;
+          lan = keepHome;
+          result = keepHome ? "home" : "away";
+        } else {
+          consecutiveTimeouts = 0;
+          lan = false;
+          result = "away";
+        }
         cached = {
           peer,
           result,
           lan,
+          consecutiveTimeouts,
           expiresAt: (yield* Clock.currentTimeMillis) + PRESENCE_REFRESH_MS,
         };
         return result;
@@ -100,6 +157,7 @@ export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const platform = yield* HostProcess.Platform;
+    const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
     return layerWithProbe(
       (peer) =>
         probeTailnetPeer(peer).pipe(
@@ -107,6 +165,7 @@ export const layer = Layer.unwrap(
           Effect.provideService(HostProcess.Platform, platform),
         ),
       NodeOS.networkInterfaces,
+      backgroundPolicy.isLocalHostActive,
     );
   }),
 );

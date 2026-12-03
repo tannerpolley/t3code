@@ -9394,6 +9394,8 @@
       "c": "Mer info"
     }
   ],
+  "87b2922e8cb1bd26": "Input and approval only",
+  "454e46218f82bcc9": "All thread alerts",
   "78196d04f05923d0": "Systemaviseringar när en tråd blir klar, misslyckas eller behöver indata eller godkännande. Gäller den här enheten medan T3 Code är öppen.",
   "24a0ac9e7e55975c": "Aviseringar kräver en webbläsare som stöds via HTTPS, eller skrivbordsappen. Endast ljud är fortfarande tillgängligt.",
   "6b0b1dd4d399d3c6": "Aviseringar är inte tillgängliga i den här webbläsaren. Endast ljud är fortfarande tillgängligt.",
@@ -9407,6 +9409,8 @@
   "a4739b023dc96d9a": "ntfy topic",
   "fa74035ae7d791cf": "Subscribe to this topic in the ntfy app on your phone. Keep the topic private. Leave it blank to turn off ntfy alerts.",
   "b9418d854bf3a44b": "Generate topic",
+  "4ec05e3fd2495762": "Choose which away thread events send ntfy phone alerts. Input and approval only skips completion and failure alerts.",
+  "b5a33a8afeb7d5a6": "ntfy alert events",
   "a6b7c9465fe9a7f8": "Begäran om licensmanifestet misslyckades med status {status}.",
   "037d111c1f1ec1f2": "Licensmanifestet kunde inte läsas in.",
   "a317709af3d4e2bb": "Det tog för lång tid att läsa in licensmanifestet.",
@@ -12297,6 +12301,7 @@
   "f1122dcb3209f91b": "tråd tidsgräns aktivitet sidofält",
   "c62e6427de46783e": "avisering ljud varning slutförd indata godkännande skrivbord",
   "39267ba6064b8fac": "avisering toast popup slutförd indata godkännande fel",
+  "fe6836667a77dfc9": "ntfy filter input approval completion failure quiet",
   "c32fde5fa4e76709": "språk lokal översättning svenska swedish english engelska deutsch tyska español spanska français franska português portugisiska brasil brasiliansk kinesiska 中文 japanska 日本語 koreanska 한국어 ryska русский sprache idioma langue 语言 言語 언어 язык",
   "6ebe7130c2aedf31": "tidsstämpel klocka språk system webbläsare os 12 timmar 24 timmar",
   "23f7dd84f1f777f0": "utdata token stycke buffrad vänta omgång äldre",

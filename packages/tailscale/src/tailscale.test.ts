@@ -104,12 +104,24 @@ function layerMockSpawner(
 
 describe("tailscale", () => {
   it.effect.each([
-    { online: true, path: "10.0.0.72:41641", endpoint: "10.0.0.72" },
-    { online: true, path: "[fd00::72]:41641", endpoint: "fd00::72" },
-    { online: true, path: "DERP(den)", endpoint: null },
-    { online: true, path: "peer-relay(100.70.9.109:41641)", endpoint: null },
-    { online: false, path: "10.0.0.72:41641", endpoint: null },
-  ])("resolves pixel-9 with online=$online and path=$path", ({ online, path, endpoint }) =>
+    {
+      online: true,
+      path: "10.0.0.72:41641",
+      expected: { kind: "direct", endpoint: "10.0.0.72" } as const,
+    },
+    {
+      online: true,
+      path: "[fd00::72]:41641",
+      expected: { kind: "direct", endpoint: "fd00::72" } as const,
+    },
+    { online: true, path: "DERP(den)", expected: { kind: "relayed" } as const },
+    {
+      online: true,
+      path: "peer-relay(100.70.9.109:41641)",
+      expected: { kind: "relayed" } as const,
+    },
+    { online: false, path: "10.0.0.72:41641", expected: { kind: "offline" } as const },
+  ])("resolves pixel-9 with online=$online and path=$path", ({ online, path, expected }) =>
     Effect.gen(function* () {
       const commands: string[][] = [];
       const result = yield* probeTailnetPeer("pixel-9").pipe(
@@ -136,13 +148,101 @@ describe("tailscale", () => {
           }),
         ),
       );
-      assert.equal(result, endpoint);
+      assert.deepStrictEqual(result, expected);
       assert.deepStrictEqual(commands, [
         ["status", "--json"],
         ...(online
           ? [["ping", "--c=3", "--timeout=1s", "--until-direct=true", "100.70.9.108"]]
           : []),
       ]);
+    }),
+  );
+
+  it.effect("fast-paths an active peer's CurAddr without spawning tailscale ping", () =>
+    Effect.gen(function* () {
+      const commands: string[][] = [];
+      const result = yield* probeTailnetPeer("pixel-9").pipe(
+        Effect.provide(
+          layerMockSpawner((_command, args) => {
+            commands.push([...args]);
+            return {
+              stdout: JSON.stringify({
+                BackendState: "Running",
+                Peer: {
+                  node: {
+                    HostName: "Pixel 9",
+                    DNSName: "pixel-9.tail.ts.net.",
+                    Online: true,
+                    Active: true,
+                    CurAddr: "10.0.0.72:41641",
+                    TailscaleIPs: ["100.70.9.108"],
+                  },
+                },
+              }),
+            };
+          }),
+        ),
+      );
+      assert.deepStrictEqual(result, { kind: "direct", endpoint: "10.0.0.72" });
+      assert.deepStrictEqual(commands, [["status", "--json"]]);
+    }),
+  );
+
+  it.effect("reports ping no-reply on an online peer as timeout instead of failing", () =>
+    Effect.gen(function* () {
+      const result = yield* probeTailnetPeer("pixel-9").pipe(
+        Effect.provide(
+          layerMockSpawner((_command, args) =>
+            args[0] === "status"
+              ? {
+                  stdout: JSON.stringify({
+                    BackendState: "Running",
+                    Peer: {
+                      node: {
+                        HostName: "Pixel 9",
+                        DNSName: "pixel-9.tail.ts.net.",
+                        Online: true,
+                        Active: false,
+                        CurAddr: "10.0.0.72:41641",
+                        TailscaleIPs: ["100.70.9.108"],
+                      },
+                    },
+                  }),
+                }
+              : { stdout: "timed out waiting for pong\n", code: 1 },
+          ),
+        ),
+      );
+      assert.deepStrictEqual(result, { kind: "timeout" });
+    }),
+  );
+
+  it.effect("still fails when tailscale ping reports the daemon is not running", () =>
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(
+        probeTailnetPeer("pixel-9").pipe(
+          Effect.provide(
+            layerMockSpawner((_command, args) =>
+              args[0] === "status"
+                ? {
+                    stdout: JSON.stringify({
+                      BackendState: "Running",
+                      Peer: {
+                        node: {
+                          HostName: "Pixel 9",
+                          DNSName: "pixel-9.tail.ts.net.",
+                          Online: true,
+                          TailscaleIPs: ["100.70.9.108"],
+                        },
+                      },
+                    }),
+                  }
+                : { stderr: "tailscale is stopped\n", code: 1 },
+            ),
+          ),
+        ),
+      );
+      assert.isTrue(Exit.isFailure(exit));
     }),
   );
   it.effect("does not treat a non-T3 response on the HTTPS probe path as reachable", () =>

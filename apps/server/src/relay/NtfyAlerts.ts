@@ -1,3 +1,4 @@
+import type { NotificationNtfyEvents } from "@t3tools/contracts";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import * as ServerSettings from "../serverSettings.ts";
 interface NtfyDestination {
   readonly baseUrl: string;
   readonly topic: string;
+  readonly events: NotificationNtfyEvents;
 }
 
 const alertSummary: Partial<Record<RelayAgentActivityState["phase"], string>> = {
@@ -20,6 +22,22 @@ const alertSummary: Partial<Record<RelayAgentActivityState["phase"], string>> = 
   completed: "finished",
   failed: "failed",
 };
+
+export function ntfyAlertsPhase(
+  events: NotificationNtfyEvents,
+  phase: RelayAgentActivityState["phase"] | undefined,
+): boolean {
+  switch (phase) {
+    case "waiting_for_approval":
+    case "waiting_for_input":
+      return true;
+    case "completed":
+    case "failed":
+      return events === "all";
+    default:
+      return false;
+  }
+}
 
 class NtfyDeliveryError extends Schema.TaggedError<NtfyDeliveryError>()("NtfyDeliveryError", {}) {
   override get message() {
@@ -43,10 +61,20 @@ const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
   const http = HttpClient.withScope(yield* HttpClient.HttpClient);
   const destination = settings.getSettings.pipe(
-    Effect.map(({ notificationPresencePeer, notificationNtfyServerUrl, notificationNtfyTopic }) =>
-      notificationPresencePeer && notificationNtfyTopic
-        ? { baseUrl: notificationNtfyServerUrl, topic: notificationNtfyTopic }
-        : null,
+    Effect.map(
+      ({
+        notificationPresencePeer,
+        notificationNtfyServerUrl,
+        notificationNtfyTopic,
+        notificationNtfyEvents,
+      }) =>
+        notificationPresencePeer && notificationNtfyTopic
+          ? {
+              baseUrl: notificationNtfyServerUrl,
+              topic: notificationNtfyTopic,
+              events: notificationNtfyEvents,
+            }
+          : null,
     ),
     Effect.orElseSucceed(() => null),
   );
@@ -56,6 +84,7 @@ const make = Effect.gen(function* () {
     state: RelayAgentActivityState,
     delegatedRole: string | undefined,
   ) {
+    if (!ntfyAlertsPhase(destination.events, state.phase)) return;
     const summary = alertSummary[state.phase];
     if (!summary) return;
     const project = state.projectTitle.replace(/\s+/gu, " ").slice(0, 120);

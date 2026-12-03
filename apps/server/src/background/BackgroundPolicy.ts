@@ -28,6 +28,7 @@ export class BackgroundPolicy extends Context.Service<
       sessionId: AuthSessionId,
       rpcClientId: RpcClientId,
       input: ClientActivityReportInput,
+      options?: { readonly local?: boolean },
     ) => Effect.Effect<void>;
     readonly removeRpcClient: (
       sessionId: AuthSessionId,
@@ -38,11 +39,13 @@ export class BackgroundPolicy extends Context.Service<
     readonly shouldRunOpportunisticWork: Effect.Effect<boolean>;
     /** Host power and lock state only, for server-owned work that no client lease asks for. */
     readonly shouldRunHostWork: Effect.Effect<boolean>;
+    readonly isLocalHostActive: Effect.Effect<boolean>;
   }
 >()("t3/background/BackgroundPolicy") {}
 
 const DEFAULT_LEASE_TTL_MS = 45_000;
 const MAX_LEASE_TTL_MS = 120_000;
+export const LOCAL_HOST_ACTIVITY_WINDOW_MS = 180_000;
 export const MAX_CLIENT_ACTIVITY_LEASES_PER_RPC_CLIENT = 16;
 
 function scopeKey(scope: BackgroundScope): string {
@@ -193,11 +196,31 @@ function computeSnapshot(input: {
   };
 }
 
+function isHostPowerLocallyActive(hostPower: HostPowerSnapshot, now: DateTime.Utc): boolean {
+  if (
+    hostPower.stale ||
+    hostPower.suspended ||
+    hostPower.locked === "true" ||
+    hostPower.idle === "unknown"
+  ) {
+    return false;
+  }
+  const ageMs = Math.max(
+    0,
+    DateTime.toEpochMillis(now) - DateTime.toEpochMillis(hostPower.updatedAt),
+  );
+  if (hostPower.idleSeconds !== null) {
+    return hostPower.idleSeconds * 1_000 + ageMs < LOCAL_HOST_ACTIVITY_WINDOW_MS;
+  }
+  return hostPower.idle === "false" && ageMs < LOCAL_HOST_ACTIVITY_WINDOW_MS;
+}
+
 /** @public */
 export const make = Effect.fn("background.policy.make")(function* () {
   const hostPowerMonitor = yield* HostPowerMonitor.HostPowerMonitor;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const leasesRef = yield* Ref.make(new Map<string, ClientActivityLease>());
+  const lastLocalClientInteractionAtRef = yield* Ref.make<number | null>(null);
 
   const backgroundActivitySettings = serverSettings.getSettings.pipe(
     Effect.map(resolveServerBackgroundActivitySettings),
@@ -216,7 +239,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
 
   const reportClientActivity: BackgroundPolicy["Service"]["reportClientActivity"] = Effect.fn(
     "BackgroundPolicy.reportClientActivity",
-  )(function* (sessionId, rpcClientId, input) {
+  )(function* (sessionId, rpcClientId, input, options) {
     const ttlMs = Math.min(Math.max(input.ttlMs ?? DEFAULT_LEASE_TTL_MS, 1_000), MAX_LEASE_TTL_MS);
     const now = yield* DateTime.now;
     const expiresAt = DateTime.add(now, { milliseconds: ttlMs });
@@ -234,6 +257,9 @@ export const make = Effect.fn("background.policy.make")(function* () {
       updatedAt: now,
       expiresAt,
     };
+    if (options?.local === true && input.clientKind !== "mobile" && input.recentlyInteracted) {
+      yield* Ref.set(lastLocalClientInteractionAtRef, DateTime.toEpochMillis(now));
+    }
     yield* Ref.update(leasesRef, (leases) => upsertClientActivityLease(leases, lease, now));
   });
 
@@ -273,6 +299,24 @@ export const make = Effect.fn("background.policy.make")(function* () {
     (current) => current.shouldRunOpportunisticWork,
   );
 
+  const isLocalHostActive = Effect.gen(function* () {
+    const [hostPower, lastLocalInteractionAt, now] = yield* Effect.all([
+      hostPowerMonitor.snapshot,
+      Ref.get(lastLocalClientInteractionAtRef),
+      DateTime.now,
+    ]);
+    if (!hostPower.stale && (hostPower.suspended || hostPower.locked === "true")) {
+      return false;
+    }
+    if (isHostPowerLocallyActive(hostPower, now)) {
+      return true;
+    }
+    return (
+      lastLocalInteractionAt !== null &&
+      DateTime.toEpochMillis(now) - lastLocalInteractionAt < LOCAL_HOST_ACTIVITY_WINDOW_MS
+    );
+  });
+
   yield* Effect.forever(
     Effect.sleep("15 seconds").pipe(
       Effect.andThen(
@@ -299,6 +343,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
     shouldRunScopeWork,
     shouldRunOpportunisticWork,
     shouldRunHostWork,
+    isLocalHostActive,
   });
 });
 

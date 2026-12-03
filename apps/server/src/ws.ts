@@ -311,6 +311,7 @@ import * as VcsProjectConfig from "./vcs/VcsProjectConfig.ts";
 import * as PairingGrantStore from "./auth/PairingGrantStore.ts";
 import * as SessionStore from "./auth/SessionStore.ts";
 import { failEnvironmentAuthInvalid, failEnvironmentInternal } from "./auth/http.ts";
+import { isLocalHostRequest } from "./auth/utils.ts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import { isNetworkPath } from "@t3tools/shared/path";
 import * as RelayClient from "@t3tools/shared/relayClient";
@@ -1531,6 +1532,7 @@ export const layerWsRpc = (
   serverBrowser: ServerBrowser.ServerBrowser["Service"],
   reportProfiles: ServerBrowser.ProfileReporter,
   clientCapabilities: ServerSettings.SettingsClient,
+  isLocalClient = false,
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -3158,6 +3160,7 @@ export const layerWsRpc = (
                 currentSessionId,
                 RpcClientId.make(metadata.client.id),
                 input,
+                { local: isLocalClient },
               ),
             ),
           ),
@@ -4181,6 +4184,11 @@ export const layer = Layer.unwrap(
           ];
         }
         const clientAnalyticsProps = readClientAnalyticsProps(request);
+        const isLocalClient =
+          clientAnalyticsProps.connectionMethod !== "relay" &&
+          clientAnalyticsProps.connectionMethod !== "ssh" &&
+          clientAnalyticsProps.surface !== "mobile" &&
+          (session.subject === "desktop-bootstrap" || isLocalHostRequest(request));
         yield* analytics.recordOwners(readClientOwners(request), "client");
         const reportProfiles = yield* serverBrowser.profileReporter;
         const rpcWebSocketHttpEffect = yield* Effect.gen(function* () {
@@ -4218,6 +4226,7 @@ export const layer = Layer.unwrap(
               serverBrowser,
               reportProfiles,
               readClientCapabilities(url.value),
+              isLocalClient,
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.
