@@ -161,7 +161,7 @@ import {
   visibleConversationItems,
   visibleDeltaRunOrdinals,
 } from "./ContextHandoffService.ts";
-import { notificationTurnItem } from "@t3tools/provider-core/server/notification";
+import { notificationTurnItem, reportLabel } from "@t3tools/provider-core/server/notification";
 import {
   cancelledBeforeStart,
   continuationFailedBeforePrompt,
@@ -17423,6 +17423,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               text: `Worker "${task.title ?? task.childThreadId ?? task.id}" ${task.status}.
 
 ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
+              notification: {
+                source: {
+                  kind: "delegated_task",
+                  taskIds: [task.id],
+                  ...(task.childThreadId === null ? {} : { childThreadId: task.childThreadId }),
+                },
+                outcome:
+                  task.status === "completed" ||
+                  task.status === "failed" ||
+                  task.status === "cancelled"
+                    ? task.status
+                    : "unknown",
+                summary: `Delegated task "${reportLabel(task.title ?? undefined) ?? task.id}" ${task.status}`,
+              },
               attachments: [],
               createdBy: "agent",
               creationSource: "server",

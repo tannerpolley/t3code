@@ -10695,6 +10695,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           successor.messages[1]!.text,
           recover ? /Migration review.*cancelled/ : /Migration checks passed/,
         );
+        assert.deepEqual(successor.messages[1]!.notification, {
+          source: { kind: "delegated_task", taskIds: [task.id] },
+          outcome: recover ? "cancelled" : "completed",
+          summary: `Delegated task "Migration review" ${recover ? "cancelled" : "completed"}`,
+        });
         assert.isEmpty(
           (yield* orchestrator.getThreadProjection(threadId)).thread.retirement!.pendingTaskIds,
         );
