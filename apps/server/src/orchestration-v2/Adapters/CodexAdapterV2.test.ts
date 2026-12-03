@@ -1798,10 +1798,11 @@ describe("CodexAdapterV2 session initialize", () => {
       helpers: {
         readonly emit: (frame: unknown) => Effect.Effect<void>;
       },
-    ) => Effect.Effect<boolean>;
+    ) => Effect.Effect<boolean, never, Scope.Scope>;
     readonly terminationError?: Effect.Effect<CodexError.CodexAppServerError>;
   }) =>
     Effect.gen(function* () {
+      const serverScope = yield* Scope.Scope;
       const input = yield* Queue.unbounded<Uint8Array, Cause.Done>();
       const closed = yield* Deferred.make<void>();
       const methods: Array<string> = [];
@@ -1833,10 +1834,12 @@ describe("CodexAdapterV2 session initialize", () => {
                 const handled =
                   options.onRequest === undefined
                     ? false
-                    : yield* options.onRequest(
-                        { id: frame.id, method: frame.method, params: frame.params },
-                        { emit },
-                      );
+                    : yield* options
+                        .onRequest(
+                          { id: frame.id, method: frame.method, params: frame.params },
+                          { emit },
+                        )
+                        .pipe(Effect.provideService(Scope.Scope, serverScope));
                 if (handled) return;
                 switch (frame.method) {
                   case "initialize":
@@ -2549,6 +2552,1368 @@ describe("CodexAdapterV2 session initialize", () => {
           },
         });
         assert.equal((yield* Deferred.await(turnCTerminal)).status, "completed");
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+
+  it.effect(
+    "preserves retiredLoadedThreads when an in-flight ensureThread completes after its app-server starts draining",
+    () =>
+      Effect.gen(function* () {
+        const threadBStartReceived = yield* Deferred.make<void>();
+        const threadEStartReceived = yield* Deferred.make<void>();
+        const releaseThreadEStart = yield* Deferred.make<void>();
+        const openedServers: Array<Effect.Success<ReturnType<typeof makeMockAppServerInstance>>> =
+          [];
+        let server1ThreadStarts = 0;
+
+        const adapter = yield* CodexAdapterV2.makeCodexAdapterV2({
+          instanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
+          settings: DEFAULT_CODEX_SETTINGS,
+          environment: {},
+          clientFactory: {
+            open: () =>
+              Effect.gen(function* () {
+                const serverIndex = openedServers.length + 1;
+                const server = yield* makeMockAppServerInstance({
+                  serverIndex,
+                  onRequest: (frame, { emit }) =>
+                    Effect.gen(function* () {
+                      if (serverIndex === 1 && frame.method === "thread/start") {
+                        server1ThreadStarts += 1;
+                        if (server1ThreadStarts === 2) {
+                          yield* Deferred.succeed(threadBStartReceived, undefined);
+                          return true;
+                        }
+                        if (server1ThreadStarts === 3) {
+                          yield* Deferred.succeed(threadEStartReceived, undefined);
+                          yield* Deferred.await(releaseThreadEStart).pipe(
+                            Effect.andThen(
+                              emit({
+                                id: frame.id,
+                                result: {
+                                  thread: {
+                                    id: "native-s1-t3",
+                                    sessionId: "native-s1-t3",
+                                    projectId: null,
+                                    forkedFromId: null,
+                                    preview: "",
+                                    ephemeral: false,
+                                    modelProvider: "openai",
+                                    createdAt: 1782622440,
+                                    updatedAt: 1782622440,
+                                    status: { type: "idle" },
+                                    path: "/tmp/native-s1-t3.jsonl",
+                                    cwd: "/workspace",
+                                    cliVersion: "0.171.0",
+                                    source: "vscode",
+                                    threadSource: null,
+                                    agentNickname: null,
+                                    agentRole: null,
+                                    gitInfo: null,
+                                    name: null,
+                                    turns: [],
+                                  },
+                                  model: "gpt-5.4",
+                                  modelProvider: "openai",
+                                  serviceTier: null,
+                                  cwd: "/workspace",
+                                  instructionSources: [],
+                                  approvalPolicy: "on-request",
+                                  approvalsReviewer: "user",
+                                  sandbox: {
+                                    type: "workspaceWrite",
+                                    writableRoots: [],
+                                    networkAccess: false,
+                                  },
+                                  reasoningEffort: "medium",
+                                },
+                              }),
+                            ),
+                            Effect.forkScoped,
+                          );
+                          return true;
+                        }
+                      }
+                      return false;
+                    }),
+                });
+                openedServers.push(server);
+                return server.client;
+              }),
+          },
+          digest: yield* Digest.Digest,
+          fileSystem: yield* FileSystem.FileSystem,
+          idAllocator: yield* IdAllocator.IdAllocatorV2,
+          serverConfig: yield* ProviderReplayHarness.makeReplayServerConfig(
+            "drain-inflight-ensure-thread",
+          ).pipe(Effect.orDie),
+        });
+
+        const runtime = yield* adapter.openSession({
+          threadId: ThreadId.make("thread-a"),
+          providerSessionId: ProviderSessionId.make("provider-session-drain-inflight-ensure"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        const threadA = yield* runtime.ensureThread({
+          threadId: ThreadId.make("thread-a"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        const turnAStarted = yield* Deferred.make<void>();
+        const turnECompleted =
+          yield* Deferred.make<
+            Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn.terminal" }>
+          >();
+        let threadEId: ProviderThreadId | undefined;
+
+        yield* runtime.events.pipe(
+          Stream.runForEach((event) =>
+            Effect.gen(function* () {
+              if (
+                event.type === "provider_turn.updated" &&
+                event.providerTurn.providerThreadId === threadA.id &&
+                event.providerTurn.status === "running"
+              ) {
+                yield* Deferred.succeed(turnAStarted, undefined);
+              }
+              if (
+                event.type === "turn.terminal" &&
+                threadEId !== undefined &&
+                event.providerThreadId === threadEId
+              ) {
+                yield* Deferred.succeed(turnECompleted, event);
+              }
+            }),
+          ),
+          Effect.forkScoped({ startImmediately: true }),
+        );
+
+        yield* runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: ThreadId.make("thread-a"),
+            providerThread: threadA,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-a-inflight"),
+            text: "active sibling turn",
+          }),
+        );
+        const server1 = openedServers[0]!;
+        yield* server1.emit({
+          method: "turn/started",
+          params: {
+            threadId: threadA.nativeThreadRef!.nativeId,
+            turn: makeCodexReplayTurn({ id: "turn-s1-1", status: "inProgress" }),
+          },
+        });
+        yield* Deferred.await(turnAStarted);
+
+        // Start Thread B (will time out) and Thread E (captures server1 before drain, 10s later).
+        const threadBEnsure = yield* runtime
+          .ensureThread({
+            threadId: ThreadId.make("thread-b"),
+            modelSelection: CODEX_TEST_MODEL_SELECTION,
+            runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          })
+          .pipe(Effect.exit, Effect.forkChild({ startImmediately: true }));
+        yield* Deferred.await(threadBStartReceived);
+        yield* TestClock.adjust("10 seconds");
+
+        const threadEEnsure = yield* runtime
+          .ensureThread({
+            threadId: ThreadId.make("thread-e"),
+            modelSelection: CODEX_TEST_MODEL_SELECTION,
+            runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          })
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* Deferred.await(threadEStartReceived);
+
+        // Server 1 enters draining on Thread B's timeout while Thread E's thread/start is still in flight.
+        yield* TestClock.adjust("115 seconds");
+        assert.isTrue(failedOnDeadline(yield* Fiber.join(threadBEnsure)));
+
+        // Thread E's thread/start now completes on the draining server 1.
+        yield* Deferred.succeed(releaseThreadEStart, undefined);
+        const threadE = yield* Fiber.join(threadEEnsure);
+        threadEId = threadE.id;
+
+        // Immediate startTurn on Thread E must unsubscribe from draining server 1 and resume on server 2.
+        yield* runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: ThreadId.make("thread-e"),
+            providerThread: threadE,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-e-1"),
+            text: "first turn after in-flight ensure",
+          }),
+        );
+        assert.equal(openedServers.length, 2);
+        const server2 = openedServers[1]!;
+        assert.isTrue(
+          server1.methods.includes("thread/unsubscribe"),
+          "draining server 1 must unsubscribe Thread E before server 2 resumes it",
+        );
+        assert.isTrue(
+          server2.methods.includes("thread/resume"),
+          "replacement server 2 must resume Thread E after in-flight ensure on draining server 1",
+        );
+        yield* server2.emit({
+          method: "turn/started",
+          params: {
+            threadId: threadE.nativeThreadRef!.nativeId,
+            turn: makeCodexReplayTurn({ id: "turn-s2-1", status: "inProgress" }),
+          },
+        });
+        yield* server2.emit({
+          method: "turn/completed",
+          params: {
+            threadId: threadE.nativeThreadRef!.nativeId,
+            turn: makeCodexReplayTurn({ id: "turn-s2-1", status: "completed" }),
+          },
+        });
+        assert.equal((yield* Deferred.await(turnECompleted)).status, "completed");
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+
+  it.effect(
+    "keeps a draining app-server open until a usage-limit awaitsReset terminal finishes publishing",
+    () =>
+      Effect.gen(function* () {
+        const threadBStartReceived = yield* Deferred.make<void>();
+        const rateLimitsReadReceived = yield* Deferred.make<void>();
+        const releaseRateLimitsRead = yield* Deferred.make<void>();
+        const openedServers: Array<Effect.Success<ReturnType<typeof makeMockAppServerInstance>>> =
+          [];
+        let server1ThreadStarts = 0;
+
+        const adapter = yield* CodexAdapterV2.makeCodexAdapterV2({
+          instanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
+          settings: DEFAULT_CODEX_SETTINGS,
+          environment: {},
+          clientFactory: {
+            open: () =>
+              Effect.gen(function* () {
+                const serverIndex = openedServers.length + 1;
+                const server = yield* makeMockAppServerInstance({
+                  serverIndex,
+                  onRequest: (frame, { emit }) =>
+                    Effect.gen(function* () {
+                      if (serverIndex === 1 && frame.method === "thread/start") {
+                        server1ThreadStarts += 1;
+                        if (server1ThreadStarts === 2) {
+                          yield* Deferred.succeed(threadBStartReceived, undefined);
+                          return true;
+                        }
+                      }
+                      if (serverIndex === 1 && frame.method === "account/rateLimits/read") {
+                        yield* Deferred.succeed(rateLimitsReadReceived, undefined);
+                        yield* Deferred.await(releaseRateLimitsRead).pipe(
+                          Effect.andThen(
+                            emit({
+                              id: frame.id,
+                              result: {
+                                rateLimits: {
+                                  limitId: "codex",
+                                  primary: {
+                                    usedPercent: 100,
+                                    resetsAt: 2000100000,
+                                    windowDurationMins: 300,
+                                  },
+                                },
+                                rateLimitsByLimitId: {
+                                  codex: {
+                                    limitId: "codex",
+                                    primary: {
+                                      usedPercent: 100,
+                                      resetsAt: 2000100000,
+                                      windowDurationMins: 300,
+                                    },
+                                  },
+                                },
+                              },
+                            }),
+                          ),
+                          Effect.forkScoped,
+                        );
+                        return true;
+                      }
+                      return false;
+                    }),
+                });
+                openedServers.push(server);
+                return server.client;
+              }),
+          },
+          digest: yield* Digest.Digest,
+          fileSystem: yield* FileSystem.FileSystem,
+          idAllocator: yield* IdAllocator.IdAllocatorV2,
+          serverConfig: yield* ProviderReplayHarness.makeReplayServerConfig(
+            "drain-usage-limit-reset",
+          ).pipe(Effect.orDie),
+        });
+
+        const runtime = yield* adapter.openSession({
+          threadId: ThreadId.make("thread-a"),
+          providerSessionId: ProviderSessionId.make("provider-session-drain-usage-limit"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        const threadA = yield* runtime.ensureThread({
+          threadId: ThreadId.make("thread-a"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        const turnAStarted = yield* Deferred.make<void>();
+        const turnATerminal =
+          yield* Deferred.make<
+            Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn.terminal" }>
+          >();
+
+        yield* runtime.events.pipe(
+          Stream.runForEach((event) =>
+            Effect.gen(function* () {
+              if (
+                event.type === "provider_turn.updated" &&
+                event.providerTurn.providerThreadId === threadA.id &&
+                event.providerTurn.status === "running"
+              ) {
+                yield* Deferred.succeed(turnAStarted, undefined);
+              }
+              if (event.type === "turn.terminal" && event.providerThreadId === threadA.id) {
+                yield* Deferred.succeed(turnATerminal, event);
+              }
+            }),
+          ),
+          Effect.forkScoped({ startImmediately: true }),
+        );
+
+        yield* runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: ThreadId.make("thread-a"),
+            providerThread: threadA,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-a-limit"),
+            text: "hits usage limit",
+          }),
+        );
+        const server1 = openedServers[0]!;
+        yield* server1.emit({
+          method: "turn/started",
+          params: {
+            threadId: threadA.nativeThreadRef!.nativeId,
+            turn: makeCodexReplayTurn({ id: "turn-s1-1", status: "inProgress" }),
+          },
+        });
+        yield* Deferred.await(turnAStarted);
+
+        const threadBEnsure = yield* runtime
+          .ensureThread({
+            threadId: ThreadId.make("thread-b"),
+            modelSelection: CODEX_TEST_MODEL_SELECTION,
+            runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          })
+          .pipe(Effect.exit, Effect.forkChild({ startImmediately: true }));
+        yield* Deferred.await(threadBStartReceived);
+        yield* TestClock.adjust(UNANSWERED_REQUEST_BUDGET);
+        assert.isTrue(failedOnDeadline(yield* Fiber.join(threadBEnsure)));
+
+        yield* server1.emit({
+          method: "turn/completed",
+          params: {
+            threadId: threadA.nativeThreadRef!.nativeId,
+            turn: {
+              ...makeCodexReplayTurn({ id: "turn-s1-1", status: "failed" }),
+              error: {
+                message: "Usage limit reached.",
+                codexErrorInfo: "usageLimitExceeded",
+              },
+            },
+          },
+        });
+        yield* Deferred.await(rateLimitsReadReceived);
+        assert.isFalse(
+          yield* Deferred.isDone(server1.closed),
+          "draining app-server must stay open while awaitsReset reads rate limits",
+        );
+
+        yield* Deferred.succeed(releaseRateLimitsRead, undefined);
+        const terminal = yield* Deferred.await(turnATerminal);
+        assert.equal(terminal.status, "failed");
+        assert.equal(terminal.failure?.class, "usage_limit");
+        assert.isNotNull(terminal.failure?.resetAt);
+        yield* Deferred.await(server1.closed);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+
+  it.effect(
+    "keeps a draining app-server open until waitsForWake pauseClaimedGoal emits turn.terminal",
+    () =>
+      Effect.gen(function* () {
+        const threadBStartReceived = yield* Deferred.make<void>();
+        const goalPauseReceived = yield* Deferred.make<void>();
+        const releaseGoalPause = yield* Deferred.make<void>();
+        const openedServers: Array<Effect.Success<ReturnType<typeof makeMockAppServerInstance>>> =
+          [];
+        let server1ThreadStarts = 0;
+
+        const makeGoalPayload = (threadId: string, status: "paused" | "active") => ({
+          threadId,
+          objective: "Wait for wake",
+          status,
+          tokenBudget: null,
+          tokensUsed: 0,
+          timeUsedSeconds: 1,
+          createdAt: 1782622440,
+          updatedAt: 1782622450,
+        });
+
+        const adapter = yield* CodexAdapterV2.makeCodexAdapterV2({
+          instanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
+          settings: DEFAULT_CODEX_SETTINGS,
+          environment: {},
+          clientFactory: {
+            open: () =>
+              Effect.gen(function* () {
+                const serverIndex = openedServers.length + 1;
+                const server = yield* makeMockAppServerInstance({
+                  serverIndex,
+                  onRequest: (frame, { emit }) =>
+                    Effect.gen(function* () {
+                      if (serverIndex === 1 && frame.method === "thread/start") {
+                        server1ThreadStarts += 1;
+                        if (server1ThreadStarts === 2) {
+                          yield* Deferred.succeed(threadBStartReceived, undefined);
+                          return true;
+                        }
+                      }
+                      if (frame.method === "thread/goal/get") {
+                        yield* emit({ id: frame.id, result: { goal: null } });
+                        return true;
+                      }
+                      if (frame.method === "thread/goal/set") {
+                        const params = frame.params as {
+                          readonly threadId: string;
+                          readonly status?: "paused" | "active";
+                          readonly objective?: string;
+                        };
+                        if (params.status === "paused" && params.objective === undefined) {
+                          yield* Deferred.succeed(goalPauseReceived, undefined);
+                          yield* Deferred.await(releaseGoalPause).pipe(
+                            Effect.andThen(
+                              emit({
+                                id: frame.id,
+                                result: { goal: makeGoalPayload(params.threadId, "paused") },
+                              }),
+                            ),
+                            Effect.forkScoped,
+                          );
+                          return true;
+                        }
+                        yield* emit({
+                          id: frame.id,
+                          result: {
+                            goal: makeGoalPayload(params.threadId, params.status ?? "paused"),
+                          },
+                        });
+                        return true;
+                      }
+                      return false;
+                    }),
+                });
+                openedServers.push(server);
+                return server.client;
+              }),
+          },
+          digest: yield* Digest.Digest,
+          fileSystem: yield* FileSystem.FileSystem,
+          idAllocator: yield* IdAllocator.IdAllocatorV2,
+          serverConfig: yield* ProviderReplayHarness.makeReplayServerConfig(
+            "drain-waits-for-wake-sole-turn",
+          ).pipe(Effect.orDie),
+        });
+
+        yield* (yield* McpProviderSessions.McpProviderSessions).set({
+          environmentId: EnvironmentId.make("test"),
+          threadId: ThreadId.make("thread-a"),
+          providerSessionId: "wake-sole-session",
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          endpoint: "http://127.0.0.1:43123/mcp",
+          authorizationHeader: "Bearer test",
+          browserToolsAvailable: true,
+          hasPendingWake: Effect.succeed(true),
+        });
+
+        const runtime = yield* adapter.openSession({
+          threadId: ThreadId.make("thread-a"),
+          providerSessionId: ProviderSessionId.make("provider-session-drain-wake-sole"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        const threadA = yield* runtime.ensureThread({
+          threadId: ThreadId.make("thread-a"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        const turnAStarted = yield* Deferred.make<void>();
+        const turnACompleted =
+          yield* Deferred.make<
+            Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn.terminal" }>
+          >();
+
+        yield* runtime.events.pipe(
+          Stream.runForEach((event) =>
+            Effect.gen(function* () {
+              if (
+                event.type === "provider_turn.updated" &&
+                event.providerTurn.providerThreadId === threadA.id &&
+                event.providerTurn.status === "running"
+              ) {
+                yield* Deferred.succeed(turnAStarted, undefined);
+              }
+              if (event.type === "turn.terminal" && event.providerThreadId === threadA.id) {
+                yield* Deferred.succeed(turnACompleted, event);
+              }
+            }),
+          ),
+          Effect.forkScoped({ startImmediately: true }),
+        );
+
+        yield* runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: ThreadId.make("thread-a"),
+            providerThread: threadA,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-a-wake-sole"),
+            text: "/goal Wait for wake",
+          }),
+        );
+        const server1 = openedServers[0]!;
+        yield* server1.emit({
+          method: "turn/started",
+          params: {
+            threadId: threadA.nativeThreadRef!.nativeId,
+            turn: makeCodexReplayTurn({ id: "turn-s1-1", status: "inProgress" }),
+          },
+        });
+        yield* Deferred.await(turnAStarted);
+
+        const threadBEnsure = yield* runtime
+          .ensureThread({
+            threadId: ThreadId.make("thread-b"),
+            modelSelection: CODEX_TEST_MODEL_SELECTION,
+            runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          })
+          .pipe(Effect.exit, Effect.forkChild({ startImmediately: true }));
+        yield* Deferred.await(threadBStartReceived);
+        yield* TestClock.adjust(UNANSWERED_REQUEST_BUDGET);
+        assert.isTrue(failedOnDeadline(yield* Fiber.join(threadBEnsure)));
+
+        // Sole turn on draining server 1 completes with waitsForWake; goalStops must keep
+        // server 1 open until pauseClaimedGoal finishes and emits turn.terminal.
+        yield* server1.emit({
+          method: "turn/completed",
+          params: {
+            threadId: threadA.nativeThreadRef!.nativeId,
+            turn: makeCodexReplayTurn({ id: "turn-s1-1", status: "completed" }),
+          },
+        });
+        yield* Deferred.await(goalPauseReceived);
+        assert.isFalse(
+          yield* Deferred.isDone(server1.closed),
+          "draining server 1 must stay open while pauseClaimedGoal holds goalStops",
+        );
+
+        yield* Deferred.succeed(releaseGoalPause, undefined);
+        assert.equal((yield* Deferred.await(turnACompleted)).status, "completed");
+        yield* Deferred.await(server1.closed);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+
+  it.effect(
+    "routes fresh /goal turns on an idle wake-paused thread away from a draining app-server",
+    () =>
+      Effect.gen(function* () {
+        const threadBStartReceived = yield* Deferred.make<void>();
+        const goalPauseReceived = yield* Deferred.make<void>();
+        const releaseGoalPause = yield* Deferred.make<void>();
+        const openedServers: Array<Effect.Success<ReturnType<typeof makeMockAppServerInstance>>> =
+          [];
+        let server1ThreadStarts = 0;
+        let goalStatus: "paused" | "active" = "paused";
+
+        const makeGoalPayload = (threadId: string, status: "paused" | "active") => ({
+          threadId,
+          objective: "Ship the feature",
+          status,
+          tokenBudget: null,
+          tokensUsed: 0,
+          timeUsedSeconds: 1,
+          createdAt: 1782622440,
+          updatedAt: 1782622450,
+        });
+
+        const adapter = yield* CodexAdapterV2.makeCodexAdapterV2({
+          instanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
+          settings: DEFAULT_CODEX_SETTINGS,
+          environment: {},
+          clientFactory: {
+            open: () =>
+              Effect.gen(function* () {
+                const serverIndex = openedServers.length + 1;
+                const server = yield* makeMockAppServerInstance({
+                  serverIndex,
+                  onRequest: (frame, { emit }) =>
+                    Effect.gen(function* () {
+                      if (serverIndex === 1 && frame.method === "thread/start") {
+                        server1ThreadStarts += 1;
+                        if (server1ThreadStarts === 3) {
+                          yield* Deferred.succeed(threadBStartReceived, undefined);
+                          return true;
+                        }
+                      }
+                      if (frame.method === "thread/goal/get") {
+                        const params = frame.params as { readonly threadId: string };
+                        yield* emit({
+                          id: frame.id,
+                          result: {
+                            goal:
+                              serverIndex === 1
+                                ? null
+                                : makeGoalPayload(params.threadId, goalStatus),
+                          },
+                        });
+                        return true;
+                      }
+                      if (frame.method === "thread/goal/set") {
+                        const params = frame.params as {
+                          readonly threadId: string;
+                          readonly status?: "paused" | "active";
+                          readonly objective?: string;
+                        };
+                        if (
+                          serverIndex === 1 &&
+                          params.status === "paused" &&
+                          params.objective === undefined
+                        ) {
+                          yield* Deferred.succeed(goalPauseReceived, undefined);
+                          yield* Deferred.await(releaseGoalPause).pipe(
+                            Effect.andThen(
+                              Effect.sync(() => {
+                                goalStatus = "paused";
+                              }),
+                            ),
+                            Effect.andThen(
+                              emit({
+                                id: frame.id,
+                                result: { goal: makeGoalPayload(params.threadId, "paused") },
+                              }),
+                            ),
+                            Effect.forkScoped,
+                          );
+                          return true;
+                        }
+                        goalStatus = params.status ?? goalStatus;
+                        yield* emit({
+                          id: frame.id,
+                          result: { goal: makeGoalPayload(params.threadId, goalStatus) },
+                        });
+                        return true;
+                      }
+                      return false;
+                    }),
+                });
+                openedServers.push(server);
+                return server.client;
+              }),
+          },
+          digest: yield* Digest.Digest,
+          fileSystem: yield* FileSystem.FileSystem,
+          idAllocator: yield* IdAllocator.IdAllocatorV2,
+          serverConfig: yield* ProviderReplayHarness.makeReplayServerConfig(
+            "drain-goal-wake-pause",
+          ).pipe(Effect.orDie),
+        });
+
+        yield* (yield* McpProviderSessions.McpProviderSessions).set({
+          environmentId: EnvironmentId.make("test"),
+          threadId: ThreadId.make("thread-a"),
+          providerSessionId: "wake-goal-session",
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          endpoint: "http://127.0.0.1:43123/mcp",
+          authorizationHeader: "Bearer test",
+          browserToolsAvailable: true,
+          hasPendingWake: Effect.succeed(true),
+        });
+
+        const runtime = yield* adapter.openSession({
+          threadId: ThreadId.make("thread-a"),
+          providerSessionId: ProviderSessionId.make("provider-session-drain-goal-wake"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        const threadA = yield* runtime.ensureThread({
+          threadId: ThreadId.make("thread-a"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        const threadS = yield* runtime.ensureThread({
+          threadId: ThreadId.make("thread-s"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        const turnAStarted = yield* Deferred.make<void>();
+        const turnSStarted = yield* Deferred.make<void>();
+        const turnACompleted =
+          yield* Deferred.make<
+            Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn.terminal" }>
+          >();
+        const turnAFollowUpCompleted =
+          yield* Deferred.make<
+            Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn.terminal" }>
+          >();
+        let threadACompletions = 0;
+
+        yield* runtime.events.pipe(
+          Stream.runForEach((event) =>
+            Effect.gen(function* () {
+              if (
+                event.type === "provider_turn.updated" &&
+                event.providerTurn.status === "running"
+              ) {
+                if (event.providerTurn.providerThreadId === threadA.id) {
+                  yield* Deferred.succeed(turnAStarted, undefined);
+                } else if (event.providerTurn.providerThreadId === threadS.id) {
+                  yield* Deferred.succeed(turnSStarted, undefined);
+                }
+              }
+              if (event.type === "turn.terminal" && event.providerThreadId === threadA.id) {
+                threadACompletions += 1;
+                if (threadACompletions === 1) {
+                  yield* Deferred.succeed(turnACompleted, event);
+                } else if (threadACompletions === 2) {
+                  yield* Deferred.succeed(turnAFollowUpCompleted, event);
+                }
+              }
+            }),
+          ),
+          Effect.forkScoped({ startImmediately: true }),
+        );
+
+        yield* runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: ThreadId.make("thread-a"),
+            providerThread: threadA,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-a-goal"),
+            text: "/goal Ship the feature",
+          }),
+        );
+        const server1 = openedServers[0]!;
+        yield* server1.emit({
+          method: "turn/started",
+          params: {
+            threadId: threadA.nativeThreadRef!.nativeId,
+            turn: makeCodexReplayTurn({ id: "turn-s1-1", status: "inProgress" }),
+          },
+        });
+        yield* Deferred.await(turnAStarted);
+
+        yield* runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: ThreadId.make("thread-s"),
+            providerThread: threadS,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-s-1"),
+            text: "sibling turn",
+          }),
+        );
+        yield* server1.emit({
+          method: "turn/started",
+          params: {
+            threadId: threadS.nativeThreadRef!.nativeId,
+            turn: makeCodexReplayTurn({ id: "turn-s1-2", status: "inProgress" }),
+          },
+        });
+        yield* Deferred.await(turnSStarted);
+
+        const threadBEnsure = yield* runtime
+          .ensureThread({
+            threadId: ThreadId.make("thread-b"),
+            modelSelection: CODEX_TEST_MODEL_SELECTION,
+            runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          })
+          .pipe(Effect.exit, Effect.forkChild({ startImmediately: true }));
+        yield* Deferred.await(threadBStartReceived);
+        yield* TestClock.adjust(UNANSWERED_REQUEST_BUDGET);
+        assert.isTrue(failedOnDeadline(yield* Fiber.join(threadBEnsure)));
+
+        // Complete Thread A first: waitsForWake pauses the goal and holds goalStops on server 1.
+        yield* server1.emit({
+          method: "turn/completed",
+          params: {
+            threadId: threadA.nativeThreadRef!.nativeId,
+            turn: makeCodexReplayTurn({ id: "turn-s1-1", status: "completed" }),
+          },
+        });
+        yield* Deferred.await(goalPauseReceived);
+        yield* Deferred.succeed(releaseGoalPause, undefined);
+        assert.equal((yield* Deferred.await(turnACompleted)).status, "completed");
+        assert.isFalse(
+          yield* Deferred.isDone(server1.closed),
+          "server 1 stays draining while sibling Thread S is active",
+        );
+
+        // Thread A is now idle and wake-paused on draining server 1; a fresh /goal turn
+        // must unsubscribe from server 1 and run on server 2 instead of routing back to server 1.
+        yield* runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: ThreadId.make("thread-a"),
+            providerThread: threadA,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-a-goal-2"),
+            text: "/goal resume",
+          }),
+        );
+        assert.equal(openedServers.length, 2);
+        const server2 = openedServers[1]!;
+        assert.isTrue(
+          server1.methods.includes("thread/unsubscribe"),
+          "idle wake-paused goal thread must unsubscribe from draining server 1",
+        );
+        assert.isTrue(
+          server2.methods.includes("thread/resume"),
+          "replacement server 2 must resume idle wake-paused goal thread",
+        );
+        yield* server2.emit({
+          method: "turn/started",
+          params: {
+            threadId: threadA.nativeThreadRef!.nativeId,
+            turn: makeCodexReplayTurn({ id: "turn-s2-1", status: "inProgress" }),
+          },
+        });
+        yield* server2.emit({
+          method: "turn/completed",
+          params: {
+            threadId: threadA.nativeThreadRef!.nativeId,
+            turn: makeCodexReplayTurn({ id: "turn-s2-1", status: "completed" }),
+          },
+        });
+        assert.equal((yield* Deferred.await(turnAFollowUpCompleted)).status, "completed");
+
+        // Completing Thread S drains server 1 cleanly.
+        yield* server1.emit({
+          method: "turn/completed",
+          params: {
+            threadId: threadS.nativeThreadRef!.nativeId,
+            turn: makeCodexReplayTurn({ id: "turn-s1-2", status: "completed" }),
+          },
+        });
+        yield* Deferred.await(server1.closed);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+
+  it.effect(
+    "closes a draining app-server after settleExitedCommandItems clears an exited command without item/completed",
+    () =>
+      Effect.gen(function* () {
+        const threadBStartReceived = yield* Deferred.make<void>();
+        const bgListReceived = yield* Deferred.make<void>();
+        const releaseBgList = yield* Deferred.make<void>();
+        const openedServers: Array<Effect.Success<ReturnType<typeof makeMockAppServerInstance>>> =
+          [];
+        let server1ThreadStarts = 0;
+
+        const adapter = yield* CodexAdapterV2.makeCodexAdapterV2({
+          instanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
+          settings: DEFAULT_CODEX_SETTINGS,
+          environment: {},
+          clientFactory: {
+            open: () =>
+              Effect.gen(function* () {
+                const serverIndex = openedServers.length + 1;
+                const server = yield* makeMockAppServerInstance({
+                  serverIndex,
+                  onRequest: (frame, { emit }) =>
+                    Effect.gen(function* () {
+                      if (serverIndex === 1 && frame.method === "thread/start") {
+                        server1ThreadStarts += 1;
+                        if (server1ThreadStarts === 2) {
+                          yield* Deferred.succeed(threadBStartReceived, undefined);
+                          return true;
+                        }
+                      }
+                      if (serverIndex === 1 && frame.method === "thread/backgroundTerminals/list") {
+                        yield* Deferred.succeed(bgListReceived, undefined);
+                        yield* Deferred.await(releaseBgList).pipe(
+                          Effect.andThen(
+                            emit({ id: frame.id, result: { data: [], nextCursor: null } }),
+                          ),
+                          Effect.forkScoped,
+                        );
+                        return true;
+                      }
+                      return false;
+                    }),
+                });
+                openedServers.push(server);
+                return server.client;
+              }),
+          },
+          digest: yield* Digest.Digest,
+          fileSystem: yield* FileSystem.FileSystem,
+          idAllocator: yield* IdAllocator.IdAllocatorV2,
+          serverConfig: yield* ProviderReplayHarness.makeReplayServerConfig(
+            "drain-settle-exited-command",
+          ).pipe(Effect.orDie),
+        });
+
+        const runtime = yield* adapter.openSession({
+          threadId: ThreadId.make("thread-a"),
+          providerSessionId: ProviderSessionId.make("provider-session-drain-exited-cmd"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        const threadA = yield* runtime.ensureThread({
+          threadId: ThreadId.make("thread-a"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        const turnAStarted = yield* Deferred.make<void>();
+        const commandCancelled = yield* Deferred.make<void>();
+
+        yield* runtime.events.pipe(
+          Stream.runForEach((event) =>
+            Effect.gen(function* () {
+              if (
+                event.type === "provider_turn.updated" &&
+                event.providerTurn.providerThreadId === threadA.id &&
+                event.providerTurn.status === "running"
+              ) {
+                yield* Deferred.succeed(turnAStarted, undefined);
+              }
+              if (
+                event.type === "turn_item.updated" &&
+                event.turnItem.type === "command_execution" &&
+                event.turnItem.status === "cancelled"
+              ) {
+                yield* Deferred.succeed(commandCancelled, undefined);
+              }
+            }),
+          ),
+          Effect.forkScoped({ startImmediately: true }),
+        );
+
+        yield* runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: ThreadId.make("thread-a"),
+            providerThread: threadA,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-a-cmd"),
+            text: "runs a command",
+          }),
+        );
+        const server1 = openedServers[0]!;
+        const nativeThreadIdA = threadA.nativeThreadRef!.nativeId;
+        yield* server1.emit({
+          method: "turn/started",
+          params: {
+            threadId: nativeThreadIdA,
+            turn: makeCodexReplayTurn({ id: "turn-s1-1", status: "inProgress" }),
+          },
+        });
+        yield* Deferred.await(turnAStarted);
+        yield* server1.emit({
+          method: "item/started",
+          params: {
+            threadId: nativeThreadIdA,
+            turnId: "turn-s1-1",
+            startedAtMs: 1782622445000,
+            item: {
+              type: "commandExecution",
+              id: "cmd-exited",
+              command: "echo done",
+              cwd: "/workspace",
+              processId: "proc-exited",
+              source: "unifiedExecStartup",
+              status: "inProgress",
+              commandActions: [{ type: "unknown", command: "echo done" }],
+              aggregatedOutput: null,
+              exitCode: null,
+              durationMs: null,
+            },
+          },
+        });
+
+        const threadBEnsure = yield* runtime
+          .ensureThread({
+            threadId: ThreadId.make("thread-b"),
+            modelSelection: CODEX_TEST_MODEL_SELECTION,
+            runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          })
+          .pipe(Effect.exit, Effect.forkChild({ startImmediately: true }));
+        yield* Deferred.await(threadBStartReceived);
+        yield* TestClock.adjust(UNANSWERED_REQUEST_BUDGET);
+        assert.isTrue(failedOnDeadline(yield* Fiber.join(threadBEnsure)));
+
+        // End the turn without item/completed for cmd-exited; settleExitedCommandItems runs.
+        yield* server1.emit({
+          method: "turn/completed",
+          params: {
+            threadId: nativeThreadIdA,
+            turn: makeCodexReplayTurn({ id: "turn-s1-1", status: "completed" }),
+          },
+        });
+        yield* Deferred.await(bgListReceived);
+        assert.isFalse(
+          yield* Deferred.isDone(server1.closed),
+          "draining server 1 stays open while background terminal check is in flight",
+        );
+
+        yield* Deferred.succeed(releaseBgList, undefined);
+        yield* Deferred.await(commandCancelled);
+        yield* Deferred.await(server1.closed);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+
+  it.effect(
+    "fails capacity continuations and emits background_work.lost for settled terminals when a draining app-server crashes",
+    () =>
+      Effect.gen(function* () {
+        const threadBStartReceived = yield* Deferred.make<void>();
+        const retryTurnStartReceived = yield* Deferred.make<void>();
+        const openedServers: Array<Effect.Success<ReturnType<typeof makeMockAppServerInstance>>> =
+          [];
+        let server1ThreadStarts = 0;
+        let server1TurnStarts = 0;
+
+        const adapter = yield* CodexAdapterV2.makeCodexAdapterV2({
+          instanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
+          settings: DEFAULT_CODEX_SETTINGS,
+          environment: {},
+          clientFactory: {
+            open: () =>
+              Effect.gen(function* () {
+                const serverIndex = openedServers.length + 1;
+                const server = yield* makeMockAppServerInstance({
+                  serverIndex,
+                  terminationError: Effect.succeed(
+                    new CodexError.CodexAppServerProcessExitedError({
+                      code: 137,
+                      pid: 200 + serverIndex,
+                    }),
+                  ),
+                  onRequest: (frame, { emit }) =>
+                    Effect.gen(function* () {
+                      if (serverIndex === 1 && frame.method === "thread/start") {
+                        server1ThreadStarts += 1;
+                        if (server1ThreadStarts === 3) {
+                          yield* Deferred.succeed(threadBStartReceived, undefined);
+                          return true;
+                        }
+                      }
+                      if (serverIndex === 1 && frame.method === "turn/start") {
+                        server1TurnStarts += 1;
+                        if (server1TurnStarts === 3) {
+                          // Capacity retry turn/start hangs until server 1 crashes.
+                          yield* Deferred.succeed(retryTurnStartReceived, undefined);
+                          return true;
+                        }
+                      }
+                      if (serverIndex === 1 && frame.method === "thread/backgroundTerminals/list") {
+                        yield* emit({
+                          id: frame.id,
+                          result: { data: [{ processId: "proc-bg-1" }], nextCursor: null },
+                        });
+                        return true;
+                      }
+                      return false;
+                    }),
+                });
+                openedServers.push(server);
+                return server.client;
+              }),
+          },
+          digest: yield* Digest.Digest,
+          fileSystem: yield* FileSystem.FileSystem,
+          idAllocator: yield* IdAllocator.IdAllocatorV2,
+          serverConfig: yield* ProviderReplayHarness.makeReplayServerConfig(
+            "drain-crash-capacity-and-bg",
+          ).pipe(Effect.orDie),
+        });
+
+        const runtime = yield* adapter.openSession({
+          threadId: ThreadId.make("thread-a"),
+          providerSessionId: ProviderSessionId.make("provider-session-drain-crash-bg"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        const threadA = yield* runtime.ensureThread({
+          threadId: ThreadId.make("thread-a"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        const threadD = yield* runtime.ensureThread({
+          threadId: ThreadId.make("thread-d"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+
+        const turnAStarted = yield* Deferred.make<void>();
+        const turnDStarted = yield* Deferred.make<void>();
+        const retryRunning = yield* Deferred.make<void>();
+        const retryFailed = yield* Deferred.make<void>();
+        const bgPublished = yield* Deferred.make<void>();
+        const bgCleared = yield* Deferred.make<void>();
+        const bgCommandFailed = yield* Deferred.make<void>();
+        const bgLost =
+          yield* Deferred.make<
+            Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "background_work.lost" }>
+          >();
+        const turnDTerminal =
+          yield* Deferred.make<
+            Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn.terminal" }>
+          >();
+
+        const eventsFiber = yield* runtime.events.pipe(
+          Stream.runForEach((event) =>
+            Effect.gen(function* () {
+              if (
+                event.type === "provider_turn.updated" &&
+                event.providerTurn.status === "running"
+              ) {
+                if (event.providerTurn.providerThreadId === threadA.id) {
+                  yield* Deferred.succeed(turnAStarted, undefined);
+                } else if (event.providerTurn.providerThreadId === threadD.id) {
+                  yield* Deferred.succeed(turnDStarted, undefined);
+                }
+              }
+              if (
+                event.type === "provider_thread.updated" &&
+                event.providerThread.id === threadA.id
+              ) {
+                const count = event.providerThread.pendingBackgroundTasks?.length ?? 0;
+                if (count > 0) {
+                  yield* Deferred.succeed(bgPublished, undefined);
+                } else if (yield* Deferred.isDone(bgPublished)) {
+                  yield* Deferred.succeed(bgCleared, undefined);
+                }
+              }
+              if (
+                event.type === "turn_item.updated" &&
+                event.turnItem.type === "command_execution" &&
+                event.turnItem.status === "failed"
+              ) {
+                yield* Deferred.succeed(bgCommandFailed, undefined);
+              }
+              if (
+                event.type === "turn_item.updated" &&
+                event.turnItem.providerThreadId === threadD.id
+              ) {
+                if (event.turnItem.status === "running") {
+                  yield* Deferred.succeed(retryRunning, undefined);
+                } else if (event.turnItem.status === "failed") {
+                  yield* Deferred.succeed(retryFailed, undefined);
+                }
+              }
+              if (event.type === "background_work.lost" && event.providerThreadId === threadA.id) {
+                yield* Deferred.succeed(bgLost, event);
+              }
+              if (event.type === "turn.terminal" && event.providerThreadId === threadD.id) {
+                yield* Deferred.succeed(turnDTerminal, event);
+              }
+            }),
+          ),
+          Effect.exit,
+          Effect.forkScoped({ startImmediately: true }),
+        );
+
+        // Thread A completes a turn leaving a live background terminal in settledTurns.
+        yield* runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: ThreadId.make("thread-a"),
+            providerThread: threadA,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-a-bg"),
+            text: "start background server",
+          }),
+        );
+        const server1 = openedServers[0]!;
+        const nativeThreadIdA = threadA.nativeThreadRef!.nativeId;
+        yield* server1.emit({
+          method: "turn/started",
+          params: {
+            threadId: nativeThreadIdA,
+            turn: makeCodexReplayTurn({ id: "turn-s1-1", status: "inProgress" }),
+          },
+        });
+        yield* Deferred.await(turnAStarted);
+        yield* server1.emit({
+          method: "item/started",
+          params: {
+            threadId: nativeThreadIdA,
+            turnId: "turn-s1-1",
+            startedAtMs: 1782622445000,
+            item: {
+              type: "commandExecution",
+              id: "cmd-bg",
+              command: "sleep 60",
+              cwd: "/workspace",
+              processId: "proc-bg-1",
+              source: "unifiedExecStartup",
+              status: "inProgress",
+              commandActions: [{ type: "unknown", command: "sleep 60" }],
+              aggregatedOutput: null,
+              exitCode: null,
+              durationMs: null,
+            },
+          },
+        });
+        yield* server1.emit({
+          method: "turn/completed",
+          params: {
+            threadId: nativeThreadIdA,
+            turn: makeCodexReplayTurn({ id: "turn-s1-1", status: "completed" }),
+          },
+        });
+        yield* Deferred.await(bgPublished);
+
+        // Thread D hits serverOverloaded and enters capacityContinuations during retry turn/start.
+        yield* runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: ThreadId.make("thread-d"),
+            providerThread: threadD,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-d-retry"),
+            text: "overloaded turn",
+          }),
+        );
+        const nativeThreadIdD = threadD.nativeThreadRef!.nativeId;
+        yield* server1.emit({
+          method: "turn/started",
+          params: {
+            threadId: nativeThreadIdD,
+            turn: makeCodexReplayTurn({ id: "turn-s1-2", status: "inProgress" }),
+          },
+        });
+        yield* Deferred.await(turnDStarted);
+        // Start Thread B before Thread D's capacity retry so Thread B times out first and puts
+        // server 1 into draining while Thread D's retry turn/start is still in capacityContinuations.
+        const threadBEnsure = yield* runtime
+          .ensureThread({
+            threadId: ThreadId.make("thread-b"),
+            modelSelection: CODEX_TEST_MODEL_SELECTION,
+            runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          })
+          .pipe(Effect.exit, Effect.forkChild({ startImmediately: true }));
+        yield* Deferred.await(threadBStartReceived);
+        yield* TestClock.adjust("10 seconds");
+
+        yield* server1.emit({
+          method: "turn/completed",
+          params: {
+            threadId: nativeThreadIdD,
+            turn: {
+              ...makeCodexReplayTurn({ id: "turn-s1-2", status: "failed" }),
+              error: {
+                message: "Selected model is at capacity.",
+                codexErrorInfo: "serverOverloaded",
+              },
+            },
+          },
+        });
+        yield* Deferred.await(retryRunning);
+        yield* TestClock.adjust("2 seconds");
+        yield* Deferred.await(retryTurnStartReceived);
+
+        yield* TestClock.adjust("110 seconds");
+        assert.isTrue(failedOnDeadline(yield* Fiber.join(threadBEnsure)));
+        assert.isFalse(
+          yield* Deferred.isDone(turnDTerminal),
+          "Thread D must still be awaiting capacity retry before server 1 crashes",
+        );
+
+        yield* runtime.ensureThread({
+          threadId: ThreadId.make("thread-c"),
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        assert.equal(openedServers.length, 2);
+        const server2 = openedServers[1]!;
+
+        // Crash draining server 1; capacity continuation must fail and settled bg work must emit lost.
+        yield* Queue.end(server1.input);
+        yield* Deferred.await(retryFailed);
+        assert.equal((yield* Deferred.await(turnDTerminal)).status, "failed");
+        yield* Deferred.await(bgCommandFailed);
+        yield* Deferred.await(bgCleared);
+        const lostEvent = yield* Deferred.await(bgLost);
+        assert.deepEqual(
+          lostEvent.tasks.map((task) => task.taskId),
+          ["cmd-bg"],
+        );
+        yield* Deferred.await(server1.closed);
+        assert.isFalse(yield* Deferred.isDone(server2.closed));
+        assert.isUndefined(eventsFiber.pollUnsafe());
       }).pipe(
         Effect.scoped,
         Effect.provide(
