@@ -6137,6 +6137,122 @@ describe("OrchestratorMcpService provider resolution", () => {
     );
 
     it.effect(
+      "defaults isolation to worktree only for implementation and scientific tasks with an issue, and honors explicit shared",
+      () =>
+        Effect.gen(function* () {
+          const dispatched: Array<Record<string, unknown>> = [];
+          const taskRecord = {
+            id: taskId,
+            threadId: parentThreadId,
+            origin: "app_owned",
+            childThreadId,
+            providerInstanceId: codexInstanceId,
+            model: "gpt-5.4",
+            status: "running",
+            result: null,
+          };
+          const layer = OrchestratorMcpService.layer.pipe(
+            Layer.provide(layerUnusedIssueServices),
+            Layer.provide(
+              Layer.mock(ThreadLaunchService.ThreadLaunchService)({
+                isNonGitProject: () => Effect.succeed(false),
+              }),
+            ),
+            Layer.provide(
+              Layer.mock(GitVcsDriver.GitVcsDriver)({
+                resolveCommit: () => Effect.succeed({ commitSha: baseSha }),
+              }),
+            ),
+            Layer.provide(
+              Layer.mergeAll(
+                NodeServices.layer,
+                NodeCrypto.layer,
+                Layer.mock(ThreadManagementService.ThreadManagementService)({
+                  hasReceipt: () => Effect.succeed(false),
+                  assertProviderInstanceEnabled: () => Effect.void,
+                  isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+                  getThreadRecords: (threadId) =>
+                    Effect.succeed(
+                      threadId === parentThreadId
+                        ? ({
+                            ...parentProjection([taskRecord]),
+                            thread: { ...parentProjection([]).thread, worktreePath: null },
+                          } as OrchestrationV2ThreadProjection)
+                        : childProjection,
+                    ),
+                  dispatch: (command) =>
+                    Effect.sync(() => {
+                      dispatched.push(command as unknown as Record<string, unknown>);
+                      return {
+                        sequence: 1,
+                        storedEvents: [
+                          { event: { type: "subagent.updated", payload: taskRecord } },
+                        ],
+                      } as never;
+                    }),
+                }),
+                ServerSettings.layerTest({ dispatchEnabled: true }),
+                providerRegistryLayer([
+                  providerSnapshot({
+                    instanceId: codexInstanceId,
+                    driver: ProviderDriverKind.make("codex"),
+                    model: "gpt-5.4",
+                  }),
+                ]),
+                adapterRegistryLayer([codexInstanceId]),
+                Layer.mock(ProjectService.ProjectService)({
+                  getById: () =>
+                    Effect.succeedSome({
+                      id: projectId,
+                      title: "Repo",
+                      workspaceRoot: "/repo",
+                    } as never),
+                }),
+                Layer.mock(SecretRequests.SecretRequests)({}),
+                Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+                Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+              ),
+            ),
+          );
+
+          yield* Effect.gen(function* () {
+            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+            const strategyFor = Effect.fnUntraced(function* (
+              role: "implementation" | "scientific" | "design" | "review" | "research" | "writer",
+              extra: { readonly issue?: string; readonly isolation?: "shared" | "worktree" },
+            ) {
+              dispatched.length = 0;
+              // Issue linking after dispatch fails with unused issue services; only the command matters here.
+              yield* Effect.exit(
+                service.delegateTask(
+                  { ...scope, capabilities: new Set(["orchestration", "issues"]) },
+                  {
+                    task: "Work.",
+                    role,
+                    mode: "async",
+                    clientRequestId: `${role}-${extra.issue ?? "none"}-${extra.isolation ?? "omitted"}`,
+                    ...extra,
+                  },
+                ),
+              );
+              assert.lengthOf(dispatched, 1);
+              return (dispatched[0]!.workspaceStrategy as { type: string } | undefined)?.type;
+            });
+
+            assert.equal(yield* strategyFor("implementation", { issue: "#1" }), "worktree");
+            assert.equal(yield* strategyFor("scientific", { issue: "#1" }), "worktree");
+            assert.isUndefined(
+              yield* strategyFor("implementation", { issue: "#1", isolation: "shared" }),
+            );
+            for (const role of ["design", "review", "research", "writer"] as const) {
+              assert.isUndefined(yield* strategyFor(role, { issue: "#1" }));
+            }
+            assert.isUndefined(yield* strategyFor("implementation", {}));
+          }).pipe(Effect.provide(layer));
+        }),
+    );
+
+    it.effect(
       "applies verifyDelegatedTasks project default to Git worktrees, skips shared/review/orchestrator tasks, respects verify: false, and reports held tasks as working",
       () =>
         Effect.gen(function* () {

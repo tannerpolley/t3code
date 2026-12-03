@@ -3114,11 +3114,16 @@ const make = Effect.gen(function* () {
           : readTask(scope, taskId, false, true);
       }
       const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
-      if (
-        scope.dispatchEnabled !== false &&
-        input.verify === true &&
-        input.isolation !== "worktree"
-      ) {
+      // Tracked-issue implementation workers get their own checkout unless the caller opts into "shared".
+      const issueWorkerRole =
+        scope.dispatchEnabled !== false ? delegatedTaskRole(input) : undefined;
+      const isolation =
+        input.isolation ??
+        (input.issue !== undefined &&
+        (issueWorkerRole === "implementation" || issueWorkerRole === "scientific")
+          ? "worktree"
+          : "shared");
+      if (scope.dispatchEnabled !== false && input.verify === true && isolation !== "worktree") {
         return yield* failure(
           "invalid_request",
           'Delegated task verification requires isolation "worktree".',
@@ -3166,7 +3171,7 @@ const make = Effect.gen(function* () {
       const providers = yield* loadProviders;
       const settings =
         role !== undefined ||
-        (dispatchEnabled && input.isolation === "worktree" && input.verify !== false)
+        (dispatchEnabled && isolation === "worktree" && input.verify !== false)
           ? yield* serverSettings.getSettings.pipe(
               Effect.mapError(() =>
                 failure("orchestration_error", "Unable to read server settings."),
@@ -3198,7 +3203,7 @@ const make = Effect.gen(function* () {
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
       let verify: { readonly baseSha: string } | undefined;
       if (
-        input.isolation === "worktree" &&
+        isolation === "worktree" &&
         !isRetryOfAcceptedDelegation &&
         (yield* threadLaunch.isNonGitProject(parent.thread.projectId))
       ) {
@@ -3210,7 +3215,7 @@ const make = Effect.gen(function* () {
         }
         // A plain project folder has no commit of its own; `HEAD` leaves each repository on its default branch.
         workspaceStrategy = { type: "worktree", baseRef: "HEAD" };
-      } else if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
+      } else if (isolation === "worktree" && !isRetryOfAcceptedDelegation) {
         const project = yield* requireProject(parent.thread.projectId);
         const base = yield* gitDriver
           .resolveCommit({
