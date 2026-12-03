@@ -714,10 +714,9 @@ export const layerWithOptions = (
                 if (deviceToolsAvailable) capabilities.add("device");
                 const adapter = yield* registry.get(providerInstanceId).pipe(Effect.option);
                 const thread = yield* projectionStore.getThread(threadId).pipe(Effect.option);
-                const driver = Option.getOrUndefined(adapter)?.driver;
                 const appThread = Option.getOrUndefined(thread);
                 const leafWorker =
-                  (driver === "claudeAgent" || driver === "codex") &&
+                  Option.getOrUndefined(adapter)?.supportsDelegatedLeafWorkers === true &&
                   delegatedLeafSkill(appThread?.delegatedRole) !== undefined;
                 const backgroundWait = leafWorker
                   ? Option.some(false)

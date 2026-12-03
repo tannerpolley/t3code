@@ -903,6 +903,8 @@ export class ProviderAdapterV2 extends Context.Service<
   {
     readonly instanceId: ProviderInstanceId;
     readonly driver: ProviderDriverKind;
+    /** The host issues a restricted T3 MCP credential to this adapter's delegated leaf roles. */
+    readonly supportsDelegatedLeafWorkers?: boolean;
     /**
      * Set when `openSession` rates the version the runtime reports at its handshake. The host then
      * skips its own check, which only knows the version from the last status probe.

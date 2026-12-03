@@ -507,6 +507,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
   state: Ref.Ref<TestProviderRuntimeState>,
   options: {
     readonly failEventStream?: boolean;
+    readonly driver?: ProviderDriverKind;
     readonly normalizeThreadLoadModelSelection?: (selection: ModelSelection) => ModelSelection;
     readonly capabilities?: OrchestrationV2ProviderCapabilities;
     readonly extensionStatuses?: OrchestrationV2ProviderSession["extensionStatuses"];
@@ -562,7 +563,8 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
   );
   return ProviderAdapter.ProviderAdapterV2.of({
     instanceId: ProviderInstanceId.make("codex"),
-    driver: CODEX_DRIVER,
+    driver: options.driver ?? CODEX_DRIVER,
+    supportsDelegatedLeafWorkers: true,
     getCapabilities: () => Effect.succeed(options.capabilities ?? CodexCapabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (input) =>
@@ -700,6 +702,7 @@ function layerTest(input: {
   readonly idleTimeoutMs?: number;
   readonly maxIdlePinMs?: number;
   readonly failEventStream?: boolean;
+  readonly driver?: ProviderDriverKind;
   readonly normalizeThreadLoadModelSelection?: (selection: ModelSelection) => ModelSelection;
   readonly capabilities?: OrchestrationV2ProviderCapabilities;
   readonly extensionStatuses?: OrchestrationV2ProviderSession["extensionStatuses"];
@@ -762,6 +765,7 @@ function layerTest(input: {
   const layerRegistry = Layer.unwrap(
     makeProviderAdapter(input.state, {
       failEventStream: input.failEventStream ?? false,
+      ...(input.driver === undefined ? {} : { driver: input.driver }),
       ...(input.normalizeThreadLoadModelSelection === undefined
         ? {}
         : { normalizeThreadLoadModelSelection: input.normalizeThreadLoadModelSelection }),
@@ -2840,12 +2844,13 @@ it.effect(
 );
 
 it.effect.each([
-  { relationshipToParent: null, role: undefined, subagent: false, leafWorker: false },
-  { relationshipToParent: "subagent", role: "orchestrator", subagent: true, leafWorker: false },
-  { relationshipToParent: "subagent", role: "review", subagent: true, leafWorker: true },
+  { driver: "codex", role: undefined, subagent: false, leafWorker: false },
+  { driver: "codex", role: "review", subagent: true, leafWorker: true },
+  { driver: "antigravity", role: "orchestrator", subagent: true, leafWorker: false },
+  { driver: "antigravity", role: "scientific_research", subagent: true, leafWorker: true },
 ] as const)(
-  "ProviderSessionManagerV2 marks MCP credentials of delegated children ($role)",
-  ({ relationshipToParent, role, subagent, leafWorker }) =>
+  "ProviderSessionManagerV2 marks MCP credentials of delegated children ($driver $role)",
+  ({ driver, role, subagent, leafWorker }) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
       const mcpConfigs = yield* Ref.make<
@@ -2871,10 +2876,13 @@ it.effect.each([
               payload: {
                 ...created.payload,
                 ...(role === undefined ? {} : { delegatedRole: role }),
-                lineage:
-                  relationshipToParent === null
-                    ? created.payload.lineage
-                    : { parentThreadId, relationshipToParent, rootThreadId: parentThreadId },
+                lineage: subagent
+                  ? {
+                      parentThreadId,
+                      relationshipToParent: "subagent",
+                      rootThreadId: parentThreadId,
+                    }
+                  : created.payload.lineage,
               },
             },
           ],
@@ -2892,7 +2900,16 @@ it.effect.each([
         yield* manager.close(providerSessionId);
       });
 
-      yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000, mcpConfigs })));
+      yield* effect.pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            idleTimeoutMs: 1_000,
+            mcpConfigs,
+            driver: ProviderDriverKind.make(driver),
+          }),
+        ),
+      );
     }),
 );
 

@@ -1780,6 +1780,7 @@ const CODEX_LEAF_CONFIG = {
   "agents.enabled": false,
   "memories.use_memories": false,
   "skills.include_instructions": false,
+  model_verbosity: "low",
 } as const;
 
 function codexThreadRuntimeParams(input: {
@@ -10639,6 +10640,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
   return ProviderAdapter.ProviderAdapterV2.of({
     instanceId: adapterOptions.instanceId,
     driver: CODEX_PROVIDER,
+    supportsDelegatedLeafWorkers: true,
     checksVersionAtHandshake: adapterOptions.compatibility !== undefined,
     getCapabilities: Effect.fn("CodexAdapterV2.getCapabilities")(function () {
       return Effect.succeed(CodexProviderCapabilitiesV2);

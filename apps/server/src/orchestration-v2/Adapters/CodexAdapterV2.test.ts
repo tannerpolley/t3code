@@ -6343,7 +6343,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     { delegatedRole: "orchestrator", contextWindow: "872000", contextWindowTokens: 872_000 },
     { delegatedRole: "review", contextWindow: undefined, contextWindowTokens: undefined },
     { delegatedRole: "review", contextWindow: "default", contextWindowTokens: undefined },
-    { delegatedRole: "scientific", contextWindow: undefined, contextWindowTokens: undefined },
+    {
+      delegatedRole: "scientific_research",
+      contextWindow: undefined,
+      contextWindowTokens: undefined,
+    },
   ] as const)(
     "applies the $delegatedRole preset and context window $contextWindow to Codex child start and resume",
     ({ delegatedRole, contextWindow, contextWindowTokens }) =>
@@ -6363,6 +6367,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           "agents.enabled": false,
           "memories.use_memories": false,
           "skills.include_instructions": false,
+          model_verbosity: "low",
         };
         const preamble = codexReplayPreamble({
           nativeThreadId: "delegated-parent-thread",
@@ -6485,7 +6490,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         if (delegatedRole !== "orchestrator") {
           assert.include(
             prompt,
-            delegatedRole === "review" ? "without editing files" : "numerical model",
+            delegatedRole === "review" ? "without editing files" : "read-only scientific research",
           );
           assert.notInclude(prompt, "delegate_task");
         } else {

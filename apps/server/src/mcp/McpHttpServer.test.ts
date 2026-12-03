@@ -2419,6 +2419,8 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         tool("preview_open", "Opens a browser preview."),
         tool("schedule_task", "Schedules a task."),
         tool("request_secret", "Requests a credential."),
+        tool("read_issue", "Reads an issue."),
+        tool("comment_on_issue", "Comments on an issue."),
         oversizedTool,
         smallBudgetTool,
         disabledTool,
@@ -2436,6 +2438,8 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
               preview_open: reads,
               schedule_task: reads,
               request_secret: reads,
+              read_issue: reads,
+              comment_on_issue: reads,
               oversized_budget_tool: reads,
               small_budget_tool: reads,
               disabled_secret: reads,
@@ -2562,6 +2566,17 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       const other = yield* session("otherToken");
       const leaf = yield* session("leafToken");
       const leafProxy = yield* session("leafToken", "deferred-proxy");
+      expect(yield* leafProxy.listed).toEqual(["request_secret", "tool_call", "tool_search"]);
+      for (const name of ["read_issue", "comment_on_issue"]) {
+        const found = (yield* leafProxy.call("tool_search", { query: name })).result
+          ?.structuredContent;
+        expect(found).toEqual({
+          tools: expect.arrayContaining([expect.objectContaining({ name })]),
+        });
+        expect((yield* leafProxy.call("tool_call", { name })).result?.structuredContent).toEqual({
+          ok: true,
+        });
+      }
       expect(yield* leaf.listed).toContain("request_secret");
       expect(yield* leaf.listed).not.toContain("delegate_task");
       expect(yield* leaf.callRaw("delegate_task", {})).toContain('"error"');
@@ -2575,7 +2590,8 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       expect(yield* leafProxy.callRaw("tool_call", { name: "delegate_task" })).toContain('"error"');
       expect(yield* deferring.listed).toEqual(["delegate_task", "tool_search"]);
       expect(yield* proxying.listed).toEqual(["delegate_task", "tool_call", "tool_search"]);
-      expect(yield* other.listed).toEqual([
+      const fullToolList = [
+        "comment_on_issue",
         "delegate_task",
         "device_close",
         "device_list",
@@ -2583,10 +2599,12 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         "device_screenshot",
         "oversized_budget_tool",
         "preview_open",
+        "read_issue",
         "request_secret",
         "schedule_task",
         "small_budget_tool",
-      ]);
+      ];
+      expect(yield* other.listed).toEqual(fullToolList);
       // Unlisted tools stay callable.
       expect((yield* deferring.call("schedule_task", {})).result?.structuredContent).toEqual({
         ok: true,
@@ -2614,7 +2632,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       expect(yield* proxying.listed).toEqual(["delegate_task", "tool_call", "tool_search"]);
 
       expect(
-        (yield* proxying.call("tool_search", { query: "remind me tomorrow" })).result
+        (yield* proxying.call("tool_search", { query: "remind tomorrow" })).result
           ?.structuredContent,
       ).toEqual({
         tools: [
@@ -2678,18 +2696,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       });
       expect(badArgs.result?.isError).toBe(true);
       expect(badArgs.result?.content?.[0]?.text).toContain("Expected inputSchema:");
-      expect(yield* other.listed).toEqual([
-        "delegate_task",
-        "device_close",
-        "device_list",
-        "device_open",
-        "device_screenshot",
-        "oversized_budget_tool",
-        "preview_open",
-        "request_secret",
-        "schedule_task",
-        "small_budget_tool",
-      ]);
+      expect(yield* other.listed).toEqual(fullToolList);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

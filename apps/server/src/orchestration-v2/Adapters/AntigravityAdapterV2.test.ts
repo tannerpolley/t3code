@@ -4255,9 +4255,9 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
 });
 
 describe("AntigravityAdapterV2 session system prompt", () => {
-  it.effect.each(["1.5.1"])(
-    "carries PR linking once per turn on %s, which does not advertise a system prompt append",
-    (agentVersion) =>
+  it.effect.each(["orchestrator", "scientific_research"] as const)(
+    "delivers instruction and MCP context for a $0 thread on Antigravity without system-prompt append",
+    (delegatedRole) =>
       Effect.gen(function* () {
         const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const fileSystem = yield* FileSystem.FileSystem;
@@ -4270,12 +4270,16 @@ describe("AntigravityAdapterV2 session system prompt", () => {
         const requestLog = path.join(logs, "requests.ndjson");
         type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
         const promptReceived = yield* Deferred.make<Parameters<RuntimeService["prompt"]>[0]>();
+        const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+        const leafWorker = delegatedRole === "scientific_research";
+        let systemPromptAppend: string | undefined;
         const instanceId = ProviderInstanceId.make("antigravity-system-prompt-test");
         const adapter = yield* makeAntigravityAdapterV2({
           instanceId,
           selfInvocation: yield* resolveSelfInvocation(),
-          makeRuntime: (input) =>
-            makeAntigravityAcpRuntime({
+          makeRuntime: (input) => {
+            systemPromptAppend = input.sessionSystemPromptAppend;
+            return makeAntigravityAcpRuntime({
               ...input,
               childProcessSpawner,
               spawn: {
@@ -4284,7 +4288,8 @@ describe("AntigravityAdapterV2 session system prompt", () => {
                 cwd: input.cwd,
                 env: {
                   T3_ACP_ANTIGRAVITY: "1",
-                  T3_ACP_AGENT_VERSION: agentVersion,
+                  T3_ACP_AGENT_VERSION: "1.5.1",
+                  T3_ACP_MCP_HTTP: "1",
                   T3_ACP_REQUEST_LOG_PATH: requestLog,
                   T3_ACP_HANG_PROMPT_FOREVER: "1",
                 },
@@ -4298,7 +4303,8 @@ describe("AntigravityAdapterV2 session system prompt", () => {
                     Effect.andThen(runtime.prompt(request)),
                   ),
               })),
-            ),
+            );
+          },
           withProcess: (_stop, task) => task,
           defaultModel: Effect.undefined,
         });
@@ -4310,9 +4316,23 @@ describe("AntigravityAdapterV2 session system prompt", () => {
         });
         const threadId = ThreadId.make("thread-antigravity-system-prompt");
         const modelSelection = { instanceId, model: "gemini-test-low" } as const;
+        const providerSessionId = ProviderSessionId.make(
+          "provider-session-antigravity-system-prompt",
+        );
+        yield* mcpSessions.set({
+          environmentId: EnvironmentId.make("env-antigravity-system-prompt"),
+          threadId,
+          providerSessionId,
+          providerInstanceId: instanceId,
+          endpoint: "http://127.0.0.1:3773/mcp",
+          authorizationHeader: "Bearer antigravity-test-token",
+          browserToolsAvailable: true,
+          capabilities: new Set(["device"]),
+          leafWorker,
+        });
         const session = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-antigravity-system-prompt"),
+          providerSessionId,
           modelSelection,
           runtimePolicy,
         });
@@ -4321,61 +4341,49 @@ describe("AntigravityAdapterV2 session system prompt", () => {
           modelSelection,
           runtimePolicy,
         });
-        const now = yield* DateTime.now;
+        const turn = makeTurnInput({
+          threadId,
+          providerThread,
+          instanceId,
+          modelSelection,
+          runtimePolicy,
+          now: yield* DateTime.now,
+          messageText: "Check this derivation.",
+        });
         yield* session
-          .startTurn({
-            appThread: {
-              createdBy: "user",
-              creationSource: "web",
-              id: threadId,
-              projectId: ProjectId.make("project-antigravity-system-prompt"),
-              title: "Antigravity system prompt",
-              providerInstanceId: instanceId,
-              modelSelection,
-              runtimeMode: "full-access",
-              interactionMode: "default",
-              branch: null,
-              worktreePath: null,
-              activeProviderThreadId: providerThread.id,
-              lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
-              forkedFrom: null,
-              createdAt: now,
-              updatedAt: now,
-              archivedAt: null,
-              settledOverride: null,
-              settledAt: null,
-              lastVisitedAt: null,
-              deletedAt: null,
-            },
-            threadId,
-            runId: RunId.make("run-antigravity-system-prompt"),
-            runOrdinal: 1,
-            providerTurnOrdinal: 1,
-            attemptId: RunAttemptId.make("attempt-antigravity-system-prompt"),
-            rootNodeId: NodeId.make("node-antigravity-system-prompt"),
-            providerThread,
-            message: {
-              createdBy: "user",
-              creationSource: "web",
-              messageId: MessageId.make("message-antigravity-system-prompt"),
-              text: "open a PR",
-              attachments: [],
-            },
-            modelSelection,
-            runtimePolicy,
-          })
+          .startTurn({ ...turn, appThread: { ...turn.appThread, delegatedRole } })
           .pipe(Effect.forkScoped);
         const sent = JSON.stringify((yield* Deferred.await(promptReceived)).prompt);
         const sessionNew = (yield* fileSystem.readFileString(requestLog))
           .trim()
           .split("\n")
-          .map((line) => JSON.parse(line) as { method?: string; params?: { _meta?: unknown } })
+          .map(
+            (line) =>
+              JSON.parse(line) as {
+                method?: string;
+                params?: { _meta?: unknown; mcpServers?: unknown };
+              },
+          )
           .find((request) => request.method === "session/new");
         const append = JSON.stringify(sessionNew?.params?._meta ?? null);
         // Identity stays per turn either way.
         assert.include(sent, "through the Antigravity harness, as gemini-test-low");
         assert.notInclude(append, "systemPrompt");
         assert.include(sent, "<pull_request_linking>");
+        assert.include(JSON.stringify(sessionNew?.params?.mcpServers), "deferred-proxy");
+        if (leafWorker) {
+          assert.isUndefined(systemPromptAppend);
+          assert.include(sent, "Work silently between tool calls");
+          assert.include(sent, "request_secret");
+          assert.include(sent, "tool_search");
+          assert.notInclude(sent, "<t3_code_instructions>");
+          assert.notInclude(sent, "watch_pull_request");
+        } else {
+          assert.include(systemPromptAppend, "delegate_task");
+          assert.include(sent, "<t3_code_instructions>");
+          assert.include(sent, "## T3 Code devices");
+          assert.include(sent, "watch_pull_request");
+        }
       }).pipe(Effect.provide(layerSession)),
   );
 });
