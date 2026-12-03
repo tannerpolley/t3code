@@ -426,6 +426,7 @@ export function delegatedTaskProgress(
     readonly providerThreads: ReadonlyArray<
       Pick<OrchestrationV2ThreadProjection["providerThreads"][number], "pendingBackgroundTasks">
     >;
+    readonly openBackgroundJob?: true;
   },
   options?: { readonly unsettled?: boolean },
 ) {
@@ -452,6 +453,7 @@ export function delegatedTaskProgress(
   );
   const awaitsUserRun = workRuns.some((run) => held(run) && userRunIds.has(run.id));
   const children =
+    projection.openBackgroundJob === true ||
     projection.subagents.some(subagentHoldsCompletion) ||
     projection.providerThreads.some((thread) =>
       backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? []),

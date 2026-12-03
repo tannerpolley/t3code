@@ -21,7 +21,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { listLinkedIssueThreads } from "../issue/linkedThreads.ts";
+import {
+  listIssueThreadLinks,
+  listLinkedIssueThreads,
+  type IssueThreadLink,
+} from "../issue/linkedThreads.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 
 export interface LinkThreadIssueInput {
@@ -52,6 +56,9 @@ export class ThreadIssueService extends Context.Service<
     readonly linkedThreads: (
       key: ThreadIssueKey,
     ) => Effect.Effect<IssueLinkedThreadsResult, IssueOperationError>;
+    readonly links: (options: {
+      readonly includeArchived: boolean;
+    }) => Effect.Effect<ReadonlyArray<IssueThreadLink>, IssueOperationError>;
   }
 >()("t3/orchestration-v2/ThreadIssueService") {}
 
@@ -115,7 +122,10 @@ const make = Effect.gen(function* () {
   const linkedThreads: ThreadIssueService["Service"]["linkedThreads"] = (key) =>
     listLinkedIssueThreads(key).pipe(Effect.provideService(SqlClient.SqlClient, sql));
 
-  return ThreadIssueService.of({ link, unlink, linkedThreads });
+  const links: ThreadIssueService["Service"]["links"] = (options) =>
+    listIssueThreadLinks(options).pipe(Effect.provideService(SqlClient.SqlClient, sql));
+
+  return ThreadIssueService.of({ link, unlink, linkedThreads, links });
 });
 
 export const layer = Layer.effect(ThreadIssueService, make);

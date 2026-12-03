@@ -171,16 +171,19 @@ export function storageCleanupThreadIdle(
   thread: OrchestrationV2ThreadShell,
   now: number,
   settings: LimitRecoverySettings,
+  openJobThreadIds: ReadonlySet<ThreadId>,
 ): boolean {
-  return thread.worktreePath !== null && threadIdle(thread, now, settings);
+  return thread.worktreePath !== null && threadIdle(thread, now, settings, openJobThreadIds);
 }
 
 function threadIdle(
   thread: OrchestrationV2ThreadShell,
   now: number,
   settings: LimitRecoverySettings,
+  openJobThreadIds: ReadonlySet<ThreadId>,
 ): boolean {
   return (
+    !openJobThreadIds.has(thread.id) &&
     thread.activeRunId === null &&
     (thread.status === "idle" ||
       thread.status === "completed" ||
@@ -274,6 +277,7 @@ function worktreeSettlementChain(
   byId: ReadonlyMap<ThreadId, OrchestrationV2ThreadShell>,
   now: number,
   settings: LimitRecoverySettings,
+  openJobThreadIds: ReadonlySet<ThreadId>,
 ) {
   const chain = [thread];
   let current = thread;
@@ -290,7 +294,7 @@ function worktreeSettlementChain(
       chain.some((member) => member.id === parent.id) ||
       parent.projectId !== thread.projectId ||
       parent.lineage.rootThreadId !== thread.lineage.rootThreadId ||
-      !threadIdle(parent, now, settings)
+      !threadIdle(parent, now, settings, openJobThreadIds)
     )
       return [];
     chain.push(parent);
@@ -1242,6 +1246,7 @@ const make = Effect.gen(function* () {
               ),
     );
     const snapshot = yield* readThreads();
+    const openJobThreadIds = yield* projections.listOpenBackgroundJobThreadIds();
     const threadsById = new Map(snapshot.threads.map((thread) => [thread.id, thread]));
     // Failures are cached too, so one broken repository costs one fetch per sweep.
     const refreshedDefaultRefs = new Map<string, Map<string, Exit.Exit<void, GitCommandError>>>();
@@ -1310,7 +1315,7 @@ const make = Effect.gen(function* () {
       const deleted = "workspaceRoot" in thread;
       const settlementChain = deleted
         ? []
-        : worktreeSettlementChain(thread, threadsById, now, serverSettings);
+        : worktreeSettlementChain(thread, threadsById, now, serverSettings, openJobThreadIds);
       const settledThread = settlementChain.at(-1);
       const members = deleted ? [thread, ...group] : group;
       const project = deleted
@@ -1357,7 +1362,11 @@ const make = Effect.gen(function* () {
         if (members.length > 1 && worktreeOwner(members) === undefined)
           return keep(`shared by ${members.length} threads`);
         if (project === undefined) return keep("project is unavailable");
-        if (!group.every((member) => storageCleanupThreadIdle(member, now, serverSettings)))
+        if (
+          !group.every((member) =>
+            storageCleanupThreadIdle(member, now, serverSettings, openJobThreadIds),
+          )
+        )
           return keep(waitForStop("thread is running or has pending work"));
         if (thread.branch === null && !scratch) return keep("thread has no branch");
         if (group.some((member) => member.branch !== thread.branch))
@@ -1451,6 +1460,7 @@ const make = Effect.gen(function* () {
           const latestShells = yield* Effect.forEach(latest, (entry) =>
             projections.getThreadShell(entry.threadId),
           );
+          const latestOpenJobs = yield* projections.listOpenBackgroundJobThreadIds();
           const latestGroup = latestShells.filter((shell) => shell !== null);
           const latestKeys = yield* Effect.forEach(latestGroup, (shell) =>
             shell.worktreePath === null ? Effect.succeed(null) : canonical(shell.worktreePath),
@@ -1467,7 +1477,7 @@ const make = Effect.gen(function* () {
                 shell.branch !== thread.branch ||
                 !Equal.equals(shell.settledAt, previous.settledAt) ||
                 (shell.settledAt !== null && !Equal.equals(shell.updatedAt, previous.updatedAt)) ||
-                !storageCleanupThreadIdle(shell, now, serverSettings) ||
+                !storageCleanupThreadIdle(shell, now, serverSettings, latestOpenJobs) ||
                 latestKeys[index] !== worktreeKey ||
                 storageCleanupActivityAt(shell) !== storageCleanupActivityAt(previous)
               );
@@ -1487,6 +1497,7 @@ const make = Effect.gen(function* () {
               ),
               now,
               serverSettings,
+              latestOpenJobs,
             ).at(-1);
             if (
               latestSettlement?.id !== settledThread?.id ||

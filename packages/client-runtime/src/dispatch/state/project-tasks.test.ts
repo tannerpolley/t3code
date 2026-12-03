@@ -42,4 +42,24 @@ describe("projectTasks", () => {
       [],
     );
   });
+
+  it("attaches the linked pull request to its watch monitor", () => {
+    const link = { host: "GitHub.com", repository: "Org/Repo", number: 7 };
+    const [watch, other] = projectTasks(
+      [
+        {
+          ...thread,
+          pullRequests: [link],
+          pendingBackgroundTasks: [
+            { taskId: "pull-request-watch:github.com/org/repo#7", kind: "monitor" },
+            { taskId: "watch", kind: "monitor" },
+          ],
+        } as unknown as EnvironmentThreadShell,
+      ],
+      new Map(),
+      new Map(),
+    );
+    expect(watch?.pullRequest).toBe(link);
+    expect(other?.pullRequest).toBeUndefined();
+  });
 });

@@ -117,6 +117,14 @@ export type IssueInvolvementFilter =
   | { readonly involvement: "all" }
   | { readonly involvement: Exclude<IssueInvolvement, "all">; readonly viewer: string };
 
+export interface ProjectIssueMove {
+  readonly boardId: string;
+  readonly fieldId: string;
+  readonly optionId: string;
+  /** Moves the card only while it still holds this option. */
+  readonly fromOptionId?: string | undefined;
+}
+
 export interface IssueTrackerApi {
   readonly kind: IssueTrackerKind;
   readonly capabilities: IssueCapabilities;
@@ -179,6 +187,13 @@ export interface IssueTrackerApi {
     readonly setRole: (
       input: IssueTarget & {
         readonly move: DispatchRoleMove;
+        readonly dispatchWorkflows: DispatchWorkflows;
+      },
+    ) => Effect.Effect<boolean, IssueTrackerError>;
+    /** Returns whether the card moved: it may be off the board or no longer in `fromOptionId`. */
+    readonly moveIssue: (
+      input: IssueTarget & {
+        readonly move: ProjectIssueMove;
         readonly dispatchWorkflows: DispatchWorkflows;
       },
     ) => Effect.Effect<boolean, IssueTrackerError>;

@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
-import { dispatchRoleMove, resolveDispatchWorkflow } from "./projectWorkflow.ts";
-import { templateWorkflow } from "./projectWorkflowTemplates.ts";
+import * as Schema from "effect/Schema";
+import {
+  dispatchRoleMove,
+  DispatchWorkflow,
+  DispatchWorkflowSettings,
+  resolveDispatchWorkflow,
+} from "./projectWorkflow.ts";
+import { dispatchTemplates, templateWorkflow } from "./projectWorkflowTemplates.ts";
 import type { ProjectBoard } from "./projectBoard.ts";
+
+const decodeSettings = Schema.decodeSync(DispatchWorkflowSettings);
+const decodeWorkflow = Schema.decodeSync(DispatchWorkflow);
 
 const field = (id: string, name: string, statuses: readonly string[]) => ({
   id,
@@ -24,6 +33,7 @@ describe("Dispatch workflow resolution", () => {
       intake: { optionId: "o0" },
       ready: { optionId: "o1" },
       active: { optionId: "o2" },
+      waiting: { optionId: null },
       review: { optionId: "o3" },
       done: { optionId: "o4" },
     });
@@ -37,6 +47,37 @@ describe("Dispatch workflow resolution", () => {
     expect(resolveDispatchWorkflow({ fields: [ambiguous] }).roles.intake).toEqual({
       optionId: null,
       problem: "missing-option",
+    });
+  });
+
+  it("maps the six Dispatch statuses, and Needs you on a workflow saved before that role", () => {
+    const { statuses } = dispatchTemplates.dispatch;
+    expect(statuses).toEqual(["Backlog", "Ready", "In progress", "Needs you", "In review", "Done"]);
+    const status = field("status", "Status", statuses);
+    const roles = { intake: "o0", ready: "o1", active: "o2", review: "o4", done: "o5" };
+    expect(templateWorkflow("dispatch", status)?.roles).toEqual({ ...roles, waiting: "o3" });
+
+    const saved = decodeSettings({
+      fieldId: "status",
+      roles,
+      limits: {},
+    });
+    expect(resolveDispatchWorkflow({ fields: [status] }, saved).roles.waiting).toEqual({
+      optionId: "o3",
+    });
+    const taken = { ...saved, roles: { ...roles, review: "o3" } };
+    expect(resolveDispatchWorkflow({ fields: [status] }, taken).roles).toMatchObject({
+      waiting: { optionId: null },
+      review: { optionId: "o3" },
+    });
+  });
+
+  it("reads a board from a server without the waiting role", () => {
+    const { waiting: _waiting, ...roles } = resolveDispatchWorkflow({
+      fields: [field("status", "Status", ["Backlog"])],
+    }).roles;
+    expect(decodeWorkflow({ fieldId: "status", roles, counts: {} }).roles.waiting).toEqual({
+      optionId: null,
     });
   });
 
@@ -101,6 +142,7 @@ describe("Dispatch workflow resolution", () => {
       intake: { optionId: "o0" },
       ready: { optionId: "o0" },
       active: { optionId: "o1" },
+      waiting: { optionId: null },
       review: { optionId: null },
       done: { optionId: "o2" },
     });
@@ -113,6 +155,7 @@ describe("Dispatch workflow resolution", () => {
       intake: "o0",
       ready: "o2",
       active: null,
+      waiting: null,
       review: "o3",
       done: "o4",
     });

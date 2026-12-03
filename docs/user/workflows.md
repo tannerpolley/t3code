@@ -89,6 +89,21 @@ Open **Open workflows** from the command palette (web/desktop) to filter **Needs
 - **Skipped runs**: Up to 500 skipped top-level runs are kept per workflow (configurable via **Settings → Labs → Skipped runs kept** or `"workflowSkippedRunsKept"` in `settings.json`).
 - **Always-on requirement**: Runs only advance while the server that started them is online.
 
+## Let delegated work move Project cards
+
+With Dispatch enabled and a GitHub Project linked to the repository, T3 moves the card of an
+issue you delegate:
+
+- **In progress** while a delegated agent works on it.
+- **In review** once a pull request that closes the issue, or names it (`#123`) in its title, is
+  open and not a draft.
+- **Needs you** 15 minutes after the last agent stops without one. If no status is mapped to
+  that role, the card returns to where it was or to Backlog, never to Ready.
+- **Done** when the issue closes.
+
+T3 moves a card only when the work changes, so a card you drag stays where you put it. Issues
+that were never delegated are left alone.
+
 ## Run the fork's GitHub issue pipeline
 
 The fork ships [an issue pipeline](../../workflows/issue-pipeline.ts) for GitHub repositories.
@@ -96,7 +111,7 @@ When a GitHub Project is linked to the repository, the pipeline uses the workflo
 the board’s **Workflow settings**. The standard Status names work automatically. For other
 layouts, choose the single-select field and map its statuses to the roles. You can also pick
 a workflow template when creating a board in T3. The Dispatch default files new issues in
-Triage. For an existing board, **Add missing statuses** adds Triage and any other missing
+Backlog. For an existing board, **Add missing statuses** adds Needs you and any other missing
 Dispatch statuses while retaining the existing options and card values.
 Repositories without a Project use GitHub’s repository-level issue statuses. If you sign
 in with the GitHub App, you can provide a classic GitHub token with the `project` scope in

@@ -62,6 +62,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { createAttachmentId } from "../attachmentStore.ts";
+import * as BackgroundJobs from "../backgroundJobs/BackgroundJobs.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
 import * as GitManager from "../git/GitManager.ts";
@@ -603,6 +604,7 @@ const layerResourceCleanupTest = ResourceCleanupService.layer.pipe(
     Layer.mergeAll(
       Layer.mock(PreviewManager.PreviewManager)({ close: () => Effect.void }),
       Layer.mock(TerminalManager.TerminalManager)({ close: () => Effect.void }),
+      Layer.mock(BackgroundJobs.BackgroundJobs)({ releaseThread: () => Effect.void }),
     ),
   ),
 );
@@ -10695,6 +10697,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           successor.messages[1]!.text,
           recover ? /Migration review.*cancelled/ : /Migration checks passed/,
         );
+        assert.deepEqual(successor.messages[1]!.notification, {
+          source: { kind: "delegated_task", taskIds: [task.id] },
+          outcome: recover ? "cancelled" : "completed",
+          summary: `Delegated task "Migration review" ${recover ? "stopped" : "finished"}`,
+        });
         assert.isEmpty(
           (yield* orchestrator.getThreadProjection(threadId)).thread.retirement!.pendingTaskIds,
         );
@@ -10951,6 +10958,29 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           ),
         );
 
+        // Also queue a delegated-task question wake (outcome: "updated") during the draft turn
+        // so Start fresh must relay it onto the brand-new successor without failing staleness lookup.
+        const questionNotification = {
+          source: {
+            kind: "delegated_task",
+            taskIds: [NodeId.make("question-task-in-flight")],
+          },
+          outcome: "updated",
+          summary: 'Delegated task "In-flight worker" has a question',
+        } as const;
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "agent",
+          creationSource: "server",
+          commandId: CommandId.make(`${threadId}:question-wake`),
+          threadId,
+          messageId: MessageId.make(`${threadId}:question-wake`),
+          text: "Delegated task asked a question.",
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+          notification: questionNotification,
+        });
+
         // Complete the handoff draft; Start fresh retires the old thread and relays the wake.
         const t2 = yield* DateTime.now;
         const draftMessageId = MessageId.make(`${threadId}:draft-reply`);
@@ -10995,10 +11025,38 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         assert.isFalse(retired.runs.some((run) => run.status === "queued"));
         assert.equal(retired.runs.find((run) => run.id === queuedWakeRun!.id)?.status, "cancelled");
 
+        const expectedNotification = {
+          source: {
+            kind: "delegated_task",
+            taskIds: [task.id],
+            childThreadId: task.childThreadId!,
+          },
+          outcome: "completed",
+          summary: 'Delegated task "PR C review" finished',
+        } as const;
         const successor = yield* orchestrator.getThreadProjection(successorThreadId);
-        assert.equal(successor.messages.length, 2);
+        assert.equal(successor.messages.length, 3);
         assert.include(successor.messages[0]!.text, "Handoff: continue #408.");
         assert.include(successor.messages[1]!.text, "PR C review verdict: Approve.");
+        assert.deepEqual(successor.messages[1]!.notification, expectedNotification);
+        assert.include(successor.messages[2]!.text, "Delegated task asked a question.");
+        assert.deepEqual(successor.messages[2]!.notification, questionNotification);
+
+        // Retiring the successor while that relayed notification is still queued preserves it on hop 2 (A -> B -> C).
+        assert.equal(
+          successor.runs.find((run) => run.userMessageId === successor.messages[1]!.id)?.status,
+          "queued",
+        );
+        const { successorThreadId: thirdThreadId } = yield* management.startFresh({
+          threadId: successorThreadId,
+          handoff: "Continue on C.",
+        });
+        const third = yield* orchestrator.getThreadProjection(thirdThreadId);
+        assert.equal(third.messages.length, 3);
+        assert.include(third.messages[1]!.text, "PR C review verdict: Approve.");
+        assert.deepEqual(third.messages[1]!.notification, expectedNotification);
+        assert.include(third.messages[2]!.text, "Delegated task asked a question.");
+        assert.deepEqual(third.messages[2]!.notification, questionNotification);
       }).pipe(
         Effect.provide(
           Layer.fresh(

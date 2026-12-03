@@ -21,7 +21,7 @@ import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ProviderProcesses from "./providerProcesses.ts";
 
-const AGENT_SLICE = "app-t3code-agents.slice";
+export const AGENT_SLICE = "app-t3code-agents.slice";
 // Owns every agent slice and competes with the server's unit or scope under app.slice.
 const AGENTS_PARENT_SLICE = "app-t3code.slice";
 // Low weights yield CPU and disk to the server under contention, where the user manager
@@ -29,9 +29,13 @@ const AGENTS_PARENT_SLICE = "app-t3code.slice";
 // below logind's 33% per-user task limit, leaving forks for the server.
 const AGENTS_PARENT_PROPERTIES = ["CPUWeight=10", "IOWeight=10", "TasksMax=25%"];
 
+/** Names this install's systemd units apart from other T3 Code installs on the host. */
+export function stateDirHash(stateDir: string): string {
+  return NodeCrypto.createHash("sha256").update(stateDir).digest("hex").slice(0, 12);
+}
+
 export function ownedAgentSlice(stateDir: string): string {
-  const hash = NodeCrypto.createHash("sha256").update(stateDir).digest("hex").slice(0, 12);
-  return `app-t3code-agents-${hash}.slice`;
+  return `app-t3code-agents-${stateDirHash(stateDir)}.slice`;
 }
 
 const GiB = 1024 ** 3;

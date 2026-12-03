@@ -784,7 +784,6 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
                 childCount={0}
                 familyExpanded={false}
                 onToggleFamily={noop}
-                agentCount={0}
                 titleIsThreadTitle={false}
                 thread={sample.thread}
                 variant="card"

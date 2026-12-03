@@ -161,7 +161,10 @@ import {
   visibleConversationItems,
   visibleDeltaRunOrdinals,
 } from "./ContextHandoffService.ts";
-import { notificationTurnItem } from "@t3tools/provider-core/server/notification";
+import {
+  delegatedCompletionNotification,
+  notificationTurnItem,
+} from "@t3tools/provider-core/server/notification";
 import {
   cancelledBeforeStart,
   continuationFailedBeforePrompt,
@@ -228,6 +231,7 @@ import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
 import { isAutomaticCompletionRun, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
 import { isRuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
+import { BACKGROUND_JOB_MESSAGE_PREFIX } from "../backgroundJobs/openJobs.ts";
 import * as ServerDrain from "./ServerDrain.ts";
 import {
   endOrphanedNativeSubagent,
@@ -2737,6 +2741,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : (yield* projectionStore
               .getThreadRecords(threadId, ["subagents"], { subagentIds: missingIds })
               .pipe(
+                // A successor created in the same command is not persisted yet; unknown tasks are not stale.
+                Effect.catchTags({
+                  ProjectionStoreThreadNotFoundError: () => Effect.succeed({ subagents: [] }),
+                }),
                 Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
               )).subagents;
       const tasks = [...known, ...stored];
@@ -2768,8 +2776,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // Command projections omit settled tasks whose result was already handed over.
       (yield* projectionStore
         .getThreadRecords(threadId, ["subagents"], { subagentIds: source.taskIds })
-        .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause }))))
-        .subagents[0];
+        .pipe(
+          Effect.catchTags({
+            ProjectionStoreThreadNotFoundError: () => Effect.succeed({ subagents: [] }),
+          }),
+          Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+        )).subagents[0];
     // An unknown task gives no evidence the question is obsolete.
     if (task === undefined) return false;
     const childThreadId = task.childThreadId;
@@ -7865,6 +7877,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       command.restartContinuationOfRunId === undefined &&
       command.usageLimitContinuationOfRunId === undefined &&
       command.steerFollowUpOfRunId === undefined
+    ) {
+      return yield* retirementRefusal(command, projection.thread.retirement.successorThreadId);
+    }
+    // The job moves to the successor, so a wake already on its way here would run on both threads.
+    if (
+      projection.thread.retirement?.successorThreadId !== undefined &&
+      command.messageId.startsWith(BACKGROUND_JOB_MESSAGE_PREFIX)
     ) {
       return yield* retirementRefusal(command, projection.thread.retirement.successorThreadId);
     }
@@ -15643,6 +15662,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const idle =
           idleChildren.get(task.childThreadId) ??
           (!child.runs.some((run) => run.status === "queued" || isActiveRun(run)) &&
+            child.openBackgroundJob !== true &&
             !child.providerThreads.some(
               (thread) =>
                 thread.status === "active" || (thread.pendingBackgroundTasks?.length ?? 0) > 0,
@@ -17352,6 +17372,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
           const wakeText = entry.message.text.trim();
           if (wakeText.length === 0) continue;
+          const relayedNotification =
+            entry.message.delegatedCompletion !== undefined
+              ? delegatedCompletionNotification(entry.message.delegatedCompletion, subagents)
+              : entry.message.notification?.source.kind === "delegated_task"
+                ? entry.message.notification
+                : undefined;
           yield* dispatchMessage(
             {
               type: "message.dispatch",
@@ -17360,6 +17386,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               messageId: MessageId.make(`retirement-wake:${command.commandId}:${index}`),
               senderThreadId: thread.id,
               text: wakeText,
+              ...(relayedNotification === undefined ? {} : { notification: relayedNotification }),
               attachments: [],
               createdBy: "agent",
               creationSource: "server",
@@ -17423,6 +17450,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               text: `Worker "${task.title ?? task.childThreadId ?? task.id}" ${task.status}.
 
 ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
+              notification: delegatedCompletionNotification(
+                { parentRunId: task.runId, taskIds: [task.id] },
+                [task],
+              ),
               attachments: [],
               createdBy: "agent",
               creationSource: "server",

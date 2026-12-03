@@ -190,17 +190,24 @@ function delegatedTaskReport(
   };
 }
 
-function delegatedCompletionNotification(
-  completion: NonNullable<OrchestrationV2ConversationMessage["delegatedCompletion"]>,
+export function delegatedCompletionNotification(
+  completion: {
+    readonly parentRunId?: OrchestrationV2Subagent["runId"];
+    readonly taskIds: NonNullable<
+      OrchestrationV2ConversationMessage["delegatedCompletion"]
+    >["taskIds"];
+  },
   tasks: ReadonlyArray<OrchestrationV2Subagent>,
 ): OrchestrationV2Notification {
   const taskIds = completion.taskIds;
   const reports = taskIds.map((taskId) =>
     delegatedTaskReport(tasks.find((task) => task.id === taskId)),
   );
-  const delegatedByRun = tasks.filter(
-    (task) => task.origin === "app_owned" && task.runId === completion.parentRunId,
-  ).length;
+  const delegatedByRun =
+    completion.parentRunId == null
+      ? 0
+      : tasks.filter((task) => task.origin === "app_owned" && task.runId === completion.parentRunId)
+          .length;
   const outcome = combinedOutcome(reports.map((report) => report.outcome));
   const verb = outcome === "failed" ? "failed" : outcome === "cancelled" ? "stopped" : "finished";
   const [only] = reports;

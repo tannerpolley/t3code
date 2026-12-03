@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { listLinkedIssueThreads } from "./linkedThreads.ts";
+import { listIssueThreadLinks, listLinkedIssueThreads } from "./linkedThreads.ts";
 
 const encodePayload = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
@@ -51,6 +51,55 @@ it.effect("finds every thread linked to exactly one issue, newest activity first
       ["settled", true, null],
       ["newer", false, null],
       ["older", false, null],
+    ]);
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("tells the workers of an issue from its other threads", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const at = "2026-11-01T00:00:00.000Z";
+    const worker = { relationshipToParent: "subagent", parentThreadId: "coordinator" };
+    const fixtures: ReadonlyArray<{
+      readonly id: string;
+      readonly payload: object;
+      readonly archived?: boolean;
+      readonly deleted?: boolean;
+    }> = [
+      { id: "coordinator", payload: { lineage: { relationshipToParent: null } } },
+      { id: "worker", payload: { lineage: worker, delegatedRole: "implementation" } },
+      { id: "archived-worker", payload: { lineage: worker }, archived: true },
+      { id: "deleted-worker", payload: { lineage: worker }, deleted: true },
+      { id: "nested-coordinator", payload: { lineage: worker, delegatedRole: "orchestrator" } },
+      { id: "native-subagent", payload: { lineage: worker, creationSource: "provider" } },
+      { id: "linked-caller", payload: { lineage: worker, linkOrigin: { peerId: "peer" } } },
+      { id: "side-chat", payload: { lineage: { ...worker, sideChat: true } } },
+      { id: "pipeline", payload: { lineage: { relationshipToParent: null, workflowStep: true } } },
+      { id: "pipeline-child", payload: { lineage: { ...worker, parentThreadId: "pipeline" } } },
+    ];
+    const issue = { projectId: "project-1", host: "github.com", scope: "acme/app", key: "7" };
+    for (const { id, payload, archived, deleted } of fixtures) {
+      const json = yield* encodePayload({ ...payload, issues: [issue] });
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_threads (
+          thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+          created_at, updated_at, archived_at, deleted_at, payload_json
+        ) VALUES (
+          ${id}, 'project-1', ${id}, 'codex', 'full-access', 'default',
+          ${at}, ${at}, ${archived ? at : null}, ${deleted ? at : null}, ${json}
+        )
+      `;
+    }
+
+    const all = yield* listIssueThreadLinks({ includeArchived: true });
+    expect(all).toHaveLength(fixtures.length - 1);
+    expect(all.filter(({ worker }) => worker).map(({ threadId }) => threadId)).toEqual([
+      "worker",
+      "archived-worker",
+    ]);
+    const active = yield* listIssueThreadLinks({ includeArchived: false });
+    expect(active.filter(({ worker }) => worker)).toEqual([
+      { threadId: "worker", ...issue, archived: false, worker: true },
     ]);
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

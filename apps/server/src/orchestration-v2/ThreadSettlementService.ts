@@ -367,6 +367,19 @@ export const make = Effect.gen(function* () {
   const settlingChildren = new Set<ThreadId>();
   const noPullRequestRechecks = makeNoPullRequestRechecks();
 
+  // Settling or archiving would stop a job, or hide the thread its result is about to wake.
+  const hasRunningWork = (threadId: ThreadId) =>
+    terminals.hasActiveSubprocess({ threadId }).pipe(
+      Effect.flatMap((active) =>
+        active
+          ? Effect.succeed(true)
+          : projections.listOpenBackgroundJobThreadIds().pipe(
+              Effect.map((threadIds) => threadIds.has(threadId)),
+              Effect.orElseSucceed(() => true),
+            ),
+      ),
+    );
+
   const archiveSettledChild = Effect.fn("ThreadSettlementServiceV2.archiveSettledChild")(
     function* (threadId: ThreadId) {
       if (settlingChildren.has(threadId)) return;
@@ -375,7 +388,7 @@ export const make = Effect.gen(function* () {
       yield* orchestrator.autoArchiveSettledChild(
         threadId,
         CommandId.make(`server:auto-archive:${threadId}:${uuid}`),
-        terminals.hasActiveSubprocess({ threadId }),
+        hasRunningWork(threadId),
       );
     },
     (effect, threadId) =>
@@ -439,7 +452,7 @@ export const make = Effect.gen(function* () {
     const settleThread = Effect.fnUntraced(
       function* (thread: (typeof candidates)[number], pullRequest: SettlementPullRequest | null) {
         if (dispatchEnabled && isDelegatedAppThread(thread)) {
-          const hasActiveTerminal = terminals.hasActiveSubprocess({ threadId: thread.id });
+          const hasActiveTerminal = hasRunningWork(thread.id);
           const local = thread.lineage.relationshipToParent === "subagent";
           if (!local && (yield* hasActiveTerminal)) return null;
           const uuid = yield* random.uuidV4();
@@ -468,8 +481,8 @@ export const make = Effect.gen(function* () {
           autoSettleKeepPullRequests: currentSettings.sidebarAutoSettleKeepPullRequests,
         });
         if (settledAt === null) return thread;
-        // A terminal still running a program keeps its thread open; a later sweep settles it.
-        if (yield* terminals.hasActiveSubprocess({ threadId: thread.id })) return null;
+        // A terminal or job still running a program keeps its thread open; a later sweep settles it.
+        if (yield* hasRunningWork(thread.id)) return null;
         const uuid = yield* random.uuidV4();
         yield* orchestrator.dispatch({
           type: "thread.auto-settle",
