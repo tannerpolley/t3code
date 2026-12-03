@@ -1,0 +1,61 @@
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  ThreadId,
+  type UsageActivity,
+} from "@t3tools/contracts";
+import { AsyncResult, Atom } from "effect/reactivity";
+import { expect, it, vi } from "vite-plus/test";
+
+import "~/index.css";
+import { render } from "../../../test/render";
+import { UsageActivitySection } from "./UsageActivity";
+
+vi.mock(import("../../state/session"), () => ({
+  useEnvironmentsWithScope: (environments: readonly { environmentId: EnvironmentId }[]) =>
+    new Set(environments.map(({ environmentId }) => environmentId)),
+}));
+
+vi.mock(import("../../state/server"), () => {
+  const activity: UsageActivity = {
+    last24Hours: { breakdown: [], topThreads: [] },
+    last7Days: {
+      breakdown: [
+        {
+          driver: ProviderDriverKind.make("antigravity"),
+          model: "gemini-4-carbon",
+          effort: "high",
+          role: "review",
+          runs: 3,
+          recordedTokens: null,
+        },
+      ],
+      topThreads: [
+        {
+          threadId: ThreadId.make("review-42"),
+          title: "Release review",
+          runs: 3,
+          recordedTokens: null,
+        },
+      ],
+    },
+  };
+  const activityAtom = Atom.make(AsyncResult.success(activity));
+  return { serverEnvironment: { usageActivity: () => activityAtom } as never };
+});
+
+it("switches activity periods and links the top thread in its own environment", async () => {
+  await using screen = await render(
+    <UsageActivitySection
+      environments={[{ environmentId: EnvironmentId.make("remote"), label: "Remote" }]}
+      input={{ hiddenDrivers: [] }}
+    />,
+  );
+  await expect.element(screen.getByText("No runs in this period.")).toBeVisible();
+  await screen.getByRole("button", { name: "Last 7d" }).click();
+  await expect.element(screen.getByText("gemini-4-carbon high")).toBeVisible();
+  await expect.element(screen.getByText("Reviewer")).toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: "Release review" }))
+    .toHaveAttribute("href", "/remote/review-42");
+});

@@ -103,3 +103,51 @@ describe("UsageLimitsPooled next refill", () => {
     await expect.element(screen.getByText(/^↻ \+\d+%$/)).not.toBeInTheDocument();
   });
 });
+
+it("shows separate weekly clocks for Claude's scoped windows and skips the session pace", async () => {
+  const account = {
+    ...managedChatGpt("claude", "Claude"),
+    driver: ProviderDriverKind.make("claudeAgent"),
+    usageLimits: {
+      checkedAt,
+      windows: [
+        {
+          id: "five_hour",
+          label: "Session",
+          kind: "session",
+          usedPercent: 70,
+          resetsAt: "2026-10-25T18:00:00Z",
+        },
+        {
+          id: "seven_day_fable",
+          label: "Fable",
+          kind: "weekly",
+          usedPercent: 52,
+          resetsAt: "2026-10-31T06:24:00Z",
+        },
+        {
+          id: "seven_day_sonnet",
+          label: "Sonnet",
+          kind: "weekly",
+          usedPercent: 21,
+          resetsAt: "2026-10-29T04:00:00Z",
+        },
+      ],
+    },
+  } satisfies ServerProvider;
+  const presentations = new Map([
+    [
+      EnvironmentId.make("desk"),
+      { entry: { target: { label: "Desk" } }, serverConfig: { providers: [account] } },
+    ],
+  ]);
+  await using screen = await render(
+    <UsageLimitsPooled presentations={presentations} now={Date.parse(checkedAt)} />,
+  );
+
+  await expect.element(screen.getByText("52% used · 20% elapsed")).toBeVisible();
+  await expect.element(screen.getByText("2.6× pace · ahead of schedule")).toBeVisible();
+  await expect.element(screen.getByText("21% used · 50% elapsed")).toBeVisible();
+  await expect.element(screen.getByText("0.42× pace · surplus")).toBeVisible();
+  await expect.element(screen.getByText(/70% used/)).not.toBeInTheDocument();
+});

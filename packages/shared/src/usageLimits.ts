@@ -768,13 +768,16 @@ export function remainingPercent(window: ServerProviderUsageWindow): number {
   return Math.round(100 - Math.max(0, Math.min(100, window.usedPercent)));
 }
 
-function resetMillis(window: ServerProviderUsageWindow): number | null {
+function resetMillis(window: Pick<ServerProviderUsageWindow, "resetsAt">): number | null {
   if (window.resetsAt === undefined) return null;
   const at = Date.parse(window.resetsAt);
   return Number.isFinite(at) ? at : null;
 }
 
-export function elapsedShare(window: ServerProviderUsageWindow, now: number): number | null {
+export function elapsedShare(
+  window: Pick<ServerProviderUsageWindow, "resetsAt" | "windowDurationMins">,
+  now: number,
+): number | null {
   const resetsAt = resetMillis(window);
   if (resetsAt === null || window.windowDurationMins === undefined) return null;
   const length = window.windowDurationMins * MINUTE;
@@ -803,6 +806,29 @@ function paceOfShares(usedPercent: number, elapsed: number): LimitPace {
   if (gap > 5) return "ahead";
   if (gap < -5) return "under";
   return "on";
+}
+
+const WEEK_MINS = 7 * 24 * 60;
+
+export function weeklyQuotaPace(
+  window: Pick<
+    ServerProviderUsageWindow,
+    "kind" | "usedPercent" | "resetsAt" | "windowDurationMins"
+  >,
+  now: number,
+) {
+  const { kind, resetsAt, windowDurationMins = WEEK_MINS } = window;
+  if (kind !== "weekly" || windowDurationMins !== WEEK_MINS || resetsAt === undefined) return null;
+  const elapsed = elapsedShare({ resetsAt, windowDurationMins }, now);
+  if (elapsed === null || elapsed >= 1) return null;
+  const usedPercent = Math.max(0, Math.min(window.usedPercent, 100));
+  return {
+    usedPercent,
+    elapsedPercent: elapsed * 100,
+    multiplier: elapsed < 0.01 ? null : usedPercent / (elapsed * 100),
+    pace: paceOfShares(usedPercent, elapsed),
+    resetsAt,
+  };
 }
 
 /** A displayed reset balance with a pinned input when a credit can be redeemed. */

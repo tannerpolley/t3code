@@ -1810,6 +1810,11 @@ export function createServerEnvironmentAtoms<R, E>(
         );
       },
     }),
+    usageActivity: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:usage-activity",
+      tag: WS_METHODS.serverGetUsageActivity,
+      staleTimeMs: 60_000,
+    }),
     sidebarLayout: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:sidebar-layout",
       tag: WS_METHODS.subscribeSidebarLayout,
