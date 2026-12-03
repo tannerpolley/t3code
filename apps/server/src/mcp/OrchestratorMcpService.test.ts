@@ -6151,16 +6151,26 @@ describe("OrchestratorMcpService provider resolution", () => {
             status: "running",
             result: null,
           };
+          let nonGitProject = false;
+          let resolvedNonGitStrategy: { type: "root" } | { type: "worktree"; baseRef: string } = {
+            type: "root",
+          };
+          let parentWorktreePath: string | null = null;
+          let failResolveCommitForCwd: ((cwd: string) => boolean) | undefined;
           const layer = OrchestratorMcpService.layer.pipe(
             Layer.provide(layerUnusedIssueServices),
             Layer.provide(
               Layer.mock(ThreadLaunchService.ThreadLaunchService)({
-                isNonGitProject: () => Effect.succeed(false),
+                isNonGitProject: () => Effect.succeed(nonGitProject),
+                resolveClientWorkspaceStrategy: () => Effect.succeed(resolvedNonGitStrategy),
               }),
             ),
             Layer.provide(
               Layer.mock(GitVcsDriver.GitVcsDriver)({
-                resolveCommit: () => Effect.succeed({ commitSha: baseSha }),
+                resolveCommit: ({ cwd }) =>
+                  failResolveCommitForCwd?.(cwd)
+                    ? Effect.fail(new Error("no commit") as never)
+                    : Effect.succeed({ commitSha: baseSha }),
               }),
             ),
             Layer.provide(
@@ -6176,7 +6186,10 @@ describe("OrchestratorMcpService provider resolution", () => {
                       threadId === parentThreadId
                         ? ({
                             ...parentProjection([taskRecord]),
-                            thread: { ...parentProjection([]).thread, worktreePath: null },
+                            thread: {
+                              ...parentProjection([]).thread,
+                              worktreePath: parentWorktreePath,
+                            },
                           } as OrchestrationV2ThreadProjection)
                         : childProjection,
                     ),
@@ -6217,21 +6230,32 @@ describe("OrchestratorMcpService provider resolution", () => {
 
           yield* Effect.gen(function* () {
             const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-            const strategyFor = Effect.fnUntraced(function* (
-              role: "implementation" | "scientific" | "design" | "review" | "research" | "writer",
-              extra: { readonly issue?: string; readonly isolation?: "shared" | "worktree" },
-            ) {
+            let requestSeq = 0;
+            const strategyFor = Effect.fnUntraced(function* (input: {
+              readonly task?: string;
+              readonly role?:
+                | "implementation"
+                | "scientific"
+                | "design"
+                | "review"
+                | "research"
+                | "writer";
+              readonly issue?: string;
+              readonly isolation?: "shared" | "worktree";
+            }) {
               dispatched.length = 0;
+              requestSeq += 1;
               // Issue linking after dispatch fails with unused issue services; only the command matters here.
               yield* Effect.exit(
                 service.delegateTask(
                   { ...scope, capabilities: new Set(["orchestration", "issues"]) },
                   {
-                    task: "Work.",
-                    role,
+                    task: input.task ?? "Work.",
+                    ...(input.role === undefined ? {} : { role: input.role }),
+                    ...(input.issue === undefined ? {} : { issue: input.issue }),
+                    ...(input.isolation === undefined ? {} : { isolation: input.isolation }),
                     mode: "async",
-                    clientRequestId: `${role}-${extra.issue ?? "none"}-${extra.isolation ?? "omitted"}`,
-                    ...extra,
+                    clientRequestId: `req-${requestSeq}`,
                   },
                 ),
               );
@@ -6239,15 +6263,64 @@ describe("OrchestratorMcpService provider resolution", () => {
               return (dispatched[0]!.workspaceStrategy as { type: string } | undefined)?.type;
             });
 
-            assert.equal(yield* strategyFor("implementation", { issue: "#1" }), "worktree");
-            assert.equal(yield* strategyFor("scientific", { issue: "#1" }), "worktree");
+            assert.equal(yield* strategyFor({ role: "implementation", issue: "#1" }), "worktree");
+            assert.equal(yield* strategyFor({ role: "scientific", issue: "#1" }), "worktree");
+            assert.equal(
+              yield* strategyFor({ task: "Use the role-software skill. Fix bug.", issue: "#1" }),
+              "worktree",
+            );
             assert.isUndefined(
-              yield* strategyFor("implementation", { issue: "#1", isolation: "shared" }),
+              yield* strategyFor({ role: "implementation", issue: "#1", isolation: "shared" }),
             );
             for (const role of ["design", "review", "research", "writer"] as const) {
-              assert.isUndefined(yield* strategyFor(role, { issue: "#1" }));
+              assert.isUndefined(yield* strategyFor({ role, issue: "#1" }));
             }
-            assert.isUndefined(yield* strategyFor("implementation", {}));
+            assert.isUndefined(yield* strategyFor({ role: "implementation" }));
+
+            // Plain non-Git folder falls back to shared; non-Git folder with tracked Git folders keeps worktree.
+            nonGitProject = true;
+            resolvedNonGitStrategy = { type: "root" };
+            assert.isUndefined(yield* strategyFor({ role: "implementation", issue: "#1" }));
+            resolvedNonGitStrategy = { type: "worktree", baseRef: "HEAD" };
+            assert.equal(yield* strategyFor({ role: "implementation", issue: "#1" }), "worktree");
+            nonGitProject = false;
+
+            // Unborn Git repo falls back to shared when omitted, still fails on explicit worktree.
+            failResolveCommitForCwd = () => true;
+            assert.isUndefined(yield* strategyFor({ role: "implementation", issue: "#1" }));
+            const unbornExplicitErr = yield* service
+              .delegateTask(
+                { ...scope, capabilities: new Set(["orchestration", "issues"]) },
+                {
+                  task: "Work.",
+                  role: "implementation",
+                  issue: "#1",
+                  isolation: "worktree",
+                  mode: "async",
+                  clientRequestId: "unborn-explicit",
+                },
+              )
+              .pipe(Effect.flip);
+            assert.equal(unbornExplicitErr.code, "invalid_request");
+
+            // Parent worktree in another repository falls back to shared when omitted, still fails on explicit worktree.
+            parentWorktreePath = "/other-repo";
+            failResolveCommitForCwd = (cwd) => cwd === "/repo";
+            assert.isUndefined(yield* strategyFor({ role: "implementation", issue: "#1" }));
+            const crossRepoExplicitErr = yield* service
+              .delegateTask(
+                { ...scope, capabilities: new Set(["orchestration", "issues"]) },
+                {
+                  task: "Work.",
+                  role: "implementation",
+                  issue: "#1",
+                  isolation: "worktree",
+                  mode: "async",
+                  clientRequestId: "cross-repo-explicit",
+                },
+              )
+              .pipe(Effect.flip);
+            assert.equal(crossRepoExplicitErr.code, "invalid_request");
           }).pipe(Effect.provide(layer));
         }),
     );
