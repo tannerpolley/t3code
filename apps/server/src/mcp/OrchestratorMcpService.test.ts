@@ -5225,6 +5225,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             ["architect", "design"],
             ["designer", "design"],
             ["researcher", "research"],
+            ["scientific-researcher", "scientific_research"],
             ["tester", "test"],
           ].map(([skill, expectedRole]) => ({
             name: `the opening ${skill} skill labels the task without pinning its model`,
@@ -5261,6 +5262,42 @@ describe("OrchestratorMcpService provider resolution", () => {
               ...reviewPick,
               options: [{ id: "thought_level", value: "medium" }],
             },
+          },
+          {
+            name: "scientific research uses its own light pick even with no routine or complex pick",
+            role: "scientific_research",
+            complexity: "light",
+            task: "Check the equation in the literature.",
+            expectedTask:
+              "Act as the scientific researcher sub-agent for this task.\n\nCheck the equation in the literature.",
+            roleModels: { scientific_research: { light: roleModels.review.routine } },
+            target: { model: "other-model" },
+            expected: { ...reviewPick, options: [{ id: "thought_level", value: "medium" }] },
+          },
+          {
+            name: "an unset light pick uses routine rather than complex or the delegate target",
+            role: "review",
+            complexity: "light",
+            roleModels,
+            target: { model: "other-model" },
+            expected: { ...reviewPick, options: [{ id: "thought_level", value: "medium" }] },
+          },
+          {
+            name: "a hidden light pick is omitted and uses routine",
+            role: "review",
+            complexity: "light",
+            roleModels: {
+              review: {
+                ...roleModels.review,
+                light: { instanceId: codexInstanceId, model: "other-model" },
+              },
+            },
+            availableRoleModels: roleModels,
+            providerModelPreferences: {
+              [codexInstanceId]: { hiddenModels: ["other-model"], modelOrder: [] },
+            },
+            target: { model: "other-model" },
+            expected: { ...reviewPick, options: [{ id: "thought_level", value: "medium" }] },
           },
           {
             name: "the owner pick replaces the delegate provider, model, and effort",

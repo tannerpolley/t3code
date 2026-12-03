@@ -6,10 +6,12 @@ import {
   ProviderInstanceId,
   type ServerProvider,
   type ServerSettings,
+  type ServerSettingsPatch,
 } from "@t3tools/contracts";
-import { AtomRegistry } from "effect/reactivity";
+import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { Button } from "~/components/ui/button";
@@ -22,6 +24,24 @@ vi.mock(import("~/state/session"), async (original) => ({
   ...(await original()),
   useEnvironmentScope: () => true,
 }));
+
+const updateSettings = vi.hoisted(() => vi.fn());
+vi.mock(import("~/hooks/useSettings"), async (original) => ({
+  ...(await original()),
+  useUpdateEnvironmentSettings: () => updateSettings,
+}));
+
+const settingsAtom = Atom.make<ServerSettings | null>(null);
+vi.mock(import("~/state/server"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      settingsValueAtom: () => settingsAtom,
+    },
+  };
+});
 
 const codexId = ProviderInstanceId.make("codex");
 const claudeId = ProviderInstanceId.make("claudeAgent");
@@ -53,7 +73,7 @@ function provider(
   };
 }
 
-it("labels the aligned columns and keeps the provider name accessible on its icon-only trigger", async () => {
+it("labels the role models and saves or clears an optional Light pick", async () => {
   await page.viewport(1280, 800);
   const environmentId = EnvironmentId.make("role-models");
   const codex = { instanceId: codexId, model: astra.slug, effort: "orchestrator" } as const;
@@ -69,7 +89,7 @@ it("labels the aligned columns and keeps the provider name accessible on its ico
   };
   const initialValues = [
     [serverEnvironment.configValueAtom(environmentId), null, { skipInitialRun: true }],
-    [serverEnvironment.settingsValueAtom(environmentId), settings, { skipInitialRun: true }],
+    [settingsAtom, settings, { skipInitialRun: true }],
     [
       providersIgnoringCheckedAtAtom(environmentId),
       [provider(codexId, "codex", astra), provider(claudeId, "claudeAgent", opus)],
@@ -81,6 +101,18 @@ it("labels the aligned columns and keeps the provider name accessible on its ico
     registry.dispose(),
   );
   for (const [atom] of initialValues) resources.defer(registry.mount<unknown>(atom));
+  const pendingSettingsUpdates: Array<() => void> = [];
+  const flushSettingsUpdates = () => {
+    for (const apply of pendingSettingsUpdates.splice(0)) apply();
+  };
+  updateSettings
+    .mockReset()
+    .mockImplementation((patch: ServerSettingsPatch, { onSaved }: { onSaved: () => void }) => {
+      pendingSettingsUpdates.push(() =>
+        registry.set(settingsAtom, applyServerSettingsPatch(registry.get(settingsAtom)!, patch)),
+      );
+      onSaved();
+    });
   await using screen = await render(
     <RegistryContext.Provider value={registry}>
       <SharedTooltipProvider>
@@ -118,4 +150,43 @@ it("labels the aligned columns and keeps the provider name accessible on its ico
 
   await codexTrigger.click();
   await expect.element(page.getByRole("option", { name: "Coordinator decides" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+
+  for (const role of ["Software Research", "Scientific Research"]) {
+    const group = dialog.getByRole("group", { name: role, exact: true });
+    await expect.element(group.getByRole("button", { name: "+ Light" })).toBeVisible();
+    await expect.element(group.getByText("Light", { exact: true })).not.toBeInTheDocument();
+  }
+
+  const software = dialog.getByRole("group", { name: "Software", exact: true });
+  await software.getByRole("button", { name: "+ Light" }).click();
+  const emptyLightTrigger = software.getByRole("combobox", {
+    name: "Software (Light) provider: Same as Routine",
+  });
+  const emptyLightElement = emptyLightTrigger.element();
+  await emptyLightTrigger.click();
+  await page.getByRole("option", { name: "Claude", exact: true }).click();
+  expect(updateSettings.mock.calls[0]?.[0]).toEqual({
+    roleModels: { implementation: { light: { ...claude, effort: "orchestrator" } } },
+  });
+  await expect.element(emptyLightTrigger).toBeVisible();
+  expect(emptyLightTrigger.element()).toBe(emptyLightElement);
+  flushSettingsUpdates();
+  const light = software.getByRole("combobox", { name: "Software (Light) provider: Claude" });
+  await expect.element(light).toBeVisible();
+  expect(light.element()).toBe(emptyLightElement);
+  expect(
+    light.element().compareDocumentPosition(codexTrigger.element()) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+
+  await light.click();
+  await page.getByRole("option", { name: "Same as Routine" }).click();
+  expect(updateSettings.mock.calls[1]?.[0]).toEqual({
+    roleModels: { implementation: { light: null } },
+  });
+  flushSettingsUpdates();
+  await expect.element(software.getByRole("button", { name: "+ Light" })).toBeVisible();
+  await expect.element(light).not.toBeInTheDocument();
+  await expect.element(codexTrigger).toBeVisible();
 });

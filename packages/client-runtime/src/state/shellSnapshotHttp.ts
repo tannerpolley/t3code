@@ -1,5 +1,6 @@
 import {
   CLIENT_CAPABILITIES_QUERY_PARAM,
+  ROLE_MODELS_V2_CAPABILITY,
   SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
   EnvironmentHttpCommonError,
   OrchestrationV2ShellResumable,
@@ -58,7 +59,10 @@ export const fetchEnvironmentShellSnapshot = Effect.fn(
 ) {
   const endpoint = {
     query: {
-      [CLIENT_CAPABILITIES_QUERY_PARAM]: SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
+      [CLIENT_CAPABILITIES_QUERY_PARAM]: [
+        SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
+        ROLE_MODELS_V2_CAPABILITY,
+      ].join(","),
       ...(input.omitIdleSubagents === true ? { omitIdleSubagents: "1" } : {}),
       ...(input.omitOlderSettled === true ? { omitOlderSettled: "1" } : {}),
       ...(input.resumeFrom === undefined ? {} : { resumeFrom: String(input.resumeFrom) }),

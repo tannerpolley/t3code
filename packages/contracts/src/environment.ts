@@ -23,6 +23,7 @@ export const SETTINGS_SECRET_REFERENCES_CAPABILITY = "settingsSecretReferences";
 /** Usage limit sources may be of kind "http", not only "cliproxy". */
 export const HTTP_USAGE_LIMIT_SOURCES_CAPABILITY = "httpUsageLimitSources";
 export const SCIENTIFIC_DELEGATED_ROLE_CAPABILITY = "scientificDelegatedRole";
+export const ROLE_MODELS_V2_CAPABILITY = "roleModelsV2";
 
 export const ExecutionEnvironmentPlatformOs = Schema.Literals([
   "darwin",

@@ -78,7 +78,6 @@ import {
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
   CLIENT_CAPABILITIES_QUERY_PARAM,
   HTTP_USAGE_LIMIT_SOURCES_CAPABILITY,
-  SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
   SETTINGS_SECRET_REFERENCES_CAPABILITY,
   ORCHESTRATION_PROTOCOL_VERSION,
   OrchestrationV2DispatchCommandError,
@@ -190,10 +189,11 @@ import {
   THREAD_HISTORY_SNAPSHOT_ROW_LIMIT,
 } from "./orchestration-v2/threadHistoryPaging.ts";
 import {
-  downgradeScientificProjection,
-  downgradeScientificShell,
-  downgradeScientificThread,
-  downgradeScientificThreadEvent,
+  projectDelegatedThreadProjectionForClient,
+  projectDelegatedShellForClient,
+  projectDelegatedThreadForClient,
+  projectDelegatedThreadEventForClient,
+  readDelegatedRoleCapabilities,
   makeLiveBodyDeduper,
   projectDomainEventForWire,
   projectThreadProjectionForWire,
@@ -862,27 +862,36 @@ function readClientCapabilities(url: URL) {
   return {
     secretReferences: capabilities.includes(SETTINGS_SECRET_REFERENCES_CAPABILITY),
     httpUsageLimitSources: capabilities.includes(HTTP_USAGE_LIMIT_SOURCES_CAPABILITY),
-    scientificDelegatedRole: capabilities.includes(SCIENTIFIC_DELEGATED_ROLE_CAPABILITY),
+    ...readDelegatedRoleCapabilities(capabilities),
   };
 }
 
-function downgradeScientificShellItem(item: OrchestrationV2ShellStreamItem) {
+function projectDelegatedShellItemForClient(
+  item: OrchestrationV2ShellStreamItem,
+  client: ServerSettings.SettingsClient,
+) {
   if (item.kind === "snapshot") {
-    return { ...item, snapshot: downgradeScientificShell(item.snapshot) };
+    return { ...item, snapshot: projectDelegatedShellForClient(item.snapshot, client) };
   }
   if (item.kind === "thread.updated") {
-    const thread = downgradeScientificThread(item.thread);
+    const thread = projectDelegatedThreadForClient(item.thread, client);
     if (thread !== item.thread) return { ...item, thread };
   }
   return item;
 }
 
-function downgradeScientificThreadItem(item: OrchestrationV2ThreadStreamItem) {
+function projectDelegatedThreadItemForClient(
+  item: OrchestrationV2ThreadStreamItem,
+  client: ServerSettings.SettingsClient,
+) {
   if (item.kind === "snapshot") {
-    return { ...item, projection: downgradeScientificProjection(item.projection) };
+    return {
+      ...item,
+      projection: projectDelegatedThreadProjectionForClient(item.projection, client),
+    };
   }
   if (item.kind === "event") {
-    const event = downgradeScientificThreadEvent(item.event);
+    const event = projectDelegatedThreadEventForClient(item.event, client);
     if (event !== item.event) return { ...item, event };
   }
   return item;
@@ -1541,13 +1550,16 @@ export const layerWsRpc = (
         ...clientCapabilities,
         canWriteSettings: currentSession.scopes.includes(AuthSettingsWriteScope),
       };
-      const { scientificDelegatedRole } = clientCapabilities;
+      const needsRoleDowngrade =
+        !clientCapabilities.scientificDelegatedRole || !clientCapabilities.roleModelsV2;
       const projectionForClient = (
-        projection: Parameters<typeof downgradeScientificProjection>[0],
-      ) => (scientificDelegatedRole ? projection : downgradeScientificProjection(projection));
-      const shellForClient = <Snapshot extends Parameters<typeof downgradeScientificShell>[0]>(
+        projection: Parameters<typeof projectDelegatedThreadProjectionForClient>[0],
+      ) => projectDelegatedThreadProjectionForClient(projection, clientCapabilities);
+      const shellForClient = <
+        Snapshot extends Parameters<typeof projectDelegatedShellForClient>[0],
+      >(
         snapshot: Snapshot,
-      ) => (scientificDelegatedRole ? snapshot : downgradeScientificShell(snapshot));
+      ) => projectDelegatedShellForClient(snapshot, clientCapabilities);
       const sidebarLayout = yield* SidebarLayout.SidebarLayoutService;
       const sql = yield* SqlClient.SqlClient;
       const threadManagement = yield* ThreadManagementService.ThreadManagementService;
@@ -2317,8 +2329,8 @@ export const layerWsRpc = (
             latestSequence: applicationEvents.latestApplicationSequence,
           }).pipe(
             Effect.map((result) =>
-              !scientificDelegatedRole && "threads" in result && result.threads !== undefined
-                ? downgradeScientificShell({ ...result, threads: result.threads })
+              needsRoleDowngrade && "threads" in result && result.threads !== undefined
+                ? shellForClient({ ...result, threads: result.threads })
                 : result,
             ),
             Effect.mapError(
@@ -2558,7 +2570,11 @@ export const layerWsRpc = (
               ),
             }).pipe(
               Effect.map((stream) =>
-                scientificDelegatedRole ? stream : Stream.map(stream, downgradeScientificShellItem),
+                needsRoleDowngrade
+                  ? Stream.map(stream, (item) =>
+                      projectDelegatedShellItemForClient(item, clientCapabilities),
+                    )
+                  : stream,
               ),
             ),
           ),
@@ -2568,9 +2584,11 @@ export const layerWsRpc = (
               Effect.andThen(threadViewers.view(input.threadId)),
               Effect.andThen(subscribeOrchestrationV2Thread(input)),
               Effect.map((stream) =>
-                scientificDelegatedRole
-                  ? stream
-                  : Stream.map(stream, downgradeScientificThreadItem),
+                needsRoleDowngrade
+                  ? Stream.map(stream, (item) =>
+                      projectDelegatedThreadItemForClient(item, clientCapabilities),
+                    )
+                  : stream,
               ),
             ),
           ),

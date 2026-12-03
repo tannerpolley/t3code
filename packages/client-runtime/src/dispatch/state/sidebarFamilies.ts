@@ -196,6 +196,7 @@ const SIDEBAR_AGENT_ROLES = [
   "design",
   "writer",
   "research",
+  "scientific_research",
   "test",
   "other",
 ] as const;
@@ -264,7 +265,8 @@ export const sidebarRoleSectionLabels: Record<SidebarAgentRole, string> = {
   review: msg("Reviewers"),
   design: msg("Architects"),
   writer: msg("Writers"),
-  research: msg("Researchers"),
+  research: sidebarRoleLabels.research,
+  scientific_research: sidebarRoleLabels.scientific_research,
   test: msg("Testers"),
   other: msg("Subagents"),
 };

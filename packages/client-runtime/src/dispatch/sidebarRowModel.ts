@@ -39,7 +39,8 @@ export const sidebarRoleLabels = {
   review: msg("Reviewer"),
   design: msg("Architect"),
   writer: msg("Writer"),
-  research: msg("Researcher"),
+  research: msg("Software Research"),
+  scientific_research: msg("Scientific Research"),
   test: msg("Tester"),
 };
 

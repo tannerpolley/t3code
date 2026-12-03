@@ -95,7 +95,7 @@ const modelSelection = { instanceId, model: "gpt-5.4" };
 
 type LaunchedWith = Pick<
   ThreadLaunch.ThreadLaunchInput,
-  "modelSelection" | "runtimeMode" | "interactionMode"
+  "modelSelection" | "runtimeMode" | "interactionMode" | "delegatedFrom"
 >;
 
 /** The thread the box launches for the task, which the test finishes. */
@@ -244,16 +244,19 @@ const boxProjects: ReadonlyArray<Project> = [
   },
 ];
 
-const serveBox = (thread: BoxThread, roleModels?: ServerSettingsShape["roleModels"]) => {
-  return servePeer(box, boxToolkitLayer(thread, roleModels));
-};
+type BoxModelSettings = Partial<
+  Pick<ServerSettingsShape, "roleModels" | "providerModelPreferences">
+>;
+
+const serveBox = (thread: BoxThread, modelSettings?: BoxModelSettings) =>
+  servePeer(box, boxToolkitLayer(thread, modelSettings));
 
 const boxRunId = RunId.make("run:box");
 const boxLaterRunId = RunId.make("run:box-later");
 const boxQueuedRunId = RunId.make("run:box-queued");
 const continuationOf = (runId: RunId) => RunId.make(`${runId}:restarted`);
 
-const boxToolkitLayer = (thread: BoxThread, roleModels: ServerSettingsShape["roleModels"] = {}) => {
+const boxToolkitLayer = (thread: BoxThread, modelSettings: BoxModelSettings = {}) => {
   const runId = boxRunId;
   const interrupts = new Set<string>();
   const shellOf = (threadId: ThreadId) =>
@@ -616,6 +619,9 @@ const boxToolkitLayer = (thread: BoxThread, roleModels: ServerSettingsShape["rol
                 modelSelection: input.modelSelection,
                 runtimeMode: input.runtimeMode,
                 interactionMode: input.interactionMode,
+                ...(input.delegatedFrom === undefined
+                  ? {}
+                  : { delegatedFrom: input.delegatedFrom }),
               }),
             ),
             Effect.andThen(Effect.flatten(Ref.get(thread.afterLaunch))),
@@ -706,7 +712,7 @@ const boxToolkitLayer = (thread: BoxThread, roleModels: ServerSettingsShape["rol
     ),
     Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
     Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
-    Layer.provide(ServerSettings.layerTest({ roleModels })),
+    Layer.provide(ServerSettings.layerTest(modelSettings)),
     Layer.provide(NodeServices.layer),
   );
 };
@@ -1460,6 +1466,11 @@ it.effect("a task named only by environment inherits the parent's model, within 
         modelSelection: parentModelSelection,
         runtimeMode: "auto-accept-edits",
         interactionMode: "default",
+        delegatedFrom: {
+          environmentId: laptop.environmentId,
+          threadId: parentThreadId,
+          title: "Laptop parent",
+        },
       });
 
       // Asking for more than the link allows is still refused there.
@@ -1543,7 +1554,14 @@ it.effect("a linked task uses the role model saved on the execution environment"
       const model = { instanceId: boxClaude.instanceId, model: "claude-sonnet-4-6" };
       const complex = { ...model, model: "claude-opus-4-6", effort: "orchestrator" } as const;
       const b = yield* serveBox(thread, {
-        implementation: { routine: { ...model, effort }, complex },
+        roleModels: {
+          implementation: { routine: { ...model, effort }, complex },
+          research: { light: { ...model, model: "hidden-model" }, routine: { ...model, effort } },
+          scientific_research: { light: { ...model, effort } },
+        },
+        providerModelPreferences: {
+          [model.instanceId]: { hiddenModels: ["hidden-model"], modelOrder: [] },
+        },
       });
       const offers = yield* SubscriptionRef.make<
         ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
@@ -1576,6 +1594,20 @@ it.effect("a linked task uses the role model saved on the execution environment"
         providerInstanceId: model.instanceId,
         model: model.model,
       });
+
+      for (const role of ["implementation", "research", "scientific_research"] as const) {
+        const lightResult = yield* a.call("delegate_task", {
+          task: "Check the finding on the box.",
+          role,
+          complexity: "light",
+          target: { environmentId: box.environmentId, model: "not-advertised" },
+        });
+        expect(lightResult.isError, JSON.stringify(lightResult.content)).toBe(false);
+        expect(yield* Ref.get(thread.launchedWith)).toMatchObject({
+          modelSelection: { ...model, options: [effort] },
+          delegatedFrom: { role },
+        });
+      }
 
       const complexResult = yield* a.call("delegate_task", {
         task: "Investigate the test failure on the box.",

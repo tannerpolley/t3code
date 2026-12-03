@@ -59,6 +59,7 @@ const legacyLeafSkillNames: Partial<Record<DelegatedLeafSkill, string>> = {
   "role-software": "role-implementor",
   "role-scientific": "role-implementor",
   "role-researcher": "role-implementor",
+  "role-scientific-researcher": "role-researcher",
   "role-tester": "role-implementor",
 };
 
@@ -106,6 +107,8 @@ const leafRoleInstructions: Record<DelegatedLeafSkill, string> = {
     "Build or run the mathematical, physical, or numerical model or study in the brief. Check assumptions and results, and report verification limits.",
   "role-researcher":
     "Start with read-only exploration. Edit files only if the brief authorizes it. Report findings with evidence and open questions.",
+  "role-scientific-researcher":
+    "Start with read-only scientific research. Check literature, data provenance, or derivations as the brief requires. Report findings with evidence and open questions.",
   "role-reviewer":
     "Review the work without editing files. Report concrete findings with severity, evidence, and file locations.",
   "role-tester":
