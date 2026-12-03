@@ -19,17 +19,15 @@ describe("tintColorClassName", () => {
   });
 
   it("is never fed a text-* class or a bare token", () => {
-    const offenders = sourceFiles(NodePath.join(__dirname, "..")).flatMap((file) =>
-      NodeFS.readFileSync(file, "utf8")
-        .split("\n")
-        .flatMap((line, index) =>
-          /tintColorClassName=(\{?"(?!accent-)|\{[^}]*projectIconColorClassNames\([^)]*\)\.text)/.test(
-            line,
-          )
-            ? [`${file}:${index + 1}`]
-            : [],
-        ),
-    );
+    const pattern =
+      /tintColorClassName=(?:\{\s*)?"(?!accent-)|tintColorClassName=\{[^}]*(?:\)\.text\b|[?:]\s*"(?!accent-))/g;
+    const offenders = sourceFiles(NodePath.join(__dirname, "..")).flatMap((file) => {
+      const content = NodeFS.readFileSync(file, "utf8");
+      return Array.from(content.matchAll(pattern), (match) => {
+        const line = content.slice(0, match.index).split("\n").length;
+        return `${file}:${line}`;
+      });
+    });
     expect(offenders).toEqual([]);
   });
 });
