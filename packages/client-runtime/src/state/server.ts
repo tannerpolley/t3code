@@ -1409,6 +1409,14 @@ export function createServerEnvironmentAtoms<R, E>(
         : null;
     }).pipe(Atom.withLabel(`environment-data:server:thread-retirement-threshold:${environmentId}`)),
   );
+  const threadRetirementRunsAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => {
+      const config = get(configValueAtom(environmentId));
+      return config?.environment.capabilities.threadStartFresh === true
+        ? config.settings.threadRetirementRuns
+        : null;
+    }).pipe(Atom.withLabel(`environment-data:server:thread-retirement-runs:${environmentId}`)),
+  );
   const hiddenThreadTagsAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
       const settings = get(settingsValueAtom(environmentId));
@@ -1613,6 +1621,7 @@ export function createServerEnvironmentAtoms<R, E>(
     updateStateAtom,
     settingsValueAtom,
     threadRetirementThresholdAtom,
+    threadRetirementRunsAtom,
     hiddenThreadTagsAtom,
     usageModelFilterAtom,
     providersValueAtom,

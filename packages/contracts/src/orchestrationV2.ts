@@ -1380,6 +1380,7 @@ export const OrchestrationV2ProviderThread = Schema.Struct({
   nativeMetadata: Schema.optional(Schema.NullOr(OrchestrationV2ProviderThreadNativeMetadata)).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
+  nativeCompactionCount: Schema.optionalKey(NonNegativeInt),
   goal: Schema.optional(Schema.NullOr(OrchestrationV2ProviderGoal)).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -2553,6 +2554,7 @@ export type OrchestrationV2LatestVisibleMessageSummary =
 export const OrchestrationV2ThreadShell = Schema.Struct({
   contextFillPercent: Schema.optionalKey(NonNegativeInt),
   compactionCount: Schema.optionalKey(NonNegativeInt),
+  runCount: Schema.optionalKey(NonNegativeInt),
   successorThreadId: Schema.optionalKey(ThreadId),
   retiringWorkerCount: Schema.optionalKey(NonNegativeInt),
   ...OrchestrationV2CreationFields,

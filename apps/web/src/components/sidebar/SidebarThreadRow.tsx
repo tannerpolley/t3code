@@ -362,18 +362,27 @@ function SidebarThreadTooltip({
           ) : null
         }
       >
-        {lifeRing ? (
+        {lifeRing || onStartFresh || onOpenSuccessor ? (
           <div className="flex flex-col items-start gap-1">
-            <span>
-              {lifeRing.context === undefined
-                ? gt("Context usage unavailable")
-                : gt("{percent}% of context used", { percent: lifeRing.context })}
-            </span>
-            <span>
-              {gt("{count, plural, one {{count} compaction} other {{count} compactions}}", {
-                count: lifeRing.count,
-              })}
-            </span>
+            {lifeRing ? (
+              <>
+                <span>
+                  {lifeRing.context === undefined
+                    ? gt("Context usage unavailable")
+                    : gt("{percent}% of context used", { percent: lifeRing.context })}
+                </span>
+                <span>
+                  {gt("{count, plural, one {{count} compaction} other {{count} compactions}}", {
+                    count: lifeRing.compactionCount,
+                  })}
+                </span>
+                <span>
+                  {gt("{count, plural, one {{count} run} other {{count} runs}}", {
+                    count: lifeRing.runCount,
+                  })}
+                </span>
+              </>
+            ) : null}
             {onStartFresh ? (
               <Button size="xs" variant="outline" onClick={onStartFresh}>
                 {gt("Start fresh")}
@@ -1012,15 +1021,23 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const speedLabel =
     speed === "ultrafast" ? gt("Ultrafast mode on") : speed === "fast" ? gt("Fast mode on") : null;
 
-  const threshold = useAtomValue(
+  const compactionThreshold = useAtomValue(
     serverEnvironment.threadRetirementThresholdAtom(thread.environmentId),
+  );
+  const runThreshold = useAtomValue(
+    serverEnvironment.threadRetirementRunsAtom(thread.environmentId),
   );
   const dispatchEnabled = useAtomValue(
     serverEnvironment.configValueAtom(thread.environmentId),
     isDispatchEnabled,
   );
-  const lifeRing =
-    !dispatchEnabled || threshold === null ? null : threadLifeRing(thread.source, threshold);
+  const supportsStartFresh = useAtomValue(
+    serverEnvironment.configValueAtom(thread.environmentId),
+    (config) => config?.environment.capabilities.threadStartFresh === true,
+  );
+  const lifeRing = dispatchEnabled
+    ? threadLifeRing(thread.source, { compactions: compactionThreshold, runs: runThreshold })
+    : null;
   const successorThreadId = thread.source.successorThreadId;
   const retiringLabel =
     thread.source.retiringWorkerCount === undefined
@@ -1052,7 +1069,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       lifeRing={lifeRing}
       onOpenSuccessor={openSuccessor}
       onStartFresh={
-        startFresh && canOperateThread && canStartFresh(thread.source) && threshold !== null
+        startFresh && supportsStartFresh && canOperateThread && canStartFresh(thread.source)
           ? () => startFresh(threadRef)
           : undefined
       }

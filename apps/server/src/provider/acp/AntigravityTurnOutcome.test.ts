@@ -9,7 +9,7 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 import type { OrchestrationV2ProviderFailure } from "@t3tools/contracts";
 
 import {
-  countAntigravityTurnCompactions,
+  readAntigravityCompactions,
   watchAntigravityPromptOutcome,
 } from "./AntigravityTurnOutcome.ts";
 
@@ -478,7 +478,7 @@ describe("watchAntigravityPromptOutcome", () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("counts completed checkpoint steps written after the turn baseline", () =>
+  it.effect("counts native checkpoints with and without a turn baseline", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -504,14 +504,16 @@ describe("watchAntigravityPromptOutcome", () => {
         }
       };
 
-      // Pre-turn checkpoint must not be counted by a later turn.
       append([
         [USER_INPUT, 3],
         [CHECKPOINT, 3],
         [PLANNER_RESPONSE, 3],
       ]);
       const turn = yield* watchAntigravityPromptOutcome(profileDirectory, sessionId);
-      assert.equal(yield* countAntigravityTurnCompactions(sessionId, turn), 0);
+      assert.deepEqual(yield* readAntigravityCompactions(profileDirectory, sessionId, turn), {
+        total: 1,
+        duringTurn: 0,
+      });
 
       // Completed (3) and archived (5) checkpoints count; running (2) and error (7) do not.
       append([
@@ -522,8 +524,17 @@ describe("watchAntigravityPromptOutcome", () => {
         [CHECKPOINT, 3],
         [PLANNER_RESPONSE, 3],
       ]);
-      assert.equal(yield* countAntigravityTurnCompactions(sessionId, turn), 2);
-      assert.equal(yield* countAntigravityTurnCompactions("other-session", turn), 0);
+      assert.deepEqual(yield* readAntigravityCompactions(profileDirectory, sessionId, turn), {
+        total: 3,
+        duringTurn: 2,
+      });
+      assert.deepEqual(yield* readAntigravityCompactions(profileDirectory, sessionId), {
+        total: 3,
+        duringTurn: 0,
+      });
+      assert.isUndefined(
+        yield* readAntigravityCompactions(profileDirectory, "other-session", turn),
+      );
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

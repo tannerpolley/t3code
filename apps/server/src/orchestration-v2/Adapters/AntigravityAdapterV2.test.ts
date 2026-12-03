@@ -4552,10 +4552,14 @@ describe("AntigravityAdapterV2 silent compaction detection", () => {
   const runSilentCompactionScenario = Effect.fnUntraced(function* (input: {
     readonly profileDirectory?: string;
     readonly advertiseCompactCommand?: boolean;
+    readonly beforeLoad?: () => void;
+    readonly beforeResume?: () => void;
     readonly turns: ReadonlyArray<{
       readonly message: string;
       readonly usedTokens: number;
       readonly maxTokens?: number;
+      readonly beforeTurn?: () => void;
+      readonly interrupt?: true;
       readonly onPrompt?: (sessionId: string) => void;
     }>;
   }) {
@@ -4568,6 +4572,8 @@ describe("AntigravityAdapterV2 silent compaction detection", () => {
     type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
     let sessionUpdate: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
     let promptIndex = 0;
+    const promptReadyToInterrupt = yield* Deferred.make<void>();
+    const promptCancelled = yield* Deferred.make<void>();
     const promptsSent: Array<string> = [];
     const instanceId = ProviderInstanceId.make("antigravity-silent-compaction-test");
     const threadId = ThreadId.make("thread-antigravity-silent-compaction");
@@ -4589,6 +4595,7 @@ describe("AntigravityAdapterV2 silent compaction detection", () => {
           Effect.provideService(SecureRandom.SecureRandom, crypto),
           Effect.map((runtime): RuntimeService => ({
             ...runtime,
+            cancel: Deferred.succeed(promptCancelled, undefined).pipe(Effect.asVoid),
             handleSessionUpdate: (handler) =>
               Effect.sync(() => {
                 sessionUpdate = handler;
@@ -4631,6 +4638,11 @@ describe("AntigravityAdapterV2 silent compaction detection", () => {
                     size: spec!.maxTokens ?? 1_048_576,
                   },
                 });
+                if (spec!.interrupt) {
+                  yield* Deferred.succeed(promptReadyToInterrupt, undefined);
+                  yield* Deferred.await(promptCancelled);
+                  return { stopReason: "cancelled" as const };
+                }
                 return { stopReason: "end_turn" as const };
               }),
           })),
@@ -4645,17 +4657,30 @@ describe("AntigravityAdapterV2 silent compaction detection", () => {
       cwd: process.cwd(),
     });
     const modelSelection = { instanceId, model: "gemini-test-low" } as const;
+    input.beforeLoad?.();
     const session = yield* adapter.openSession({
       threadId,
       providerSessionId: ProviderSessionId.make("provider-session-antigravity-compaction"),
       modelSelection,
       runtimePolicy,
+      ...(input.beforeLoad === undefined ? {} : { initialNativeThreadId: "mock-session-1" }),
     });
     let providerThread = yield* session.ensureThread({
       threadId,
       modelSelection,
       runtimePolicy,
     });
+    const loadedCount = providerThread.nativeCompactionCount;
+    let resumedCount: number | undefined;
+    if (input.beforeResume !== undefined) {
+      input.beforeResume();
+      providerThread = yield* session.resumeThread({
+        providerThread,
+        modelSelection,
+        runtimePolicy,
+      });
+      resumedCount = providerThread.nativeCompactionCount;
+    }
     const now = yield* DateTime.now;
 
     const compactionsByTurn: Array<
@@ -4666,7 +4691,9 @@ describe("AntigravityAdapterV2 silent compaction detection", () => {
       }>
     > = [];
 
+    const settledCounts: Array<number | undefined> = [];
     for (const [index, spec] of input.turns.entries()) {
+      spec.beforeTurn?.();
       const ordinal = index + 1;
       const turnInput = makeTurnInput({
         threadId,
@@ -4679,16 +4706,32 @@ describe("AntigravityAdapterV2 silent compaction detection", () => {
         messageText: spec.message,
       });
       yield* session.startTurn(turnInput);
+      if (spec.interrupt) {
+        yield* Deferred.await(promptReadyToInterrupt);
+        const started = Array.from(
+          yield* session.events.pipe(
+            Stream.takeUntil((event) => event.type === "provider_turn.updated"),
+            Stream.runCollect,
+          ),
+        ).at(-1);
+        if (started?.type !== "provider_turn.updated") return assert.fail("the turn must start");
+        yield* session.interruptTurn({ providerThread, providerTurnId: started.providerTurn.id });
+      }
       const events = Array.from(
         yield* session.events.pipe(
           Stream.takeUntil((event) => event.type === "turn.terminal"),
           Stream.runCollect,
         ),
       );
+      if (spec.interrupt) {
+        const terminal = events.at(-1);
+        assert.equal(terminal?.type === "turn.terminal" && terminal.status, "interrupted");
+      }
       const latestThread = events.findLast((event) => event.type === "provider_thread.updated");
       if (latestThread?.type === "provider_thread.updated") {
         providerThread = latestThread.providerThread;
       }
+      settledCounts.push(providerThread.nativeCompactionCount);
       compactionsByTurn.push(
         events.flatMap((event) =>
           event.type === "turn_item.updated" && event.turnItem.type === "compaction"
@@ -4704,7 +4747,7 @@ describe("AntigravityAdapterV2 silent compaction detection", () => {
       );
     }
 
-    return { compactionsByTurn, promptsSent };
+    return { compactionsByTurn, promptsSent, loadedCount, resumedCount, settledCounts };
   });
 
   it.effect(
@@ -4795,7 +4838,7 @@ describe("AntigravityAdapterV2 silent compaction detection", () => {
   );
 
   it.effect(
-    "detects single-turn mid-turn compactions from native checkpoint steps without double-counting usage drops",
+    "reconciles native checkpoints across load, resume and settled turns without double-counting usage drops",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -4817,36 +4860,53 @@ describe("AntigravityAdapterV2 silent compaction detection", () => {
           }
         };
 
-        const { compactionsByTurn, promptsSent } = yield* runSilentCompactionScenario({
-          profileDirectory,
-          turns: [
-            {
-              // Turn 1 starts fresh, compacts twice mid-turn, and ends at 370,761 (no drop vs previous).
-              message: "huge turn 1",
-              usedTokens: 370_761,
-              onPrompt: (sessionId) => {
-                appendStep(sessionId, 23, 5);
-                appendStep(sessionId, 23, 3);
-                appendStep(sessionId, 15, 3);
+        const { compactionsByTurn, promptsSent, loadedCount, resumedCount, settledCounts } =
+          yield* runSilentCompactionScenario({
+            profileDirectory,
+            beforeLoad: () => {
+              appendStep("mock-session-1", 23, 5);
+              appendStep("mock-session-1", 23, 2);
+              appendStep("mock-session-1", 23, 7);
+            },
+            beforeResume: () => appendStep("mock-session-1", 23),
+            turns: [
+              {
+                // Turn 1 starts fresh, compacts twice mid-turn, and ends at 370,761 (no drop vs previous).
+                message: "huge turn 1",
+                usedTokens: 370_761,
+                onPrompt: (sessionId) => {
+                  appendStep(sessionId, 23, 5);
+                  appendStep(sessionId, 23, 3);
+                  appendStep(sessionId, 15, 3);
+                },
               },
-            },
-            {
-              // Turn 2 compacts once with both a usage drop and a checkpoint step -> counted once.
-              message: "turn 2",
-              usedTokens: 37_232,
-              onPrompt: (sessionId) => {
-                appendStep(sessionId, 23, 3);
-                appendStep(sessionId, 15, 3);
+              {
+                // Turn 2 compacts once with both a usage drop and a checkpoint step -> counted once.
+                message: "turn 2",
+                usedTokens: 37_232,
+                onPrompt: (sessionId) => {
+                  appendStep(sessionId, 23, 3);
+                  appendStep(sessionId, 15, 3);
+                },
               },
-            },
-            {
-              message: "turn 3",
-              usedTokens: 50_000,
-              onPrompt: (sessionId) => appendStep(sessionId, 15, 3),
-            },
-          ],
-        });
+              {
+                message: "turn 3",
+                usedTokens: 50_000,
+                beforeTurn: () => appendStep("mock-session-1", 23),
+                onPrompt: (sessionId) => appendStep(sessionId, 15, 3),
+              },
+              {
+                message: "interrupted turn",
+                usedTokens: 60_000,
+                interrupt: true,
+                onPrompt: (sessionId) => appendStep(sessionId, 23),
+              },
+            ],
+          });
 
+        assert.equal(loadedCount, 1);
+        assert.equal(resumedCount, 2);
+        assert.deepEqual(settledCounts, [4, 5, 6, 7]);
         assert.deepEqual(compactionsByTurn[0], [
           { status: "completed", beforeTokenCount: undefined, afterTokenCount: undefined },
           { status: "completed", beforeTokenCount: undefined, afterTokenCount: 370_761 },

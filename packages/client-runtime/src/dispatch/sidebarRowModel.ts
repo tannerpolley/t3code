@@ -173,15 +173,29 @@ export function shouldRecedeSidebarThread(input: {
   return false;
 }
 
-export function threadLifeRing(thread: OrchestrationV2ThreadShell, threshold: number) {
-  if (thread.lineage.parentThreadId !== null || thread.delegatedFrom !== undefined) return null;
-  const count = thread.compactionCount ?? 0;
+export function threadLifeRing(
+  thread: OrchestrationV2ThreadShell,
+  thresholds: { readonly compactions: number | null; readonly runs: number | null },
+) {
+  if (
+    thread.lineage.parentThreadId !== null ||
+    thread.delegatedFrom !== undefined ||
+    (thresholds.compactions === null && thresholds.runs === null)
+  ) {
+    return null;
+  }
+  const compactionCount = thread.compactionCount ?? 0;
+  const runCount = thread.runCount ?? 0;
+  const progress = Math.max(
+    thresholds.compactions === null ? 0 : compactionCount / thresholds.compactions,
+    thresholds.runs === null ? 0 : runCount / thresholds.runs,
+  );
   return {
-    count,
+    compactionCount,
+    runCount,
     context: thread.contextFillPercent,
-    // Lifetime toward Start fresh, by compactions only: full at the retire threshold.
-    fill: Math.min(100, Math.round((count / threshold) * 100)),
-    warning: count >= threshold,
+    fill: Math.min(100, Math.round(progress * 100)),
+    warning: progress >= 1,
   };
 }
 

@@ -476,14 +476,11 @@ export interface AcpAdapterV2Flavor {
     sessionId: string,
     turnStart?: AcpPromptOutcomeCheck,
   ) => Effect.Effect<AcpPromptOutcomeCheck>;
-  /**
-   * Counts completed native compactions recorded for this turn since `turnStart`,
-   * when an agent compacts silently mid-turn without emitting ACP `compaction_update`.
-   */
-  readonly countTurnCompactions?: (
+  /** Native session total and the subset since the turn's baseline, when available. */
+  readonly readNativeCompactions?: (
     sessionId: string,
     turnStart?: AcpPromptOutcomeCheck,
-  ) => Effect.Effect<number>;
+  ) => Effect.Effect<{ readonly total?: number; readonly duringTurn: number } | undefined>;
   readonly requiresSignIn?: (cause: unknown) => boolean;
   /**
    * Runs before attachment paths, T3 instructions and native slash-command detection,
@@ -3028,6 +3025,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           flavor.supportsCompaction === true ||
           flavor.compactSession !== undefined ||
           flavor.compactViaAdvertisedCommand === true;
+        const readNativeCompactions = flavor.readNativeCompactions ?? (() => Effect.undefined);
         const runtimeRestartRequired = yield* Ref.make(false);
         const runtimeTeardownState = yield* Ref.make<AcpRuntimeTeardownState>({ _tag: "Idle" });
         const runtimeCallbackGeneration = yield* Ref.make(0);
@@ -10130,7 +10128,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               },
             });
           }
-          if (flavor.countTurnCompactions !== undefined && context.turnOutcomeCheck !== undefined) {
+          const nativeCompactions = yield* readNativeCompactions(
+            context.nativeThreadId,
+            context.turnOutcomeCheck,
+          );
+          if (nativeCompactions !== undefined && nativeCompactions.duringTurn > 0) {
             let explicitCompactions = 0;
             for (const tool of context.tools.values()) {
               if (
@@ -10144,11 +10146,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               explicitCompactions +
               (manualCompactionEmitted ? 1 : 0) +
               context.turnImplicitCompactions;
-            const nativeCompactions = yield* flavor.countTurnCompactions(
-              context.nativeThreadId,
-              context.turnOutcomeCheck,
-            );
-            const remaining = Math.max(0, nativeCompactions - alreadyEmitted);
+            const remaining = nativeCompactions.duringTurn - alreadyEmitted;
             if (remaining > 0) {
               yield* markSessionCompacted(context.nativeThreadId);
               const afterTokenCount = context.contextUsage?.usedTokens;
@@ -10201,6 +10199,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               context.input.providerThread.firstRunOrdinal ?? context.input.runOrdinal,
             contextUsage: context.contextUsage,
             nativeMetadata: context.nativeMetadata,
+            ...(nativeCompactions?.total ? { nativeCompactionCount: nativeCompactions.total } : {}),
             ...(goalEnded ? { goal: null } : {}),
             updatedAt: now,
           };
@@ -11030,12 +11029,14 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             );
             const needsSessionActivation =
               (yield* Ref.get(activeSessionId)) !== requestedSessionId || restartAfterInterrupt;
+            let activatedCompactionCount: number | undefined;
             if (needsSessionActivation) {
               const activated = yield* activateSession(requestedSessionId, turnInput.threadId);
               yield* Ref.set(activeSessionId, activated.sessionId);
               yield* Ref.set(loadingSessionId, null);
               yield* setActiveSessionSetup(activated);
               yield* configureSession(activated, turnInput.modelSelection, turnInput.runtimePolicy);
+              activatedCompactionCount = (yield* readNativeCompactions(activated.sessionId))?.total;
               yield* Ref.set(activeSelection, turnInput.modelSelection);
               yield* Ref.set(activeInteractionMode, turnInput.runtimePolicy.interactionMode);
             } else {
@@ -11260,6 +11261,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               status: "active",
               contextUsage: context.contextUsage,
               nativeMetadata: context.nativeMetadata,
+              ...(activatedCompactionCount
+                ? { nativeCompactionCount: activatedCompactionCount }
+                : {}),
               ...(goalCommand?.type === "set"
                 ? { goal: { objective: goalCommand.objective, status: "active" as const } }
                 : turnInput.providerThread.goal == null
@@ -11830,10 +11834,20 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       new Map(current).set(sessionId, contextUsage),
                     );
                   }
+                  const nativeCompactions =
+                    sessionId === input.initialNativeThreadId
+                      ? yield* readNativeCompactions(sessionId)
+                      : undefined;
                   const providerThread =
                     threadInput.forceNewNativeThread && threadInput.existingProviderThread
                       ? { ...created, id: threadInput.existingProviderThread.id }
-                      : { ...created, contextUsage };
+                      : {
+                          ...created,
+                          contextUsage,
+                          ...(nativeCompactions?.total
+                            ? { nativeCompactionCount: nativeCompactions.total }
+                            : {}),
+                        };
                   yield* Ref.update(providerThreadByNativeSessionId, (current) =>
                     new Map(current).set(sessionId, providerThread),
                   );
@@ -11893,11 +11907,15 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     yield* Ref.set(activeSelection, nextSelection);
                     yield* Ref.set(activeInteractionMode, nextRuntimePolicy.interactionMode);
                   }
+                  const nativeCompactions = yield* readNativeCompactions(sessionId);
                   const now = yield* DateTime.now;
                   return {
                     ...threadInput.providerThread,
                     providerSessionId: input.providerSessionId,
                     status: "idle" as const,
+                    ...(nativeCompactions?.total
+                      ? { nativeCompactionCount: nativeCompactions.total }
+                      : {}),
                     updatedAt: now,
                   };
                 }),

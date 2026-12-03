@@ -41,7 +41,7 @@ import {
 } from "../../provider/acp/AntigravityChildWork.ts";
 import { readAntigravityClientTextFile } from "../../provider/acp/AntigravityClientFiles.ts";
 import {
-  countAntigravityTurnCompactions,
+  readAntigravityCompactions,
   watchAntigravityPromptOutcome,
 } from "../../provider/acp/AntigravityTurnOutcome.ts";
 import {
@@ -343,10 +343,8 @@ export function makeAntigravityAcpAdapterFlavor(
       : {
           watchPromptOutcome: (sessionId, turnStart) =>
             watchAntigravityPromptOutcome(profileDirectory, sessionId, turnStart),
-          countTurnCompactions: (sessionId, turnStart) =>
-            turnStart === undefined
-              ? Effect.succeed(0)
-              : countAntigravityTurnCompactions(sessionId, turnStart),
+          readNativeCompactions: (sessionId, turnStart) =>
+            readAntigravityCompactions(profileDirectory, sessionId, turnStart),
           subagentsOutlivingPrompt: ({ sessionId, nativeTaskIds }) =>
             readAntigravityChildrenAtWork({
               profileDirectory,

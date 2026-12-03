@@ -1504,11 +1504,18 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     ],
   );
   const selectDetail = useSelectWorkspaceDetail();
-  const threshold = useAtomValue(
+  const compactionThreshold = useAtomValue(
     serverEnvironment.threadRetirementThresholdAtom(thread.environmentId),
   );
+  const runThreshold = useAtomValue(
+    serverEnvironment.threadRetirementRunsAtom(thread.environmentId),
+  );
+  const supportsStartFresh = useAtomValue(
+    serverEnvironment.configValueAtom(thread.environmentId),
+    (config) => config?.environment.capabilities.threadStartFresh === true,
+  );
   const canStartFreshHere =
-    threshold !== null &&
+    supportsStartFresh &&
     canOperateThread &&
     !props.hasQueuedMessages &&
     canStartFresh(thread.source);
@@ -1847,8 +1854,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     dispatchEnabled && !props.agentRow && isDelegationModelRole(role)
       ? m(sidebarRoleLabels[role])
       : thread.title;
-  const lifeRing =
-    dispatchEnabled && threshold !== null ? threadLifeRing(thread.source, threshold) : null;
+  const lifeRing = dispatchEnabled
+    ? threadLifeRing(thread.source, { compactions: compactionThreshold, runs: runThreshold })
+    : null;
   const lifeColor = lifeRing?.warning === true ? "#d97706" : "#787882";
   const agentCountLabel =
     props.agentCount > 0
@@ -1968,9 +1976,15 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           {lifeRing ? (
             <View
               className="shrink-0 flex-row items-center gap-1"
-              accessibilityLabel={gt("{count, plural, one {# compaction} other {# compactions}}", {
-                count: lifeRing.count,
-              })}
+              accessibilityLabel={[
+                gt(
+                  "{compactions, plural, one {{compactions} compaction} other {{compactions} compactions}}, {runs, plural, one {{runs} run} other {{runs} runs}}",
+                  { compactions: lifeRing.compactionCount, runs: lifeRing.runCount },
+                ),
+                lifeRing.context === undefined
+                  ? gt("Context usage unavailable")
+                  : gt("{percent}% of context used", { percent: lifeRing.context }),
+              ].join(". ")}
             >
               <Svg width={12} height={12} viewBox="0 0 12 12">
                 <Circle cx={6} cy={6} r={4.5} fill="none" stroke={lifeColor} strokeOpacity={0.3} />
@@ -1986,9 +2000,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
                   origin="6, 6"
                 />
               </Svg>
-              {lifeRing.count > 0 ? (
+              {lifeRing.compactionCount > 0 ? (
                 <Text className="text-2xs" style={{ color: lifeColor }}>
-                  {lifeRing.count}
+                  {lifeRing.compactionCount}
                 </Text>
               ) : null}
             </View>

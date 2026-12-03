@@ -8764,6 +8764,99 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         });
         // Every completed compaction ages the thread, idle and manual /compact included.
         assert.equal((yield* projectionStore.getThreadShell(threadId))?.compactionCount, 1);
+        assert.equal((yield* projectionStore.getThreadShell(threadId))?.runCount, 2);
+      }),
+  );
+
+  it.effect(
+    "keeps a native compaction high-water mark without adding recorded compactions twice",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* ProjectionStore.ProjectionStoreV2;
+        const threadId = ThreadId.make("thread:native-compactions");
+        const providerThreadId = ProviderThreadId.make("provider-thread:native-compactions");
+        const driver = ProviderDriverKind.make("antigravity");
+        const instanceId = ProviderInstanceId.make("antigravity");
+        const now = yield* DateTime.now;
+        yield* store.apply(recordsThreadCreated(threadId));
+        const updateNativeCount = (sequence: number, nativeCompactionCount?: number) =>
+          store.apply({
+            id: EventId.make(`event:native-compactions:observed:${sequence}`),
+            type: "provider-thread.updated",
+            threadId,
+            occurredAt: now,
+            payload: {
+              id: providerThreadId,
+              driver,
+              providerInstanceId: instanceId,
+              providerSessionId: null,
+              appThreadId: threadId,
+              ownerNodeId: null,
+              nativeThreadRef: { driver, nativeId: "test-native-session", strength: "strong" },
+              nativeConversationHeadRef: null,
+              status: "idle",
+              firstRunOrdinal: null,
+              lastRunOrdinal: null,
+              handoffIds: [],
+              forkedFrom: null,
+              pendingBackgroundTasks: [],
+              contextUsage: null,
+              nativeMetadata: null,
+              goal: null,
+              ...(nativeCompactionCount === undefined ? {} : { nativeCompactionCount }),
+              createdAt: now,
+              updatedAt: now,
+            },
+          });
+        const compactionCount = store
+          .getThreadShell(threadId)
+          .pipe(Effect.map((shell) => shell?.compactionCount));
+        yield* store.apply({
+          id: EventId.make("event:native-compactions:recorded"),
+          type: "turn-item.updated",
+          threadId,
+          occurredAt: now,
+          payload: {
+            id: TurnItemId.make("turn-item:native-compactions"),
+            threadId,
+            runId: null,
+            nodeId: null,
+            providerThreadId,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 1,
+            type: "compaction",
+            driver,
+            status: "completed",
+            title: "Context compacted",
+            startedAt: now,
+            completedAt: now,
+            updatedAt: now,
+          },
+        });
+        assert.equal(yield* compactionCount, 1);
+
+        yield* updateNativeCount(1, 3);
+        assert.equal(yield* compactionCount, 3);
+        yield* updateNativeCount(2, 3);
+        assert.equal(yield* compactionCount, 3);
+        yield* updateNativeCount(3, 2);
+        yield* updateNativeCount(4);
+        assert.equal(yield* compactionCount, 3);
+        const { providerThreads } = yield* store.getThreadRecords(threadId, ["providerThreads"]);
+        const sql = yield* SqlClient.SqlClient;
+        const stored = yield* sql<{ readonly payload_json: string }>`
+        SELECT payload_json FROM orchestration_v2_projection_provider_threads
+        WHERE provider_thread_id = ${providerThreadId}
+      `;
+        assert.equal(
+          stored[0]?.payload_json,
+          yield* ProjectionStore.encodeProviderThreadPayload(providerThreads[0]!),
+          "conditional writes compare the encoded provider thread with the stored payload",
+        );
+        yield* updateNativeCount(5, 4);
+        assert.equal(yield* compactionCount, 4);
       }),
   );
 

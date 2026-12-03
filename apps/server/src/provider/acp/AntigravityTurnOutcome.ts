@@ -423,45 +423,45 @@ export const watchAntigravityPromptOutcome = Effect.fn("AntigravityTurnOutcome.w
   return check;
 });
 
-const countCheckpointsAfter =
-  (turnStartIndex: number) =>
-  (database: NodeSqlite.DatabaseSync): number => {
-    const hasStatus =
-      database.prepare("SELECT 1 FROM pragma_table_info('steps') WHERE name = 'status'").get() !==
-      undefined;
-    const row = database
-      .prepare(
-        `SELECT COUNT(*) AS count FROM steps
-         WHERE idx > ? AND step_type = ?${hasStatus ? " AND status IN (?, ?)" : ""}`,
-      )
-      .get(
-        ...(hasStatus
-          ? [turnStartIndex, CHECKPOINT_STEP_TYPE, DONE_STEP_STATUS, ARCHIVED_STEP_STATUS]
-          : [turnStartIndex, CHECKPOINT_STEP_TYPE]),
-      );
-    return typeof row?.count === "number" ? row.count : 0;
-  };
+export const readAntigravityCompactions = Effect.fn("AntigravityTurnOutcome.readCompactions")(
+  function* (profileDirectory: string, sessionId: string, turnStart?: PromptOutcomeCheck) {
+    if (!NATIVE_SESSION_ID.test(sessionId)) return undefined;
+    const root = yield* Effect.promise(() => antigravityProfileRoot(profileDirectory));
+    if (root === undefined) return undefined;
+    const file = yield* Effect.tryPromise({
+      try: () => antigravityManagedPath(root, [...conversationSegments, `${sessionId}.db`], "file"),
+      catch: sessionLogError,
+    }).pipe(Effect.orElseSucceed(() => undefined));
+    if (file === undefined) return undefined;
 
-/**
- * Counts completed Antigravity checkpoint (compaction) steps written after the turn's baseline.
- */
-export const countAntigravityTurnCompactions = Effect.fn(
-  "AntigravityTurnOutcome.countTurnCompactions",
-)(function* (sessionId: string, turnStart: PromptOutcomeCheck) {
-  const baseline = promptBaselines.get(turnStart);
-  if (baseline === undefined || baseline.sessionId !== sessionId) return 0;
-  const segments = [...conversationSegments, `${sessionId}.db`];
-  const after = yield* Effect.tryPromise({
-    try: () => antigravityManagedPath(baseline.root, segments, "file"),
-    catch: sessionLogError,
-  }).pipe(Effect.orElseSucceed(() => undefined));
-  const sameFile =
-    after !== undefined &&
-    (baseline.identity === undefined ||
-      (after.info.dev === baseline.identity.dev && after.info.ino === baseline.identity.ino));
-  if (!sameFile) return 0;
-  return yield* readSteps(after.path, countCheckpointsAfter(baseline.startIndex)).pipe(
-    Effect.map((count) => count ?? 0),
-    Effect.orElseSucceed(() => 0),
-  );
-});
+    const baseline = turnStart === undefined ? undefined : promptBaselines.get(turnStart);
+    const startIndex =
+      baseline?.sessionId === sessionId &&
+      baseline.root === root &&
+      (baseline.identity === undefined ||
+        (file.info.dev === baseline.identity.dev && file.info.ino === baseline.identity.ino))
+        ? baseline.startIndex
+        : null;
+    return yield* readSteps(file.path, (database) => {
+      const hasStatus =
+        database.prepare("SELECT 1 FROM pragma_table_info('steps') WHERE name = 'status'").get() !==
+        undefined;
+      if (!hasStatus) {
+        // A legacy log can attribute this turn's items, but cannot prove a completed session total.
+        const duringTurn = database
+          .prepare("SELECT COUNT(*) AS count FROM steps WHERE idx > ? AND step_type = ?")
+          .get(startIndex, CHECKPOINT_STEP_TYPE)?.count;
+        return { duringTurn: typeof duringTurn === "number" ? duringTurn : 0 };
+      }
+      const row = database
+        .prepare(
+          `SELECT COUNT(*) AS total, COUNT(CASE WHEN idx > ? THEN 1 END) AS duringTurn
+           FROM steps WHERE step_type = ? AND status IN (?, ?)`,
+        )
+        .get(startIndex, CHECKPOINT_STEP_TYPE, DONE_STEP_STATUS, ARCHIVED_STEP_STATUS);
+      return typeof row?.total === "number" && typeof row.duringTurn === "number"
+        ? { total: row.total, duringTurn: row.duringTurn }
+        : undefined;
+    }).pipe(Effect.orElseSucceed(() => undefined));
+  },
+);
