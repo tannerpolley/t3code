@@ -35,7 +35,7 @@ The Play Store app speaks an older protocol than this server, so the owner's Pix
 
 - `scripts/fork-android/build-apk.sh [commit]` (default `origin/main`) builds a release APK in `~/Workspaces/Applications/t3code/.worktrees/android-build` and writes `~/.local/opt/t3-code/android/t3code-fork-<sha>.apk`, with `latest.apk` pointing at it. A commit that is already built is skipped. It needs `~/Android/Sdk` and a JDK; Gradle downloads the NDK on the first run.
 - `scripts/fork-android/install-apk.sh [apk]` installs it with `adb install -r` on the Pixel (`49191FDAQ001KZ`) over USB, and says so when the phone is not connected.
-- The app is `com.tannerpolley.t3code` ("Dispatch"), so it installs beside upstream's `com.t3tools.t3code`. Its versionCode is the commit count, so newer `main` builds install over older ones.
+- The app is `com.tannerpolley.t3code` ("T3 Code"), so it installs beside upstream's `com.t3tools.t3code`. Its versionCode is the commit count, so newer `main` builds install over older ones.
 - It is signed with a key made on the first build at `~/.local/share/t3-android/fork-release.p12` (password in `.pass` beside it). Losing that key means uninstalling the app, and its pairings, before the next install.
 - Over-the-air updates are off, or upstream's update channel would replace the fork's JavaScript.
 - Pair it with the desktop server over Tailscale. Push notifications through T3 Connect do not reach it: the relay sends through upstream's Firebase project, and the fork has neither that project's `google-services.json` nor a package registered in it. Push needs the fork's own Firebase project and its own sender.
