@@ -161,7 +161,10 @@ import {
   visibleConversationItems,
   visibleDeltaRunOrdinals,
 } from "./ContextHandoffService.ts";
-import { notificationTurnItem, reportLabel } from "@t3tools/provider-core/server/notification";
+import {
+  delegatedCompletionNotification,
+  notificationTurnItem,
+} from "@t3tools/provider-core/server/notification";
 import {
   cancelledBeforeStart,
   continuationFailedBeforePrompt,
@@ -17352,6 +17355,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
           const wakeText = entry.message.text.trim();
           if (wakeText.length === 0) continue;
+          const relayedNotification =
+            entry.message.delegatedCompletion !== undefined
+              ? delegatedCompletionNotification(entry.message.delegatedCompletion, subagents)
+              : entry.message.notification?.source.kind === "delegated_task"
+                ? entry.message.notification
+                : undefined;
           yield* dispatchMessage(
             {
               type: "message.dispatch",
@@ -17360,6 +17369,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               messageId: MessageId.make(`retirement-wake:${command.commandId}:${index}`),
               senderThreadId: thread.id,
               text: wakeText,
+              ...(relayedNotification === undefined ? {} : { notification: relayedNotification }),
               attachments: [],
               createdBy: "agent",
               creationSource: "server",
@@ -17423,20 +17433,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               text: `Worker "${task.title ?? task.childThreadId ?? task.id}" ${task.status}.
 
 ${(task.result ?? "").slice(0, 3200).trimEnd()}`.trimEnd(),
-              notification: {
-                source: {
-                  kind: "delegated_task",
-                  taskIds: [task.id],
-                  ...(task.childThreadId === null ? {} : { childThreadId: task.childThreadId }),
-                },
-                outcome:
-                  task.status === "completed" ||
-                  task.status === "failed" ||
-                  task.status === "cancelled"
-                    ? task.status
-                    : "unknown",
-                summary: `Delegated task "${reportLabel(task.title ?? undefined) ?? task.id}" ${task.status}`,
-              },
+              notification: delegatedCompletionNotification(
+                { parentRunId: task.runId, taskIds: [task.id] },
+                [task],
+              ),
               attachments: [],
               createdBy: "agent",
               creationSource: "server",

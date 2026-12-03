@@ -10698,7 +10698,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         assert.deepEqual(successor.messages[1]!.notification, {
           source: { kind: "delegated_task", taskIds: [task.id] },
           outcome: recover ? "cancelled" : "completed",
-          summary: `Delegated task "Migration review" ${recover ? "cancelled" : "completed"}`,
+          summary: `Delegated task "Migration review" ${recover ? "stopped" : "finished"}`,
         });
         assert.isEmpty(
           (yield* orchestrator.getThreadProjection(threadId)).thread.retirement!.pendingTaskIds,
@@ -11000,10 +11000,34 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         assert.isFalse(retired.runs.some((run) => run.status === "queued"));
         assert.equal(retired.runs.find((run) => run.id === queuedWakeRun!.id)?.status, "cancelled");
 
+        const expectedNotification = {
+          source: {
+            kind: "delegated_task",
+            taskIds: [task.id],
+            childThreadId: task.childThreadId!,
+          },
+          outcome: "completed",
+          summary: 'Delegated task "PR C review" finished',
+        } as const;
         const successor = yield* orchestrator.getThreadProjection(successorThreadId);
         assert.equal(successor.messages.length, 2);
         assert.include(successor.messages[0]!.text, "Handoff: continue #408.");
         assert.include(successor.messages[1]!.text, "PR C review verdict: Approve.");
+        assert.deepEqual(successor.messages[1]!.notification, expectedNotification);
+
+        // Retiring the successor while that relayed notification is still queued preserves it on hop 2 (A -> B -> C).
+        assert.equal(
+          successor.runs.find((run) => run.userMessageId === successor.messages[1]!.id)?.status,
+          "queued",
+        );
+        const { successorThreadId: thirdThreadId } = yield* management.startFresh({
+          threadId: successorThreadId,
+          handoff: "Continue on C.",
+        });
+        const third = yield* orchestrator.getThreadProjection(thirdThreadId);
+        assert.equal(third.messages.length, 2);
+        assert.include(third.messages[1]!.text, "PR C review verdict: Approve.");
+        assert.deepEqual(third.messages[1]!.notification, expectedNotification);
       }).pipe(
         Effect.provide(
           Layer.fresh(
