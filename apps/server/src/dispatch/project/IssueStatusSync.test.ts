@@ -31,7 +31,6 @@ import { v2PullRequestThread } from "../../orchestration-v2/testkit/pullRequestF
 import * as ThreadIssueService from "../../orchestration-v2/ThreadIssueService.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as Sqlite from "../../persistence/Sqlite.ts";
-import * as ServerSettings from "../../serverSettings.ts";
 import { layerKeyValues } from "../../workflows/stepServices.ts";
 import * as IssueStatusSync from "./IssueStatusSync.ts";
 
@@ -85,7 +84,6 @@ const setup = Effect.fn("IssueStatusSync.testSetup")(function* (
   options: {
     readonly template?: DispatchTemplate;
     readonly unmap?: ReadonlyArray<"waiting" | "review" | "active">;
-    readonly readyPickup?: boolean;
   } = {},
 ) {
   const template = options.template ?? "dispatch";
@@ -236,10 +234,6 @@ const setup = Effect.fn("IssueStatusSync.testSetup")(function* (
         }),
     }),
     Layer.succeedContext(storage),
-    ServerSettings.layerTest({
-      dispatchEnabled: true,
-      coordinatorReadyPickup: options.readyPickup ?? false,
-    }),
   );
   /** A server process: a second one shares the stored records but no memory. */
   const boot = Layer.build(
@@ -342,12 +336,10 @@ it.effect.each([
   { name: "the status it came from", from: "Backlog", unmap: ["waiting"], to: "Backlog" },
   { name: "Backlog when it came from Ready", from: "Ready", unmap: ["waiting"], to: "Backlog" },
   { name: "intake on a board without Backlog", template: "bugs", from: "Triaged", to: "Triaged" },
-  { name: "intake shared with Ready", template: "simple", from: "Todo", to: "Todo" },
   {
-    name: "nowhere when pickup would re-offer it",
+    name: "nowhere when intake is shared with Ready",
     template: "simple",
     from: "Todo",
-    readyPickup: true,
     to: undefined,
   },
 ] as const)("without a waiting status, rests a card in $name", (scenario) =>
@@ -433,7 +425,15 @@ it.effect.each([{ pullRequest: closingPullRequest() }, {}])(
       t.world.threads = [{ ...running, shell: { delegatedRole: "review" } }];
       yield* t.sync;
       assert.isEmpty(t.writes);
+      // Dragging the card while only a reviewer runs must not pull it back to In progress.
+      for (const dragged of ["Backlog", "Needs you"] as const) {
+        t.world.cards.set(1, { status: dragged, ...card });
+        yield* t.sync;
+        assert.equal(t.status(1), dragged);
+      }
+      assert.isEmpty(t.writes);
       // An implementer does take an issue without a pull request out of review.
+      t.world.cards.set(1, { status: "In review", ...card });
       t.world.threads = [running];
       yield* t.sync;
       assert.deepEqual(t.writes, "pullRequest" in card ? [] : ["#1 In progress"]);

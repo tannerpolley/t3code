@@ -31,9 +31,7 @@ import * as IssueService from "../../issue/IssueService.ts";
 import * as ThreadIssueService from "../../orchestration-v2/ThreadIssueService.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import { forkParked, withoutParentSpan } from "../../serverActivation.ts";
-import * as ServerSettings from "../../serverSettings.ts";
 import { KeyValues, store } from "../../workflows/stepServices.ts";
-import { isCoordinatorReadyPickupEnabled } from "./CoordinatorThreads.ts";
 
 const IDLE_GRACE_MS = Duration.toMillis("15 minutes");
 const EVENT_DEBOUNCE = "2 seconds";
@@ -110,7 +108,6 @@ function planCard(input: {
   readonly fact: Fact;
   readonly idleSince: number;
   readonly now: number;
-  readonly readyPickup: boolean;
 }): Plan | undefined {
   const { board, item, previous, fact } = input;
   if (previous?.fact === fact) return undefined;
@@ -157,10 +154,10 @@ function planCard(input: {
         [from, uniqueStatusOption(options, "Backlog")?.id, intake].find(
           (id) =>
             id != null &&
+            // Never write into Ready: both coordinator pickup and the issue pipeline claim from it.
+            id !== ready &&
             !working.includes(id) &&
-            options?.some((option) => option.id === id) === true &&
-            // Ready would offer the issue again, unless it is also intake and nothing picks it up.
-            (id !== ready || (id === intake && !input.readyPickup)),
+            options?.some((option) => option.id === id) === true,
         );
       return target == null
         ? { wait: true }
@@ -200,7 +197,6 @@ const make = Effect.gen(function* () {
   const issues = yield* IssueService.IssueService;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const threadIssues = yield* ThreadIssueService.ThreadIssueService;
-  const settings = yield* ServerSettings.ServerSettingsService;
   const values = yield* KeyValues;
   const scope = yield* Scope.Scope;
   const locks = yield* KeyedLock.make<ProjectId>();
@@ -274,7 +270,6 @@ const make = Effect.gen(function* () {
             threadIds: [...new Set(linked.map(({ threadId }) => threadId))],
           })).threads.map((thread) => [thread.id, thread]),
     );
-    const readyPickup = isCoordinatorReadyPickupEnabled(yield* settings.getSettings, projectId);
     const { fieldId, roles } = projectWorkflow(board);
     const now = yield* Clock.currentTimeMillis;
     let nextGrace: number | undefined;
@@ -282,14 +277,16 @@ const make = Effect.gen(function* () {
 
     for (const { item, ref, number } of cards) {
       const key = `${prefix}${ref}`;
+      const previous = records.get(ref);
       const own = linked.filter((link) => issueRef(link.scope, link.key) === ref);
       const shellsOf = (some: typeof own) =>
         some.flatMap(({ threadId }) => shells.get(threadId) ?? []);
       const live = shellsOf(own.filter(({ worker }) => worker)).filter(isWorkerLive);
       const inReview =
-        fieldId !== null &&
-        roles.review.optionId !== null &&
-        projectStatusValue(item, fieldId) === roles.review.optionId;
+        previous?.fact === "review" ||
+        (fieldId !== null &&
+          roles.review.optionId !== null &&
+          projectStatusValue(item, fieldId) === roles.review.optionId);
       const fact: Fact =
         item.state !== "open"
           ? "done"
@@ -306,18 +303,17 @@ const make = Effect.gen(function* () {
       // Cards GitHub withheld can hide a pull request, so a partial board never ends one's review.
       if (
         board.partial === true &&
-        (fact === "idle" || (fact === "active" && records.get(ref)?.fact === "review"))
+        (fact === "idle" || (fact === "active" && previous?.fact === "review"))
       )
         continue;
 
       const plan = planCard({
         board,
         item,
-        previous: records.get(ref),
+        previous,
         fact,
         idleSince: idleSince.get(key) ?? now,
         now,
-        readyPickup,
       });
       if (plan === undefined) continue;
       if (plan.wait) {
