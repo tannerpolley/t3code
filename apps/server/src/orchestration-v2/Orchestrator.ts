@@ -17160,9 +17160,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     thread: OrchestrationV2AppThread,
     sourceRun: OrchestrationV2Run,
   ) {
-    const { providerThreads, turnItems } = yield* projectionStore.getThreadRecords(
+    const { providerThreads, turnItems, runs } = yield* projectionStore.getThreadRecords(
       thread.id,
-      ["providerThreads", "turnItems"],
+      ["providerThreads", "turnItems", "runs"],
       {
         turnItemTypes: ["command_execution", "dynamic_tool", "subagent"],
         turnItemStatuses: ["pending", "running", "waiting"],
@@ -17171,6 +17171,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     return hasProviderBufferedBackgroundWork(
       derivePendingBackgroundWork({
         latestRun: sourceRun,
+        runs,
         providerThreads,
         turnItems,
         activeProviderThreadId: thread.activeProviderThreadId,

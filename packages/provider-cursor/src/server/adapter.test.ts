@@ -2784,7 +2784,8 @@ describe("CursorAdapterV2", () => {
               ? [
                   {
                     tasks: (event.providerThread.pendingBackgroundTasks ?? []).map(
-                      ({ taskId, awaited }) => `${taskId}${awaited === true ? " awaited" : ""}`,
+                      ({ taskId, awaited, delivery }) =>
+                        `${taskId}${awaited === true ? " awaited" : ""}${delivery === "message_text" ? " relayable" : ""}`,
                     ),
                     sessionScoped: event.sessionScoped === true,
                   },
@@ -2796,7 +2797,10 @@ describe("CursorAdapterV2", () => {
           Stream.runCollect,
           Effect.map(listed),
         );
-        assert.deepStrictEqual(listed(events).at(-1), { tasks: ["7", "8"], sessionScoped: false });
+        assert.deepStrictEqual(listed(events).at(-1), {
+          tasks: ["7 relayable", "8 relayable"],
+          sessionScoped: false,
+        });
         // Idle release keeps the session while a shell runs.
         assert.isTrue(yield* runtime.hasPendingBackgroundWork!);
 
@@ -2810,7 +2814,7 @@ describe("CursorAdapterV2", () => {
           { matched: ["70"] },
         );
         assert.deepStrictEqual(yield* nextUpdate, [
-          { tasks: ["7 awaited", "8"], sessionScoped: true },
+          { tasks: ["7 awaited relayable", "8 relayable"], sessionScoped: true },
         ]);
 
         yield* report({
@@ -2820,7 +2824,9 @@ describe("CursorAdapterV2", () => {
           exitCode: 1,
           outputPath: "/terminals/8.txt",
         });
-        assert.deepStrictEqual(yield* nextUpdate, [{ tasks: ["7 awaited"], sessionScoped: true }]);
+        assert.deepStrictEqual(yield* nextUpdate, [
+          { tasks: ["7 awaited relayable"], sessionScoped: true },
+        ]);
 
         // Rolling back stops what the discarded runs left running, so it cannot wake the thread.
         yield* runtime.rollbackThread({

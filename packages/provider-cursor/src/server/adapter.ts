@@ -1193,6 +1193,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                   {
                     taskId,
                     kind: "command" as const,
+                    delivery: "message_text" as const,
                     command: shell.command,
                     ...(shell.command.trim().length === 0
                       ? {}
