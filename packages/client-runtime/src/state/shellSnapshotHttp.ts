@@ -2,6 +2,7 @@ import {
   CLIENT_CAPABILITIES_QUERY_PARAM,
   ROLE_MODELS_V2_CAPABILITY,
   SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
+  SCIENTIFIC_REVIEW_ROLE_CAPABILITY,
   EnvironmentHttpCommonError,
   OrchestrationV2ShellResumable,
 } from "@t3tools/contracts";
@@ -62,6 +63,7 @@ export const fetchEnvironmentShellSnapshot = Effect.fn(
       [CLIENT_CAPABILITIES_QUERY_PARAM]: [
         SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
         ROLE_MODELS_V2_CAPABILITY,
+        SCIENTIFIC_REVIEW_ROLE_CAPABILITY,
       ].join(","),
       ...(input.omitIdleSubagents === true ? { omitIdleSubagents: "1" } : {}),
       ...(input.omitOlderSettled === true ? { omitOlderSettled: "1" } : {}),

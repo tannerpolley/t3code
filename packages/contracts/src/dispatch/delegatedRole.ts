@@ -10,6 +10,7 @@ export const DelegationModelRole = Schema.Literals([
   "research",
   "scientific_research",
   "review",
+  "scientific_review",
   "design",
   "test",
   "writer",
@@ -27,6 +28,7 @@ export type OrchestratorMcpTaskRole = typeof OrchestratorMcpTaskRole.Type;
 export function delegatedLeafSkill(role: OrchestratorMcpTaskRole | undefined) {
   switch (role) {
     case "review":
+    case "scientific_review":
       return "role-reviewer";
     case "implementation":
       return "role-software";

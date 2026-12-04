@@ -9,6 +9,7 @@ import {
   type ModelSelection,
   type NodeId,
   type OrchestrationV2DomainEvent,
+  type OrchestratorMcpTaskRole,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -79,6 +80,7 @@ const authorModelSelection = {
   model: "gpt-5.1-codex",
 } satisfies ModelSelection;
 const reviewModel = "gpt-5.4";
+const scientificReviewModel = "gpt-5.4-science";
 
 const adapter = {
   instanceId,
@@ -142,6 +144,7 @@ const revParse = (cwd: string, rev = "HEAD") =>
 
 function makeVerifierTestLayer(options?: {
   readonly hasReviewRoleModel?: boolean;
+  readonly scientificReviewRoleModel?: "available" | "unavailable";
   readonly unavailableComplexReviewer?: boolean;
   readonly uninstalledComplexReviewer?: boolean;
   readonly dispatchEnabled?: boolean;
@@ -188,6 +191,19 @@ function makeVerifierTestLayer(options?: {
                     model: reviewModel,
                   },
                 },
+                ...(options?.scientificReviewRoleModel === undefined
+                  ? {}
+                  : {
+                      scientific_review: {
+                        routine: {
+                          instanceId:
+                            options.scientificReviewRoleModel === "available"
+                              ? instanceId
+                              : ProviderInstanceId.make("missing-reviewer"),
+                          model: scientificReviewModel,
+                        },
+                      },
+                    }),
               },
       };
       const layerServerSettings = ServerSettings.layerTest(settingsOverrides);
@@ -493,6 +509,7 @@ const delegateVerifiedTask = (input: {
   readonly branch: string;
   readonly baseSha: string;
   readonly task?: string;
+  readonly role?: OrchestratorMcpTaskRole | undefined;
 }) =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -506,6 +523,7 @@ const delegateVerifiedTask = (input: {
       parentNodeId: input.parentNodeId,
       task: input.task ?? `Implement feature ${input.suffix}`,
       title: `Worker ${input.suffix}`,
+      ...(input.role === undefined ? {} : { role: input.role }),
       modelSelection: authorModelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
@@ -728,6 +746,7 @@ const completionWakes = (parentThreadId: ThreadId) =>
 const prepareAuthor = (
   coord: Effect.Success<ReturnType<typeof createCoordinator>>,
   suffix: string,
+  role?: OrchestratorMcpTaskRole,
 ) =>
   Effect.gen(function* () {
     const worktree = yield* createAuthorWorktree(suffix);
@@ -737,7 +756,7 @@ const prepareAuthor = (
       "export const first = 1;\n",
       "first",
     );
-    const task = yield* delegateVerifiedTask({ ...coord, ...worktree, suffix });
+    const task = yield* delegateVerifiedTask({ ...coord, ...worktree, suffix, role });
     return { ...worktree, ...task, head };
   });
 
@@ -1164,6 +1183,38 @@ describe("DelegatedTaskVerifier & Orchestrator verification hold", () => {
       expect(runs[0]?.modelSelection).toEqual(authorModelSelection);
       yield* Scope.close(scope, Exit.void);
     }).pipe(Effect.provide(makeVerifierTestLayer({ unavailableComplexReviewer: true }).layer)),
+  );
+
+  it.effect.each([
+    { role: "scientific", scientificReview: "available", model: scientificReviewModel },
+    { role: "scientific", scientificReview: "unavailable", model: reviewModel },
+    { role: "scientific", scientificReview: undefined, model: reviewModel },
+    { role: "scientific_research", scientificReview: "available", model: scientificReviewModel },
+    { role: "scientific_research", scientificReview: undefined, model: reviewModel },
+    { role: "implementation", scientificReview: "available", model: reviewModel },
+  ] as const)(
+    "reviews $role work on $model when the Scientific Reviewer model is $scientificReview",
+    ({ role, scientificReview, model }) =>
+      Effect.gen(function* () {
+        const { scope, verifier } = yield* startVerifierScoped;
+        const coord = yield* createCoordinator();
+        const author = yield* prepareAuthor(coord, "reviewer-role", role);
+        yield* completeChildTurn({ ...author, suffix: "first", report: "Ready for review." });
+        yield* verifier.drain;
+        const task = yield* readTaskRecord(coord.parentThreadId, author.taskId);
+        const store = yield* ProjectionStore.ProjectionStoreV2;
+        const { runs } = yield* store.getThreadRecords(task.verification!.verifierThreadId!, [
+          "runs",
+        ]);
+        expect(runs[0]?.modelSelection).toEqual({ instanceId, model });
+        yield* Scope.close(scope, Exit.void);
+      }).pipe(
+        Effect.provide(
+          makeVerifierTestLayer(
+            scientificReview === undefined ? {} : { scientificReviewRoleModel: scientificReview },
+          ).layer,
+        ),
+      ),
   );
 
   it.effect(

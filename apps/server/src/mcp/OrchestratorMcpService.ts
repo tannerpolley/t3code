@@ -1,5 +1,6 @@
 import {
   CommandId,
+  delegatedLeafSkill,
   isDelegationModelRole,
   type RunId,
   idleCompactionOf,
@@ -3294,7 +3295,7 @@ const make = Effect.gen(function* () {
             settings !== undefined &&
             resolveProjectSettings(settings, parent.thread.projectId).settings
               .verifyDelegatedTasks &&
-            delegatedRole !== "review" &&
+            delegatedLeafSkill(delegatedRole) !== "role-reviewer" &&
             delegatedRole !== "orchestrator";
           if (dispatchEnabled && (input.verify ?? projectDefaultVerify)) {
             verify = { baseSha: base.commitSha };

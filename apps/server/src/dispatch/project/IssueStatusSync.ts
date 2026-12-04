@@ -1,4 +1,5 @@
 import {
+  delegatedLeafSkill,
   IssueTrackerKind,
   ProjectId,
   projectStatusValue,
@@ -292,7 +293,9 @@ const make = Effect.gen(function* () {
           ? "done"
           : hasOpenPullRequest(item, shellsOf(own)) ||
               // A reviewer alone does not take an issue out of review.
-              (inReview && live.length > 0 && live.every((t) => t.delegatedRole === "review"))
+              (inReview &&
+                live.length > 0 &&
+                live.every((t) => delegatedLeafSkill(t.delegatedRole) === "role-reviewer"))
             ? "review"
             : live.length > 0
               ? "active"

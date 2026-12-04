@@ -2,6 +2,7 @@ import {
   CLIENT_CAPABILITIES_QUERY_PARAM,
   ROLE_MODELS_V2_CAPABILITY,
   SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
+  SCIENTIFIC_REVIEW_ROLE_CAPABILITY,
   type ThreadId,
 } from "@t3tools/contracts";
 import { boundedSnapshotProjection } from "@t3tools/shared/orchestrationV2BoundedSnapshot";
@@ -39,6 +40,7 @@ export const fetchEnvironmentBoundedThreadSnapshot = Effect.fn(
       [CLIENT_CAPABILITIES_QUERY_PARAM]: [
         SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
         ROLE_MODELS_V2_CAPABILITY,
+        SCIENTIFIC_REVIEW_ROLE_CAPABILITY,
       ].join(","),
       compactTurnItems: "1",
       dedupeBodies: "1",

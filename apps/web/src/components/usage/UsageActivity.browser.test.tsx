@@ -66,7 +66,7 @@ it("switches periods and shows the token-ranked threads in their environment", a
   await expect.element(screen.getByText("No runs in this period.")).toBeVisible();
   await screen.getByRole("button", { name: "Last 7d" }).click();
   await expect.element(screen.getByText("gemini-4-carbon high")).toBeVisible();
-  await expect.element(screen.getByText("Reviewer")).toBeVisible();
+  await expect.element(screen.getByText("Software Reviewer")).toBeVisible();
   await expect
     .element(screen.getByRole("heading", { name: "Top threads by recorded tokens" }))
     .toBeVisible();

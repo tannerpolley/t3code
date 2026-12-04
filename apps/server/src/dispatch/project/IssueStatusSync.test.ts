@@ -416,13 +416,17 @@ it.effect("shows review as active where no review status is mapped", () =>
   }),
 );
 
-it.effect.each([{ pullRequest: closingPullRequest() }, {}])(
+it.effect.each([
+  { delegatedRole: "review", card: { pullRequest: closingPullRequest() } },
+  { delegatedRole: "review", card: {} },
+  { delegatedRole: "scientific_review", card: {} },
+] as const)(
   "leaves an In review card there when a reviewer is delegated, with %j",
-  (card) =>
+  ({ delegatedRole, card }) =>
     Effect.gen(function* () {
       const t = yield* setup();
       t.world.cards.set(1, { status: "In review", ...card });
-      t.world.threads = [{ ...running, shell: { delegatedRole: "review" } }];
+      t.world.threads = [{ ...running, shell: { delegatedRole } }];
       yield* t.sync;
       assert.isEmpty(t.writes);
       // Dragging the card while only a reviewer runs must not pull it back to In progress.

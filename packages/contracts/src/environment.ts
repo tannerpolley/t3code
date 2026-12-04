@@ -24,6 +24,7 @@ export const SETTINGS_SECRET_REFERENCES_CAPABILITY = "settingsSecretReferences";
 export const HTTP_USAGE_LIMIT_SOURCES_CAPABILITY = "httpUsageLimitSources";
 export const SCIENTIFIC_DELEGATED_ROLE_CAPABILITY = "scientificDelegatedRole";
 export const ROLE_MODELS_V2_CAPABILITY = "roleModelsV2";
+export const SCIENTIFIC_REVIEW_ROLE_CAPABILITY = "scientificReviewRole";
 
 export const ExecutionEnvironmentPlatformOs = Schema.Literals([
   "darwin",

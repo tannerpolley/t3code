@@ -112,11 +112,22 @@ it("keeps each orchestrator's role sections and each worker's native children to
   expect(rows(expanded, "agents:env:first")[1]).toEqual(rows()[1]);
 });
 
-it("groups software and scientific research under separate labels", () => {
+it("groups software and scientific roles under separate labels", () => {
   const parent = thread("parent");
   const software = thread("software", { parent: "parent", role: "research" });
   const scientific = thread("scientific", { parent: "parent", role: "scientific_research" });
-  const children = indexSidebarChildren([parent, software, scientific]);
+  const reviewer = thread("reviewer", { parent: "parent", role: "review" });
+  const scientificReviewer = thread("scientific-reviewer", {
+    parent: "parent",
+    role: "scientific_review",
+  });
+  const children = indexSidebarChildren([
+    parent,
+    software,
+    scientific,
+    reviewer,
+    scientificReviewer,
+  ]);
   const rows = sidebarFamilyRows(
     [parent],
     children,
@@ -132,6 +143,8 @@ it("groups software and scientific research under separate labels", () => {
         : [],
     );
   expect(groups).toEqual([
+    ["Software Reviewers", [reviewer.id]],
+    ["Scientific Reviewers", [scientificReviewer.id]],
     ["Software Research", [software.id]],
     ["Scientific Research", [scientific.id]],
   ]);

@@ -1551,7 +1551,9 @@ export const layerWsRpc = (
         canWriteSettings: currentSession.scopes.includes(AuthSettingsWriteScope),
       };
       const needsRoleDowngrade =
-        !clientCapabilities.scientificDelegatedRole || !clientCapabilities.roleModelsV2;
+        !clientCapabilities.scientificDelegatedRole ||
+        !clientCapabilities.roleModelsV2 ||
+        !clientCapabilities.scientificReviewRole;
       const projectionForClient = (
         projection: Parameters<typeof projectDelegatedThreadProjectionForClient>[0],
       ) => projectDelegatedThreadProjectionForClient(projection, clientCapabilities);
@@ -3161,7 +3163,7 @@ export const layerWsRpc = (
         [WS_METHODS.serverGetResourceTelemetryHistory]: (input) =>
           resourceTelemetry.readHistory(input),
         [WS_METHODS.serverGetUsageSummary]: (input) => usage.readSummary(input),
-        [WS_METHODS.serverGetUsageActivity]: (input) => usage.readActivity(input),
+        [WS_METHODS.serverGetUsageActivity]: (input) => usage.readActivity(input, settingsClient),
         [WS_METHODS.serverRefreshUsageRates]: (_input) => usage.refreshRates,
         [WS_METHODS.serverRetryResourceTelemetry]: (_input) => resourceTelemetry.retry,
         [WS_METHODS.serverCheckOtlpEndpoint]: (input) => otlpEndpointCheck.check(input),

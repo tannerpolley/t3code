@@ -5291,6 +5291,16 @@ describe("OrchestratorMcpService provider resolution", () => {
             expected: { ...reviewPick, options: [{ id: "thought_level", value: "medium" }] },
           },
           {
+            name: "an explicit Scientific Reviewer role applies its own model pick",
+            role: "scientific_review",
+            task: "Check the derivation.",
+            expectedTask:
+              "Act as the scientific reviewer sub-agent for this task.\n\nCheck the derivation.",
+            roleModels: { scientific_review: roleModels.review },
+            target: { model: "other-model" },
+            expected: { ...reviewPick, options: [{ id: "thought_level", value: "medium" }] },
+          },
+          {
             name: "an unset light pick uses routine rather than complex or the delegate target",
             role: "review",
             complexity: "light",
@@ -6488,8 +6498,8 @@ describe("OrchestratorMcpService provider resolution", () => {
             });
             assert.isUndefined(dispatched.at(-1)?.verify);
 
-            // 3. role: "review" and role: "orchestrator" skip default verification even on worktree.
-            for (const skippedRole of ["review", "orchestrator"] as const) {
+            // 3. Reviewer roles and role: "orchestrator" skip default verification even on worktree.
+            for (const skippedRole of ["review", "scientific_review", "orchestrator"] as const) {
               yield* service.delegateTask(scope, {
                 task: `Run ${skippedRole}.`,
                 isolation: "worktree",

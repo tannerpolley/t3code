@@ -693,8 +693,8 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
     name: /^Implement nested sidebar rows, Working,/,
   });
   const doneReviewer = screen.getByRole("button", { name: /^Review compact sidebar, Done,/ });
-  const implementors = screen.getByRole("button", { name: /^Software/ });
-  const reviewers = screen.getByRole("button", { name: /^Reviewers/ });
+  const implementors = screen.getByRole("button", { name: /^Software \d+/ });
+  const reviewers = screen.getByRole("button", { name: /^Software Reviewers/ });
   await expect.element(screen.getByText("In progress", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Release checklist", { exact: true })).toBeVisible();
   await expect.element(implementor).toBeVisible();
@@ -718,7 +718,7 @@ it("lists child agents in role sections under their orchestrator and keeps a clo
   expect(projectAgents.element().getAttribute("data-sidebar-parent")).toBe(
     tasks.element().getAttribute("data-sidebar-parent"),
   );
-  await expect.element(reviewers).toHaveTextContent("Reviewers1");
+  await expect.element(reviewers).toHaveTextContent("Software Reviewers1");
   // Archived children and empty roles stay out.
   await expect.element(screen.getByText("Architects", { exact: true })).not.toBeInTheDocument();
   const item = (locator: { element: () => Element }) => locator.element().closest("li");

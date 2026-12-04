@@ -41,6 +41,7 @@ import {
   type EnvironmentId,
   type EnvironmentMachineKind,
   type ScopedThreadRef,
+  delegatedLeafSkill,
   isDelegationModelRole,
 } from "@t3tools/contracts";
 
@@ -1617,7 +1618,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ) : null;
   const statusColor =
     status === "working"
-      ? projectBoardColor(role === "review" ? "PURPLE" : "YELLOW")
+      ? projectBoardColor(delegatedLeafSkill(role) === "role-reviewer" ? "PURPLE" : "YELLOW")
       : topStatus?.icon === "done"
         ? projectBoardColor("GREEN")
         : undefined;

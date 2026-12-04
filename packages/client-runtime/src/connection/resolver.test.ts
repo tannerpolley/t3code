@@ -205,7 +205,7 @@ describe("ConnectionResolver", () => {
         label: "Primary",
         httpBaseUrl: "http://127.0.0.1:3777",
         socketUrl:
-          "ws://127.0.0.1:3777/ws?clientSurface=web&clientDeviceType=desktop&connectionMethod=direct&orchestrationProtocol=2&clientCapabilities=settingsSecretReferences%2ChttpUsageLimitSources%2CscientificDelegatedRole%2CroleModelsV2",
+          "ws://127.0.0.1:3777/ws?clientSurface=web&clientDeviceType=desktop&connectionMethod=direct&orchestrationProtocol=2&clientCapabilities=settingsSecretReferences%2ChttpUsageLimitSources%2CscientificDelegatedRole%2CroleModelsV2%2CscientificReviewRole",
         httpAuthorization: null,
         target,
         // The shell reads the server's build and shell flags here before the socket opens.

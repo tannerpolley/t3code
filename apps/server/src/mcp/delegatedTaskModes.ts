@@ -257,6 +257,8 @@ export function taskPrompt(input: OrchestratorMcpDelegateTaskInput): string {
     design: "architect",
     research: "software researcher",
     scientific_research: "scientific researcher",
+    review: "software reviewer",
+    scientific_review: "scientific reviewer",
   };
   const label = labels[role] ?? role;
   return `Act as the ${label} sub-agent for this task.\n\n${task}`;

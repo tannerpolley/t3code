@@ -193,6 +193,7 @@ const SIDEBAR_AGENT_ROLES = [
   "implementation",
   "scientific",
   "review",
+  "scientific_review",
   "design",
   "writer",
   "research",
@@ -262,7 +263,8 @@ export function countSidebarAgentStates<T>(
 export const sidebarRoleSectionLabels: Record<SidebarAgentRole, string> = {
   implementation: sidebarRoleLabels.implementation,
   scientific: sidebarRoleLabels.scientific,
-  review: msg("Reviewers"),
+  review: msg("Software Reviewers"),
+  scientific_review: msg("Scientific Reviewers"),
   design: msg("Architects"),
   writer: msg("Writers"),
   research: sidebarRoleLabels.research,
