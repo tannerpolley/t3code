@@ -100,7 +100,7 @@ const OrchestratorCapabilitiesTool = Tool.make("orchestrator_capabilities", {
 
 const DelegateTaskTool = Tool.make("delegate_task", {
   description:
-    "Start a child with only `task`. No history or secrets. Local `issue` links threads and activates its card. Role picks override provider/model/options. Defaults to routine. Unset light uses routine. Effort `orchestrator` uses `target.options` or model defaults. Use `taskId` for `task_status`/`task_cancel`. Use research for code research and scientific_research for science.",
+    "Start a child with only `task`. No history or secrets. Local `issue` links threads and activates its card. Role picks override provider/model/options. Defaults to routine. Unset light uses routine. Effort `orchestrator` uses `target.options` or model defaults. Use `taskId` for `task_status`/`task_cancel`. Use research/review for code and scientific_research/scientific_review for science.",
   parameters: OrchestratorMcpDelegateTaskInput,
   success: OrchestratorMcpDelegateTaskResult,
   failure: OrchestratorMcpFailure,

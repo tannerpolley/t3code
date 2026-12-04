@@ -1551,7 +1551,9 @@ export const layerWsRpc = (
         canWriteSettings: currentSession.scopes.includes(AuthSettingsWriteScope),
       };
       const needsRoleDowngrade =
-        !clientCapabilities.scientificDelegatedRole || !clientCapabilities.roleModelsV2;
+        !clientCapabilities.scientificDelegatedRole ||
+        !clientCapabilities.roleModelsV2 ||
+        !clientCapabilities.scientificReviewRole;
       const projectionForClient = (
         projection: Parameters<typeof projectDelegatedThreadProjectionForClient>[0],
       ) => projectDelegatedThreadProjectionForClient(projection, clientCapabilities);

@@ -3197,7 +3197,7 @@ it.effect("projects delegated roles and model tiers for each client capability",
       activeProviderThreadId: null,
       delegatedRole: "scientific_research",
       delegatedFrom: {
-        role: "scientific_research",
+        role: "scientific_review",
         environmentId: EnvironmentId.make("parent-environment"),
         threadId: ThreadId.make("thread:parent"),
         title: "Parent",
@@ -3233,14 +3233,15 @@ it.effect("projects delegated roles and model tiers for each client capability",
       updatedAt: now,
     };
     const snapshot = { projection, schemaVersion: 1, snapshotSequence: 1 };
+    const v2RoleModels = {
+      implementation: { routine: modelSelection, light: modelSelection },
+      design: { light: modelSelection },
+      scientific_research: { light: modelSelection },
+      scientific: { complex: modelSelection },
+    };
     const settings = {
       ...DEFAULT_SERVER_SETTINGS,
-      roleModels: {
-        implementation: { routine: modelSelection, light: modelSelection },
-        design: { light: modelSelection },
-        scientific_research: { light: modelSelection },
-        scientific: { complex: modelSelection },
-      },
+      roleModels: { ...v2RoleModels, scientific_review: { routine: modelSelection } },
     };
     const services = Layer.mergeAll(
       layerUnusedConfigRpcServices,
@@ -3273,16 +3274,34 @@ it.effect("projects delegated roles and model tiers for each client capability",
     );
     const scopes = [AuthOrchestrationReadScope];
     const browser = yield* ServerBrowser.ServerBrowser;
-    for (const [capabilities, expectedRole, expectedModels] of [
-      [{ secretReferences: true }, "research", { implementation: { routine: modelSelection } }],
+    for (const [capabilities, expectedRole, expectedFrom, expectedModels] of [
+      [
+        { secretReferences: true },
+        "research",
+        "review",
+        { implementation: { routine: modelSelection } },
+      ],
       [
         { secretReferences: true, scientificDelegatedRole: true },
         "research",
+        "review",
         { implementation: { routine: modelSelection }, scientific: { complex: modelSelection } },
       ],
       [
         { secretReferences: true, scientificDelegatedRole: true, roleModelsV2: true },
         "scientific_research",
+        "review",
+        v2RoleModels,
+      ],
+      [
+        {
+          secretReferences: true,
+          scientificDelegatedRole: true,
+          roleModelsV2: true,
+          scientificReviewRole: true,
+        },
+        "scientific_research",
+        "scientific_review",
         settings.roleModels,
       ],
     ] as const) {
@@ -3309,7 +3328,7 @@ it.effect("projects delegated roles and model tiers for each client capability",
       }).pipe(Stream.take(2), Stream.runCollect);
       const visibleSettings = yield* client[WS_METHODS.serverGetSettings]({});
       assert.equal(detail.thread.delegatedRole, expectedRole);
-      assert.equal(detail.thread.delegatedFrom?.role, expectedRole);
+      assert.equal(detail.thread.delegatedFrom?.role, expectedFrom);
       assert.equal(initial?.kind, "snapshot");
       assert.equal(
         initial?.kind === "snapshot" && initial.projection.thread.delegatedRole,
@@ -3319,7 +3338,7 @@ it.effect("projects delegated roles and model tiers for each client capability",
         return yield* Effect.die("Missing live thread metadata update");
       }
       assert.equal(live.event.payload.delegatedRole, expectedRole);
-      assert.equal(live.event.payload.delegatedFrom?.role, expectedRole);
+      assert.equal(live.event.payload.delegatedFrom?.role, expectedFrom);
       assert.equal(live.event.payload.delegatedFrom?.threadId, thread.delegatedFrom?.threadId);
       assert.deepEqual(visibleSettings.roleModels, expectedModels);
     }

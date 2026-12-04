@@ -14,6 +14,7 @@ import {
   type OrchestrationV2TurnItem,
   ROLE_MODELS_V2_CAPABILITY,
   SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
+  SCIENTIFIC_REVIEW_ROLE_CAPABILITY,
   type OrchestratorMcpTaskRole,
 } from "@t3tools/contracts";
 import {
@@ -319,6 +320,7 @@ export function readDelegatedRoleCapabilities(capabilities: ReadonlyArray<string
   return {
     scientificDelegatedRole: capabilities.includes(SCIENTIFIC_DELEGATED_ROLE_CAPABILITY),
     roleModelsV2: capabilities.includes(ROLE_MODELS_V2_CAPABILITY),
+    scientificReviewRole: capabilities.includes(SCIENTIFIC_REVIEW_ROLE_CAPABILITY),
   };
 }
 
@@ -330,6 +332,7 @@ function roleForClient<Role extends OrchestratorMcpTaskRole | undefined>(
 ) {
   if (role === "scientific" && !client.scientificDelegatedRole) return "implementation";
   if (role === "scientific_research" && !client.roleModelsV2) return "research";
+  if (role === "scientific_review" && !client.scientificReviewRole) return "review";
   return role;
 }
 
@@ -355,7 +358,9 @@ export function projectDelegatedShellForClient<
     readonly archivedThreads?: ReadonlyArray<OrchestrationV2ThreadShell>;
   },
 >(snapshot: Snapshot, client: DelegatedRoleCapabilities): Snapshot {
-  if (client.scientificDelegatedRole && client.roleModelsV2) return snapshot;
+  if (client.scientificDelegatedRole && client.roleModelsV2 && client.scientificReviewRole) {
+    return snapshot;
+  }
   return {
     ...snapshot,
     threads: snapshot.threads.map((thread) => projectDelegatedThreadForClient(thread, client)),

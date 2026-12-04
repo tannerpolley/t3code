@@ -159,6 +159,7 @@ export interface SettingsClient {
   readonly httpUsageLimitSources?: boolean;
   readonly scientificDelegatedRole?: boolean;
   readonly roleModelsV2?: boolean;
+  readonly scientificReviewRole?: boolean;
   readonly canWriteSettings?: boolean;
 }
 
@@ -179,6 +180,7 @@ export function redactServerSettingsForClient(
       );
   const roleModels = { ...shaped.roleModels };
   if (!client.scientificDelegatedRole) delete roleModels.scientific;
+  if (!client.scientificReviewRole) delete roleModels.scientific_review;
   if (!client.roleModelsV2) {
     delete roleModels.scientific_research;
     for (const role of DelegationModelRole.literals) {

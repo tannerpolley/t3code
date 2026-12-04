@@ -541,25 +541,31 @@ const make = Effect.gen(function* () {
 
         const currentSettings = yield* settings.getSettings;
         const currentProviders = yield* providers.getProviders;
-        const reviewLevels = availableRoleModels(currentSettings, currentProviders).review;
-        const pick = [reviewLevels?.complex, reviewLevels?.routine].find(
-          (candidate) =>
-            candidate !== undefined &&
-            resolveProjectProviderInstanceEnabled(
-              currentSettings,
-              childControls.thread.projectId,
-              candidate.instanceId,
-            ) &&
-            currentProviders.some(
-              (provider) =>
-                provider.instanceId === candidate.instanceId &&
-                provider.enabled &&
-                provider.installed &&
-                provider.status !== "error" &&
-                provider.status !== "disabled" &&
-                provider.auth.status !== "unauthenticated",
-            ),
-        );
+        const roleModels = availableRoleModels(currentSettings, currentProviders);
+        const reviewLevels =
+          childControls.thread.delegatedRole === "scientific"
+            ? [roleModels.scientific_review, roleModels.review]
+            : [roleModels.review];
+        const pick = reviewLevels
+          .flatMap((levels) => [levels?.complex, levels?.routine])
+          .find(
+            (candidate) =>
+              candidate !== undefined &&
+              resolveProjectProviderInstanceEnabled(
+                currentSettings,
+                childControls.thread.projectId,
+                candidate.instanceId,
+              ) &&
+              currentProviders.some(
+                (provider) =>
+                  provider.instanceId === candidate.instanceId &&
+                  provider.enabled &&
+                  provider.installed &&
+                  provider.status !== "error" &&
+                  provider.status !== "disabled" &&
+                  provider.auth.status !== "unauthenticated",
+              ),
+          );
         if (pick === undefined) {
           return yield* settle("escalated", "Verifier: skipped, no Review role model.", head);
         }

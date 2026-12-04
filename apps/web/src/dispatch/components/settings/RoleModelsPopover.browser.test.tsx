@@ -73,7 +73,7 @@ function provider(
   };
 }
 
-it("labels the role models and saves or clears an optional Light pick", async () => {
+it("groups the role models in sections and saves or clears a Light pick", async () => {
   await page.viewport(1280, 800);
   const environmentId = EnvironmentId.make("role-models");
   const codex = { instanceId: codexId, model: astra.slug, effort: "orchestrator" } as const;
@@ -123,17 +123,52 @@ it("labels the role models and saves or clears an optional Light pick", async ()
   await screen.getByRole("button", { name: "Role models" }).click();
   const dialog = page.getByRole("dialog", { name: "Role models" });
   for (const header of ["Provider", "Model", "Effort"]) {
-    await expect.element(dialog.getByText(header, { exact: true })).toBeVisible();
+    const heading = dialog.getByText(header, { exact: true });
+    await expect.element(heading).toBeVisible();
+    expect(getComputedStyle(heading.element()).textAlign).toBe("center");
   }
   await expect
     .element(dialog.getByRole("combobox", { name: "Coordinator provider: Use thread model" }))
     .toBeVisible();
+  const group = (name: string) => dialog.getByRole("group", { name, exact: true });
+  const section = (name: string) => dialog.getByRole("button", { name, exact: true });
+  await expect.element(section("Software")).toHaveAttribute("aria-expanded", "true");
+  for (const [name, roles] of [
+    ["Science", ["Scientific", "Scientific Reviewer", "Scientific Research"]],
+    ["Shared", ["Architect", "Tester", "Writer"]],
+  ] as const) {
+    await expect.element(section(name)).toHaveAttribute("aria-expanded", "false");
+    for (const role of roles) await expect.element(group(role)).not.toBeInTheDocument();
+    section(name).element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(section(name)).toHaveAttribute("aria-expanded", "true");
+    for (const role of roles) await expect.element(group(role)).toBeInTheDocument();
+  }
   await expect
     .element(dialog.getByRole("combobox", { name: "Architect (Routine) provider: Claude" }))
-    .toBeVisible();
-  await expect
-    .element(dialog.getByRole("combobox", { name: "Scientific (Routine) provider: Claude" }))
-    .toBeVisible();
+    .toBeInTheDocument();
+  const scientificReviewer = group("Scientific Reviewer");
+  await expect.element(scientificReviewer.getByText("Reviewer", { exact: true })).toBeVisible();
+  for (const level of ["Light", "Routine", "Complex"]) {
+    await expect
+      .element(
+        scientificReviewer.getByRole("combobox", {
+          name: `Scientific Reviewer (${level}) provider: Coordinator decides`,
+        }),
+      )
+      .toBeInTheDocument();
+  }
+  await scientificReviewer
+    .getByRole("combobox", { name: "Scientific Reviewer (Routine) provider: Coordinator decides" })
+    .click();
+  await page.getByRole("option", { name: "Claude", exact: true }).click();
+  expect(updateSettings.mock.calls[0]?.[0]).toEqual({
+    roleModels: { scientific_review: { routine: { ...claude, effort: "orchestrator" } } },
+  });
+  flushSettingsUpdates();
+  await section("Science").click();
+  await expect.element(scientificReviewer).not.toBeInTheDocument();
+  updateSettings.mockClear();
 
   const codexTrigger = dialog.getByRole("combobox", {
     name: "Software (Routine) provider: Codex",
@@ -149,17 +184,27 @@ it("labels the role models and saves or clears an optional Light pick", async ()
   );
 
   await codexTrigger.click();
-  await expect.element(page.getByRole("option", { name: "Coordinator decides" })).toBeVisible();
+  for (const name of ["Coordinator decides", "Codex", "Claude"]) {
+    const option = page.getByRole("option", { name, exact: true });
+    await expect.element(option).toBeVisible();
+    expect(option.element().querySelector("svg, img")).not.toBeNull();
+  }
   await userEvent.keyboard("{Escape}");
 
-  for (const role of ["Software Research", "Scientific Research"]) {
-    const group = dialog.getByRole("group", { name: role, exact: true });
-    await expect.element(group.getByRole("button", { name: "+ Light" })).toBeVisible();
-    await expect.element(group.getByText("Light", { exact: true })).not.toBeInTheDocument();
+  const software = group("Software");
+  // The provider's own name is dropped; a model brand that differs from it stays.
+  for (const [level, model] of [
+    ["Routine", "GPT-6.2-Astra"],
+    ["Complex", "Opus 5.5"],
+  ] as const) {
+    const modelTrigger = software.getByRole("combobox", { name: `Software (${level}) model` });
+    await expect.element(modelTrigger).toBeVisible();
+    expect(modelTrigger.element().textContent).toBe(model);
+    await modelTrigger.click();
+    await expect.element(page.getByRole("option", { name: model, exact: true })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
   }
 
-  const software = dialog.getByRole("group", { name: "Software", exact: true });
-  await software.getByRole("button", { name: "+ Light" }).click();
   const emptyLightTrigger = software.getByRole("combobox", {
     name: "Software (Light) provider: Same as Routine",
   });
@@ -186,7 +231,6 @@ it("labels the role models and saves or clears an optional Light pick", async ()
     roleModels: { implementation: { light: null } },
   });
   flushSettingsUpdates();
-  await expect.element(software.getByRole("button", { name: "+ Light" })).toBeVisible();
-  await expect.element(light).not.toBeInTheDocument();
+  await expect.element(emptyLightTrigger).toBeVisible();
   await expect.element(codexTrigger).toBeVisible();
 });

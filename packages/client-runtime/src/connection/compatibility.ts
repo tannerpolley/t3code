@@ -8,6 +8,7 @@ import {
   SETTINGS_SECRET_REFERENCES_CAPABILITY,
   ROLE_MODELS_V2_CAPABILITY,
   SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
+  SCIENTIFIC_REVIEW_ROLE_CAPABILITY,
   type ExecutionEnvironmentDescriptor,
 } from "@t3tools/contracts";
 
@@ -60,6 +61,7 @@ export function appendOrchestrationProtocol(socketUrl: string): string {
       HTTP_USAGE_LIMIT_SOURCES_CAPABILITY,
       SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
       ROLE_MODELS_V2_CAPABILITY,
+      SCIENTIFIC_REVIEW_ROLE_CAPABILITY,
     ].join(","),
   );
   return url.toString();

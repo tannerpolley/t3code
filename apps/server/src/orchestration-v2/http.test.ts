@@ -9,6 +9,7 @@ import {
   CLIENT_CAPABILITIES_QUERY_PARAM,
   ROLE_MODELS_V2_CAPABILITY,
   SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
+  SCIENTIFIC_REVIEW_ROLE_CAPABILITY,
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
   OrchestrationV2AppThread,
@@ -447,7 +448,7 @@ it.effect("negotiates delegated roles on HTTP shell and thread snapshots", () =>
           occurredAt: now,
           payload: {
             ...thread,
-            delegatedRole: "scientific_research",
+            delegatedRole: "scientific_review",
             delegatedFrom: {
               environmentId: EnvironmentId.make("parent-host"),
               threadId: thread.id,
@@ -459,11 +460,15 @@ it.effect("negotiates delegated roles on HTTP shell and thread snapshots", () =>
       ],
     });
     for (const [capabilities, expectedRole, expectedFrom] of [
-      [[], "research", "implementation"],
-      [[SCIENTIFIC_DELEGATED_ROLE_CAPABILITY], "research", "scientific"],
+      [[], "review", "implementation"],
+      [[SCIENTIFIC_DELEGATED_ROLE_CAPABILITY, ROLE_MODELS_V2_CAPABILITY], "review", "scientific"],
       [
-        [SCIENTIFIC_DELEGATED_ROLE_CAPABILITY, ROLE_MODELS_V2_CAPABILITY],
-        "scientific_research",
+        [
+          SCIENTIFIC_DELEGATED_ROLE_CAPABILITY,
+          ROLE_MODELS_V2_CAPABILITY,
+          SCIENTIFIC_REVIEW_ROLE_CAPABILITY,
+        ],
+        "scientific_review",
         "scientific",
       ],
     ] as const) {
