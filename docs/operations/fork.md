@@ -27,7 +27,7 @@ Mobile runs the fork through its own Android app; see [Android app](#android-app
 
 `~/.local/bin/t3-update` (the dock icon's **Build & install update**) and `~/.local/bin/t3-build` (the same steps, for agents) build the AppImage from local `main`. They stage it in `~/.local/opt/t3-code/pending/` and tag `release/vX.Y.Z`. The launcher `~/.local/bin/t3-code` installs a staged build on the next start. These scripts live outside Git.
 
-Restarting T3 stops every running agent turn, so ask before doing it.
+Always run `~/.local/bin/t3-build <next> <previous>` automatically after a PR merges into `main`—never ask whether to stage the next build. Never install or restart T3 yourself; the owner controls when to restart.
 
 ### Android app
 
