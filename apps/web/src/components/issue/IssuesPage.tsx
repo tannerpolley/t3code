@@ -1,4 +1,3 @@
-import { isDispatchEnabled } from "@t3tools/contracts";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import {
   applyIssueContinuations,
@@ -31,8 +30,6 @@ import {
   CalendarArrowDownIcon,
   CircleCheckIcon,
   ClockIcon,
-  Columns3Icon,
-  SquareKanbanIcon,
   LayersIcon,
   PenLineIcon,
   Plug2Icon,
@@ -54,7 +51,6 @@ import {
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { IssueDetailPanel } from "~/components/issue/IssueDetailPanel";
 import { IssueRow, type IssueRowTarget } from "~/components/issue/IssueRow";
-import { GitHubProjectBoard } from "~/dispatch/components/issue/GitHubProjectBoard";
 import {
   issueListPreferences,
   writeIssueListPreferences,
@@ -114,7 +110,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useProjects } from "~/state/entities";
 import { useEnvironments, useIssuesSupported } from "~/state/environments";
-import { issueEnvironment, repoIssueBoardBinding, useIssueList } from "~/state/issues";
+import { issueEnvironment, useIssueList } from "~/state/issues";
 import { useDebouncedValue } from "~/state/queries";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 
@@ -217,9 +213,7 @@ export function IssuesPage() {
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
 
   const capableEnvironments = environments.filter(
-    (environment) =>
-      isDispatchEnabled(environment.serverConfig) &&
-      environment.serverConfig?.environment.capabilities.issues === true,
+    (environment) => environment.serverConfig?.environment.capabilities.issues === true,
   );
   const environmentLabels = new Map(environments.map((e) => [e.environmentId, e.label] as const));
   const filterProjects = issueFilterProjects(
@@ -229,17 +223,6 @@ export function IssuesPage() {
     environmentLabels,
   );
   const hiddenProjects = issueProjectKeys(search.hideProjects);
-  const boardProjects = projects.flatMap((project) => {
-    const binding = repoIssueBoardBinding(project.repositoryIdentity);
-    if (
-      binding === undefined ||
-      !capableEnvironments.some((e) => e.environmentId === project.environmentId)
-    )
-      return [];
-    return [{ project, binding, key: JSON.stringify([project.environmentId, project.id]) }];
-  });
-  const [selectedBoard, setSelectedBoard] = useState("");
-  const board = boardProjects.find(({ key }) => key === selectedBoard);
 
   const debouncedQuery = useDebouncedValue(search.q ?? "", 300);
   const listInput: IssueListInput = {
@@ -255,15 +238,14 @@ export function IssuesPage() {
   const everyProjectHidden =
     filterProjects.length > 0 &&
     filterProjects.every((project) => hiddenProjects.has(pullRequestProjectKey(project)));
-  const targets =
-    board || everyProjectHidden
-      ? []
-      : issueListTargets(
-          capableEnvironments.map((e) => e.environmentId),
-          filterProjects,
-          search.hideProjects,
-          listInput,
-        );
+  const targets = everyProjectHidden
+    ? []
+    : issueListTargets(
+        capableEnvironments.map((e) => e.environmentId),
+        filterProjects,
+        search.hideProjects,
+        listInput,
+      );
   const list = useIssueList(targets);
   // Refreshing a list still loading would cancel it and start over, losing the scopes already read.
   useLiveRefresh(
@@ -619,22 +601,6 @@ export function IssuesPage() {
       {groups.map((group) => {
         const presentation = issueTrackerPresentation(group.tracker.tracker);
         const showScope = new Set(group.rows.map((row) => row.scope.toLowerCase())).size > 1;
-        const renderRow = (row: (typeof group.rows)[number]) => {
-          const key = issueEntryKey(row);
-          return (
-            <IssueRow
-              key={`${row.environmentId}:${key}`}
-              entry={row}
-              selected={row === panelListEntry}
-              showScope={showScope}
-              showTracker={showTracker}
-              {...(capableEnvironments.length > 1 && environmentLabels.has(row.environmentId)
-                ? { environmentLabel: environmentLabels.get(row.environmentId) }
-                : {})}
-              onSelect={selectEntry}
-            />
-          );
-        };
         return (
           <section key={issueTrackerKey(group.tracker)} className="flex flex-col gap-1">
             <h2 className="flex min-w-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-medium text-muted-foreground">
@@ -674,7 +640,21 @@ export function IssuesPage() {
                 )}
               </p>
             ) : null}
-            {group.rows.map(renderRow)}
+            {group.rows.map((row) => {
+              return (
+                <IssueRow
+                  key={`${row.environmentId}:${issueEntryKey(row)}`}
+                  entry={row}
+                  selected={row === panelListEntry}
+                  showScope={showScope}
+                  showTracker={showTracker}
+                  {...(capableEnvironments.length > 1 && environmentLabels.has(row.environmentId)
+                    ? { environmentLabel: environmentLabels.get(row.environmentId) }
+                    : {})}
+                  onSelect={selectEntry}
+                />
+              );
+            })}
             {group.more.map((environmentId) => {
               const page = held.get(environmentId);
               const moreFailure = page ? issueMoreFailureForHost(page, group.tracker.host) : null;
@@ -719,24 +699,11 @@ export function IssuesPage() {
             reserveNativeControls={!rightPanelState.isOpen}
             className="relative bg-background"
           >
-            <WorkspaceBreadcrumb
-              ariaLabel={
-                capableEnvironments.length > 0 ? gt("Projects breadcrumb") : gt("Issues breadcrumb")
-              }
-            >
+            <WorkspaceBreadcrumb ariaLabel={gt("Issues breadcrumb")}>
               <WorkspaceBreadcrumbItem current>
-                {capableEnvironments.length > 0 ? (
-                  <h1 className="flex min-w-0 items-center gap-1.5">
-                    <SquareKanbanIcon className="size-4 shrink-0" aria-hidden />
-                    <span className="truncate">
-                      <T>Projects</T>
-                    </span>
-                  </h1>
-                ) : (
-                  <h1 className="truncate">
-                    <T context="page title, list of issues">Issues</T>
-                  </h1>
-                )}
+                <h1 className="truncate">
+                  <T context="page title, list of issues">Issues</T>
+                </h1>
               </WorkspaceBreadcrumbItem>
             </WorkspaceBreadcrumb>
             <div className="min-w-0 flex-1" />
@@ -765,42 +732,7 @@ export function IssuesPage() {
           </WorkspacePageHeader>
 
           <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-            <IssuesPageContent
-              selector={
-                boardProjects.length > 0 && (
-                  <div className="flex items-center">
-                    <PullRequestCompactFilterMenu
-                      label={gt("Issues and Projects")}
-                      closeOnSelect
-                      value={board?.key ?? ""}
-                      options={[
-                        { value: "", label: gt("Issue list"), Icon: LayersIcon },
-                        ...boardProjects.map(({ key, binding, project }) => ({
-                          value: key,
-                          label: gt("Project board for {repository}", {
-                            repository: binding.scope,
-                          }),
-                          detail: environmentLabels.get(project.environmentId),
-                          Icon: Columns3Icon,
-                        })),
-                      ]}
-                      onChange={setSelectedBoard}
-                    />
-                  </div>
-                )
-              }
-              board={
-                board && (
-                  <GitHubProjectBoard
-                    key={board.key}
-                    environmentId={board.project.environmentId}
-                    projectId={board.project.id}
-                    scope={board.binding.scope}
-                    onOpenIssue={selectEntry}
-                  />
-                )
-              }
-            >
+            <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="min-w-0 basis-full @lg/issue-list:min-w-48 @lg/issue-list:basis-0 @lg/issue-list:flex-1">
                   <PullRequestSearchInput
@@ -878,7 +810,7 @@ export function IssuesPage() {
                 </Button>
               </div>
               {listBody}
-            </IssuesPageContent>
+            </WorkspacePageContainer>
           </div>
         </div>
 
@@ -995,30 +927,6 @@ export function IssuesPage() {
         ) : null}
       </div>
     </SidebarInset>
-  );
-}
-
-function IssuesPageContent({
-  selector,
-  board,
-  children,
-}: {
-  selector: ReactNode;
-  board: ReactNode;
-  children: ReactNode;
-}) {
-  if (board)
-    return (
-      <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
-        {selector}
-        {board}
-      </WorkspacePageContainer>
-    );
-  return (
-    <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
-      {selector}
-      {children}
-    </WorkspacePageContainer>
   );
 }
 

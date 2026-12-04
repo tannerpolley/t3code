@@ -54,6 +54,17 @@ function harness() {
 }
 
 describe("environment summary subscriptions", () => {
+  it("supports issues when Dispatch is off", () => {
+    const h = harness();
+    h.registry.set(h.configs(FIRST), {
+      ...config(),
+      settings: { dispatchEnabled: false },
+      environment: { capabilities: { issues: true } },
+    } as ServerConfig);
+    expect(h.registry.get(h.issuesSupportedAtom)).toBe(true);
+    h.registry.dispose();
+  });
+
   it("tracks loaded configs across environments, config loss and removal", () => {
     const h = harness();
     const stop = h.registry.subscribe(h.pullRequestsSupportedAtom, () => {});
