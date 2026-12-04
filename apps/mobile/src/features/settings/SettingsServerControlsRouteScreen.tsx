@@ -59,6 +59,7 @@ const PAGE_TITLES: Record<SettingsPage, string> = {
 const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettingKey[]> = {
   threads: [
     "coordinatorReadyPickup",
+    "verifyDelegatedTasks",
     "defaultThreadEnvMode",
     "defaultRuntimeMode",
     "responseStreamingMode",
@@ -215,6 +216,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const displayTargets = pendingWrites > 0 && pendingTargets !== null ? pendingTargets : targets;
   const hasConnectedSelection = targets.length > 0;
   const reference = displayTargets[0] ?? null;
+  const dispatchEnabled = isDispatchEnabled(reference?.environment.serverConfig);
   const uniform = <K extends keyof ServerSettings>(key: K) =>
     uniformMobileSetting(displayTargets, key);
   // `uniform` folds a real null into "mixed"; nullable keys need the distinction.
@@ -326,36 +328,49 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
             ) : null}
             {props.page === "threads" ? (
               <>
-                {!projectSelected ? (
-                  <SettingsSection footer={managed("dispatchEnabled")}>
-                    <SettingsSwitchRow
-                      label={gt("Dispatch")}
-                      subtitle={gt(
-                        "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
-                      )}
-                      value={uniform("dispatchEnabled")}
-                      disabled={disabledFor("dispatchEnabled")}
-                      onValueChange={(dispatchEnabled) => write({ dispatchEnabled })}
-                    />
-                  </SettingsSection>
-                ) : null}
-                {projectSelected &&
-                targets.length === 1 &&
-                reference !== null &&
-                isDispatchEnabled(reference.environment.serverConfig) ? (
+                {!projectSelected || (targets.length === 1 && dispatchEnabled) ? (
                   <SettingsSection
                     title={gt("Dispatch")}
-                    footer={managed("coordinatorReadyPickup")}
+                    footer={managed(
+                      ...(projectSelected ? [] : ["dispatchEnabled"]),
+                      ...(dispatchEnabled
+                        ? ["coordinatorReadyPickup", "verifyDelegatedTasks"]
+                        : []),
+                    )}
                   >
-                    <SettingsSwitchRow
-                      label={gt("Coordinator Ready pickup")}
-                      subtitle={gt(
-                        "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
-                      )}
-                      value={uniform("coordinatorReadyPickup")}
-                      disabled={disabledFor("coordinatorReadyPickup")}
-                      onValueChange={(coordinatorReadyPickup) => write({ coordinatorReadyPickup })}
-                    />
+                    {!projectSelected ? (
+                      <SettingsSwitchRow
+                        label={gt("Dispatch")}
+                        subtitle={gt(
+                          "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
+                        )}
+                        value={uniform("dispatchEnabled")}
+                        disabled={disabledFor("dispatchEnabled")}
+                        onValueChange={(value) => write({ dispatchEnabled: value })}
+                      />
+                    ) : null}
+                    {dispatchEnabled ? (
+                      <SettingsSwitchRow
+                        label={gt("Coordinator Ready pickup")}
+                        subtitle={gt(
+                          "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
+                        )}
+                        value={uniform("coordinatorReadyPickup")}
+                        disabled={disabledFor("coordinatorReadyPickup")}
+                        onValueChange={(value) => write({ coordinatorReadyPickup: value })}
+                      />
+                    ) : null}
+                    {dispatchEnabled ? (
+                      <SettingsSwitchRow
+                        label={gt("Verify delegated tasks")}
+                        subtitle={gt(
+                          "Review each worktree task's committed result against its prompt before waking the coordinator, with up to 2 fix rounds.",
+                        )}
+                        value={uniform("verifyDelegatedTasks")}
+                        disabled={disabledFor("verifyDelegatedTasks")}
+                        onValueChange={(value) => write({ verifyDelegatedTasks: value })}
+                      />
+                    ) : null}
                   </SettingsSection>
                 ) : null}
                 <SettingsSection

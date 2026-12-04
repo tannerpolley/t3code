@@ -48,6 +48,7 @@ const state = vi.hoisted(() => ({
         input: DeleteProjectInput;
       }) => Promise<AsyncResult.Success<void>>
     >(),
+  updateSettings: vi.fn(),
   confirm: vi.fn<() => Promise<boolean>>(),
   releaseUploads: vi.fn(),
   clearDraft: vi.fn(),
@@ -97,7 +98,8 @@ vi.mock(import("~/state/projects"), async (original) => {
 });
 vi.mock(import("~/state/use-atom-command"), async (original) => ({
   ...(await original()),
-  useAtomCommand: ((command: "update" | "delete") => state[command]) as never,
+  useAtomCommand: ((command: "update" | "delete") =>
+    state[command] ?? state.updateSettings) as never,
 }));
 vi.mock(import("~/hooks/useSettings"), async (original) => ({
   ...(await original()),
@@ -214,6 +216,7 @@ function setup() {
     return AsyncResult.success(undefined);
   });
   state.delete.mockResolvedValue(AsyncResult.success(undefined));
+  state.updateSettings.mockResolvedValue(AsyncResult.success(DEFAULT_SERVER_SETTINGS));
   state.confirm.mockResolvedValue(true);
   useComposerDraftStore.setState({ clearProjectDraftThreadId: state.clearDraft });
 }
@@ -736,6 +739,21 @@ describe("project settings scope", () => {
       checkout: expect.stringContaining("clone-b"),
     });
     await expect.element(pickup).toHaveAttribute("aria-checked", "false");
+    await grant(primaryId, AsyncResult.success(session([AuthSettingsWriteScope])));
+    for (const [name, override] of [
+      ["Coordinator Ready pickup", { coordinatorReadyPickup: true }],
+      ["Verify delegated tasks", { verifyDelegatedTasks: true }],
+    ] as const) {
+      // Without the app's styles the switch has no size, so press it from the keyboard.
+      (page.getByRole("switch", { name }).element() as HTMLElement).focus();
+      await userEvent.keyboard(" ");
+      await vi.waitFor(() =>
+        expect(state.updateSettings).toHaveBeenLastCalledWith({
+          environmentId: primaryId,
+          input: { patch: { projectSettingsOverrides: { "clone-b": override } } },
+        }),
+      );
+    }
 
     await userEvent.click(page.getByRole("button", { name: "Checkout scope: clone-b" }));
     await userEvent.click(page.getByRole("menuitemradio", { name: "All checkouts" }));

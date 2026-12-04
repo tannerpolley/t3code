@@ -237,4 +237,45 @@ describe("SettingsServerControlsRouteScreen", () => {
     )!;
     expect(autoSettle.disabled).toBe(true);
   });
+
+  it("sets Dispatch's coordinator switches globally or for one project", async () => {
+    const switches = () =>
+      [...container.querySelectorAll<HTMLButtonElement>('[role="switch"]')].map(
+        (button) => button.textContent,
+      );
+    const click = (label: string) =>
+      act(async () =>
+        [...container.querySelectorAll<HTMLButtonElement>('[role="switch"]')]
+          .find((button) => button.textContent === label)!
+          .click(),
+      );
+    const children = ["Coordinator Ready pickup", "Verify delegated tasks"];
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    expect(switches()).toEqual(expect.arrayContaining(["Dispatch", ...children]));
+    await click("Coordinator Ready pickup");
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({
+      environmentId: "local",
+      input: { patch: { coordinatorReadyPickup: true } },
+    });
+    await click("Verify delegated tasks");
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({
+      environmentId: "local",
+      input: { patch: { verifyDelegatedTasks: true } },
+    });
+
+    mocks.projectSelected = true;
+    act(() => root.render(<SettingsThreadsRouteScreen key="project" />));
+    expect(switches()).not.toContain("Dispatch");
+    await click("Verify delegated tasks");
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({
+      environmentId: "local",
+      input: { patch: { projectSettingsOverrides: { project: { verifyDelegatedTasks: true } } } },
+    });
+
+    mocks.projectSelected = false;
+    mocks.targets[0]!.serverConfig.settings.dispatchEnabled = false;
+    act(() => root.render(<SettingsThreadsRouteScreen key="off" />));
+    expect(switches()).toContain("Dispatch");
+    for (const label of children) expect(switches()).not.toContain(label);
+  });
 });

@@ -3886,6 +3886,8 @@
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
   "2dffa0bf0670284f": "Skicka klara ärenden till samordnaren",
   "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
+  "28966e7e964d390d": "Verifiera delegerade uppgifter",
+  "2a5b7fbe2a430307": "Granska varje worktree-uppgifts committade resultat mot dess prompt innan samordnaren väcks, med upp till 2 korrigeringsrundor.",
   "d1d1342ccb83a14b": "Standardarbetsyta",
   "369554d95bf3fc1e": "Standardbehörigheter",
   "3426d304db392999": "Strömning av svar",

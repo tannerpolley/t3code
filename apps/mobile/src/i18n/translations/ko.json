@@ -3880,6 +3880,8 @@
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
   "2dffa0bf0670284f": "준비된 이슈를 코디네이터에게 보내기",
   "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
+  "28966e7e964d390d": "위임된 작업 검증",
+  "2a5b7fbe2a430307": "코디네이터를 깨우기 전에 각 워크트리 작업의 커밋된 결과를 프롬프트와 대조해 검토하며, 수정은 최대 2회까지 진행합니다.",
   "d1d1342ccb83a14b": "기본 작업 영역",
   "369554d95bf3fc1e": "기본 권한",
   "3426d304db392999": "응답 스트리밍",

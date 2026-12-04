@@ -122,8 +122,9 @@ JSON array of the registered projects' absolute checkout paths. Leave the list e
 disable intake. Each checkout needs a GitHub `origin`, authenticated `gh` and Git access,
 and a `vp run check:changed` script. The server needs Codex with Sol and Astra available.
 
-To have a coordinator pick up Ready issues, turn on **Coordinator Ready pickup** in the
-checkout's project settings. On mobile, select the project and environment in Threads settings.
+To have a coordinator pick up Ready issues, turn on **Coordinator Ready pickup** for every project
+in **Settings → Labs → Dispatch**, or for one checkout in its project settings. On mobile, use
+Threads settings, and select a project and environment to change only that project.
 The project's main active thread (pinned first, otherwise oldest) receives a batch when it is
 idle and the mapped active column is below its Dispatch WIP limit, if one is configured.
 Set or clear this limit in **Workflow settings**. The issue pipeline skips projects with pickup

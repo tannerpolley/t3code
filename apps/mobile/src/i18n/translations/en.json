@@ -3887,6 +3887,8 @@
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
   "2dffa0bf0670284f": "Coordinator Ready pickup",
   "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
+  "28966e7e964d390d": "Verify delegated tasks",
+  "2a5b7fbe2a430307": "Review each worktree task's committed result against its prompt before waking the coordinator, with up to 2 fix rounds.",
   "d1d1342ccb83a14b": "Default workspace",
   "369554d95bf3fc1e": "Default permissions",
   "3426d304db392999": "Response streaming",

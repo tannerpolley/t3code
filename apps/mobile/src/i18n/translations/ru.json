@@ -3886,6 +3886,8 @@
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
   "2dffa0bf0670284f": "Отправлять готовые задачи координатору",
   "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
+  "28966e7e964d390d": "Проверять делегированные задачи",
+  "2a5b7fbe2a430307": "Сверять закоммиченный результат каждой задачи в worktree с её промптом, прежде чем будить координатора; не более 2 раундов исправлений.",
   "d1d1342ccb83a14b": "Рабочая область по умолчанию",
   "369554d95bf3fc1e": "Разрешения по умолчанию",
   "3426d304db392999": "Потоковый вывод ответа",
