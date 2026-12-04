@@ -543,7 +543,8 @@ const make = Effect.gen(function* () {
         const currentProviders = yield* providers.getProviders;
         const roleModels = availableRoleModels(currentSettings, currentProviders);
         const reviewLevels =
-          childControls.thread.delegatedRole === "scientific"
+          childControls.thread.delegatedRole === "scientific" ||
+          childControls.thread.delegatedRole === "scientific_research"
             ? [roleModels.scientific_review, roleModels.review]
             : [roleModels.review];
         const pick = reviewLevels

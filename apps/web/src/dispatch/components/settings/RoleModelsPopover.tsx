@@ -4,7 +4,7 @@ import {
   isReasoningControl,
   selectableProviderOptionChoices,
 } from "@t3tools/client-runtime/model-traits";
-import { getProviderClient, resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
+import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
 import { sidebarRoleLabels } from "@t3tools/client-runtime/sidebar-row-model";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
@@ -81,7 +81,7 @@ const ROLE_SECTIONS: ReadonlyArray<{
 function roleModelName(name: string, driver: ProviderDriverKind | undefined) {
   const providerLabel = getProviderClient(driver)?.label;
   return providerLabel !== undefined && name.startsWith(`${providerLabel} `)
-    ? (resolveModelShortName({ name }, driver) ?? name)
+    ? name.slice(providerLabel.length + 1)
     : name;
 }
 
@@ -392,7 +392,7 @@ function RoleModelsEditor({
       {environmentLabel ? (
         <div className="mt-1 truncate text-muted-foreground text-xs">{environmentLabel}</div>
       ) : null}
-      <div className="mt-2 grid max-h-[min(32rem,calc(var(--available-height)-3rem))] grid-cols-[max-content_max-content_minmax(0,1fr)_minmax(0,1fr)] gap-x-2 overflow-y-auto">
+      <div className="mt-2 grid max-h-[min(32rem,calc(var(--available-height)-3rem))] grid-cols-[max-content_max-content_minmax(0,0.9fr)_minmax(0,1.15fr)] gap-x-2 overflow-y-auto">
         <div className="col-span-full grid grid-cols-subgrid border-b border-border/60 pb-1 text-xs font-medium text-muted-foreground">
           <div className="col-start-2 px-1 text-center">{gt("Provider")}</div>
           <div className="text-center">{gt("Model")}</div>

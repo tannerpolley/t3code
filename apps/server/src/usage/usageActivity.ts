@@ -14,6 +14,10 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import {
+  type DelegatedRoleCapabilities,
+  roleForClient,
+} from "../orchestration-v2/WireProjection.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TOP_THREADS = 5;
@@ -52,7 +56,10 @@ function record<K, V>(groups: Map<K, V & Totals>, key: K, dimensions: V, row: Ac
   }
 }
 
-function period(rows: readonly ActivityRow[]): UsageActivityPeriod {
+function period(
+  rows: readonly ActivityRow[],
+  client?: DelegatedRoleCapabilities,
+): UsageActivityPeriod {
   const breakdown = new Map<
     string,
     Omit<UsageActivityPeriod["breakdown"][number], "runs" | "recordedTokens"> & Totals
@@ -71,7 +78,15 @@ function period(rows: readonly ActivityRow[]): UsageActivityPeriod {
     const effort =
       typeof effortSelection === "string" ? effortSelection : (encodedEffort?.[1] ?? null);
     const model = encodedEffort ? row.model.replace(antigravityEffort, "") : row.model;
-    const role = isRole(row.role) ? row.role : row.delegated ? "delegated" : "coordinator";
+    const rawRole = isRole(row.role) ? row.role : undefined;
+    const role =
+      rawRole !== undefined
+        ? client !== undefined
+          ? roleForClient(rawRole, client)
+          : rawRole
+        : row.delegated
+          ? "delegated"
+          : "coordinator";
     record(
       breakdown,
       JSON.stringify([driver, model, effort, role]),
@@ -161,6 +176,7 @@ export function activityQuery(sql: SqlClient.SqlClient, input: UsageActivityInpu
 
 export const readActivity = Effect.fn("UsageService.readActivity")(function* (
   input: UsageActivityInput,
+  client?: DelegatedRoleCapabilities,
 ) {
   const sql = yield* SqlClient.SqlClient;
   const now = yield* Clock.currentTimeMillis;
@@ -168,7 +184,10 @@ export const readActivity = Effect.fn("UsageService.readActivity")(function* (
     Effect.mapError((cause) => new UsageActivityReadError({ cause })),
   );
   return {
-    last24Hours: period(rows.filter((row) => row.last24Hours)),
-    last7Days: period(rows),
+    last24Hours: period(
+      rows.filter((row) => row.last24Hours),
+      client,
+    ),
+    last7Days: period(rows, client),
   };
 });

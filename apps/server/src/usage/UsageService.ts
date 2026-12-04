@@ -52,6 +52,7 @@ import {
   UsageAggregator,
 } from "./usageAggregation.ts";
 import { readActivity } from "./usageActivity.ts";
+import type { DelegatedRoleCapabilities } from "../orchestration-v2/WireProjection.ts";
 import {
   createOverrideRateTable,
   isUnlistedModel,
@@ -174,6 +175,7 @@ export class UsageService extends Context.Service<
     readonly readSummary: (input: UsageSummaryInput) => Effect.Effect<UsageSummary, UsageReadError>;
     readonly readActivity: (
       input: UsageActivityInput,
+      client?: DelegatedRoleCapabilities,
     ) => Effect.Effect<UsageActivity, UsageActivityReadError>;
     readonly refreshRates: Effect.Effect<UsagePricing>;
   }
@@ -1320,8 +1322,8 @@ export const make = Effect.gen(function* () {
 
   return {
     readSummary,
-    readActivity: (input: UsageActivityInput) =>
-      readActivity(input).pipe(Effect.provideService(SqlClient.SqlClient, sql)),
+    readActivity: (input: UsageActivityInput, client?: DelegatedRoleCapabilities) =>
+      readActivity(input, client).pipe(Effect.provideService(SqlClient.SqlClient, sql)),
     refreshRates,
     awaitPersisted,
   } as const;

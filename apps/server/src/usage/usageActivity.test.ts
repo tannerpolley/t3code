@@ -181,6 +181,91 @@ it.effect("groups recent runs and ranks threads by tokens, then runs", () =>
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
 
+it.effect("merges downgraded scientific_review into review totals for older clients", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(now);
+    const sql = yield* SqlClient.SqlClient;
+    for (const [id, role, tokens] of [
+      ["sw-review", "review", 100],
+      ["sci-review", "scientific_review", 250],
+    ] as const) {
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_threads
+          (thread_id, title, project_id, default_provider, runtime_mode, interaction_mode,
+            created_at, updated_at, payload_json)
+        VALUES (${id}, ${id}, 'project', 'codex', 'full-access', 'default',
+          ${hoursAgo(10)}, ${hoursAgo(1)}, ${JSON.stringify({ delegatedRole: role })})
+      `;
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_provider_threads
+          (provider_thread_id, thread_id, provider, driver, status, updated_at, payload_json)
+        VALUES (${id}, ${id}, 'codex', 'codex', 'ready', ${hoursAgo(1)}, '{}')
+      `;
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_runs
+          (run_id, thread_id, ordinal, provider, status, requested_at, completed_at, payload_json)
+        VALUES (${"run-" + id}, ${id}, 1, 'codex', 'completed', ${hoursAgo(1)}, ${hoursAgo(1)},
+          ${JSON.stringify({ modelSelection: { model: "gpt-6.2-astra", options: [{ id: "reasoningEffort", value: "high" }] } })})
+      `;
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_run_attempts
+          (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, status, payload_json)
+        VALUES (${"attempt-" + id}, ${id}, ${"run-" + id}, 1, 'node', 'codex', ${id}, 'completed', '{}')
+      `;
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_provider_turns
+          (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status,
+            started_at, completed_at, payload_json)
+        VALUES (${"turn-" + id}, ${id}, ${id}, 'node', ${"attempt-" + id}, 1, 'completed',
+          ${hoursAgo(1)}, ${hoursAgo(1)}, ${JSON.stringify({
+            turnTokenUsage: { inputTokens: tokens, outputTokens: 5 },
+          })})
+      `;
+    }
+
+    const modern = yield* readActivity(
+      { hiddenDrivers: [] },
+      { scientificDelegatedRole: true, roleModelsV2: true, scientificReviewRole: true },
+    );
+    assert.sameDeepMembers<unknown>(
+      [...modern.last24Hours.breakdown],
+      [
+        {
+          driver: "codex",
+          model: "gpt-6.2-astra",
+          effort: "high",
+          role: "review",
+          runs: 1,
+          recordedTokens: 105,
+        },
+        {
+          driver: "codex",
+          model: "gpt-6.2-astra",
+          effort: "high",
+          role: "scientific_review",
+          runs: 1,
+          recordedTokens: 255,
+        },
+      ],
+    );
+
+    const legacy = yield* readActivity(
+      { hiddenDrivers: [] },
+      { scientificDelegatedRole: true, roleModelsV2: true, scientificReviewRole: false },
+    );
+    assert.deepStrictEqual(legacy.last24Hours.breakdown, [
+      {
+        driver: ProviderDriverKind.make("codex"),
+        model: "gpt-6.2-astra",
+        effort: "high",
+        role: "review",
+        runs: 2,
+        recordedTokens: 360,
+      },
+    ]);
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
 it.effect("searches recent turns first even with a competing thread deletion index", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

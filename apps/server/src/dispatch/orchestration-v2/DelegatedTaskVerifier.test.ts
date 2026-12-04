@@ -1189,6 +1189,8 @@ describe("DelegatedTaskVerifier & Orchestrator verification hold", () => {
     { role: "scientific", scientificReview: "available", model: scientificReviewModel },
     { role: "scientific", scientificReview: "unavailable", model: reviewModel },
     { role: "scientific", scientificReview: undefined, model: reviewModel },
+    { role: "scientific_research", scientificReview: "available", model: scientificReviewModel },
+    { role: "scientific_research", scientificReview: undefined, model: reviewModel },
     { role: "implementation", scientificReview: "available", model: reviewModel },
   ] as const)(
     "reviews $role work on $model when the Scientific Reviewer model is $scientificReview",

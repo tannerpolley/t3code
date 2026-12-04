@@ -45,6 +45,7 @@ vi.mock(import("~/state/server"), async (original) => {
 
 const codexId = ProviderInstanceId.make("codex");
 const claudeId = ProviderInstanceId.make("claudeAgent");
+const piId = ProviderInstanceId.make("pi");
 const astra = { slug: "gpt-6.2-astra", name: "GPT-6.2-Astra", isCustom: false, capabilities: null };
 const opus = {
   slug: "claude-opus-5-5",
@@ -52,6 +53,7 @@ const opus = {
   isCustom: false,
   capabilities: null,
 };
+const piDefault = { slug: "default", name: "Pi default", isCustom: false, capabilities: null };
 
 function provider(
   instanceId: ProviderInstanceId,
@@ -78,12 +80,13 @@ it("groups the role models in sections and saves or clears a Light pick", async 
   const environmentId = EnvironmentId.make("role-models");
   const codex = { instanceId: codexId, model: astra.slug, effort: "orchestrator" } as const;
   const claude = { instanceId: claudeId, model: opus.slug };
+  const pi = { instanceId: piId, model: piDefault.slug };
   const settings: ServerSettings = {
     ...DEFAULT_SERVER_SETTINGS,
     roleModels: {
       implementation: { routine: codex, complex: claude },
       scientific: { routine: claude },
-      research: { complex: codex },
+      research: { routine: pi, complex: codex },
       design: { routine: claude },
     },
   };
@@ -92,7 +95,11 @@ it("groups the role models in sections and saves or clears a Light pick", async 
     [settingsAtom, settings, { skipInitialRun: true }],
     [
       providersIgnoringCheckedAtAtom(environmentId),
-      [provider(codexId, "codex", astra), provider(claudeId, "claudeAgent", opus)],
+      [
+        provider(codexId, "codex", astra),
+        provider(claudeId, "claudeAgent", opus),
+        provider(piId, "pi", piDefault),
+      ],
       { skipInitialRun: true },
     ],
   ] as const;
@@ -193,11 +200,12 @@ it("groups the role models in sections and saves or clears a Light pick", async 
 
   const software = group("Software");
   // The provider's own name is dropped; a model brand that differs from it stays.
-  for (const [level, model] of [
-    ["Routine", "GPT-6.2-Astra"],
-    ["Complex", "Opus 5.5"],
+  for (const [scope, roleName, level, model] of [
+    [software, "Software", "Routine", "GPT-6.2-Astra"],
+    [software, "Software", "Complex", "Opus 5.5"],
+    [group("Software Research"), "Software Research", "Routine", "default"],
   ] as const) {
-    const modelTrigger = software.getByRole("combobox", { name: `Software (${level}) model` });
+    const modelTrigger = scope.getByRole("combobox", { name: `${roleName} (${level}) model` });
     await expect.element(modelTrigger).toBeVisible();
     expect(modelTrigger.element().textContent).toBe(model);
     await modelTrigger.click();

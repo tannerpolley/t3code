@@ -324,9 +324,9 @@ export function readDelegatedRoleCapabilities(capabilities: ReadonlyArray<string
   };
 }
 
-type DelegatedRoleCapabilities = Partial<ReturnType<typeof readDelegatedRoleCapabilities>>;
+export type DelegatedRoleCapabilities = Partial<ReturnType<typeof readDelegatedRoleCapabilities>>;
 
-function roleForClient<Role extends OrchestratorMcpTaskRole | undefined>(
+export function roleForClient<Role extends OrchestratorMcpTaskRole | undefined>(
   role: Role,
   client: DelegatedRoleCapabilities,
 ) {
