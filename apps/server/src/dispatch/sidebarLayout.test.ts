@@ -192,3 +192,88 @@ it.effect("sets, replaces and clears the saved section color", () =>
     assert.deepStrictEqual((yield* service.get).layout, original.layout);
   }).pipe(Effect.provide(SidebarLayout.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)))),
 );
+
+it.effect("reorders projects in a section and outside sections, keeping every other slot", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const service = yield* SidebarLayout.SidebarLayoutService;
+    const [a, b, c, outside] = ["a", "b", "c", "outside"].map((id) => ProjectId.make(id)) as [
+      ProjectId,
+      ProjectId,
+      ProjectId,
+      ProjectId,
+    ];
+    for (const id of [a, b, c, outside]) {
+      yield* sql`
+        INSERT INTO projection_projects (project_id, title, workspace_root, scripts_json, created_at, updated_at)
+        VALUES (${id}, ${id}, ${`/${id}`}, '[]', '2026-01-01', '2026-01-01')
+      `;
+    }
+    const layout = {
+      sidebarProjectSections: [
+        { id: "plain", name: "Plain", collapsed: false, projectKeys: [a, b, c] },
+        {
+          id: "mixed",
+          name: "Mixed",
+          collapsed: false,
+          projectKeys: [a, b, c],
+          childOrder: [a, "section:listed", b],
+        },
+        { id: "listed", name: "Listed", collapsed: false, projectKeys: [], parentId: "mixed" },
+        { id: "late", name: "Late", collapsed: false, projectKeys: [], parentId: "mixed" },
+      ],
+      projectExpandedById: {},
+      projectOrder: ["hidden", a, "elsewhere", b],
+      sidebarOtherProjectsExpanded: true,
+    };
+    yield* sql`INSERT INTO sidebar_layout VALUES (1, 1, NULL, NULL, ${JSON.stringify(layout)})`;
+    let revision = 1;
+    const reorder = (sectionId: string | null, projectIds: ProjectId[]) =>
+      service
+        .update({ revision, mutation: { type: "reorderProjects", sectionId, projectIds } })
+        .pipe(Effect.tap((record) => Effect.sync(() => (revision = record.revision))));
+
+    // `outside` is not in the section, so it must not join it.
+    const plain = (yield* reorder("plain", [c, outside, a, b])).layout;
+    assert.deepStrictEqual(plain.sidebarProjectSections[0]?.projectKeys, [c, a, b]);
+    assert.deepStrictEqual(plain.sidebarProjectSections[0]?.childOrder, [c, a, b]);
+    assert.deepStrictEqual(
+      plain.sidebarProjectSections.slice(1),
+      layout.sidebarProjectSections.slice(1),
+    );
+
+    const mixed = (yield* reorder("mixed", [c, a, b])).layout.sidebarProjectSections[1];
+    assert.deepStrictEqual(mixed?.childOrder, [c, "section:listed", a, "section:late", b]);
+    assert.deepStrictEqual(mixed?.projectKeys, [c, a, b]);
+
+    // A project the client does not show keeps its slot.
+    const partial = (yield* reorder("mixed", [b, c])).layout.sidebarProjectSections[1];
+    assert.deepStrictEqual(partial?.childOrder, [b, "section:listed", a, "section:late", c]);
+
+    const unsectioned = (yield* reorder(null, [b, c, a])).layout;
+    assert.deepStrictEqual(unsectioned.projectOrder, ["hidden", b, "elsewhere", c, a]);
+
+    const saved = yield* service.get;
+    const reason = (update: Parameters<typeof service.update>[0]) =>
+      service.update(update).pipe(
+        Effect.flip,
+        Effect.map((error) => error.reason),
+      );
+    const mutation = { type: "reorderProjects", sectionId: "plain", projectIds: [b, a] } as const;
+    assert.equal(yield* reason({ revision: 1, mutation }), "stale");
+    assert.equal(
+      yield* reason({ revision, mutation: { ...mutation, sectionId: "gone" } }),
+      "missing-section",
+    );
+    assert.equal(
+      yield* reason({
+        revision,
+        mutation: { ...mutation, sectionId: null, projectIds: [a, ProjectId.make("gone")] },
+      }),
+      "missing-project",
+    );
+    assert.deepStrictEqual(yield* service.get, saved);
+  }).pipe(
+    Effect.provide(SidebarLayout.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory))),
+  ),
+);

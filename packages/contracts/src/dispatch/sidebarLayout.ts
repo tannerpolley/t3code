@@ -21,6 +21,18 @@ export const SidebarProjectSection = Schema.Struct({
   childOrder: Schema.optionalKey(ForwardCompatibleArray(TrimmedNonEmptyString)),
 });
 export type SidebarProjectSection = typeof SidebarProjectSection.Type;
+
+/** The order a section shows its children in; anything missing from `childOrder` follows it. */
+export const sidebarSectionChildKeys = (
+  section: SidebarProjectSection,
+  children: readonly SidebarProjectSection[],
+) =>
+  new Set([
+    ...(section.childOrder ?? []),
+    ...children.map((child) => `section:${child.id}`),
+    ...section.projectKeys,
+  ]);
+
 const SidebarProjectExpansion = Schema.Record(Schema.String, Schema.Unknown).pipe(
   Schema.decodeTo(
     Schema.Record(Schema.String, Schema.Boolean),
@@ -73,6 +85,12 @@ export const SidebarLayoutMutation = Schema.Union([
   Schema.Struct({ type: Schema.Literal("delete"), sectionId }),
   Schema.Struct({ type: Schema.Literal("collapse"), sectionId, collapsed: Schema.Boolean }),
   Schema.Struct({ type: Schema.Literal("move"), sectionId: Schema.NullOr(sectionId), projectIds }),
+  /** `projectIds` are the listed projects in their new order; unlisted ones keep their slots. */
+  Schema.Struct({
+    type: Schema.Literal("reorderProjects"),
+    sectionId: Schema.NullOr(sectionId),
+    projectIds,
+  }),
   Schema.Struct({ type: Schema.Literal("expandProjects"), projectIds, expanded: Schema.Boolean }),
   Schema.Struct({ type: Schema.Literal("placeThreads"), ranks: Schema.Record(ThreadId, Rank) }),
   Schema.Struct({ type: Schema.Literal("hideProjects"), projectIds, hidden: Schema.Boolean }),

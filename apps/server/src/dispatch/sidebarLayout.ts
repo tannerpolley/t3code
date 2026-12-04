@@ -9,6 +9,7 @@ import {
   type SidebarLayoutMutation,
   type SidebarLayoutRecord,
   type SidebarLayoutUpdate,
+  sidebarSectionChildKeys,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -102,6 +103,31 @@ function applyMutation(layout: SidebarLayout, mutation: SidebarLayoutMutation): 
         }),
       };
     }
+    case "reorderProjects": {
+      if (mutation.sectionId === null) {
+        const keys = new Set([...layout.projectOrder, ...mutation.projectIds]);
+        return { ...layout, projectOrder: fillSlots(keys, mutation.projectIds) };
+      }
+      return {
+        ...layout,
+        sidebarProjectSections: sections.map((section) => {
+          if (section.id !== mutation.sectionId) return section;
+          const projects = new Set(section.projectKeys);
+          const childOrder = fillSlots(
+            sidebarSectionChildKeys(
+              section,
+              sections.filter((child) => child.parentId === section.id),
+            ),
+            mutation.projectIds.filter((id) => projects.has(id)),
+          );
+          return {
+            ...section,
+            childOrder,
+            projectKeys: childOrder.filter((key) => projects.has(key)),
+          };
+        }),
+      };
+    }
     case "expandProjects":
       return {
         ...layout,
@@ -139,6 +165,13 @@ function applyMutation(layout: SidebarLayout, mutation: SidebarLayoutMutation): 
       return next;
     }
   }
+}
+
+/** Puts `ordered` into the slots its members hold in `keys`; every other key stays where it is. */
+function fillSlots(keys: ReadonlySet<string>, ordered: readonly string[]) {
+  const moved = new Set(ordered);
+  const next = moved.values();
+  return [...keys].map((key) => (moved.has(key) ? (next.next().value ?? key) : key));
 }
 
 function setSectionHidden(

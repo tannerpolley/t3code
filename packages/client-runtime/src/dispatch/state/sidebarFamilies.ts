@@ -1,5 +1,6 @@
 import {
   isDelegationModelRole,
+  sidebarSectionChildKeys,
   type EnvironmentId,
   type ProjectIconColor,
   type ScopedProjectRef,
@@ -444,12 +445,7 @@ export function projectSectionRows<
       const children = childrenByParent.get(section.id) ?? [];
       const projects = new Set(section.projectKeys);
       const childByKey = new Map(children.map((child) => [`section:${child.id}`, child]));
-      const childOrder = new Set([
-        ...(section.childOrder ?? []),
-        ...childByKey.keys(),
-        ...projects,
-      ]);
-      for (const key of childOrder) {
+      for (const key of sidebarSectionChildKeys(section, children)) {
         const child = childByKey.get(key);
         if (child) walk(child, id, depth + 1, hidden || collapsed, sinks);
         else if (projects.has(key)) {
