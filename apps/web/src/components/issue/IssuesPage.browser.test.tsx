@@ -432,7 +432,7 @@ describe("GitHub Project board", () => {
     await expect.element(issue.getByText("bug", { exact: true })).toBeVisible();
     const viewMenu = screen.getByRole("button", { name: "View", exact: true });
     await viewMenu.click();
-    await page.getByRole("menuitem", { name: /^Fields/ }).hover();
+    await page.getByRole("menuitem", { name: /^Fields/ }).click();
     const labels = page.getByRole("menuitemcheckbox", { name: "Labels", exact: true });
     await labels.click();
     await expect.element(labels).toHaveAttribute("aria-checked", "false");
