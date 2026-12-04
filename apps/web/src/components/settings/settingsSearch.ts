@@ -550,7 +550,27 @@ export const SETTINGS_SEARCH_ITEMS = [
     title,
     to: "/settings/general" as const,
   })),
-  { id: "dispatch", title: msg("Dispatch"), to: "/settings/labs" },
+  {
+    id: "dispatch",
+    title: msg("Dispatch"),
+    to: "/settings/labs",
+    scope: "environment-defaults",
+  },
+  // Shown only while Dispatch is on, so search lands on its section.
+  {
+    id: "coordinator-ready-pickup",
+    title: msg("Coordinator Ready pickup"),
+    to: "/settings/labs",
+    targetId: "dispatch",
+    scope: "environment-defaults",
+  },
+  {
+    id: "verify-delegated-tasks",
+    title: msg("Verify delegated tasks"),
+    to: "/settings/labs",
+    targetId: "dispatch",
+    scope: "environment-defaults",
+  },
   {
     id: "boring-sidebar",
     title: msg("Boring sidebar (group by project)"),

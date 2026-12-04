@@ -9,11 +9,40 @@ import {
   useUpdateScopedSettings,
 } from "../../../components/settings/useScopedSettings";
 
+/** Dispatch's machine-wide switches; a project's overrides live in `CoordinatorReadySetting`. */
+export function DispatchSettings() {
+  const gt = useGT();
+  const { scope } = useSettingsScope();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  if (scope.kind === "project" || scope.kind === "checkout") return null;
+  return (
+    <SettingsSection id="dispatch" title={gt("Dispatch")}>
+      <SettingsRow
+        title={gt("Dispatch")}
+        serverScoped
+        settingKeys={["dispatchEnabled"]}
+        description={gt(
+          "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
+        )}
+        control={
+          <ScopedSwitch
+            settingKeys={["dispatchEnabled"]}
+            checked={settings.dispatchEnabled}
+            onCheckedChange={(dispatchEnabled) => updateSettings({ dispatchEnabled })}
+            aria-label={gt("Dispatch")}
+          />
+        }
+      />
+      {isDispatchEnabled({ settings }) ? <CoordinatorRows /> : null}
+    </SettingsSection>
+  );
+}
+
 export function CoordinatorReadySetting() {
   const gt = useGT();
   const { scope, targets } = useSettingsScope();
   const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
   if (
     (scope.kind !== "project" && scope.kind !== "checkout") ||
     scope.members.length !== 1 ||
@@ -23,6 +52,17 @@ export function CoordinatorReadySetting() {
     return null;
   return (
     <SettingsSection title={gt("Dispatch")}>
+      <CoordinatorRows />
+    </SettingsSection>
+  );
+}
+
+function CoordinatorRows() {
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <>
       <SettingsRow
         title={gt("Coordinator Ready pickup")}
         description={gt(
@@ -55,6 +95,6 @@ export function CoordinatorReadySetting() {
           />
         }
       />
-    </SettingsSection>
+    </>
   );
 }

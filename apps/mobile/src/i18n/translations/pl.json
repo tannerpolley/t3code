@@ -3887,6 +3887,8 @@
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
   "2dffa0bf0670284f": "Wysyłaj gotowe zgłoszenia do koordynatora",
   "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
+  "28966e7e964d390d": "Weryfikuj delegowane zadania",
+  "2a5b7fbe2a430307": "Sprawdzaj zacommitowany wynik każdego zadania w worktree względem jego promptu przed wybudzeniem koordynatora, z maksymalnie 2 rundami poprawek.",
   "d1d1342ccb83a14b": "Domyślny obszar roboczy",
   "369554d95bf3fc1e": "Domyślne uprawnienia",
   "3426d304db392999": "Strumieniowanie odpowiedzi",

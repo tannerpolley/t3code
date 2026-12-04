@@ -3882,6 +3882,8 @@
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
   "2dffa0bf0670284f": "将就绪议题交给协调者",
   "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
+  "28966e7e964d390d": "验证委派的任务",
+  "2a5b7fbe2a430307": "在唤醒协调者之前，对照提示词审查每个工作树任务已提交的结果，最多进行 2 轮修复。",
   "d1d1342ccb83a14b": "默认工作区",
   "369554d95bf3fc1e": "默认权限",
   "3426d304db392999": "流式响应",

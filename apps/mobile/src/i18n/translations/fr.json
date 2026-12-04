@@ -3880,6 +3880,8 @@
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
   "2dffa0bf0670284f": "Envoyer les tickets prêts au coordinateur",
   "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
+  "28966e7e964d390d": "Vérifier les tâches déléguées",
+  "2a5b7fbe2a430307": "Vérifie le résultat commité de chaque tâche en worktree par rapport à son prompt avant de réveiller le coordinateur, avec jusqu’à 2 cycles de correction.",
   "d1d1342ccb83a14b": "Espace de travail par défaut",
   "369554d95bf3fc1e": "Autorisations par défaut",
   "3426d304db392999": "Affichage progressif des réponses",

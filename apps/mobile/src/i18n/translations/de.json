@@ -3885,6 +3885,8 @@
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
   "2dffa0bf0670284f": "Bereite Issues an die Koordination senden",
   "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
+  "28966e7e964d390d": "Delegierte Aufgaben überprüfen",
+  "2a5b7fbe2a430307": "Das committete Ergebnis jeder Worktree-Aufgabe anhand ihres Prompts prüfen, bevor die Koordination geweckt wird, mit bis zu 2 Korrekturrunden.",
   "d1d1342ccb83a14b": "Standard-Arbeitsbereich",
   "369554d95bf3fc1e": "Standardberechtigungen",
   "3426d304db392999": "Antwort-Streaming",

@@ -3876,6 +3876,8 @@
   "6f903ef462fe0cb1": "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
   "2dffa0bf0670284f": "準備完了の Issue をコーディネーターに送信",
   "35a415edb5f1024d": "Offer Ready issues to the project's main idle thread (pinned first, otherwise oldest) when the active column has capacity.",
+  "28966e7e964d390d": "委任したタスクを検証",
+  "2a5b7fbe2a430307": "コーディネーターを起動する前に、各ワークツリータスクのコミット済みの結果をプロンプトと照らし合わせてレビューします。修正は最大 2 回です。",
   "d1d1342ccb83a14b": "デフォルトのワークスペース",
   "369554d95bf3fc1e": "デフォルトの権限",
   "3426d304db392999": "応答のストリーミング",

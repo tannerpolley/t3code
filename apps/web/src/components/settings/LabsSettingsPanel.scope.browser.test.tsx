@@ -1,9 +1,11 @@
 import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
 import { EnvironmentId, ProjectId, ServerConfig } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { AsyncResult } from "effect/reactivity";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import "../../index.css";
@@ -42,6 +44,7 @@ const config = Schema.decodeSync(ServerConfig)({
   },
   settings: {},
 });
+const updateSettings = vi.hoisted(() => vi.fn());
 const environments: EnvironmentPresentation[] = [
   {
     environmentId,
@@ -92,7 +95,12 @@ vi.mock(import("../../state/environments"), async (original) => ({
 vi.mock(import("../../state/session"), async (original) => ({
   ...(await original()),
   useEnvironmentScope: () => true,
+  readEnvironmentScope: () => true,
   useEnvironmentsWithScope: () => new Set([environmentId]),
+}));
+vi.mock(import("../../state/use-atom-command"), async (original) => ({
+  ...(await original()),
+  useAtomCommand: (() => updateSettings) as never,
 }));
 vi.mock(import("../../state/entities"), async (original) => ({
   ...(await original()),
@@ -125,4 +133,57 @@ it("shows Boring sidebar device preferences read-only while a project is selecte
   await expect
     .element(screen.getByRole("switch", { name: "Hide thread titles" }))
     .not.toBeInTheDocument();
+});
+
+describe("Dispatch section", () => {
+  async function renderLabs(dispatchEnabled: boolean, search: { project?: string } = {}) {
+    const settings = { ...config.settings, dispatchEnabled };
+    environments[0] = { ...environments[0]!, serverConfig: { ...config, settings } };
+    updateSettings.mockReset().mockResolvedValue(AsyncResult.success(settings));
+    return render(
+      <SettingsScopeProvider search={search} onChange={() => {}}>
+        <LabsSettingsPanel />
+      </SettingsScopeProvider>,
+      { router: "/settings/labs" },
+    );
+  }
+
+  it("saves its three switches for every project, outside Beta", async () => {
+    await using screen = await renderLabs(true);
+    const section = screen.container.querySelector("section#dispatch")!;
+    expect(
+      [...section.querySelectorAll('[role="switch"]')].map((item) =>
+        item.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Dispatch", "Coordinator Ready pickup", "Verify delegated tasks"]);
+    expect(screen.container.querySelector('#beta [aria-label="Dispatch"]')).toBeNull();
+
+    for (const [name, patch] of [
+      ["Coordinator Ready pickup", { coordinatorReadyPickup: true }],
+      ["Verify delegated tasks", { verifyDelegatedTasks: true }],
+      ["Dispatch", { dispatchEnabled: false }],
+    ] as const) {
+      await userEvent.click(screen.getByRole("switch", { name, exact: true }));
+      await vi.waitFor(() =>
+        expect(updateSettings).toHaveBeenLastCalledWith({ environmentId, input: { patch } }),
+      );
+    }
+  });
+
+  it("keeps only the Dispatch switch while Dispatch is off", async () => {
+    await using screen = await renderLabs(false);
+    const section = screen.container.querySelector("section#dispatch")!;
+    expect(section.querySelectorAll('[role="switch"]')).toHaveLength(1);
+    await expect
+      .element(screen.getByRole("switch", { name: "Dispatch", exact: true }))
+      .not.toBeChecked();
+  });
+
+  it("is hidden while a project is selected", async () => {
+    await using screen = await renderLabs(true, { project: group!.projectKey });
+    await expect
+      .element(screen.getByRole("switch", { name: "Boring sidebar (group by project)" }))
+      .toBeInTheDocument();
+    expect(screen.container.querySelector("#dispatch")).toBeNull();
+  });
 });

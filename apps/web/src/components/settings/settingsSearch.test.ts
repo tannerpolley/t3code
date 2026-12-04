@@ -328,6 +328,15 @@ describe("searchSettings", () => {
     });
   });
 
+  it("lands every Dispatch switch on its Labs section, outside project scopes", () => {
+    for (const title of ["Dispatch", "Coordinator Ready pickup", "Verify delegated tasks"]) {
+      const result = searchSettings(title)[0]!;
+      expect(result, title).toMatchObject({ title, to: "/settings/labs" });
+      expect(result.targetId ?? result.id, title).toBe("dispatch");
+    }
+    expect(getSettingsSearchTargetScope("dispatch")?.scope).toBe("environment-defaults");
+  });
+
   it("finds Hide thread titles in Appearance", () => {
     expect(searchSettings("Hide thread titles")[0]).toMatchObject({
       id: "hide-sidebar-thread-titles",

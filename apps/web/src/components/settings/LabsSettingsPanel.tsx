@@ -10,6 +10,7 @@ import {
 import { T, useGT, useMessages } from "gt-react";
 
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import { DispatchSettings } from "../../dispatch/components/settings/CoordinatorReadySetting";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
 import { Button } from "../ui/button";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
@@ -37,8 +38,8 @@ export function LabsSettingsPanel() {
   const gt = useGT();
   return (
     <SettingsPageContainer>
+      <DispatchSettings />
       <SettingsSection id="beta" title={gt("Beta")}>
-        <DispatchRow />
         <BoringSidebarRow />
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
@@ -51,33 +52,6 @@ export function LabsSettingsPanel() {
         <AgentFeedbackRow />
       </SettingsSection>
     </SettingsPageContainer>
-  );
-}
-
-function DispatchRow() {
-  const gt = useGT();
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const { scope } = useSettingsScope();
-  if (scope.kind === "project" || scope.kind === "checkout") return null;
-  return (
-    <SettingsRow
-      {...searchableSetting("dispatch")}
-      serverScoped
-      settingKeys={["dispatchEnabled"]}
-      description={gt(
-        "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
-      )}
-      control={
-        <ScopedSwitch
-          settingKeys={["dispatchEnabled"]}
-          checked={settings.dispatchEnabled}
-          onCheckedChange={(checked) => updateSettings({ dispatchEnabled: Boolean(checked) })}
-          aria-label={gt("Dispatch")}
-        />
-      }
-    />
   );
 }
 
