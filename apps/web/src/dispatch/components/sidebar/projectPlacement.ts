@@ -6,6 +6,7 @@ import {
   pinOrderKeyBetween,
   planPinnedReorder,
 } from "@t3tools/client-runtime/state/thread-sort";
+import type { ProjectSectionRow } from "@t3tools/client-runtime/state/sidebar-families";
 import type { SidebarProjectSnapshot } from "../../../sidebarProjectGrouping";
 
 export { sortProjectThreads } from "@t3tools/client-runtime/state/thread-sort";
@@ -65,4 +66,45 @@ export function sectionProjectIds(
   return group.memberProjectRefs
     .filter((ref) => ref.environmentId === environmentId)
     .map((ref) => ref.projectId);
+}
+
+export interface ProjectFolderList {
+  readonly environmentId: EnvironmentId;
+  readonly sectionId: string | null;
+  readonly groups: SidebarProjectSnapshot[];
+}
+
+/** Each folder's reorderable siblings, by project key. Folders that share a list share the object. */
+export function projectFolderLists(
+  rows: readonly ProjectSectionRow<{ readonly group: SidebarProjectSnapshot }>[],
+  layouts: Layouts,
+) {
+  const sections = new Map<string, ProjectFolderList>();
+  const unsectioned = new Map<EnvironmentId, ProjectFolderList>();
+  const byProjectKey = new Map<string, ProjectFolderList>();
+  for (const row of rows) {
+    if (row.kind === "section") {
+      sections.set(row.id, {
+        environmentId: row.environmentId,
+        sectionId: row.section.id,
+        groups: [],
+      });
+      continue;
+    }
+    const { group } = row.folder;
+    let list = row.parent === undefined ? undefined : sections.get(row.parent);
+    if (row.parent === undefined) {
+      // projectSectionRows ranks a folder by the first environment that lists it.
+      const environmentId = [...layouts.keys()].find(
+        (id) => sectionProjectIds(group, id).length > 0,
+      );
+      if (environmentId === undefined) continue;
+      list = unsectioned.get(environmentId) ?? { environmentId, sectionId: null, groups: [] };
+      unsectioned.set(environmentId, list);
+    }
+    if (list === undefined) continue;
+    list.groups.push(group);
+    byProjectKey.set(group.projectKey, list);
+  }
+  return byProjectKey;
 }

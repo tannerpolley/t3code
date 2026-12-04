@@ -1,3 +1,5 @@
+import { useDraggable, useDroppable } from "@dnd-kit/core";
+import { CSS } from "@dnd-kit/utilities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
@@ -51,6 +53,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   waiting?: boolean;
   parent?: string | undefined;
   depth?: number | undefined;
+  reorderable: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
   hiddenWork: readonly EnvironmentThreadShell[];
   onToggle: (group: SidebarProjectSnapshot) => void;
@@ -66,6 +69,9 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const { group, collapsed, hiddenThreads, hiddenWork } = props;
   const { working, details } = useSidebarAgentStateSummary(hiddenWork, true);
   const rowId = sidebarFolderRowId(group.projectKey);
+  const dnd = { id: rowId, disabled: !props.reorderable };
+  const { listeners, setNodeRef, transform, isDragging } = useDraggable(dnd);
+  const { setNodeRef: setDropNodeRef } = useDroppable(dnd);
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const statusThreads = collapsed ? hiddenWork : hiddenThreads;
   const dot =
@@ -85,11 +91,20 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const showIdleCount = collapsed && !working && (Boolean(details) || hiddenThreads.length > 0);
   return (
     <li
+      ref={(node) => {
+        setNodeRef(node);
+        setDropNodeRef(node);
+      }}
       data-testid="sidebar-project-folder"
-      className="group/project-folder relative mt-2 list-none first:mt-0"
+      style={{ transform: CSS.Translate.toString(transform) }}
+      className={cn(
+        "group/project-folder relative mt-2 list-none first:mt-0",
+        isDragging && "z-20",
+      )}
     >
       <button
         type="button"
+        {...listeners}
         data-sidebar-row={rowId}
         data-sidebar-parent={props.parent}
         style={
@@ -109,7 +124,11 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             contextMenuSourceOf(event),
           );
         }}
-        className="group/folder-toggle flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none transition-colors hover:bg-sidebar-row-hover active:bg-sidebar-row-active focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className={cn(
+          "group/folder-toggle flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none transition-colors hover:bg-sidebar-row-hover active:bg-sidebar-row-active focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          isDragging &&
+            "bg-sidebar bg-linear-to-b from-sidebar-row-active to-sidebar-row-active shadow-lg",
+        )}
       >
         <ProjectFavicon
           project={group}
@@ -187,3 +206,16 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
     </li>
   );
 });
+
+/** Where the dragged folder lands. The negative margin cancels the list gap so no row moves. */
+export function SidebarFolderDropLine() {
+  return (
+    <li
+      aria-hidden
+      data-testid="sidebar-folder-drop-line"
+      className="pointer-events-none relative z-10 -mb-px h-0 list-none"
+    >
+      <span className="absolute inset-x-2 top-0.5 h-0.5 rounded-full bg-primary" />
+    </li>
+  );
+}

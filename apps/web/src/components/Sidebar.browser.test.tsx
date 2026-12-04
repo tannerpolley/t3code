@@ -493,6 +493,185 @@ it("keeps a placed project row in keyboard order after sending, settling and rem
   await checkPlacement(reloaded);
 });
 
+it("reorders project folders among their siblings without toggling or taking over thread drags", async () => {
+  using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  using _operate = vi.spyOn(session, "useEnvironmentScope").mockReturnValue(false);
+  const previousSettings = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previousSettings));
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+
+  const projects = ["alpha", "beta", "gamma", "loose-a", "loose-b"].map(project);
+  const [alpha, beta, gamma, looseA, looseB] = projects.map(({ id }) => id) as [
+    ProjectId,
+    ProjectId,
+    ProjectId,
+    ProjectId,
+    ProjectId,
+  ];
+  const { environmentId } = projects[0]!;
+  const threads = [
+    { ...threadShell(alpha, 1), createdAt: "2026-11-03T00:00:00.000Z" },
+    { ...threadShell(alpha, 2), createdAt: "2026-11-02T00:00:00.000Z" },
+  ];
+  const ref = scopeThreadRef(environmentId, threads[0]!.id);
+  vi.mocked(useProjects).mockReturnValue(projects);
+  vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+  vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: ref });
+  vi.mocked(useConnectedEnvironmentIds).mockReturnValue([environmentId]);
+  using _config = vi
+    .spyOn(entities, "useServerConfigs")
+    .mockReturnValue(
+      new Map([
+        [environmentId, { shellThreadFamilies: false } as unknown as EnvironmentServerConfig],
+      ]),
+    );
+  vi.mocked(useHandleNewThread).mockReturnValue({
+    activeDraftThread: null,
+    activeThread: threads[0]!,
+    defaultProjectRef: scopeProjectRef(environmentId, alpha),
+    defaultProjectFallbackReady: true,
+    handleNewThread: vi.fn(),
+    routeDraftId: null,
+    routeThreadRef: ref,
+  });
+
+  let writable = true;
+  let layout = {
+    ...EMPTY_SIDEBAR_LAYOUT,
+    sidebarProjectSections: [
+      { id: "work", name: "Work", projectKeys: [alpha, beta, gamma], collapsed: false },
+    ],
+  };
+  const change = vi.fn(async (_environmentId: EnvironmentId, _mutation: SidebarLayoutMutation) => {
+    return true;
+  });
+  using _layout = vi.spyOn(sidebarLayout, "useSidebarLayout").mockImplementation(() => ({
+    byEnvironment: new Map([
+      [environmentId, { environmentId, record: { revision: 1, layout }, writable }],
+    ]),
+    change,
+  }));
+  const tree = () => (
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>
+  );
+  await using screen = await render(tree());
+  const folders = () =>
+    Array.from(
+      screen.container.querySelectorAll<HTMLElement>(
+        '[data-testid="sidebar-project-folder"] [data-sidebar-row]',
+      ),
+    );
+  const names = () => folders().map((row) => row.textContent);
+  const folder = (name: string) => folders().find((row) => row.textContent === name)!;
+  const line = () => screen.container.querySelector('[data-testid="sidebar-folder-drop-line"]');
+  const center = (element: HTMLElement) => {
+    const rect = element.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  };
+  const pointer = (type: string, { x, y }: { x: number; y: number }) =>
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+      buttons: type === "pointerup" ? 0 : 1,
+      clientX: x,
+      clientY: y,
+    });
+  const dragOver = async (source: HTMLElement, target: HTMLElement) => {
+    const start = center(source);
+    const end = { x: start.x, y: center(target).y };
+    await act(() => source.dispatchEvent(pointer("pointerdown", start)));
+    await act(() => document.dispatchEvent(pointer("pointermove", { ...start, y: start.y - 10 })));
+    await act(() => document.dispatchEvent(pointer("pointermove", end)));
+    return async () => {
+      await act(() => document.dispatchEvent(pointer("pointerup", end)));
+      // The browser sends this click after a real drag; it must not toggle the folder.
+      await act(() => source.click());
+    };
+  };
+  expect(names()).toEqual(["alpha", "beta", "gamma", "loose-a", "loose-b"]);
+
+  let drop = await dragOver(folder("gamma"), folder("alpha"));
+  await vi.waitFor(() => expect(line()?.nextElementSibling?.contains(folder("alpha"))).toBe(true));
+  expect(folder("gamma").closest("li")?.style.transform).toMatch(/translate3d\(0px, -/);
+  await drop();
+  expect(line()).toBeNull();
+  expect(change).toHaveBeenCalledExactlyOnceWith(environmentId, {
+    type: "reorderProjects",
+    sectionId: "work",
+    projectIds: [gamma, alpha, beta],
+  });
+  layout = {
+    ...layout,
+    sidebarProjectSections: [
+      { ...layout.sidebarProjectSections[0]!, projectKeys: [gamma, alpha, beta] },
+    ],
+  };
+  await screen.rerender(tree());
+  expect(names()).toEqual(["gamma", "alpha", "beta", "loose-a", "loose-b"]);
+
+  // Over a folder from another list, the nearest sibling is the target.
+  change.mockClear();
+  drop = await dragOver(folder("loose-b"), folder("gamma"));
+  await vi.waitFor(() =>
+    expect(line()?.nextElementSibling?.contains(folder("loose-a"))).toBe(true),
+  );
+  await drop();
+  expect(change).toHaveBeenCalledExactlyOnceWith(environmentId, {
+    type: "reorderProjects",
+    sectionId: null,
+    projectIds: [looseB, looseA],
+  });
+
+  // Dropping after an open folder lands below its threads.
+  change.mockClear();
+  drop = await dragOver(folder("gamma"), folder("alpha"));
+  await vi.waitFor(() => expect(line()?.nextElementSibling?.contains(folder("beta"))).toBe(true));
+  await drop();
+  expect(change).toHaveBeenCalledExactlyOnceWith(environmentId, {
+    type: "reorderProjects",
+    sectionId: "work",
+    projectIds: [alpha, gamma, beta],
+  });
+
+  // A thread dragged up onto its folder's header still lands beside the first thread.
+  change.mockClear();
+  const rows = screen.container.querySelectorAll<HTMLElement>('[data-testid="sidebar-row-folder"]');
+  drop = await dragOver(rows[1]!, folder("alpha"));
+  await vi.waitFor(() =>
+    expect(rows[0]!.closest("li")?.style.transform).toMatch(/translate3d\(0px, [1-9]/),
+  );
+  await drop();
+  expect(change).toHaveBeenCalledExactlyOnceWith(environmentId, {
+    type: "placeThreads",
+    ranks: { [threads[1]!.id]: expect.any(String) },
+  });
+
+  change.mockClear();
+  await userEvent.click(folder("alpha"));
+  expect(change).toHaveBeenCalledExactlyOnceWith(environmentId, {
+    type: "expandProjects",
+    projectIds: [alpha],
+    expanded: false,
+  });
+
+  change.mockClear();
+  writable = false;
+  await screen.rerender(tree());
+  drop = await dragOver(folder("beta"), folder("gamma"));
+  expect(folder("beta").closest("li")?.style.transform).toBe("");
+  await act(() => document.dispatchEvent(pointer("pointerup", { x: 0, y: 0 })));
+  expect(change).not.toHaveBeenCalled();
+});
+
 it("lists child agents in role sections under their orchestrator and keeps a closed section closed", async () => {
   using stack = new DisposableStack();
   const style = document.createElement("style");
