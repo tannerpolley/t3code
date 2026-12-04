@@ -51,6 +51,19 @@ export class MigrateDevDbSourceMissingError extends Schema.TaggedError<MigrateDe
   }
 }
 
+export class MigrateDevDbSourceTooLargeError extends Schema.TaggedError<MigrateDevDbSourceTooLargeError>()(
+  "MigrateDevDbSourceTooLargeError",
+  {
+    sourcePath: Schema.String,
+    sourceBytes: Schema.Number,
+    maxSourceBytes: Schema.Number,
+  },
+) {
+  override get message(): string {
+    return `Source database '${this.sourcePath}' is ${formatSize(this.sourceBytes)}, over the ${formatSize(this.maxSourceBytes)} limit. Copying it holds one read transaction throughout, which blocks WAL checkpoints and stalls a T3 server running on it. Pass --force only when no server uses that database.`;
+  }
+}
+
 export class MigrateDevDbSourceIsDestinationError extends Schema.TaggedError<MigrateDevDbSourceIsDestinationError>()(
   "MigrateDevDbSourceIsDestinationError",
   {
@@ -121,12 +134,18 @@ export interface RunMigrateDevDbInput {
   readonly source?: string | undefined;
   readonly projects: number;
   readonly threadsPerProject: number;
+  /** Copy a source over the size limit. */
+  readonly force?: boolean | undefined;
 }
 
 export interface RunMigrateDevDbOptions {
   /** Test override for the directory writes must never target. */
   readonly sharedHome?: string | undefined;
+  /** Test override for the source size limit. */
+  readonly maxSourceBytes?: number | undefined;
 }
+
+const MAX_SOURCE_BYTES = 2 * 1024 * 1024 * 1024;
 
 interface KeptProject {
   readonly title: string;
@@ -655,6 +674,12 @@ export const runMigrateDevDb = Effect.fn("runMigrateDevDb")(function* (
     }
   }
 
+  const sourceBytes = Number((yield* fs.stat(sourcePath)).size);
+  const maxSourceBytes = options.maxSourceBytes ?? MAX_SOURCE_BYTES;
+  if (sourceBytes > maxSourceBytes && input.force !== true) {
+    return yield* new MigrateDevDbSourceTooLargeError({ sourcePath, sourceBytes, maxSourceBytes });
+  }
+
   yield* fs.makeDirectory(stateDir, { recursive: true });
 
   const wrapPhase =
@@ -765,6 +790,12 @@ export const migrateDevDbCommand = Command.make(
       Flag.optional,
       Flag.withDescription("Source database. Defaults to ~/.t3/userdata/statev2.sqlite."),
     ),
+    force: Flag.Boolean("force").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription(
+        "Copy a source over 2 GiB. The copy stalls a T3 server running on that database.",
+      ),
+    ),
     dropResumable: Flag.String("drop-resumable").pipe(
       Flag.optional,
       Flag.withDescription(
@@ -772,7 +803,7 @@ export const migrateDevDbCommand = Command.make(
       ),
     ),
   },
-  ({ projects, threadsPerProject, baseDir, source, dropResumable }) =>
+  ({ projects, threadsPerProject, baseDir, source, force, dropResumable }) =>
     Effect.gen(function* () {
       if (Option.isSome(dropResumable)) {
         const dropped = yield* dropResumableFamilies(dropResumable.value);
@@ -784,6 +815,7 @@ export const migrateDevDbCommand = Command.make(
         threadsPerProject,
         baseDir: Option.getOrUndefined(baseDir),
         source: Option.getOrUndefined(source),
+        force,
       });
       yield* Console.log("");
       yield* Console.log(

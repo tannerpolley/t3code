@@ -9,7 +9,6 @@ import { migrationManifest, runMigrations } from "./Migrations.ts";
 import PullRequestFilesViewed from "./Migrations/053_PullRequestFilesViewed.ts";
 import RemoveRedundantProjectionIndexes from "./Migrations/056_RemoveRedundantProjectionIndexes.ts";
 import OrchestrationV2 from "./Migrations/055_OrchestrationV2.ts";
-import LatestProviderTurnUsage from "./Migrations/122_LatestProviderTurnUsage.ts";
 
 const seedPreview = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -28,55 +27,6 @@ const seedPreview = Effect.gen(function* () {
 });
 
 describe("V2 preview upgrade", () => {
-  it.effect("upgrades a database that recorded the fork's usage index as migration 120", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 119 });
-      yield* Migrator.make({})({
-        loader: Migrator.fromRecord({ "120_LatestProviderTurnUsage": LatestProviderTurnUsage }),
-      });
-      yield* sql`
-        INSERT INTO peer_environment_links (
-          environment_id, secret_name, label, urls_json, access, linked_at, expires_at, last_error
-        ) VALUES (
-          'peer', 'secret-peer', 'Box', '[]', 'auto',
-          '2026-11-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', 'Box did not answer.'
-        )
-      `;
-      assert.deepStrictEqual(yield* runMigrations(), [
-        [121, "AgentFeedbackErrorCode"],
-        [122, "LatestProviderTurnUsage"],
-        [123, "RecentUsageActivity"],
-        [124, "BackgroundJobs"],
-      ]);
-      assert.deepStrictEqual(
-        yield* sql`SELECT migration_id, name FROM effect_sql_migrations
-                   WHERE migration_id >= 120 ORDER BY migration_id`,
-        [
-          { migration_id: 120, name: "PeerLinkReachabilityErrors" },
-          { migration_id: 121, name: "AgentFeedbackErrorCode" },
-          { migration_id: 122, name: "LatestProviderTurnUsage" },
-          { migration_id: 123, name: "RecentUsageActivity" },
-          { migration_id: 124, name: "BackgroundJobs" },
-        ],
-      );
-      assert.deepStrictEqual(
-        yield* sql`SELECT last_error FROM peer_environment_links WHERE environment_id = 'peer'`,
-        [{ last_error: null }],
-      );
-      assert.lengthOf(
-        yield* sql`SELECT 1 FROM sqlite_master
-          WHERE type = 'index' AND name = 'orchestration_v2_projection_provider_turns_usage_idx'`,
-        1,
-      );
-      assert.lengthOf(
-        yield* sql`SELECT 1 FROM pragma_table_info('agent_feedback') WHERE name = 'error_code'`,
-        1,
-      );
-      assert.deepStrictEqual(yield* runMigrations(), []);
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
-  );
-
   it.effect("upgrades a published preview without replaying V2 or losing import progress", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -151,9 +101,6 @@ describe("V2 preview upgrade", () => {
         [119, "WorkflowRunSubject"],
         [120, "PeerLinkReachabilityErrors"],
         [121, "AgentFeedbackErrorCode"],
-        [122, "LatestProviderTurnUsage"],
-        [123, "RecentUsageActivity"],
-        [124, "BackgroundJobs"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -298,9 +245,6 @@ describe("V2 preview upgrade", () => {
         [119, "WorkflowRunSubject"],
         [120, "PeerLinkReachabilityErrors"],
         [121, "AgentFeedbackErrorCode"],
-        [122, "LatestProviderTurnUsage"],
-        [123, "RecentUsageActivity"],
-        [124, "BackgroundJobs"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

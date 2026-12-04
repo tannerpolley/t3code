@@ -9,6 +9,7 @@ import {
   DATABASE_MIGRATIONS_FINISHED_MESSAGE,
   DATABASE_MIGRATIONS_STARTED_MESSAGE,
 } from "@t3tools/shared/databaseMigrationLog";
+import * as ForkMigrations from "./ForkMigrations.ts";
 import { reconcileV2PreviewMigration } from "./reconcileV2PreviewMigration.ts";
 
 import Migration0001 from "./Migrations/001_OrchestrationEvents.ts";
@@ -132,9 +133,6 @@ import Migration0118 from "./Migrations/118_WorkflowPools.ts";
 import Migration0119 from "./Migrations/119_WorkflowRunSubject.ts";
 import Migration0120 from "./Migrations/120_PeerLinkReachabilityErrors.ts";
 import Migration0121 from "./Migrations/121_AgentFeedbackErrorCode.ts";
-import Migration0122 from "./Migrations/122_LatestProviderTurnUsage.ts";
-import Migration0123 from "./Migrations/123_RecentUsageActivity.ts";
-import Migration0124 from "./Migrations/124_BackgroundJobs.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -259,9 +257,6 @@ const migrationEntries = [
   [119, "WorkflowRunSubject", Migration0119],
   [120, "PeerLinkReachabilityErrors", Migration0120],
   [121, "AgentFeedbackErrorCode", Migration0121],
-  [122, "LatestProviderTurnUsage", Migration0122],
-  [123, "RecentUsageActivity", Migration0123],
-  [124, "BackgroundJobs", Migration0124],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -308,30 +303,8 @@ const assertV2MigrationsCanRun = Effect.fn("assertV2MigrationsCanRun")(function*
     readonly migration_id: number;
     readonly name: string;
   }>`SELECT migration_id, name FROM effect_sql_migrations`;
-  if (
-    recorded.some(
-      ({ migration_id, name }) => migration_id === 120 && name === "LatestProviderTurnUsage",
-    )
-  ) {
-    yield* sql.withTransaction(
-      Effect.gen(function* () {
-        const legacy = yield* sql`SELECT 1 FROM effect_sql_migrations
-          WHERE migration_id = 120 AND name = 'LatestProviderTurnUsage'`;
-        if (legacy.length === 0) return;
-        yield* Migration0120;
-        yield* sql`UPDATE effect_sql_migrations SET name = 'PeerLinkReachabilityErrors'
-          WHERE migration_id = 120 AND name = 'LatestProviderTurnUsage'`;
-      }),
-    );
-  }
   const skipped = skippedV2Migrations(
-    recorded.map((row) => ({
-      id: row.migration_id,
-      name:
-        row.migration_id === 120 && row.name === "LatestProviderTurnUsage"
-          ? "PeerLinkReachabilityErrors"
-          : row.name,
-    })),
+    recorded.map((row) => ({ id: row.migration_id, name: row.name })),
     throughId,
   );
   const latestRecordedId = Math.max(0, ...recorded.map((row) => row.migration_id));
@@ -358,7 +331,8 @@ export const hasPendingMigrations = Effect.fn("hasPendingMigrations")(function* 
     FROM effect_sql_migrations
   `;
   const row = rows[0];
-  return (row?.latestId ?? 0) < latestMigrationId || (row?.previewRows ?? 0) > 0;
+  if ((row?.latestId ?? 0) < latestMigrationId || (row?.previewRows ?? 0) > 0) return true;
+  return yield* ForkMigrations.hasPendingForkMigrations();
 });
 
 const run = Migrator.make({});
@@ -376,6 +350,8 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   if (hasPending) yield* Effect.log(DATABASE_MIGRATIONS_STARTED_MESSAGE);
   const includesV2 =
     toMigrationInclusive === undefined || toMigrationInclusive >= FIRST_V2_MIGRATION_ID;
+  // Before anything reads the ledger: the fork's old rows sit at ids upstream uses.
+  if (includesV2 && hasPending) yield* ForkMigrations.repairForkMigrationHistory();
   // The reconcile takes the write lock; CLI startup must not contend with the server for a no-op.
   const previewMigrations = includesV2 && hasPending ? yield* reconcileV2PreviewMigration() : [];
   if (includesV2) {
@@ -419,10 +395,18 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   }).pipe(
     Effect.ensuring(Option.isSome(progress) ? Ref.set(progress.value.current, null) : Effect.void),
   );
-  const migrations = executedMigrations.map(([id, name]) => `${id}_${name}`);
-  yield* migrations.length === 0
-    ? Effect.logDebug("Database schema is current")
-    : Effect.log(DATABASE_MIGRATIONS_FINISHED_MESSAGE).pipe(Effect.annotateLogs({ migrations }));
+  const forkMigrations =
+    hasPending && toMigrationInclusive === undefined
+      ? yield* ForkMigrations.runForkMigrations()
+      : [];
+  const migrations = [
+    ...executedMigrations.map(([id, name]) => `${id}_${name}`),
+    ...forkMigrations.map(([id, name]) => `fork_${id}_${name}`),
+  ];
+  // Every started line needs a finished one, and a fork ledger repair can be the only pending work.
+  yield* hasPending
+    ? Effect.log(DATABASE_MIGRATIONS_FINISHED_MESSAGE).pipe(Effect.annotateLogs({ migrations }))
+    : Effect.logDebug("Database schema is current");
 
   const recorded = yield* sql<{
     readonly migration_id: number;

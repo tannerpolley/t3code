@@ -648,6 +648,28 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
     }),
   );
 
+  it.effect("refuses an oversized source before opening it, unless forced", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const sourceDir = yield* fs.makeTempDirectoryScoped({ prefix: "migrate-dev-db-large-" });
+      const destDir = yield* fs.makeTempDirectoryScoped({ prefix: "migrate-dev-db-large-dest-" });
+      const source = yield* createFixtureSource(sourceDir);
+      const input = { baseDir: destDir, source, projects: 5, threadsPerProject: 2 };
+      const options = { sharedHome: sourceDir, maxSourceBytes: 1024 };
+
+      const error = yield* runMigrateDevDb(input, options).pipe(Effect.flip);
+      assert.equal(error._tag, "MigrateDevDbSourceTooLargeError");
+      assert.include(error.message, "--force");
+      assert.deepStrictEqual(yield* fs.readDirectory(destDir), []);
+
+      const result = yield* runMigrateDevDb({ ...input, force: true }, options);
+      assert.deepStrictEqual(
+        result.projects.map((project) => project.title),
+        ["Kept"],
+      );
+    }),
+  );
+
   it.effect("refuses to rebuild the shared home", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

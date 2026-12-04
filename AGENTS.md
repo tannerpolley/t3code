@@ -158,4 +158,6 @@ Read the matching doc before changing code in that area; code review enforces th
 
 ## This fork
 
-This checkout is the tannerpolley/t3code fork: upstream plus a short keep list. Read [the fork guide](docs/operations/fork.md) for its branches, checks, builds and upstream syncs.
+This checkout is the tannerpolley/t3code fork: upstream plus a short keep list. Read [the fork guide](docs/operations/fork.md) before you work here.
+
+Where the two differ, the fork guide wins over this file: the live database and `migrate-dev-db`, process lifecycle and `systemd-run --user` builds, checks before push, active providers, evals, and batched PRs. Add fork rules there, not here.
