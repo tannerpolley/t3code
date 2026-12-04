@@ -390,18 +390,10 @@ function boardFixture(id: ProjectId): ProjectBoardResult {
 }
 
 describe("GitHub Project board", () => {
-  it("keeps the Issues page name when Dispatch is off", async () => {
-    setup();
-    state.dispatchEnabled = false;
-    await using screen = await render(<IssuesPage />);
-    await expect
-      .element(screen.getByRole("heading", { name: "Issues", exact: true }))
-      .toBeVisible();
-  });
-
-  it("selects a repository from Issues and preserves the list filters", async () => {
+  it.each([true, false])("leaves the Issues page alone when Dispatch is %s", async (enabled) => {
     using _setup = setup();
     state.useBoardFixture = true;
+    state.dispatchEnabled = enabled;
     await using screen = await render(
       <AppAtomRegistryProvider>
         <IssuesPage />
@@ -411,13 +403,25 @@ describe("GitHub Project board", () => {
       },
     );
     await expect
-      .element(screen.getByRole("heading", { name: "Projects", exact: true }))
+      .element(screen.getByRole("heading", { name: "Issues", exact: true }))
       .toBeVisible();
     await expect
       .element(screen.getByRole("button", { name: /#7 Restore saved issue filters/ }))
       .toBeVisible();
-    await screen.getByRole("button", { name: "Issues and Projects" }).click();
-    await page.getByRole("menuitemradio", { name: /Project board for owner\/repo/ }).click();
+    await expect.element(screen.getByText("Update contributor docs")).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Issues and Projects" }))
+      .not.toBeInTheDocument();
+  });
+
+  it("applies a saved view and opens its issues in the thread's right panel", async () => {
+    using _setup = setup();
+    const threadRef = scopeThreadRef(environmentId, ThreadId.make("thread-1"));
+    await using screen = await render(
+      <AppAtomRegistryProvider>
+        <RepoIssuesPanel threadRef={threadRef} projectId={projectId} />
+      </AppAtomRegistryProvider>,
+    );
     await expect.element(screen.getByRole("heading", { name: "Team planning" })).toBeVisible();
     await screen.getByRole("button", { name: "Bugs", exact: true }).click();
     await expect
@@ -428,7 +432,7 @@ describe("GitHub Project board", () => {
     await expect.element(issue.getByText("bug", { exact: true })).toBeVisible();
     const viewMenu = screen.getByRole("button", { name: "View", exact: true });
     await viewMenu.click();
-    await page.getByRole("menuitem", { name: /^Fields/ }).hover();
+    await page.getByRole("menuitem", { name: /^Fields/ }).click();
     const labels = page.getByRole("menuitemcheckbox", { name: "Labels", exact: true });
     await labels.click();
     await expect.element(labels).toHaveAttribute("aria-checked", "false");
@@ -438,22 +442,17 @@ describe("GitHub Project board", () => {
     await page.getByRole("menuitem", { name: "Reset to view", exact: true }).click();
     await expect.element(issue.getByText("bug", { exact: true })).toBeVisible();
     await issue.click();
-    expect(panelSurfaces()).toContainEqual(
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
+    ).toContainEqual(
       expect.objectContaining({
         kind: "issue",
-        environmentId,
         projectId,
         tracker: "github",
         scope: "owner/repo",
         key: "9",
       }),
     );
-    await screen.getByRole("button", { name: "Issues and Projects" }).click();
-    await page.getByRole("menuitemradio", { name: "Issue list" }).click();
-    await expect
-      .element(screen.getByRole("button", { name: /#7 Restore saved issue filters/ }))
-      .toBeVisible();
-    await expect.element(screen.getByText("Update contributor docs")).not.toBeInTheDocument();
     expect(state.move).not.toHaveBeenCalled();
   });
 
