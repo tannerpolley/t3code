@@ -96,6 +96,9 @@ function startClientAppearance(): void {
     if (previous?.htmlPreviewWidth !== settings.htmlPreviewWidth) {
       root.dataset.htmlPreviewWidth = settings.htmlPreviewWidth;
     }
+    if (previous?.forkVisualsEnabled !== settings.forkVisualsEnabled) {
+      root.dataset.forkVisuals = String(settings.forkVisualsEnabled);
+    }
     if (previous?.appearanceContrast !== settings.appearanceContrast) {
       applyAppearanceContrast(root, settings.appearanceContrast);
     }

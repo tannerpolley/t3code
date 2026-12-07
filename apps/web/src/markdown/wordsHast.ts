@@ -1007,6 +1007,8 @@ const MATH_SCROLL = [
 function mathWrapper(svg: Element): Element {
   const tex = String(svg.properties.ariaLabel ?? "").trim();
   const display = /display:\s*block/.test(String(svg.properties.style ?? ""));
+  // Words gives SVGs 1,000 units per em and puts the math baseline at y = 0.
+  const top = Number(String(svg.properties.viewBox ?? "").split(" ")[1] ?? 0);
   // Read aloud tints the formula whose words it is saying by this markdown range.
   const source = svg.position && {
     dataMathStart: svg.position.start.offset,
@@ -1029,6 +1031,7 @@ function mathWrapper(svg: Element): Element {
             dir: "ltr",
             dataMarkdownMath: "inline",
             dataMarkdownCopy: `\\(${tex}\\)`,
+            style: `--math-ascent:${-top / 1000}em`,
           }),
     },
     children: [svg],

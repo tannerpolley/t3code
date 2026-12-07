@@ -2258,6 +2258,14 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.subscribeResourceTelemetry,
       idleTtlMs: 0,
     }),
+    sidebarLayout: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:sidebar-layout",
+      tag: WS_METHODS.subscribeSidebarLayout,
+    }),
+    updateSidebarLayout: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:sidebar-layout-update",
+      tag: WS_METHODS.sidebarLayoutUpdate,
+    }),
     resourceTelemetryHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:resource-telemetry-history",
       tag: WS_METHODS.serverGetResourceTelemetryHistory,

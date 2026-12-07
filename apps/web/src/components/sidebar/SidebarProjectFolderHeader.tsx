@@ -1,3 +1,5 @@
+import { useDraggable, useDroppable } from "@dnd-kit/core";
+import { CSS } from "@dnd-kit/utilities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
@@ -42,6 +44,10 @@ export function sidebarFolderRowId(projectKey: string) {
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
   collapsed: boolean;
+  parent?: string | undefined;
+  depth?: number | undefined;
+  reorderable?: boolean;
+  dropEdge?: "before" | "after" | undefined;
   hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: (group: SidebarProjectSnapshot) => void;
   onNewThread: (group: SidebarProjectSnapshot) => void;
@@ -55,6 +61,9 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const m = useMessages();
   const { group, collapsed, hiddenThreads } = props;
   const rowId = sidebarFolderRowId(group.projectKey);
+  const dnd = { id: rowId, disabled: !props.reorderable };
+  const { listeners, setNodeRef, transform, isDragging } = useDraggable(dnd);
+  const { setNodeRef: setDropNodeRef } = useDroppable(dnd);
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const hasHiddenThreads = hiddenThreads.length > 0;
   const dot = hasHiddenThreads
@@ -73,12 +82,26 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const hasCount = collapsed && hiddenThreads.length > 0;
   return (
     <li
+      ref={(node) => {
+        setNodeRef(node);
+        setDropNodeRef(node);
+      }}
       data-testid="sidebar-project-folder"
-      className="group/project-folder relative mt-2 list-none first:mt-0"
+      style={{ transform: CSS.Translate.toString(transform) }}
+      className={cn(
+        "group/project-folder relative mt-2 list-none first:mt-0",
+        isDragging && "z-20",
+        props.dropEdge === "before" &&
+          "before:absolute before:inset-x-2 before:top-0 before:h-0.5 before:bg-primary",
+        props.dropEdge === "after" &&
+          "after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-primary",
+      )}
     >
       <button
         type="button"
+        {...listeners}
         data-sidebar-row={rowId}
+        data-sidebar-parent={props.parent}
         aria-expanded={!collapsed}
         onClick={() => props.onToggle(group)}
         onContextMenu={(event) => {
@@ -89,6 +112,13 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             contextMenuSourceOf(event),
           );
         }}
+        style={
+          props.depth
+            ? {
+                paddingInlineStart: `calc(var(--sidebar-row-content-inset) + ${Math.min(props.depth, 3) * 10}px)`,
+              }
+            : undefined
+        }
         className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <ProjectFavicon

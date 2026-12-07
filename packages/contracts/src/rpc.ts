@@ -5,6 +5,11 @@ import {
   OrchestrationV2SearchThreadsInput,
   OrchestrationV2SearchThreadsResult,
 } from "./orchestrationV2.ts";
+import {
+  SidebarLayoutError,
+  SidebarLayoutRecord,
+  SidebarLayoutUpdate,
+} from "./dispatch/sidebarLayout.ts";
 import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
 import {
   AgentMcpServers,
@@ -787,6 +792,8 @@ export const WS_METHODS = {
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
   subscribeResourceTelemetry: "subscribeResourceTelemetry",
+  subscribeSidebarLayout: "sidebarLayout.subscribe",
+  sidebarLayoutUpdate: "sidebarLayout.update",
 } as const;
 
 const WsServerUpsertKeybindingRpc = Rpc.make(WS_METHODS.serverUpsertKeybinding, {
@@ -2682,12 +2689,27 @@ const WsSubscribeResourceTelemetryRpc = Rpc.make(WS_METHODS.subscribeResourceTel
   stream: true,
 });
 
+const WsSubscribeSidebarLayoutRpc = Rpc.make(WS_METHODS.subscribeSidebarLayout, {
+  payload: Schema.Struct({}),
+  success: SidebarLayoutRecord,
+  error: Schema.Union([SidebarLayoutError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsSidebarLayoutUpdateRpc = Rpc.make(WS_METHODS.sidebarLayoutUpdate, {
+  payload: SidebarLayoutUpdate,
+  success: SidebarLayoutRecord,
+  error: Schema.Union([SidebarLayoutError, EnvironmentAuthorizationError]),
+});
+
 export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthorization>()(
   "t3/contracts/RpcScopeAuthorization",
   { error: EnvironmentAuthorizationError },
 ) {}
 
 export const WsRpcGroup = RpcGroup.make(
+  WsSubscribeSidebarLayoutRpc,
+  WsSidebarLayoutUpdateRpc,
   WsIssuesListRpc,
   WsIssuesDetailRpc,
   WsIssuesCommentsRpc,

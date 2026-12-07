@@ -38,7 +38,11 @@ import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
-import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
+import {
+  __setClientSettingsForTests,
+  getClientSettings,
+  updateClientSettings,
+} from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
 import {
@@ -58,6 +62,7 @@ import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SidebarProvider } from "./ui/sidebar";
+import * as sidebarLayoutModule from "../dispatch/state/sidebarLayout";
 
 vi.mock(import("../state/olderSettledShelf"), async (original) => {
   const actual = await original();
@@ -73,6 +78,7 @@ vi.mock("../state/session", { spy: true });
 vi.mock("../state/use-orchestration-command", { spy: true });
 vi.mock("../localApi", { spy: true });
 vi.mock("../state/terminalSessions", { spy: true });
+vi.mock("../dispatch/state/sidebarLayout", { spy: true });
 vi.mock(import("../state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   const { compileResolvedKeybindingsConfig } = await import("@t3tools/shared/keybindings");
@@ -1046,5 +1052,99 @@ describe("sidebar thread card layout", () => {
     expect(badge).not.toBeNull();
     expect(badge?.textContent).toBe("4");
     expect(withoutBadgeRow.querySelector('[role="img"][aria-label*="subagent"]')).toBeNull();
+  });
+});
+
+describe("forkVisualsEnabled toggle", () => {
+  it("immediately disables named sidebar sections and restores stock upstream rendering when toggled off", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: true,
+      forkVisualsEnabled: true,
+    });
+
+    const alpha = project("alpha");
+    const beta = project("beta");
+    const threadAlpha = makeThreadFixture({
+      environmentId: alpha.environmentId,
+      id: ThreadId.make("thread-alpha"),
+      projectId: alpha.id,
+      title: "Alpha thread",
+    });
+    const threadBeta = makeThreadFixture({
+      environmentId: beta.environmentId,
+      id: ThreadId.make("thread-beta"),
+      projectId: beta.id,
+      title: "Beta thread",
+    });
+
+    vi.mocked(useProjects).mockReturnValue([alpha, beta]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([threadAlpha, threadBeta]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: { environmentId: alpha.environmentId, projectId: alpha.id },
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+    vi.mocked(sidebarLayoutModule.useSidebarLayout).mockImplementation((_envs, enabled = true) => ({
+      byEnvironment: enabled
+        ? new Map([
+            [
+              alpha.environmentId,
+              {
+                environmentId: alpha.environmentId,
+                writable: true,
+                record: {
+                  revision: 1,
+                  layout: {
+                    sidebarProjectSections: [
+                      {
+                        id: "sec-work",
+                        name: "Work",
+                        projectKeys: [alpha.id],
+                        collapsed: false,
+                      },
+                    ],
+                    projectExpandedById: {},
+                    projectOrder: [beta.id],
+                    sidebarOtherProjectsExpanded: true,
+                  },
+                },
+              },
+            ],
+          ])
+        : new Map(),
+      change: vi.fn().mockResolvedValue(true),
+    }));
+
+    await using screen = await render(
+      <SidebarProvider>
+        <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </div>
+      </SidebarProvider>,
+    );
+
+    // With forkVisualsEnabled: true, the named section renders and nests alpha under it.
+    await expect.element(screen.getByTestId("sidebar-project-section")).toBeVisible();
+    await expect.element(screen.getByText("Work")).toBeVisible();
+
+    // Toggling forkVisualsEnabled to false immediately removes fork sections and restores stock folders.
+    await act(async () => {
+      await updateClientSettings({ forkVisualsEnabled: false });
+    });
+
+    await expect
+      .poll(() => screen.container.querySelector('[data-testid="sidebar-project-section"]'))
+      .toBeNull();
+    await expect.element(screen.getByText("alpha")).toBeVisible();
+    await expect.element(screen.getByText("beta")).toBeVisible();
   });
 });
