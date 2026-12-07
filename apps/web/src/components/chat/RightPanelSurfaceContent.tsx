@@ -276,7 +276,7 @@ export function RightPanelSurfaceContent(props: {
     case "issues":
       return (
         <Suspense fallback={null}>
-          <RepoIssuesPanel threadRef={threadRef} projectId={props.pullRequest.projectId} />
+          <RepoIssuesPanel threadRef={threadRef} projectId={props.projectId} />
         </Suspense>
       );
     case "thread":
