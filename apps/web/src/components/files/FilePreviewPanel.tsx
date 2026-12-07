@@ -50,7 +50,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
-import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
+import { FolderTree, Globe2, PinIcon, WrapTextIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import {
   lazy,
@@ -108,6 +108,8 @@ import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
+import { PdfBookmarkKeyContext } from "./pdfBookmarks";
+import { pinnedProjectKey, usePinnedFiles } from "./pinnedFiles";
 import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { createPositionMemory, PreviewPositionKey, previewPositionKey } from "./previewPosition";
@@ -1619,6 +1621,8 @@ function FilePreviewPanelContent({
         ? resolvePathLinkTarget(relativePath, cwd)
         : null;
   const downloadFile = useFileDownload(environmentId);
+  const pinKey = pinnedProjectKey(environmentId, projectId, cwd);
+  const pins = usePinnedFiles(pinKey);
   // PDFs, large text, and binary or document files render their own Save button.
   const rendersOwnSave = isPdf || showsLargeText || rendersDocumentPreview;
   const handleSave =
@@ -1825,6 +1829,15 @@ function FilePreviewPanelContent({
               <Globe2 className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
+          {previewPath !== null && !isHostFile && attachment === undefined ? (
+            <FileSurfaceAction
+              label={pins.isPinned(previewPath) ? gt`Unpin file` : gt`Pin file`}
+              pressed={pins.isPinned(previewPath)}
+              onPress={() => pins.setPinned(previewPath, !pins.isPinned(previewPath))}
+            >
+              <PinIcon className="size-3.5" />
+            </FileSurfaceAction>
+          ) : null}
           {handleSave ? (
             <FileSurfaceAction label={gt`Save file`} onPress={handleSave}>
               <DownloadIcon className="size-3.5" />
@@ -1927,17 +1940,19 @@ function FilePreviewPanelContent({
               workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
             />
           ) : relativePath && renderBrowserFile && absolutePath ? (
-            <WorkspaceBrowserPreview
-              key={absolutePath}
-              environmentId={environmentId}
-              threadRef={threadRef}
-              draft={draft}
-              absolutePath={absolutePath}
-              workspaceRoot={cwd}
-              title={relativePath}
-              workspaceMutationId={workspaceMutationId}
-              refreshRevision={fileRefreshRevision}
-            />
+            <PdfBookmarkKeyContext value={`${pinKey}:${relativePath}`}>
+              <WorkspaceBrowserPreview
+                key={absolutePath}
+                environmentId={environmentId}
+                threadRef={threadRef}
+                draft={draft}
+                absolutePath={absolutePath}
+                workspaceRoot={cwd}
+                title={relativePath}
+                workspaceMutationId={workspaceMutationId}
+                refreshRevision={fileRefreshRevision}
+              />
+            </PdfBookmarkKeyContext>
           ) : relativePath && absolutePath && showsLargeText ? (
             <WorkspaceLargeTextPreview
               key={`${threadRef.threadId}:${absolutePath}:${renderTable}:${renderMarkdown}:${fileRefreshRevision}`}
@@ -2093,6 +2108,7 @@ function FilePreviewPanelContent({
                     ? relativePath
                     : trailChildOf(hostFolderPath, breadcrumbTrail ?? hostFolderPath)
                 }
+                pinKey={hostFolderPath === null ? pinKey : undefined}
                 selectedPathRevealId={revealRequestId}
                 onOpenFile={onOpenFile}
                 onOpenFilePreview={(path) => {

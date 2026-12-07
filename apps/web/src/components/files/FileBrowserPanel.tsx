@@ -46,6 +46,8 @@ import {
 } from "./fileTreeExpansion";
 import { buildFileTreePathUpdates, shouldRebuildFileTree } from "./fileTreePathReconciliation";
 import { loadFileAncestors } from "./loadFileAncestors";
+import { usePinnedFiles } from "./pinnedFiles";
+import { PinnedFilesSection } from "./PinnedFilesSection";
 import { useDirectoryEntries } from "./useDirectoryEntries";
 import { useFileDownload } from "./useFileDownload";
 import { useProjectPathSearch } from "~/state/queries";
@@ -59,6 +61,8 @@ interface FileBrowserPanelProps {
   cwd: string;
   projectName: string;
   selectedPath: string | null;
+  /** Absent for host folders, which have no pins. */
+  pinKey?: string | undefined;
   selectedPathRevealId: number;
   onOpenFile: (relativePath: string, tabMode?: FileTabMode) => void;
   onOpenFilePreview?: (relativePath: string) => void;
@@ -176,6 +180,7 @@ export default function FileBrowserPanel({
   cwd,
   projectName,
   selectedPath,
+  pinKey,
   selectedPathRevealId,
   onOpenFile,
   onOpenFilePreview,
@@ -192,6 +197,7 @@ export default function FileBrowserPanel({
   const composerRef = useComposerHandleContext();
   const fileContextMenu = useFileContextMenu(environmentId);
   const downloadFile = useFileDownload(environmentId);
+  const pins = usePinnedFiles(pinKey ?? "");
   const {
     entries: directoryEntries,
     load,
@@ -255,6 +261,8 @@ export default function FileBrowserPanel({
         onOpenFilePreview !== undefined &&
         entryKindsRef.current.get(relativePath) === "file" &&
         isMarkdownPreviewFile(relativePath);
+      const canPin = pinKey !== undefined && item.kind !== "directory";
+      const pinned = pins.isPinned(relativePath);
       // The app menu owns focus; the tree's outside-click handler would dismiss it before click.
       context.close({ restoreFocus: !pointerIsFresh });
       void settlePromise(async () => {
@@ -262,6 +270,9 @@ export default function FileBrowserPanel({
           [
             ...(canOpenPreview ? [{ id: "open-preview", label: gt`Open preview` }] : []),
             ...fileMenuItems,
+            ...(canPin
+              ? [{ id: "toggle-pin", label: pinned ? gt`Unpin file` : gt`Pin file` }]
+              : []),
             ...(downloadFile && item.kind !== "directory"
               ? [{ id: "download", label: gt({ context: "verb, saves a file" })`Download` }]
               : []),
@@ -282,6 +293,10 @@ export default function FileBrowserPanel({
         }
         if (clicked === "open-preview") {
           onOpenFilePreview?.(panelPath(relativePath));
+          return;
+        }
+        if (clicked === "toggle-pin") {
+          pins.setPinned(relativePath, !pinned);
           return;
         }
         if (clicked === "download") {
@@ -707,6 +722,15 @@ export default function FileBrowserPanel({
           </SharedTooltipTrigger>
         ) : null}
       </div>
+      {pinKey !== undefined ? (
+        <PinnedFilesSection
+          environmentId={environmentId}
+          cwd={cwd}
+          projectKey={pinKey}
+          selectedPath={selectedPath}
+          onOpenFile={(path) => onOpenFile(path, "preview")}
+        />
+      ) : null}
       {error || pathSearch.error ? (
         <button
           type="button"
