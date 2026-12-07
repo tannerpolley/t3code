@@ -10,6 +10,12 @@ import {
   SidebarLayoutRecord,
   SidebarLayoutUpdate,
 } from "./dispatch/sidebarLayout.ts";
+import {
+  ProjectBoardInput,
+  ProjectBoardMoveInput,
+  ProjectBoardMoveResult,
+  ProjectBoardResult,
+} from "./dispatch/projectBoard.ts";
 import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
 import {
   AgentMcpServers,
@@ -794,6 +800,8 @@ export const WS_METHODS = {
   subscribeResourceTelemetry: "subscribeResourceTelemetry",
   subscribeSidebarLayout: "sidebarLayout.subscribe",
   sidebarLayoutUpdate: "sidebarLayout.update",
+  projectBoardSubscribe: "projectBoard.subscribe",
+  projectBoardMove: "projectBoard.move",
 } as const;
 
 const WsServerUpsertKeybindingRpc = Rpc.make(WS_METHODS.serverUpsertKeybinding, {
@@ -2702,6 +2710,19 @@ const WsSidebarLayoutUpdateRpc = Rpc.make(WS_METHODS.sidebarLayoutUpdate, {
   error: Schema.Union([SidebarLayoutError, EnvironmentAuthorizationError]),
 });
 
+const WsProjectBoardSubscribeRpc = Rpc.make(WS_METHODS.projectBoardSubscribe, {
+  payload: ProjectBoardInput,
+  success: ProjectBoardResult,
+  error: IssueRpcError,
+  stream: true,
+});
+
+const WsProjectBoardMoveRpc = Rpc.make(WS_METHODS.projectBoardMove, {
+  payload: ProjectBoardMoveInput,
+  success: ProjectBoardMoveResult,
+  error: IssueRpcError,
+});
+
 export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthorization>()(
   "t3/contracts/RpcScopeAuthorization",
   { error: EnvironmentAuthorizationError },
@@ -2710,6 +2731,8 @@ export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthori
 export const WsRpcGroup = RpcGroup.make(
   WsSubscribeSidebarLayoutRpc,
   WsSidebarLayoutUpdateRpc,
+  WsProjectBoardSubscribeRpc,
+  WsProjectBoardMoveRpc,
   WsIssuesListRpc,
   WsIssuesDetailRpc,
   WsIssuesCommentsRpc,
