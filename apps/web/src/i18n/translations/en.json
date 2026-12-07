@@ -22783,5 +22783,10 @@
   "cb527ba34bc037c6": "After 1 minute",
   "20c3ded4e005642c": ["After ", ["value"], " minutes"],
   "cd89282d62b73714": "Reset phone alerts when away to default",
-  "d77aa467f6fecc46": "notification mobile push phone desktop idle away computer"
+  "d77aa467f6fecc46": "notification mobile push phone desktop idle away computer",
+  "2339dc7cd587308f": "Collapse child threads",
+  "2184c647b18465b5": "Expand child threads",
+  "89f3fb98b35f8a8d": "Delegated",
+  "6a77d9517e0a9989": "Idle",
+  "0207d7f6621423e4": "Stop child thread"
 }

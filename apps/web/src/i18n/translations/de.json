@@ -23140,5 +23140,10 @@
   "cb527ba34bc037c6": "Nach 1 Minute",
   "20c3ded4e005642c": ["Nach ", ["value"], " Minuten"],
   "cd89282d62b73714": "Handy-Benachrichtigungen bei Abwesenheit auf Standard zurücksetzen",
-  "d77aa467f6fecc46": "Benachrichtigung Mobil Push Handy Desktop inaktiv abwesend Computer"
+  "d77aa467f6fecc46": "Benachrichtigung Mobil Push Handy Desktop inaktiv abwesend Computer",
+  "2339dc7cd587308f": "Unterthreads einklappen",
+  "2184c647b18465b5": "Unterthreads ausklappen",
+  "89f3fb98b35f8a8d": "Delegiert",
+  "6a77d9517e0a9989": "Inaktiv",
+  "0207d7f6621423e4": "Unterthread stoppen"
 }

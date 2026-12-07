@@ -24706,5 +24706,10 @@
   "cb527ba34bc037c6": "Po 1 minucie",
   "20c3ded4e005642c": ["Po ", ["value"], " min"],
   "cd89282d62b73714": "Przywróć domyślne powiadomienia na telefon podczas nieobecności",
-  "d77aa467f6fecc46": "powiadomienie mobilne push telefon komputer bezczynność nieobecność"
+  "d77aa467f6fecc46": "powiadomienie mobilne push telefon komputer bezczynność nieobecność",
+  "2339dc7cd587308f": "Zwiń wątki podrzędne",
+  "2184c647b18465b5": "Rozwiń wątki podrzędne",
+  "89f3fb98b35f8a8d": "Delegowany",
+  "6a77d9517e0a9989": "Bezczynny",
+  "0207d7f6621423e4": "Zatrzymaj wątek podrzędny"
 }

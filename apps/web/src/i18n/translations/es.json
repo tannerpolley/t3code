@@ -23065,5 +23065,10 @@
   "cb527ba34bc037c6": "Tras 1 minuto",
   "20c3ded4e005642c": ["Tras ", ["value"], " minutos"],
   "cd89282d62b73714": "Restablecer las alertas del teléfono al ausentarte",
-  "d77aa467f6fecc46": "notificación móvil push teléfono escritorio inactivo ausente equipo"
+  "d77aa467f6fecc46": "notificación móvil push teléfono escritorio inactivo ausente equipo",
+  "2339dc7cd587308f": "Contraer hilos secundarios",
+  "2184c647b18465b5": "Expandir hilos secundarios",
+  "89f3fb98b35f8a8d": "Delegado",
+  "6a77d9517e0a9989": "Inactivo",
+  "0207d7f6621423e4": "Detener hilo secundario"
 }

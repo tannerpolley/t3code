@@ -23176,5 +23176,10 @@
   "cb527ba34bc037c6": "Après 1 minute",
   "20c3ded4e005642c": ["Après ", ["value"], " minutes"],
   "cd89282d62b73714": "Réinitialiser les alertes téléphone en cas d'absence",
-  "d77aa467f6fecc46": "notification mobile push téléphone bureau inactif absent ordinateur"
+  "d77aa467f6fecc46": "notification mobile push téléphone bureau inactif absent ordinateur",
+  "2339dc7cd587308f": "Replier les fils enfants",
+  "2184c647b18465b5": "Déplier les fils enfants",
+  "89f3fb98b35f8a8d": "Délégué",
+  "6a77d9517e0a9989": "Inactif",
+  "0207d7f6621423e4": "Arrêter le fil enfant"
 }

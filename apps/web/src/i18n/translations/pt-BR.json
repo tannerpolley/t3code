@@ -23081,5 +23081,10 @@
   "cb527ba34bc037c6": "Após 1 minuto",
   "20c3ded4e005642c": ["Após ", ["value"], " minutos"],
   "cd89282d62b73714": "Redefinir alertas no celular quando ausente",
-  "d77aa467f6fecc46": "notificação celular push telefone desktop ocioso ausente computador"
+  "d77aa467f6fecc46": "notificação celular push telefone desktop ocioso ausente computador",
+  "2339dc7cd587308f": "Recolher threads filhas",
+  "2184c647b18465b5": "Expandir threads filhas",
+  "89f3fb98b35f8a8d": "Delegada",
+  "6a77d9517e0a9989": "Inativa",
+  "0207d7f6621423e4": "Parar thread filha"
 }
