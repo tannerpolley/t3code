@@ -728,7 +728,7 @@ export default function FileBrowserPanel({
           cwd={cwd}
           projectKey={pinKey}
           selectedPath={selectedPath}
-          onOpenFile={(path) => onOpenFile(path, "preview")}
+          onOpenFile={(path) => onOpenFile(path, "kept")}
         />
       ) : null}
       {error || pathSearch.error ? (

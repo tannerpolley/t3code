@@ -1833,7 +1833,11 @@ function FilePreviewPanelContent({
             <FileSurfaceAction
               label={pins.isPinned(previewPath) ? gt`Unpin file` : gt`Pin file`}
               pressed={pins.isPinned(previewPath)}
-              onPress={() => pins.setPinned(previewPath, !pins.isPinned(previewPath))}
+              onPress={() => {
+                const nextPinned = !pins.isPinned(previewPath);
+                pins.setPinned(previewPath, nextPinned);
+                if (nextPinned) onOpenFile(previewPath, "kept");
+              }}
             >
               <PinIcon className="size-3.5" />
             </FileSurfaceAction>
