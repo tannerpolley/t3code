@@ -159,6 +159,7 @@ import {
 import { MiddleTruncate } from "../ui/middle-truncate";
 import {
   resolveSidebarRowLines,
+  findSidebarRowToken,
   sidebarRowItemFlexClassName,
   type SidebarRowItemId,
   type SidebarRowLayout,
@@ -1547,6 +1548,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </SharedTooltipTrigger>
     ) : null;
   // The status takes the time's place, wherever the layout puts the time.
+  const compactStatus = findSidebarRowToken(props.layout, "time")?.token.form === "compact";
+  const compactStatusIcon =
+    compactStatus && topStatus ? (
+      <SharedTooltipTrigger
+        label={topStatus.label}
+        render={<span role="img" aria-label={topStatus.label} className={topStatus.className} />}
+      >
+        <TopStatusIcon icon={topStatus.icon} className={variant === "card" ? "size-4" : "size-3"} />
+      </SharedTooltipTrigger>
+    ) : null;
   const statusNode = pendingSync ? (
     <PendingSyncLabel />
   ) : topStatus ? (
@@ -1564,7 +1575,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
           >
             <AlarmClockIcon aria-hidden className="size-4 shrink-0" />
-            <span role="status">{topStatus.label}</span>
+            <span role="status" className={compactStatus ? "sr-only" : undefined}>
+              {topStatus.label}
+            </span>
           </button>
         }
         label={
@@ -1573,6 +1586,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </>
         }
       />
+    ) : compactStatusIcon ? (
+      compactStatusIcon
     ) : (
       <span className={cn("inline-flex items-center gap-1 font-medium", topStatus.className)}>
         <TopStatusIcon icon={topStatus.icon} className="size-4" />
@@ -1780,6 +1795,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   if (variant !== "card") {
     const multiline = variant === "folder-multiline";
     const inFolder = variant === "folder" || multiline;
+    const keepStatusOnHover = isWoke || (compactStatus && inFolder && topStatus !== null);
     return (
       <li
         data-thread-item={threadKey}
@@ -1909,16 +1925,18 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 <span
                   className={cn(
                     "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
-                    !isWoke && "group-any-hover/sidebar-row:opacity-0",
+                    !keepStatusOnHover && "group-any-hover/sidebar-row:opacity-0",
                     // Snooze and Settle are wider than the time, so they take its place instead of
                     // covering the title. Hidden, it must not take their clicks.
                     variantAction === "settle" &&
                       showSnoozeButton &&
-                      !isWoke &&
+                      !keepStatusOnHover &&
                       "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
                     // The open menu takes the row's hover, so it holds the label where hover put it.
                     // A Woke label stays in the layout, or the buttons slide from under the pointer.
-                    snoozeMenuOpen && !isWoke && "pointer-events-none absolute right-0 opacity-0",
+                    snoozeMenuOpen &&
+                      !keepStatusOnHover &&
+                      "pointer-events-none absolute right-0 opacity-0",
                   )}
                 >
                   {pendingSync ? (
@@ -1942,7 +1960,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                           className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-warning-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                         >
                           <AlarmClockIcon aria-hidden className="size-3" />
-                          <span role="status">
+                          <span role="status" className={compactStatus ? "sr-only" : undefined}>
                             <T context="thread status: woke from snooze">Woke</T>
                           </span>
                         </button>
@@ -1953,6 +1971,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         </>
                       }
                     />
+                  ) : inFolder && compactStatusIcon ? (
+                    compactStatusIcon
                   ) : inFolder && topStatus ? (
                     // Folder rows have no status line, so the status takes the time slot.
                     <span
@@ -1985,7 +2005,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       onPointerDown={handleActionPointerDown}
                       className={cn(
                         "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                        isWoke && "group-any-hover/sidebar-row:static",
+                        keepStatusOnHover && "group-any-hover/sidebar-row:static",
                       )}
                     >
                       <AlarmClockOffIcon className="mb-px size-3" />
@@ -2004,7 +2024,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         onPointerDown={handleActionPointerDown}
                         className={cn(
                           "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                          isWoke && "group-any-hover/sidebar-row:static",
+                          keepStatusOnHover && "group-any-hover/sidebar-row:static",
                         )}
                       />
                     }
@@ -2020,7 +2040,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   <span
                     className={cn(
                       "pointer-events-none absolute inset-y-0 right-0 -mr-2 flex items-stretch self-stretch opacity-0 transition-opacity has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                      (isWoke || showSnoozeButton) && "group-any-hover/sidebar-row:static",
+                      (keepStatusOnHover || showSnoozeButton) &&
+                        "group-any-hover/sidebar-row:static",
                       showSnoozeButton && "has-[:focus-visible]:static",
                       snoozeMenuOpen && "pointer-events-auto static opacity-100",
                     )}
@@ -2152,7 +2173,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               >
                 <span
                   className={cn(
-                    isWokeStatus && statusInSlot && !pendingSync
+                    (isWokeStatus || (compactStatus && topStatus)) && statusInSlot && !pendingSync
                       ? "pointer-events-auto"
                       : cn(
                           "pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0 group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0 group-any-hover/sidebar-row:opacity-0",
