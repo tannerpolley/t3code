@@ -33,6 +33,7 @@ export const UPDATE_INSTALL_CHANNEL = "desktop:update-install";
 export const UPDATE_DRAIN_AND_INSTALL_CHANNEL = "desktop:update-drain-and-install";
 export const UPDATE_CANCEL_DRAIN_CHANNEL = "desktop:update-cancel-drain";
 export const UPDATE_CHECK_CHANNEL = "desktop:update-check";
+export const UPDATE_SWITCH_TO_UPSTREAM_CHANNEL = "desktop:update-switch-to-upstream";
 export const CLI_COMMAND_GET_STATE_CHANNEL = "desktop:cli-command-get-state";
 export const CLI_COMMAND_INSTALL_CHANNEL = "desktop:cli-command-install";
 export const CLI_COMMAND_UNINSTALL_CHANNEL = "desktop:cli-command-uninstall";

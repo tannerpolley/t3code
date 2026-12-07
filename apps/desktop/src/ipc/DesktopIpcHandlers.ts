@@ -41,6 +41,7 @@ import {
   getUpdateState,
   installUpdate,
   setUpdateChannel,
+  switchToUpstreamChannel,
 } from "./methods/updates.ts";
 import {
   getAppBranding,
@@ -188,6 +189,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(drainAndInstallUpdate);
   yield* ipc.handle(cancelUpdateDrain);
   yield* ipc.handle(checkForUpdate);
+  yield* ipc.handle(switchToUpstreamChannel);
   yield* ipc.handle(getCliCommandState);
   yield* ipc.handle(installCliCommand);
   yield* ipc.handle(uninstallCliCommand);

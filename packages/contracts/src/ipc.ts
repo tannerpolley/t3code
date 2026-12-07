@@ -408,6 +408,16 @@ export const DesktopUpdateCheckResultSchema = Schema.Struct({
   state: DesktopUpdateStateSchema,
 });
 
+export interface DesktopChannelSwitchResult {
+  ok: boolean;
+  message: string;
+}
+
+export const DesktopChannelSwitchResultSchema = Schema.Struct({
+  ok: Schema.Boolean,
+  message: Schema.String,
+});
+
 export const PRIMARY_LOCAL_ENVIRONMENT_ID = "primary";
 
 export interface DesktopEnvironmentBootstrap {
@@ -1270,6 +1280,7 @@ export interface DesktopBridge {
   /** Holds new work and installs the downloaded build once active agents finish. */
   drainAndInstallUpdate?: (expectedVersion?: string) => Promise<DesktopUpdateActionResult>;
   cancelUpdateDrain?: () => Promise<DesktopUpdateState>;
+  switchToUpstreamChannel?: () => Promise<DesktopChannelSwitchResult>;
   onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;
   cliCommand: {
     getState: () => Promise<DesktopCliCommandState>;

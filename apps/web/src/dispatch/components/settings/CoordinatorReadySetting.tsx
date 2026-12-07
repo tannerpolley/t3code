@@ -1,5 +1,6 @@
 import { isDispatchEnabled } from "@t3tools/contracts";
 import { useGT } from "gt-react";
+import { useState } from "react";
 
 import { ScopedSwitch } from "../../../components/settings/ScopedSwitch";
 import { useSettingsScope } from "../../../components/settings/SettingsScopeContext";
@@ -8,6 +9,8 @@ import {
   useScopedSettings,
   useUpdateScopedSettings,
 } from "../../../components/settings/useScopedSettings";
+import { Button } from "../../../components/ui/button";
+import { stackedThreadToast, toastManager } from "../../../components/ui/toast";
 
 /** Dispatch's machine-wide switches; a project's overrides live in `CoordinatorReadySetting`. */
 export function DispatchSettings() {
@@ -35,7 +38,57 @@ export function DispatchSettings() {
         }
       />
       {isDispatchEnabled({ settings }) ? <CoordinatorRows /> : null}
+      <VanillaUpstreamRow />
     </SettingsSection>
+  );
+}
+
+function VanillaUpstreamRow() {
+  const gt = useGT();
+  const [pending, setPending] = useState(false);
+  const switchToUpstream =
+    typeof window === "undefined" ? undefined : window.desktopBridge?.switchToUpstreamChannel;
+  if (!switchToUpstream) return null;
+
+  const handleSwitch = () => {
+    if (pending) return;
+    setPending(true);
+    void switchToUpstream()
+      .then((result) => {
+        toastManager.add(
+          stackedThreadToast({
+            type: result.ok ? "success" : "error",
+            title: result.ok
+              ? gt("Switched to vanilla upstream")
+              : gt("Could not switch to vanilla upstream"),
+            description: result.message,
+          }),
+        );
+      })
+      .catch((error: unknown) => {
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: gt("Could not switch to vanilla upstream"),
+            description: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      })
+      .finally(() => setPending(false));
+  };
+
+  return (
+    <SettingsRow
+      title={gt("Vanilla upstream")}
+      description={gt(
+        "Switch the next launch to vanilla upstream T3 Code and back up fork settings. Use T3 Code Switcher or t3-channel fork to return.",
+      )}
+      control={
+        <Button variant="outline" size="sm" disabled={pending} onClick={handleSwitch}>
+          {pending ? gt("Switching...") : gt("Switch to upstream")}
+        </Button>
+      }
+    />
   );
 }
 

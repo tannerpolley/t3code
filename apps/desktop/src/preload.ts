@@ -354,6 +354,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   drainAndInstallUpdate: (expectedVersion) =>
     ipcRenderer.invoke(IpcChannels.UPDATE_DRAIN_AND_INSTALL_CHANNEL, expectedVersion),
   cancelUpdateDrain: () => ipcRenderer.invoke(IpcChannels.UPDATE_CANCEL_DRAIN_CHANNEL),
+  switchToUpstreamChannel: () => ipcRenderer.invoke(IpcChannels.UPDATE_SWITCH_TO_UPSTREAM_CHANNEL),
   cliCommand: {
     getState: () => ipcRenderer.invoke(IpcChannels.CLI_COMMAND_GET_STATE_CHANNEL),
     install: () => ipcRenderer.invoke(IpcChannels.CLI_COMMAND_INSTALL_CHANNEL),

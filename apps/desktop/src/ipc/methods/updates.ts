@@ -1,12 +1,18 @@
 import {
+  DesktopChannelSwitchResultSchema,
   DesktopUpdateActionResultSchema,
   DesktopUpdateChannelSchema,
   DesktopUpdateCheckResultSchema,
   DesktopUpdateStateSchema,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
 import * as DesktopUpdates from "../../updates/DesktopUpdates.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
@@ -84,5 +90,60 @@ export const checkForUpdate = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.updates.check")(function* () {
     const updates = yield* DesktopUpdates.DesktopUpdates;
     return yield* updates.check("web-ui");
+  }),
+});
+
+export const switchToUpstreamChannel = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.UPDATE_SWITCH_TO_UPSTREAM_CHANNEL,
+  payload: Schema.Void,
+  result: DesktopChannelSwitchResultSchema,
+  handler: Effect.fn("desktop.ipc.updates.switchToUpstreamChannel")(function* () {
+    const environment = yield* DesktopEnvironment.DesktopEnvironment;
+    if (environment.platform !== "linux") {
+      return { ok: false, message: "Channel switching is only supported on Linux." };
+    }
+    const launcher = Option.getOrUndefined(environment.desktopLauncherPath);
+    if (!launcher) {
+      return { ok: false, message: "Desktop launcher path is not configured." };
+    }
+    const switcherPath = environment.path.join(environment.path.dirname(launcher), "t3-channel");
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    return yield* Effect.scoped(
+      Effect.gen(function* () {
+        const handle = yield* spawner.spawn(
+          ChildProcess.make(switcherPath, ["upstream"], {
+            stdin: "ignore",
+            extendEnv: true,
+            forceKillAfter: "2 seconds",
+          }),
+        );
+        const [stdout, stderr, exitCode] = yield* Effect.all(
+          [
+            handle.stdout.pipe(Stream.decodeText(), Stream.mkString),
+            handle.stderr.pipe(Stream.decodeText(), Stream.mkString),
+            handle.exitCode,
+          ],
+          { concurrency: "unbounded" },
+        );
+        const message = (exitCode === 0 ? stdout : stderr || stdout).trim();
+        return {
+          ok: exitCode === 0,
+          message:
+            message ||
+            (exitCode === 0
+              ? "Switched to vanilla upstream. Quit and reopen T3 Code to apply."
+              : `Channel switch failed (exit ${exitCode}).`),
+        };
+      }),
+    ).pipe(
+      Effect.timeout("30 seconds"),
+      Effect.catch((cause) =>
+        Effect.succeed({
+          ok: false,
+          message:
+            cause instanceof Error ? cause.message : "Could not run the channel switcher script.",
+        }),
+      ),
+    );
   }),
 });
