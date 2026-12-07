@@ -3,6 +3,7 @@ import {
   EnvironmentId,
   IssueTrackerKind,
   ProjectId,
+  ThreadId,
   type IssueListInput,
   type IssueListResult,
 } from "@t3tools/contracts";
@@ -23,6 +24,7 @@ const selectedIssue = {
 } as const;
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
+  listTargets: vi.fn(),
   loadPage:
     vi.fn<
       (request: { input: IssueListInput }) => Promise<AsyncResult.AsyncResult<IssueListResult>>
@@ -74,15 +76,18 @@ vi.mock(import("~/state/issues"), async (original) => {
         return actual.issueEnvironment.detail(target);
       }) as never,
     },
-    useIssueList: () => ({
-      answers: useAtomValue(answers),
-      readAnswers: () => state.registry.get(answers),
-      isPending: false,
-      error: null,
-      refresh: () => {},
-      reload: () => {},
-      retry: () => {},
-    }),
+    useIssueList: (targets) => {
+      state.listTargets(targets);
+      return {
+        answers: useAtomValue(answers),
+        readAnswers: () => state.registry.get(answers),
+        isPending: false,
+        error: null,
+        refresh: () => {},
+        reload: () => {},
+        retry: () => {},
+      };
+    },
     useIssueFilterCandidates: () => ({
       labels: [
         { name: "bug", color: "d73a4a", description: null },
@@ -115,10 +120,12 @@ import {
   selectThreadRightPanelState,
   useRightPanelStore,
 } from "~/rightPanelStore";
+import ProjectIssuesPanel from "./ProjectIssuesPanel";
 import { IssuesPage } from "./IssuesPage";
 
 function setup() {
   state.navigate.mockReset();
+  state.listTargets.mockClear();
   state.loadPage.mockReset();
   state.detailReads = [];
   state.search = null;
@@ -207,4 +214,24 @@ describe("IssuesPage selection", () => {
     await expect.element(row).toHaveAttribute("aria-current", "true");
     expect(panelOpen()).toBe(true);
   });
+});
+
+it("lists only the thread's environment and project and opens detail in that thread", async () => {
+  using fixture = setup();
+  const threadRef = { environmentId, threadId: ThreadId.make("active") };
+  const projectId = ProjectId.make("project-1");
+  fixture.registry.set(answers, [[environmentId, issuePage("7", "Scoped issue", "next")]]);
+  await using screen = await render(
+    <RegistryContext value={fixture.registry}>
+      <ProjectIssuesPanel threadRef={threadRef} projectId={projectId} />
+    </RegistryContext>,
+  );
+  expect(state.listTargets).toHaveBeenLastCalledWith([
+    { environmentId, input: expect.objectContaining({ projectId, state: "open" }) },
+  ]);
+  await screen.getByRole("button", { name: /Scoped issue/ }).click();
+  expect(
+    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
+  ).toEqual([expect.objectContaining({ kind: "issue", projectId, key: "7" })]);
+  expect(panelSurfaces()).toEqual([]);
 });

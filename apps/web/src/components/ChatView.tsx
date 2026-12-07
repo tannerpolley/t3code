@@ -291,6 +291,8 @@ import { type TerminalContextDraft } from "../lib/terminalContext";
 import { collectInlineContextIds } from "../lib/composerContextReferences";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useKnownTerminalSessions, useThreadRunningTerminalIds } from "../state/terminalSessions";
+import { issueTrackerEnvironment } from "../state/issueTrackers";
+import { issueTrackerBindings } from "@t3tools/client-runtime/state/issue-trackers";
 import { useEnvironmentQuery, useEnvironmentQueryRefresh } from "../state/query";
 import { filesystemEnvironment } from "../state/filesystem";
 import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
@@ -1520,6 +1522,22 @@ export default function ChatView(props: ChatViewProps) {
     providers: providerStatuses,
   });
   const modelPickerLockedProvider = supportsProviderSwitchingViaHandoff ? null : lockedProvider;
+  const issuesSupported = serverConfig?.environment.capabilities.issues === true;
+  const repositoryHasIssues =
+    sourceControlClients.issueBindings(activeProject?.repositoryIdentity).length > 0;
+  const trackerConnections = useEnvironmentQuery(
+    rightPanelOpen && issuesSupported && activeProject && !repositoryHasIssues
+      ? issueTrackerEnvironment.connections({
+          environmentId: activeProject.environmentId,
+          input: {},
+        })
+      : null,
+  );
+  const projectIssuesAvailable =
+    issuesSupported &&
+    activeProject !== null &&
+    (repositoryHasIssues ||
+      Boolean(issueTrackerBindings(trackerConnections.data)[activeProject.id]));
   const pullRequestsCapabilityKnown = serverConfig !== null;
   const supportsPullRequests = serverConfig !== null;
   const attachmentEnvironmentConfig = environmentById.get(environmentId)?.serverConfig ?? null;
@@ -2711,6 +2729,7 @@ export default function ChatView(props: ChatViewProps) {
     activateRightPanelSurfaceStable,
     addDeviceSurfaceStable,
     addDiffSurfaceStable,
+    addProjectIssuesSurfaceStable,
     addFilesSurfaceStable,
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,
@@ -3728,6 +3747,7 @@ export default function ChatView(props: ChatViewProps) {
 
   const rightPanelContent = activeThreadRef ? (
     <RightPanelSurfaceContent
+      projectId={activeThread.projectId}
       surface={renderedRightPanelSurface}
       activeSurfaceId={activeRightPanelSurface?.id ?? null}
       threadRef={activeThreadRef}
@@ -3759,7 +3779,6 @@ export default function ChatView(props: ChatViewProps) {
       pullRequest={{
         capabilityKnown: pullRequestsCapabilityKnown,
         supported: supportsPullRequests,
-        projectId: activeThread.projectId,
         pullRequests: visiblePullRequests,
         linkedPullRequest: linkedThreadPullRequest,
         branchPullRequest: activeThreadShell?.branchPullRequest ?? activeThread.branchPullRequest,
@@ -3768,7 +3787,7 @@ export default function ChatView(props: ChatViewProps) {
             ? addPullRequestsSurfaceStable
             : undefined,
       }}
-      issuesSupported={serverConfig?.environment.capabilities.issues === true}
+      issuesSupported={issuesSupported}
       files={{
         projectId: activeProject?.id,
         projectName: activeProject?.title ?? null,
@@ -4600,6 +4619,7 @@ export default function ChatView(props: ChatViewProps) {
           onDuplicateBrowser={duplicateBrowserSurfaceStable}
           onAddTerminal={addTerminalSurfaceStable}
           onAddDiff={addDiffSurfaceStable}
+          onAddProjectIssues={projectIssuesAvailable ? addProjectIssuesSurfaceStable : undefined}
           onAddFiles={addFilesSurfaceStable}
           onAddPullRequest={addPullRequestSurfaceStable}
           onAddPullRequests={addPullRequestsSurfaceStable}

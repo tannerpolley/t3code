@@ -31,6 +31,7 @@ const RIGHT_PANEL_KINDS = [
   "pull-request",
   "pull-requests",
   "issues",
+  "project-issues",
   "issue",
   "thread",
   "linked-thread",
@@ -93,6 +94,7 @@ export type RightPanelSurface =
       revealUrl?: string;
       detailTab?: PullRequestDetailTab;
     }
+  | { id: "project-issues"; kind: "project-issues" }
   | { id: "pull-requests"; kind: "pull-requests" }
   /** The thread project's linked GitHub Projects board (fork: `dispatch/`). */
   | { id: "issues"; kind: "issues" }
@@ -351,6 +353,8 @@ const singletonSurface = (
       return { id: "diff", kind };
     case "files":
       return { id: "files", kind };
+    case "project-issues":
+      return { id: "project-issues", kind };
     case "pull-requests":
       return { id: "pull-requests", kind };
     case "issues":

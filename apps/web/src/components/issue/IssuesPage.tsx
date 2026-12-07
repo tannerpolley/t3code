@@ -1,24 +1,16 @@
-import { useAtom, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
-  applyIssueContinuations,
   groupIssues,
-  holdIssuePages,
-  issueCursorsForHost,
-  issueMoreFailureForHost,
-  issueFilterScopes,
   issueTrackerKey,
-  createIssuePageRereader,
-  type HeldIssuePage,
+  issueFilterScopes,
 } from "@t3tools/client-runtime/issue-list";
 import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
 import { issueEntryKey } from "@t3tools/client-runtime/state/issues";
 import type {
   EnvironmentId,
   IssueInvolvement,
-  IssueListCursors,
   IssueListInput,
   IssueListSort,
-  IssueListState,
   IssueTrackerKind,
   IssueTrackerSummary,
   ProjectId,
@@ -28,33 +20,20 @@ import {
   ArrowDownUpIcon,
   AtSignIcon,
   CalendarArrowDownIcon,
-  CircleCheckIcon,
   ClockIcon,
-  LayersIcon,
   PenLineIcon,
   Plug2Icon,
   UserCheckIcon,
   UsersIcon,
 } from "lucide-react";
-import { Atom } from "effect/reactivity";
-import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
-import {
-  Fragment,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { msg, T, useGT, useMessages } from "gt-react";
+import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { IssueDetailPanel } from "~/components/issue/IssueDetailPanel";
-import { IssueRow, type IssueRowTarget } from "~/components/issue/IssueRow";
-import {
-  issuePanelReference,
-  useIssueIntentPrefetch,
-} from "~/components/issue/useIssueIntentPrefetch";
+import { IssueListGroups } from "./IssueListGroups";
+import type { IssueRowTarget } from "~/components/issue/IssueRow";
+import { issuePanelReference } from "~/components/issue/useIssueIntentPrefetch";
 import {
   issueListPreferences,
   writeIssueListPreferences,
@@ -70,8 +49,9 @@ import {
   PullRequestSearchInput,
   type PullRequestFilterOption,
 } from "~/components/pullRequest/PullRequestListFilters";
-import { m, type MessageResolver, type Unresolved } from "~/i18n/messages";
+import { type MessageResolver, type Unresolved } from "~/i18n/messages";
 import { resolveFilterOptions } from "../pullRequest/pullRequestListOptions";
+import { STATE_TABS } from "./issueStateOptions";
 import { IssueFiltersMenu } from "./IssueListFilterPickers";
 import { issueFilterProjects, issueListTargets, issueProjectKeys } from "./issuesSearch.logic";
 import { ISSUE_SAVED_VIEWS } from "./issueSavedViews";
@@ -96,7 +76,6 @@ import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "~/c
 import { SidebarInset } from "~/components/ui/sidebar";
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import { isElectron } from "~/env";
-import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "~/keybindings";
 import { isRightPanelShortcutBlockedByContextMenu } from "~/shortcuts/rightPanelShortcuts";
 import { isTerminalFocused } from "~/lib/terminalFocus";
@@ -111,11 +90,9 @@ import {
   type PullRequestSurface,
   type RightPanelSurface,
 } from "~/rightPanelStore";
-import { useAtomCommand } from "~/state/use-atom-command";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useProjects } from "~/state/entities";
 import { useEnvironments, useIssuesSupported } from "~/state/environments";
-import { issueEnvironment, useIssueList } from "~/state/issues";
+import { usePagedIssueList } from "./usePagedIssueList";
 import { useDebouncedValue } from "~/state/queries";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "~/components/chat/composerFocusRedirect";
@@ -129,12 +106,6 @@ export interface IssuesSearch extends IssueListPreferences {
   readonly scope?: string | undefined;
   readonly key?: string | undefined;
 }
-
-const STATE_TABS = [
-  { value: "open", label: msg({ context: "issue state" })`Open`, Icon: IssueGlyph.issue },
-  { value: "closed", label: msg({ context: "issue state" })`Closed`, Icon: CircleCheckIcon },
-  { value: "all", label: msg({ context: "issue filter" })`All`, Icon: LayersIcon },
-] as const satisfies ReadonlyArray<Unresolved<PullRequestFilterOption<IssueListState>>>;
 
 const INVOLVEMENT_TABS = [
   { value: "all", label: msg({ context: "issue filter" })`Everyone`, Icon: UsersIcon },
@@ -252,64 +223,8 @@ export function IssuesPage() {
         search.hideProjects,
         listInput,
       );
-  const list = useIssueList(targets);
-  // Refreshing a list still loading would cancel it and start over, losing the scopes already read.
-  useLiveRefresh(
-    () => {
-      if (!list.isPending) list.reload();
-    },
-    { key: JSON.stringify(targets) },
-  );
-
-  const [pagesAtom] = useState(() =>
-    Atom.make<ReadonlyMap<EnvironmentId, HeldIssuePage>>(new Map()),
-  );
-  const [pages, setPages] = useAtom(pagesAtom);
-  const listKey = JSON.stringify(targets);
-  const held = holdIssuePages(list.answers, pages, listKey);
-  const activeListKey = useRef<string | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Tracks which listing is mounted when a continuation settles.
-  useLayoutEffect(() => {
-    activeListKey.current = listKey;
-    return () => {
-      activeListKey.current = null;
-    };
-  }, [listKey]);
-  const loadPage = useAtomCommand(issueEnvironment.listPage, { reportFailure: false });
-  const readPage = async (environmentId: EnvironmentId, cursors: IssueListCursors) => {
-    const input = targets.find((target) => target.environmentId === environmentId)?.input;
-    if (!input) return { failure: m(msg("The next page failed.")) };
-    const result = await loadPage({ environmentId, input: { ...input, cursors } });
-    if (result._tag !== "Failure") return result.value;
-    const failure = squashAtomCommandFailure(result);
-    return {
-      failure: failure instanceof Error ? failure.message : m(msg("The next page failed.")),
-    };
-  };
-  const [rereadPages] = useState(createIssuePageRereader);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A refreshed first page reads the pages "Load more" had reached again from the server, so they show what changed.
-  useEffect(() => {
-    rereadPages(held, readPage, (environmentId, next) =>
-      setPages((current) => new Map(current).set(environmentId, next)),
-    );
-  });
-  const [loadingMore, setLoadingMore] = useState<string | null>(null);
-  // One tracker group's button carries on that tracker's scopes only.
-  const loadMore = async (environmentId: EnvironmentId, host: string) => {
-    const page = held.get(environmentId);
-    const cursors = page ? issueCursorsForHost(page.nextCursors, host) : {};
-    if (!page || page.rereading || Object.keys(cursors).length === 0 || loadingMore !== null)
-      return;
-    setLoadingMore(`${environmentId} ${host}`);
-    const result = await readPage(environmentId, cursors);
-    setLoadingMore(null);
-    if (activeListKey.current !== listKey) return;
-    setPages((current) =>
-      applyIssueContinuations(current, list.readAnswers(), listKey, [
-        { environmentId, page, result, cursors },
-      ]),
-    );
-  };
+  const pages = usePagedIssueList(targets);
+  const { list, held } = pages;
 
   // Rows grouped per tracker account, so a tracker that cannot be read says so where its rows
   // would be, and each tracker's rows carry on from their own cursors.
@@ -454,15 +369,6 @@ export function IssuesPage() {
         : clearedSelection,
     );
 
-  const prefetchEntry = useIssueIntentPrefetch((target) =>
-    groups.some((group) =>
-      group.rows.some(
-        (row) =>
-          row.environmentId === target.environmentId &&
-          issueEntryKey(row) === issueEntryKey(target),
-      ),
-    ),
-  );
   const selectEntry = (entry: Omit<IssueRowTarget, "host"> & { readonly host?: string }) => {
     if (rightPanelRef === null) return;
     useRightPanelStore.getState().openIssue(rightPanelRef, entry);
@@ -559,7 +465,6 @@ export function IssuesPage() {
 
   // Every writable scope the workspace has, for the composer.
 
-  const showTracker = groups.length > 1;
   const noneAnswered = list.answers.length === 0;
 
   const listBody: ReactNode = !issuesSupported ? (
@@ -606,111 +511,14 @@ export function IssuesPage() {
       </EmptyHeader>
     </Empty>
   ) : (
-    <div className="flex flex-col gap-6">
-      {list.error ? (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs">
-          <span>
-            <T>
-              <Var>{list.error}</Var> Showing the issues that loaded.
-            </T>
-          </span>
-          <Button size="xs" variant="outline" onClick={list.retry}>
-            <T>Retry</T>
-          </Button>
-        </div>
-      ) : null}
-      {groups.map((group) => {
-        const presentation = issueTrackerPresentation(group.tracker.tracker);
-        const showScope = new Set(group.rows.map((row) => row.scope.toLowerCase())).size > 1;
-        return (
-          <section key={issueTrackerKey(group.tracker)} className="flex flex-col gap-1">
-            <h2 className="flex min-w-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-medium text-muted-foreground">
-              <presentation.Icon aria-hidden className="size-3.5 shrink-0" />
-              <span className="shrink-0">{presentation.providerName}</span>
-              <span className="min-w-0 truncate font-normal">
-                {presentation.providerName.toLowerCase() !== group.tracker.host
-                  ? `· ${group.tracker.host} `
-                  : null}
-                ·{" "}
-                {gt`${plural(
-                  { count: group.tracker.projectCount },
-                  {
-                    one: part`${{ count: group.tracker.projectCount }} project`,
-                    other: part`${{ count: group.tracker.projectCount }} projects`,
-                  },
-                )}`}
-              </span>
-            </h2>
-            {!group.tracker.configured ? (
-              <p className="px-3 text-sm text-muted-foreground">
-                {group.tracker.detail === null
-                  ? gt`This tracker cannot be read right now.`
-                  : issueTrackerDetailText(group.tracker.detail, resolve)}
-              </p>
-            ) : null}
-            {group.errors.map((error) => (
-              <p
-                key={`${error.environmentId}:${error.projectTitle}`}
-                className="px-3 text-xs text-destructive"
-              >
-                {error.projectTitle}: {error.message}
-              </p>
-            ))}
-            {group.tracker.configured && group.rows.length === 0 && group.errors.length === 0 ? (
-              <p className="px-3 text-sm text-muted-foreground">
-                {debouncedQuery ? (
-                  <T>Nothing matches that.</T>
-                ) : (
-                  <T>No issues under these filters.</T>
-                )}
-              </p>
-            ) : null}
-            {group.rows.map((row) => {
-              return (
-                <IssueRow
-                  key={`${row.environmentId}:${issueEntryKey(row)}`}
-                  entry={row}
-                  selected={row === panelListEntry}
-                  showScope={showScope}
-                  showTracker={showTracker}
-                  {...(capableEnvironments.length > 1 && environmentLabels.has(row.environmentId)
-                    ? { environmentLabel: environmentLabels.get(row.environmentId) }
-                    : {})}
-                  onSelect={selectEntry}
-                  onIntent={prefetchEntry}
-                />
-              );
-            })}
-            {group.more.map((environmentId) => {
-              const page = held.get(environmentId);
-              const moreFailure = page ? issueMoreFailureForHost(page, group.tracker.host) : null;
-              return (
-                <Fragment key={environmentId}>
-                  {moreFailure === null ? null : (
-                    <p className="px-3 text-xs text-destructive">{moreFailure}</p>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="ghost-muted"
-                    className="self-start"
-                    disabled={loadingMore !== null}
-                    onClick={() => void loadMore(environmentId, group.tracker.host)}
-                  >
-                    {loadingMore === `${environmentId} ${group.tracker.host}` ? (
-                      <T>Loading…</T>
-                    ) : moreFailure === null ? (
-                      <T>Load more</T>
-                    ) : (
-                      <T>Retry</T>
-                    )}
-                  </Button>
-                </Fragment>
-              );
-            })}
-          </section>
-        );
-      })}
-    </div>
+    <IssueListGroups
+      groups={groups}
+      pages={pages}
+      query={debouncedQuery}
+      selected={panelListEntry}
+      environmentLabels={capableEnvironments.length > 1 ? environmentLabels : undefined}
+      onSelect={selectEntry}
+    />
   );
 
   return (
