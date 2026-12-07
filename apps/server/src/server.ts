@@ -795,7 +795,7 @@ const layerDesktopDrainBridge = Layer.effectDiscard(
 
 const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ResetCreditExpiry.layer,
-  AgentAwarenessRelay.layer,
+  AgentAwarenessRelay.layer.pipe(Layer.provide(layerHostPowerMonitor)),
   ProviderHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
   layerDesktopDrainBridge,
   HeldHooksWaker.layer,

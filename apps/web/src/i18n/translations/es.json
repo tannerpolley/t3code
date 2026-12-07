@@ -23050,5 +23050,20 @@
         ]
       }
     ]
-  ]
+  ],
+  "3ac5c5f3a546423a": [
+    "¿Instalar la actualización ",
+    ["version"],
+    " y reiniciar T3 Code?\n\nSe interrumpirán las tareas en curso. Asegúrate de estar listo antes de continuar."
+  ],
+  "3675d866837f3ca0": "¿Instalar la actualización y reiniciar T3 Code?\n\nSe interrumpirán las tareas en curso. Asegúrate de estar listo antes de continuar.",
+  "2fcaef7c15ea7ab2": "No se pudo confirmar la actualización",
+  "a03f1edc7c67a30c": "Falló la confirmación de la actualización.",
+  "922783a6b2755f58": "Falló la instalación.",
+  "8958f7f766a65f7b": "Alertas en el teléfono al ausentarte",
+  "9680a2abf141762f": "Retiene las alertas del teléfono hasta que este equipo esté inactivo. Requiere que la app de escritorio ejecute el servidor; si no, las alertas llegan al instante.",
+  "cb527ba34bc037c6": "Tras 1 minuto",
+  "20c3ded4e005642c": ["Tras ", ["value"], " minutos"],
+  "cd89282d62b73714": "Restablecer las alertas del teléfono al ausentarte",
+  "d77aa467f6fecc46": "notificación móvil push teléfono escritorio inactivo ausente equipo"
 }

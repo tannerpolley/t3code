@@ -23161,5 +23161,20 @@
         ]
       }
     ]
-  ]
+  ],
+  "3ac5c5f3a546423a": [
+    "Installer la mise à jour ",
+    ["version"],
+    " et redémarrer T3 Code ?\n\nToutes les tâches en cours seront interrompues. Assurez-vous d’être prêt avant de continuer."
+  ],
+  "3675d866837f3ca0": "Installer la mise à jour et redémarrer T3 Code ?\n\nToutes les tâches en cours seront interrompues. Assurez-vous d’être prêt avant de continuer.",
+  "2fcaef7c15ea7ab2": "Impossible de confirmer la mise à jour",
+  "a03f1edc7c67a30c": "La confirmation de la mise à jour a échoué.",
+  "922783a6b2755f58": "L’installation a échoué.",
+  "8958f7f766a65f7b": "Alertes téléphone en cas d'absence",
+  "9680a2abf141762f": "Retient les alertes téléphone jusqu'à ce que cet ordinateur soit inactif. L'application de bureau doit exécuter le serveur ; sinon les alertes arrivent immédiatement.",
+  "cb527ba34bc037c6": "Après 1 minute",
+  "20c3ded4e005642c": ["Après ", ["value"], " minutes"],
+  "cd89282d62b73714": "Réinitialiser les alertes téléphone en cas d'absence",
+  "d77aa467f6fecc46": "notification mobile push téléphone bureau inactif absent ordinateur"
 }

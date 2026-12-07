@@ -23125,5 +23125,20 @@
         ]
       }
     ]
-  ]
+  ],
+  "3ac5c5f3a546423a": [
+    "Update ",
+    ["version"],
+    " installieren und T3 Code neu starten?\n\nLaufende Aufgaben werden unterbrochen. Stelle sicher, dass du bereit bist, bevor du fortfährst."
+  ],
+  "3675d866837f3ca0": "Update installieren und T3 Code neu starten?\n\nLaufende Aufgaben werden unterbrochen. Stelle sicher, dass du bereit bist, bevor du fortfährst.",
+  "2fcaef7c15ea7ab2": "Update konnte nicht bestätigt werden",
+  "a03f1edc7c67a30c": "Bestätigung des Updates fehlgeschlagen.",
+  "922783a6b2755f58": "Installation fehlgeschlagen.",
+  "8958f7f766a65f7b": "Handy-Benachrichtigungen bei Abwesenheit",
+  "9680a2abf141762f": "Handy-Benachrichtigungen zurückhalten, bis dieser Computer inaktiv ist. Dafür muss die Desktop-App den Server ausführen; sonst kommen sie sofort an.",
+  "cb527ba34bc037c6": "Nach 1 Minute",
+  "20c3ded4e005642c": ["Nach ", ["value"], " Minuten"],
+  "cd89282d62b73714": "Handy-Benachrichtigungen bei Abwesenheit auf Standard zurücksetzen",
+  "d77aa467f6fecc46": "Benachrichtigung Mobil Push Handy Desktop inaktiv abwesend Computer"
 }

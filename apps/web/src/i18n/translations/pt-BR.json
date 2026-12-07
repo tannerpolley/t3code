@@ -23066,5 +23066,20 @@
         ]
       }
     ]
-  ]
+  ],
+  "3ac5c5f3a546423a": [
+    "Instalar a atualização ",
+    ["version"],
+    " e reiniciar o T3 Code?\n\nAs tarefas em execução serão interrompidas. Verifique se está tudo pronto antes de continuar."
+  ],
+  "3675d866837f3ca0": "Instalar a atualização e reiniciar o T3 Code?\n\nAs tarefas em execução serão interrompidas. Verifique se está tudo pronto antes de continuar.",
+  "2fcaef7c15ea7ab2": "Não foi possível confirmar a atualização",
+  "a03f1edc7c67a30c": "A confirmação da atualização falhou.",
+  "922783a6b2755f58": "A instalação falhou.",
+  "8958f7f766a65f7b": "Alertas no celular quando ausente",
+  "9680a2abf141762f": "Retém os alertas do celular até este computador ficar ocioso. Exige o app para desktop executando o servidor; caso contrário, os alertas chegam na hora.",
+  "cb527ba34bc037c6": "Após 1 minuto",
+  "20c3ded4e005642c": ["Após ", ["value"], " minutos"],
+  "cd89282d62b73714": "Redefinir alertas no celular quando ausente",
+  "d77aa467f6fecc46": "notificação celular push telefone desktop ocioso ausente computador"
 }

@@ -18,6 +18,7 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -28,6 +29,8 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import * as EnvironmentKeys from "../cloud/environmentKeys.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import {
   PUBLISH_AGENT_ACTIVITY_SECRET,
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
@@ -167,6 +170,7 @@ const makeTestRelay = Effect.fnUntraced(function* (
     readonly readShell?: (threadId: ThreadId) => Effect.Effect<OrchestrationV2ThreadShell | null>;
     readonly domainEvents?: Stream.Stream<OrchestrationV2DomainEvent>;
     readonly catchUpThreads?: ReadonlyArray<OrchestrationV2ThreadShell>;
+    readonly notifyAfterIdleMinutes?: number;
   } = {},
 ) {
   const values = new Map<string, Uint8Array>(
@@ -308,8 +312,18 @@ const makeTestRelay = Effect.fnUntraced(function* (
     updatedAt: NOW,
     deletedAt: null,
   };
+  const hostPower = yield* HostPowerMonitor.make();
   const relay = yield* AgentAwarenessRelay.make.pipe(
-    Effect.provide(EnvironmentKeys.layer),
+    Effect.provideService(HostPowerMonitor.HostPowerMonitor, hostPower),
+
+    Effect.provide(
+      Layer.merge(
+        EnvironmentKeys.layer,
+        ServerSettings.layerTest({
+          mobileNotifyAfterDesktopIdleMinutes: options.notifyAfterIdleMinutes ?? 0,
+        }),
+      ),
+    ),
     Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),
     Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
     Effect.provideService(ServerEnvironment.ServerEnvironment, {
@@ -333,7 +347,33 @@ const makeTestRelay = Effect.fnUntraced(function* (
     Effect.provideService(FetchHttpClient.Fetch, fetch),
     Effect.provide(NodeCrypto.layer),
   );
-  return { relay, secrets, secretReads, currentShell, shellReads, publications, catchUp };
+  const reportDesktopIdle = (idleSeconds: number) =>
+    DateTime.now.pipe(
+      Effect.flatMap((updatedAt) =>
+        hostPower.report({
+          source: "electron-main",
+          idle: "unknown",
+          idleSeconds,
+          locked: "unknown",
+          suspended: false,
+          onBattery: "unknown",
+          lowPowerMode: "unknown",
+          thermalState: "unknown",
+          stale: false,
+          updatedAt,
+        }),
+      ),
+    );
+  return {
+    relay,
+    secrets,
+    secretReads,
+    currentShell,
+    shellReads,
+    publications,
+    catchUp,
+    reportDesktopIdle,
+  };
 });
 
 describe("AgentAwarenessRelay", () => {
@@ -485,6 +525,28 @@ describe("AgentAwarenessRelay", () => {
         { threadId: SECOND_THREAD_ID, revision: 2 },
         { threadId: THREAD_ID, revision: 2 },
       ]);
+    }),
+  );
+
+  it.effect("holds an approval alert while the desktop is in use, then sends it once idle", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeTestRelay({
+        notifyAfterIdleMinutes: 5,
+        readShell: () => Effect.succeed(waitingChild({ id: THREAD_ID, lineage: shell().lineage })),
+      });
+      yield* harness.reportDesktopIdle(10);
+
+      yield* harness.relay.publishThread(THREAD_ID);
+      assert.deepStrictEqual(harness.publications, []);
+
+      yield* harness.reportDesktopIdle(300);
+      yield* TestClock.adjust("30 seconds");
+      yield* harness.relay.drain;
+
+      assert.deepStrictEqual(
+        harness.publications.map((publication) => publication.state?.phase),
+        ["waiting_for_approval"],
+      );
     }),
   );
 

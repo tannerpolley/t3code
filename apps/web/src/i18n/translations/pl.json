@@ -24691,5 +24691,20 @@
         ]
       }
     ]
-  ]
+  ],
+  "3ac5c5f3a546423a": [
+    "Zainstalować aktualizację ",
+    ["version"],
+    " i ponownie uruchomić T3 Code?\n\nWszelkie uruchomione zadania zostaną przerwane. Upewnij się, że jesteś gotowy, zanim kontynuujesz."
+  ],
+  "3675d866837f3ca0": "Zainstalować aktualizację i ponownie uruchomić T3 Code?\n\nWszelkie uruchomione zadania zostaną przerwane. Upewnij się, że jesteś gotowy, zanim kontynuujesz.",
+  "2fcaef7c15ea7ab2": "Nie udało się potwierdzić aktualizacji",
+  "a03f1edc7c67a30c": "Potwierdzenie aktualizacji nie powiodło się.",
+  "922783a6b2755f58": "Instalacja nie powiodła się.",
+  "8958f7f766a65f7b": "Powiadomienia na telefon podczas nieobecności",
+  "9680a2abf141762f": "Wstrzymuje powiadomienia na telefon, dopóki ten komputer nie będzie bezczynny. Serwer musi działać w aplikacji desktopowej; w przeciwnym razie powiadomienia przychodzą od razu.",
+  "cb527ba34bc037c6": "Po 1 minucie",
+  "20c3ded4e005642c": ["Po ", ["value"], " min"],
+  "cd89282d62b73714": "Przywróć domyślne powiadomienia na telefon podczas nieobecności",
+  "d77aa467f6fecc46": "powiadomienie mobilne push telefon komputer bezczynność nieobecność"
 }

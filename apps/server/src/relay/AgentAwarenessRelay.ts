@@ -45,6 +45,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as DesktopIdleNotifications from "./DesktopIdleNotifications.ts";
 import {
   isAgentActivityPublishingEnabledValue,
   PUBLISH_AGENT_ACTIVITY_SECRET,
@@ -446,6 +447,7 @@ export const make = Effect.gen(function* () {
   // its first alert time through parent renames, relinks and the parent's own requests.
   const childAlertByThread = new Map<ThreadId, SubagentAlert>();
   const subagentRequests = new Map<ThreadId, SubagentRequest>();
+  const desktopIdle = yield* DesktopIdleNotifications.make;
 
   const readSecretString = (name: string) =>
     secrets
@@ -536,6 +538,7 @@ export const make = Effect.gen(function* () {
     cachedRelayClient = undefined;
     publishConfirmDeadlines.clear();
     heldCompletions.clear();
+    desktopIdle.reset();
     yield* Ref.set(publishedStateByThreadRef, new Map());
   });
 
@@ -662,6 +665,7 @@ export const make = Effect.gen(function* () {
       // Clear moot deadlines so later transient nulls cannot skip their deferral window.
       publishConfirmDeadlines.delete(threadId);
       heldCompletions.delete(threadId);
+      desktopIdle.drop(threadId);
       yield* Effect.logDebug("agent activity publish skipped; projected state unchanged", {
         environmentId,
         threadId,
@@ -714,11 +718,13 @@ export const make = Effect.gen(function* () {
               pendingSubagentRequest: null,
             })
           : null;
-      if (unsettled?.state?.phase === "completed") {
+      // Settled at a desktop in use means seen there, so only the card is cleared.
+      if (unsettled?.state?.phase === "completed" && !(yield* desktopIdle.desktopInUse)) {
         const completion = unsettled.state;
+        const released = yield* desktopIdle.admit(threadId, completion);
         yield* publishState({
           projectId: unsettled.projectId,
-          state: completion,
+          state: released === "hold" ? completion : released,
           reason: unsettled.reason,
         }).pipe(withRelayClientTracing);
         heldCompletions.delete(threadId);
@@ -749,12 +755,16 @@ export const make = Effect.gen(function* () {
 
     const childRequestId = snapshot.subagentWait?.requestId;
     const childAlert = childAlertByThread.get(threadId);
-    const state =
+    const state = yield* desktopIdle.admit(
+      threadId,
       snapshot.state !== null &&
-      childRequestId !== undefined &&
-      childAlert?.requestId === childRequestId
+        childRequestId !== undefined &&
+        childAlert?.requestId === childRequestId
         ? { ...snapshot.state, updatedAt: childAlert.updatedAt }
-        : snapshot.state;
+        : snapshot.state,
+      childRequestId,
+    );
+    if (state === "hold") return;
     yield* publishState({
       projectId: snapshot.projectId,
       state,
@@ -881,6 +891,12 @@ export const make = Effect.gen(function* () {
   const enqueueThreadPublish = (threadId: ThreadId) =>
     cancelPublishRetry(threadId).pipe(Effect.andThen(worker.enqueue(threadId)));
   enqueueTopLevelPublish = enqueueThreadPublish;
+  yield* Effect.sleep("30 seconds").pipe(
+    Effect.andThen(desktopIdle.releasable),
+    Effect.flatMap((ids) => Effect.forEach(ids, enqueueThreadPublish, { discard: true })),
+    Effect.forever,
+    Effect.forkIn(scope),
+  );
   const publishThread: AgentAwarenessRelay["Service"]["publishThread"] = (threadId) =>
     enqueueThreadPublish(threadId).pipe(Effect.andThen(worker.drain));
 

@@ -22768,5 +22768,20 @@
         ]
       }
     ]
-  ]
+  ],
+  "3ac5c5f3a546423a": [
+    "Install update ",
+    ["version"],
+    " and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing."
+  ],
+  "3675d866837f3ca0": "Install update and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
+  "2fcaef7c15ea7ab2": "Could not confirm update",
+  "a03f1edc7c67a30c": "Update confirmation failed.",
+  "922783a6b2755f58": "Install failed.",
+  "8958f7f766a65f7b": "Phone alerts when away",
+  "9680a2abf141762f": "Hold phone alerts until this computer has been idle. Needs the desktop app running the server; otherwise alerts arrive right away.",
+  "cb527ba34bc037c6": "After 1 minute",
+  "20c3ded4e005642c": ["After ", ["value"], " minutes"],
+  "cd89282d62b73714": "Reset phone alerts when away to default",
+  "d77aa467f6fecc46": "notification mobile push phone desktop idle away computer"
 }

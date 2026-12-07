@@ -22899,5 +22899,20 @@
         ]
       }
     ]
-  ]
+  ],
+  "3ac5c5f3a546423a": [
+    "Installera uppdateringen ",
+    ["version"],
+    " och starta om T3 Code?\n\nPågående uppgifter avbryts. Se till att du är redo innan du fortsätter."
+  ],
+  "3675d866837f3ca0": "Installera uppdateringen och starta om T3 Code?\n\nPågående uppgifter avbryts. Se till att du är redo innan du fortsätter.",
+  "2fcaef7c15ea7ab2": "Kunde inte bekräfta uppdateringen",
+  "a03f1edc7c67a30c": "Bekräftelsen av uppdateringen misslyckades.",
+  "922783a6b2755f58": "Installationen misslyckades.",
+  "8958f7f766a65f7b": "Telefonaviseringar när du är borta",
+  "9680a2abf141762f": "Håll kvar telefonaviseringar tills den här datorn har varit inaktiv. Kräver att datorappen kör servern; annars kommer aviseringarna direkt.",
+  "cb527ba34bc037c6": "Efter 1 minut",
+  "20c3ded4e005642c": ["Efter ", ["value"], " minuter"],
+  "cd89282d62b73714": "Återställ telefonaviseringar när du är borta",
+  "d77aa467f6fecc46": "avisering mobil push telefon dator inaktiv borta"
 }
