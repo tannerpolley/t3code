@@ -998,8 +998,6 @@ const MATH_SCROLL = [
   "max-w-full",
   "overflow-x-auto",
   "overflow-y-hidden",
-  "px-0.5",
-  "py-0.75",
   "in-[.chat-markdown-table-container]:max-w-none",
   "in-[.chat-markdown-table-container]:overflow-visible",
 ];
@@ -1007,6 +1005,8 @@ const MATH_SCROLL = [
 function mathWrapper(svg: Element): Element {
   const tex = String(svg.properties.ariaLabel ?? "").trim();
   const display = /display:\s*block/.test(String(svg.properties.style ?? ""));
+  // Words gives SVGs 1,000 units per em and puts the math baseline at y = 0.
+  const top = Number(String(svg.properties.viewBox ?? "").split(" ")[1] ?? 0);
   // Read aloud tints the formula whose words it is saying by this markdown range.
   const source = svg.position && {
     dataMathStart: svg.position.start.offset,
@@ -1019,19 +1019,24 @@ function mathWrapper(svg: Element): Element {
       ...source,
       ...(display
         ? {
-            className: ["chat-markdown-math-display", "block", ...MATH_SCROLL],
+            className: ["chat-markdown-math-display", "block", "px-0.5", "py-0.75", ...MATH_SCROLL],
             dataMarkdownMath: "display",
             dataMarkdownCopy: `\\[\n${tex}\n\\]\n\n`,
           }
         : {
-            className: ["inline-block", "align-middle", ...MATH_SCROLL],
+            className: MATH_SCROLL,
             // An inherited rtl direction misplaces and clips the SVG's glyphs.
             dir: "ltr",
             dataMarkdownMath: "inline",
             dataMarkdownCopy: `\\(${tex}\\)`,
+            style: `--math-ascent:${-top / 1000}em`,
           }),
     },
-    children: [svg],
+    children: [
+      display
+        ? svg
+        : { ...svg, properties: { ...svg.properties, style: "display:block;overflow:visible" } },
+    ],
   };
 }
 
