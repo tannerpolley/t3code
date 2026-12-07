@@ -41,6 +41,20 @@ async function reloadRightPanelStore() {
 }
 
 describe("rightPanelStore", () => {
+  it("persists one project issues tab beside linked items", async () => {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "project-issues");
+    store.open(refA, "pull-requests");
+    store.open(refA, "project-issues");
+    await reloadRightPanelStore();
+    const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    expect(panel.surfaces.map((surface) => surface.kind)).toEqual([
+      "project-issues",
+      "pull-requests",
+    ]);
+    expect(panel.activeSurfaceId).toBe("project-issues");
+  });
+
   it("opens a hosted side chat's panel actions in its parent's panel until unhosted", () => {
     const store = useRightPanelStore.getState();
     const unhost = hostRightPanel(refB, refA);

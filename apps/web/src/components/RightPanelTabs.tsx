@@ -181,6 +181,7 @@ export interface RightPanelTabsProps {
   onAddFiles: () => void;
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
+  onAddProjectIssues?: (() => void) | undefined;
   onAddDevice: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
@@ -369,6 +370,7 @@ function RightPanelEmptyState(props: {
   onAddFiles: () => void;
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
+  onAddProjectIssues?: (() => void) | undefined;
   onAddDevice: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
@@ -446,6 +448,7 @@ function RightPanelEmptyState(props: {
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.device),
       onClick: props.onAddDevice,
     },
+    ...(props.onAddProjectIssues ? [projectIssuesAction(props.onAddProjectIssues)] : []),
     ...(props.onAddSideChat
       ? [
           {
@@ -627,6 +630,16 @@ function RightPanelEmptyState(props: {
   );
 }
 
+function projectIssuesAction(onClick: () => void) {
+  return {
+    label: msg("Project issues"),
+    icon: CircleDotIcon,
+    shortcut: "I",
+    available: true as const,
+    onClick,
+  };
+}
+
 function surfaceTitle(
   surface: RightPanelSurface,
   sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
@@ -651,6 +664,8 @@ function surfaceTitle(
       return `#${surface.number}`;
     case "pull-requests":
       return resolve(msg("Linked items"));
+    case "project-issues":
+      return resolve(msg("Project issues"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -751,6 +766,8 @@ function SurfaceIcon({
       );
     case "pull-requests":
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
+    case "project-issues":
+      return <CircleDotIcon className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -1363,6 +1380,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       disabledReason: messages(SURFACE_DISABLED_REASONS.device),
       onClick: props.onAddDevice,
     },
+    ...(props.onAddProjectIssues ? [projectIssuesAction(props.onAddProjectIssues)] : []),
     ...(props.onAddSideChat
       ? [
           {
@@ -1804,7 +1822,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                         <SurfaceMenuItem
                           key={action.label}
                           available={action.available}
-                          disabledReason={action.disabledReason}
+                          {...("disabledReason" in action
+                            ? { disabledReason: action.disabledReason }
+                            : {})}
                           shortcut={action.shortcut}
                           {...("onPreload" in action ? { onPreload: action.onPreload } : {})}
                           onClick={action.onClick}
@@ -1891,6 +1911,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddFiles={props.onAddFiles}
             onAddPullRequest={props.onAddPullRequest}
             onAddPullRequests={props.onAddPullRequests}
+            onAddProjectIssues={props.onAddProjectIssues}
             onAddDevice={props.onAddDevice}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}

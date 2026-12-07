@@ -47,6 +47,7 @@ const DevicePanel = lazy(() =>
 );
 const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
 const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
+const ProjectIssuesPanel = lazy(() => import("../issue/ProjectIssuesPanel"));
 const IssueDetailPanel = lazy(() => trackRequiredChunkLoad(loadIssueDetailPanel));
 const ThreadPullRequestsPanel = lazy(() => trackRequiredChunkLoad(loadThreadPullRequestsPanel));
 
@@ -58,7 +59,6 @@ type RightPanelTerminalProps = Omit<
 interface RightPanelPullRequestProps {
   readonly capabilityKnown: boolean;
   readonly supported: boolean;
-  readonly projectId: ProjectId | null;
   readonly pullRequests: ReadonlyArray<ThreadPullRequestLink>;
   readonly linkedPullRequest: ThreadLinkedPullRequest | null;
   readonly branchPullRequest: ThreadLinkedPullRequest | null | undefined;
@@ -77,6 +77,7 @@ interface RightPanelFileProps {
 }
 
 export function RightPanelSurfaceContent(props: {
+  readonly projectId: ProjectId;
   readonly surface: RightPanelSurface | null;
   readonly activeSurfaceId: string | null;
   readonly threadRef: ScopedThreadRef;
@@ -188,7 +189,7 @@ export function RightPanelSurfaceContent(props: {
             }}
             context={pullRequestPanelContext(
               {
-                projectId: pullRequest.projectId,
+                projectId: props.projectId,
                 pullRequests: pullRequest.pullRequests,
                 linkedPullRequest: pullRequest.linkedPullRequest,
                 branchPullRequest: pullRequest.branchPullRequest,
@@ -201,6 +202,7 @@ export function RightPanelSurfaceContent(props: {
         </Suspense>
       );
     }
+    case "project-issues":
     case "issue":
       if (!props.pullRequest.capabilityKnown) return <PullRequestDetailGhost />;
       if (!props.issuesSupported) {
@@ -209,6 +211,17 @@ export function RightPanelSurfaceContent(props: {
             title={gt`Issues unavailable`}
             error={gt`Update this environment's T3 Code server to browse issues.`}
           />
+        );
+      }
+      if (surface.kind === "project-issues") {
+        return (
+          <Suspense fallback={null}>
+            <ProjectIssuesPanel
+              key={scopedThreadKey(threadRef)}
+              threadRef={threadRef}
+              projectId={props.projectId}
+            />
+          </Suspense>
         );
       }
       return (
