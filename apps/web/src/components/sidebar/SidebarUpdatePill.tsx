@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import { type DesktopBridge, type DesktopUpdateState } from "@t3tools/contracts";
@@ -10,7 +11,6 @@ import { isElectron } from "../../env";
 import { m } from "../../i18n/messages";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn } from "../../lib/utils";
-import { ensureLocalApi } from "../../localApi";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
 import { usePrimaryManagedPolicy } from "../../state/managedPolicy";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -21,7 +21,6 @@ import {
   getDesktopUpdateButtonTooltip,
   getDesktopUpdateDownloadedVersion,
   getDesktopUpdateIdleTooltip,
-  getDesktopUpdateInstallConfirmationMessage,
   installDesktopUpdate,
   isDesktopUpdateButtonDisabled,
   resolveDesktopUpdateButtonAction,
@@ -34,6 +33,7 @@ import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { SidebarMenuItem } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { DesktopUpdateInstallDialog } from "./DesktopUpdateInstallDialog";
 import {
   DesktopUpdateStatusIcon,
   type DesktopUpdateStatusIconState,
@@ -41,8 +41,8 @@ import {
   shouldShowDesktopUpdateCheckIcon,
 } from "./DesktopUpdateStatusIcon";
 import { SidebarUpdateReleaseNotes } from "./SidebarUpdateReleaseNotes";
-import { SidebarUpdateCapsule } from "./SidebarUpdateCapsule";
-import { UpdateEverythingDialog } from "./UpdateEverythingDialog";
+import { SidebarUpdateCapsule, SidebarUpdateDrainCapsule } from "./SidebarUpdateCapsule";
+import { runningThreadCountAtom, UpdateEverythingDialog } from "./UpdateEverythingDialog";
 import type { UpdateEverythingRun, UpdateRunLocalState } from "./updateEverything.logic";
 import {
   clearSavedUpdateEverythingResult,
@@ -197,6 +197,52 @@ export async function installLocalUpdate(
   }
 }
 
+export async function drainAndInstallLocalUpdate(
+  bridge: DesktopBridge,
+  reportError: ReportLocalUpdateError = toastUpdateError,
+  expectedVersion?: string,
+): Promise<boolean> {
+  if (typeof bridge.drainAndInstallUpdate !== "function") {
+    return installLocalUpdate(bridge, reportError, expectedVersion);
+  }
+  try {
+    const result = await bridge.drainAndInstallUpdate(expectedVersion);
+    if (!result.accepted) {
+      showDesktopUpdateDownloadedToast(bridge, result.state);
+      return false;
+    }
+    const actionError = shouldToastDesktopUpdateActionResult(result)
+      ? getDesktopUpdateActionError(result)
+      : null;
+    if (!actionError) return true;
+    reportError(m(msg("Could not install update")), actionError);
+    return false;
+  } catch (error) {
+    reportError(
+      m(msg("Could not install update")),
+      thrownErrorMessage(error, m) ?? m(msg("An unexpected error occurred.")),
+    );
+    return false;
+  }
+}
+
+export async function cancelLocalUpdateDrain(
+  bridge: DesktopBridge,
+  reportError: ReportLocalUpdateError = toastUpdateError,
+): Promise<boolean> {
+  if (typeof bridge.cancelUpdateDrain !== "function") return false;
+  try {
+    await bridge.cancelUpdateDrain();
+    return true;
+  } catch (error) {
+    reportError(
+      m(msg("Could not cancel update")),
+      thrownErrorMessage(error, m) ?? m(msg("An unexpected error occurred.")),
+    );
+    return false;
+  }
+}
+
 export function SidebarUpdatePill() {
   return <SidebarUpdateControl />;
 }
@@ -211,6 +257,7 @@ function SidebarUpdateControl() {
   const [providerCheck, setProviderCheck] = useState<"button" | "dialog" | null>(null);
   const isCheckingProviders = providerCheck === "button";
   const [isConfirmingEverything, setIsConfirmingEverything] = useState(false);
+  const [isConfirmingInstall, setIsConfirmingInstall] = useState(false);
   const [checkAnimationKey, setCheckAnimationKey] = useState(0);
   const [releaseNotesPopoverHandle] = useState(() => PopoverCreateHandle());
   const suppressReleaseNotesFocusOpen = useRef(false);
@@ -240,6 +287,14 @@ function SidebarUpdateControl() {
   const localUpdateVersion =
     state && action !== "none" ? getDesktopUpdateDownloadedVersion(state) : null;
   const everything = useUpdateEverything(localUpdateVersion, undefined, isConfirmingEverything);
+  const localRunningCount = useAtomValue(
+    runningThreadCountAtom(
+      (everything.machines ?? [])
+        .filter((machine) => machine.hostedByThisApp)
+        .map((machine) => machine.environmentId)
+        .join("\n"),
+    ),
+  );
   const checkProviderUpdates = useCheckProviderUpdates();
   const runsEverything = everything.hasUpdates && !isDownloading;
   // A local update alone still confirms through the dialog when it would leave servers behind.
@@ -316,9 +371,9 @@ function SidebarUpdateControl() {
     }
 
     if (!bridge || !state) return;
-    setIsActionPending(true);
 
     if (action === "download") {
+      setIsActionPending(true);
       void downloadLocalUpdate(bridge, { notifyDownloaded: true }).finally(() =>
         setIsActionPending(false),
       );
@@ -326,30 +381,10 @@ function SidebarUpdateControl() {
     }
 
     if (action === "install") {
-      let confirmed = false;
-      try {
-        confirmed = await ensureLocalApi().dialogs.confirm(
-          getDesktopUpdateInstallConfirmationMessage(state),
-          { initialFocus: "confirm" },
-        );
-      } catch (error) {
-        setIsActionPending(false);
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt`Could not confirm update`,
-            description: thrownErrorMessage(error, m) ?? gt`Update confirmation failed.`,
-          }),
-        );
-        return;
-      }
-      if (!confirmed) {
-        setIsActionPending(false);
-        return;
-      }
-      void installLocalUpdate(bridge).finally(() => setIsActionPending(false));
+      setIsConfirmingInstall(true);
       return;
     }
+    setIsActionPending(true);
 
     if (!prefersReducedMotion) {
       setIsCheckAnimationLatched(true);
@@ -384,7 +419,24 @@ function SidebarUpdateControl() {
     void Promise.allSettled([appCheck, providersChecked]).then(() => setIsActionPending(false));
   };
 
-  const runEverything = async () => {
+  const runLocalInstall = (mode: "now" | "when-idle") => {
+    const bridge = window.desktopBridge;
+    setIsConfirmingInstall(false);
+    if (!bridge) return;
+    setIsActionPending(true);
+    const task =
+      mode === "when-idle" ? drainAndInstallLocalUpdate(bridge) : installLocalUpdate(bridge);
+    void task.finally(() => setIsActionPending(false));
+  };
+
+  const runCancelDrain = () => {
+    const bridge = window.desktopBridge;
+    if (!bridge) return;
+    setIsActionPending(true);
+    void cancelLocalUpdateDrain(bridge).finally(() => setIsActionPending(false));
+  };
+
+  const runEverything = async (drainLocal = false) => {
     if (!everything.hasUpdates && localUpdateVersion === null) return;
     const bridge = window.desktopBridge;
     setIsConfirmingEverything(false);
@@ -398,7 +450,13 @@ function SidebarUpdateControl() {
             }
           : {}),
         ...(bridge && action !== "none"
-          ? { installLocal: (reportError) => installLocalUpdate(bridge, reportError) }
+          ? {
+              installLocal: (reportError) =>
+                drainLocal
+                  ? drainAndInstallLocalUpdate(bridge, reportError)
+                  : installLocalUpdate(bridge, reportError),
+              drainLocal,
+            }
           : {}),
       }),
     );
@@ -424,18 +482,36 @@ function SidebarUpdateControl() {
     );
   };
 
+  const canDrainLocal =
+    typeof window !== "undefined" &&
+    typeof window.desktopBridge?.drainAndInstallUpdate === "function";
   const confirmDialog = (
-    <UpdateEverythingDialog
-      open={isConfirmingEverything}
-      onOpenChange={setIsConfirmingEverything}
-      version={everything.version}
-      serversOnly={localUpdateVersion === null}
-      providerCount={everything.providerCount}
-      rows={everything.rows}
-      restarts={everything.restarts}
-      checking={providerCheck === "dialog"}
-      onConfirm={() => void runEverything()}
-    />
+    <>
+      <UpdateEverythingDialog
+        open={isConfirmingEverything}
+        onOpenChange={setIsConfirmingEverything}
+        version={everything.version}
+        serversOnly={localUpdateVersion === null}
+        providerCount={everything.providerCount}
+        rows={everything.rows}
+        restarts={everything.restarts}
+        checking={providerCheck === "dialog"}
+        onConfirm={() => void runEverything()}
+        {...(canDrainLocal && localUpdateVersion !== null && action !== "none"
+          ? { onConfirmWhenIdle: () => void runEverything(true) }
+          : {})}
+      />
+      <DesktopUpdateInstallDialog
+        open={isConfirmingInstall}
+        onOpenChange={setIsConfirmingInstall}
+        version={localUpdateVersion}
+        runningCount={localRunningCount}
+        canDrain={canDrainLocal}
+        busy={isActionPending}
+        onRestartNow={() => runLocalInstall("now")}
+        onRestartWhenIdle={() => runLocalInstall("when-idle")}
+      />
+    </>
   );
 
   let control: ReactNode = null;
@@ -450,7 +526,19 @@ function SidebarUpdateControl() {
       />
     );
 
-    if (run !== null) {
+    if (state?.drain !== undefined && run === null) {
+      control = (
+        <SidebarMenuItem className="@container/sidebar-update ml-auto flex min-w-8 flex-1">
+          <SidebarUpdateDrainCapsule
+            drain={state.drain}
+            icon={statusIcon}
+            busy={isActionPending}
+            onCancel={runCancelDrain}
+            onRestartNow={() => runLocalInstall("now")}
+          />
+        </SidebarMenuItem>
+      );
+    } else if (run !== null) {
       const local: UpdateRunLocalState =
         run.localVersion === null
           ? null

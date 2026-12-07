@@ -8364,12 +8364,6 @@
   "da7dbb06eb0521bc": "Up to date",
   "1d45e88138b4a837": "Update ready to download",
   "f44a122983fb1952": "Update ready to install",
-  "3ac5c5f3a546423a": [
-    "Install update ",
-    ["version"],
-    " and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing."
-  ],
-  "3675d866837f3ca0": "Install update and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
   "592fa6b64e637926": "Automatic updates are not available in this build.",
   "21f3082feec7a4a3": "Updates unavailable",
   "785d723afe13e35d": "Check for updates",
@@ -18699,10 +18693,7 @@
   "f3941fb9826ff5bc": "Status and messages",
   "a6256e93c82bea1a": "Everything",
   "44f0287ad13c4ac1": "Never",
-  "2fcaef7c15ea7ab2": "Could not confirm update",
-  "a03f1edc7c67a30c": "Update confirmation failed.",
   "d37284be709c98cf": "Could not install update",
-  "922783a6b2755f58": "Install failed.",
   "3ef224a6d1edb064": "Could not check for updates",
   "3bd99f4244a51051": "Update check failed.",
   "a2574f8f3909bcee": "Download",
@@ -22742,5 +22733,40 @@
   "b04d07a7e53f477b": "The OpenRouter model that transcribes your dictation.",
   "e7099a2abf7a2773": "tts text to speech speak read aloud Grok OpenRouter ElevenLabs voice playback",
   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
-  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment."
+  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
+  "2b751bf74a276200": "Automatically use expiring reset credits",
+  "71bf04accff8f2c3": "Spend a banked reset credit on this device’s accounts shortly before it expires.",
+  "f68191d8222fe66c": "Install update and restart?",
+  "10a593ced7a7311c": "T3 Code will restart to finish installing the update.",
+  "4c0fe26a3113568e": "Restart now",
+  "1b91309bc2ca6d88": "Restart when idle",
+  "5bb0b0f82f836eca": "Could not cancel update",
+  "539e91edef4a8dcc": "Restarting when idle…",
+  "faff2556f492dee6": ["Install T3 Code ", ["version"], "?"],
+  "8364cd5540e472ac": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Waiting for ", ["count"], " agent…"],
+        "other": ["Waiting for ", ["count"], " agents…"]
+      }
+    ]
+  ],
+  "b0b85dd04d6bfc7f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " agent is still running. Wait for active agents to finish before restarting, or restart now and resume them after the update."
+        ],
+        "other": [
+          ["count"],
+          " agents are still running. Wait for active agents to finish before restarting, or restart now and resume them after the update."
+        ]
+      }
+    ]
+  ]
 }

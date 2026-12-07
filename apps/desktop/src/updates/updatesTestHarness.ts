@@ -1,3 +1,7 @@
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as ElectronApp from "../electron/ElectronApp.ts";
+import * as DesktopTelemetryPublisher from "../telemetry/DesktopTelemetryPublisher.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { DesktopUpdateState } from "@t3tools/contracts";
@@ -41,6 +45,8 @@ export interface UpdatesHarnessOptions {
   readonly installRecord?: string | undefined;
   readonly policy?: DesktopUpdatePolicy.UpdatePolicy;
   readonly appVersion?: string;
+  readonly stagedFileSystem?: Pick<FileSystem.FileSystem, "readDirectory" | "stat">;
+  readonly electronApp?: Partial<ElectronApp.ElectronApp["Service"]>;
   /** Starts from in-memory settings with this track saved, as after a restart. */
   readonly savedChannel?: DesktopAppSettings.DesktopSettings["updateChannel"];
   /** Adds a WSL backend beside the primary, as on a Windows host with WSL enabled. */
@@ -58,6 +64,28 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
   const listeners = new Map<string, Set<(...args: readonly unknown[]) => void>>();
   const sentStates: DesktopUpdateState[] = [];
   const installSteps: string[] = [];
+  const serverDrainCommands: boolean[] = [];
+  const serverDrainCommandsRef = Effect.runSync(SubscriptionRef.make<readonly boolean[]>([]));
+  const serverDrainStatusesRef = Effect.runSync(
+    SubscriptionRef.make<{
+      readonly revision: number;
+      readonly statuses: ReadonlyMap<string, DesktopTelemetryPublisher.DesktopServerDrainStatus>;
+    }>({ revision: 0, statuses: new Map() }),
+  );
+  const layerTelemetryPublisher = Layer.mock(DesktopTelemetryPublisher.DesktopTelemetryPublisher, {
+    setServerDrain: Effect.fnUntraced(function* (draining) {
+      yield* Effect.sync(() => {
+        serverDrainCommands.push(draining);
+      });
+      yield* SubscriptionRef.update(serverDrainCommandsRef, (commands) => [...commands, draining]);
+    }),
+    latestServerDrainStatuses: SubscriptionRef.get(serverDrainStatusesRef).pipe(
+      Effect.map((current) => current.statuses),
+    ),
+    serverDrainStatuses: SubscriptionRef.changes(serverDrainStatusesRef).pipe(
+      Stream.map((current) => current.statuses),
+    ),
+  });
 
   const addListener = (eventName: string, listener: (...args: readonly unknown[]) => void) => {
     const eventListeners = listeners.get(eventName) ?? new Set();
@@ -260,6 +288,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
   const isInstallRecord = (path: string) =>
     path.endsWith(DesktopUpdates.DESKTOP_UPDATE_INSTALL_RECORD_FILE);
   const layerFileSystem = FileSystem.layerNoop({
+    ...options.stagedFileSystem,
     readFileString: (path) => {
       const installRecord = isInstallRecord(path)
         ? (installRecords.get(path) ?? previousInstallRecord)
@@ -304,6 +333,8 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
   const layer = DesktopUpdates.layer.pipe(
     Layer.provide(layerFileSystem),
     Layer.provide(DesktopUpdatePolicy.layerTest(options.policy)),
+    Layer.provide(Layer.mock(ElectronApp.ElectronApp, options.electronApp ?? {})),
+    Layer.provideMerge(layerTelemetryPublisher),
     Layer.provideMerge(layerUpdater),
     Layer.provideMerge(layerPowerMonitor),
     Layer.provideMerge(layerWindow),
@@ -347,6 +378,22 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
         0,
       ),
     sentStates,
+    serverDrainCommands,
+    awaitServerDrainCommands: (count: number) =>
+      SubscriptionRef.changes(serverDrainCommandsRef).pipe(
+        Stream.filter((commands) => commands.length >= count),
+        Stream.runHead,
+        Effect.asVoid,
+      ),
+    reportServerDrainStatus: (
+      sourceId: string,
+      status: DesktopTelemetryPublisher.DesktopServerDrainStatus,
+    ) =>
+      SubscriptionRef.update(serverDrainStatusesRef, (current) => {
+        const next = new Map(current.statuses);
+        next.set(sourceId, status);
+        return { revision: current.revision + 1, statuses: next };
+      }),
     emit: (eventName: string, payload?: unknown) => {
       for (const listener of listeners.get(eventName) ?? []) {
         listener(payload);

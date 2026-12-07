@@ -8514,12 +8514,6 @@
   "da7dbb06eb0521bc": "Actualizado",
   "1d45e88138b4a837": "Actualización lista para descargar",
   "f44a122983fb1952": "Actualización lista para instalar",
-  "3ac5c5f3a546423a": [
-    "¿Instalar la actualización ",
-    ["version"],
-    " y reiniciar T3 Code?\n\nSe interrumpirán las tareas en curso. Asegúrate de estar listo antes de continuar."
-  ],
-  "3675d866837f3ca0": "¿Instalar la actualización y reiniciar T3 Code?\n\nSe interrumpirán las tareas en curso. Asegúrate de estar listo antes de continuar.",
   "592fa6b64e637926": "Las actualizaciones automáticas no están disponibles en esta compilación.",
   "21f3082feec7a4a3": "Actualizaciones no disponibles",
   "785d723afe13e35d": "Buscar actualizaciones",
@@ -18919,10 +18913,7 @@
   "f3941fb9826ff5bc": "Estado y mensajes",
   "a6256e93c82bea1a": "Todo",
   "44f0287ad13c4ac1": "Nunca",
-  "2fcaef7c15ea7ab2": "No se pudo confirmar la actualización",
-  "a03f1edc7c67a30c": "Falló la confirmación de la actualización.",
   "d37284be709c98cf": "No se pudo instalar la actualización",
-  "922783a6b2755f58": "Falló la instalación.",
   "3ef224a6d1edb064": "No se pudo buscar actualizaciones",
   "3bd99f4244a51051": "Falló la búsqueda de actualizaciones.",
   "a2574f8f3909bcee": "Descargar",
@@ -23028,5 +23019,36 @@
   "b04d07a7e53f477b": "El modelo de OpenRouter que transcribe tu dictado.",
   "e7099a2abf7a2773": "tts texto a voz hablar leer en voz alta voz reproducción Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
-  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
+  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
+  "2b751bf74a276200": "Usar automáticamente los créditos de restablecimiento a punto de caducar",
+  "71bf04accff8f2c3": "Canjea un crédito de restablecimiento de las cuentas de este dispositivo poco antes de que caduque.",
+  "f68191d8222fe66c": "¿Instalar la actualización y reiniciar?",
+  "10a593ced7a7311c": "T3 Code se reiniciará para terminar de instalar la actualización.",
+  "4c0fe26a3113568e": "Reiniciar ahora",
+  "1b91309bc2ca6d88": "Reiniciar cuando no haya actividad",
+  "5bb0b0f82f836eca": "No se pudo cancelar la actualización",
+  "539e91edef4a8dcc": "Se reiniciará cuando no haya actividad…",
+  "faff2556f492dee6": ["¿Instalar T3 Code ", ["version"], "?"],
+  "8364cd5540e472ac": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Esperando a los agentes activos: ", ["count"], "…"]
+      }
+    ]
+  ],
+  "b0b85dd04d6bfc7f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [
+          "Agentes activos: ",
+          ["count"],
+          ". Espera a que terminen antes de reiniciar o reinicia ahora y reanuda su trabajo tras la actualización."
+        ]
+      }
+    ]
+  ]
 }

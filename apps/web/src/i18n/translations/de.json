@@ -8569,12 +8569,6 @@
   "da7dbb06eb0521bc": "Auf dem neuesten Stand",
   "1d45e88138b4a837": "Update bereit zum Herunterladen",
   "f44a122983fb1952": "Update bereit zum Installieren",
-  "3ac5c5f3a546423a": [
-    "Update ",
-    ["version"],
-    " installieren und T3 Code neu starten?\n\nLaufende Aufgaben werden unterbrochen. Stelle sicher, dass du bereit bist, bevor du fortfährst."
-  ],
-  "3675d866837f3ca0": "Update installieren und T3 Code neu starten?\n\nLaufende Aufgaben werden unterbrochen. Stelle sicher, dass du bereit bist, bevor du fortfährst.",
   "592fa6b64e637926": "Automatische Updates sind in diesem Build nicht verfügbar.",
   "21f3082feec7a4a3": "Updates nicht verfügbar",
   "785d723afe13e35d": "Nach Updates suchen",
@@ -18984,10 +18978,7 @@
   "f3941fb9826ff5bc": "Status und Nachrichten",
   "a6256e93c82bea1a": "Alles",
   "44f0287ad13c4ac1": "Nie",
-  "2fcaef7c15ea7ab2": "Update konnte nicht bestätigt werden",
-  "a03f1edc7c67a30c": "Bestätigung des Updates fehlgeschlagen.",
   "d37284be709c98cf": "Update konnte nicht installiert werden",
-  "922783a6b2755f58": "Installation fehlgeschlagen.",
   "3ef224a6d1edb064": "Es konnte nicht nach Updates gesucht werden",
   "3bd99f4244a51051": "Suche nach Updates fehlgeschlagen.",
   "a2574f8f3909bcee": "Herunterladen",
@@ -23103,5 +23094,36 @@
   "b04d07a7e53f477b": "Das OpenRouter-Modell, das dein Diktat transkribiert.",
   "e7099a2abf7a2773": "tts text to speech sprachausgabe vorlesen sprechen stimme wiedergabe Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
-  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung."
+  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
+  "2b751bf74a276200": "Ablaufende Reset-Guthaben automatisch verwenden",
+  "71bf04accff8f2c3": "Ein Reset-Guthaben für Konten auf diesem Gerät kurz vor Ablauf einlösen.",
+  "f68191d8222fe66c": "Update installieren und neu starten?",
+  "10a593ced7a7311c": "T3 Code wird neu gestartet, um das Update abzuschließen.",
+  "4c0fe26a3113568e": "Jetzt neu starten",
+  "1b91309bc2ca6d88": "Bei Inaktivität neu starten",
+  "5bb0b0f82f836eca": "Update konnte nicht abgebrochen werden",
+  "539e91edef4a8dcc": "Neustart nach Abschluss laufender Aufgaben…",
+  "faff2556f492dee6": ["T3 Code ", ["version"], " installieren?"],
+  "8364cd5540e472ac": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Warten auf aktive Agenten: ", ["count"], "…"]
+      }
+    ]
+  ],
+  "b0b85dd04d6bfc7f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [
+          "Aktive Agenten: ",
+          ["count"],
+          ". Warten Sie, bis sie fertig sind, oder starten Sie jetzt neu und setzen Sie sie nach dem Update fort."
+        ]
+      }
+    ]
+  ]
 }

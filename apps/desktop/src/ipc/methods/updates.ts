@@ -57,6 +57,26 @@ export const installUpdate = DesktopIpc.makeIpcMethod({
   }),
 });
 
+export const drainAndInstallUpdate = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.UPDATE_DRAIN_AND_INSTALL_CHANNEL,
+  payload: Schema.UndefinedOr(Schema.String),
+  result: DesktopUpdateActionResultSchema,
+  handler: Effect.fn("desktop.ipc.updates.drainAndInstall")(function* (expectedVersion) {
+    const updates = yield* DesktopUpdates.DesktopUpdates;
+    return yield* updates.drainAndInstall(expectedVersion);
+  }),
+});
+
+export const cancelUpdateDrain = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.UPDATE_CANCEL_DRAIN_CHANNEL,
+  payload: Schema.Void,
+  result: DesktopUpdateStateSchema,
+  handler: Effect.fn("desktop.ipc.updates.cancelDrain")(function* () {
+    const updates = yield* DesktopUpdates.DesktopUpdates;
+    return yield* updates.cancelDrain;
+  }),
+});
+
 export const checkForUpdate = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.UPDATE_CHECK_CHANNEL,
   payload: Schema.Void,

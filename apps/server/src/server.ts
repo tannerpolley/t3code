@@ -81,6 +81,7 @@ import * as DelegatedTaskAnalytics from "./telemetry/DelegatedTaskAnalytics.ts";
 import * as ProviderUsageAnalytics from "./telemetry/ProviderUsageAnalytics.ts";
 import * as ModelManifest from "./provider/ModelManifest.ts";
 import * as ResetCreditCoordinator from "./provider/resetCreditCoordinator.ts";
+import * as ResetCreditExpiry from "./provider/ResetCreditExpiry.ts";
 import * as EventNdjsonLogger from "./provider/EventNdjsonLogger.ts";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -257,6 +258,7 @@ import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
 import * as ThreadSettlementService from "./orchestration-v2/ThreadSettlementService.ts";
 import * as IdleCompactionService from "./orchestration-v2/IdleCompactionService.ts";
+import * as ServerDrain from "./orchestration-v2/ServerDrain.ts";
 import * as ThreadPullRequestService from "./orchestration-v2/ThreadPullRequestService.ts";
 import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
 import * as RunFinalizationService from "./orchestration-v2/RunFinalizationService.ts";
@@ -758,9 +760,44 @@ const layerServerRestart = Layer.effect(
   }),
 );
 
+const layerDesktopDrainBridge = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const drain = yield* ServerDrain.ServerDrain;
+    const receiver = yield* DesktopTelemetryReceiver.DesktopTelemetryReceiver;
+    yield* receiver.drainCommands.pipe(
+      Stream.runForEach((draining) => drain.setDraining(draining)),
+      Effect.forkScoped,
+    );
+    let reportedDraining = false;
+    yield* drain.changes.pipe(
+      Stream.filter(
+        (state): state is { readonly draining: boolean; readonly activeCount: number } =>
+          state.activeCount !== null,
+      ),
+      Stream.changesWith(
+        (prev, next) => prev.draining === next.draining && prev.activeCount === next.activeCount,
+      ),
+      Stream.runForEach((state) => {
+        if (!state.draining && !reportedDraining) return Effect.void;
+        reportedDraining = state.draining;
+        return receiver
+          .reportServerDrainStatus(state)
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Failed to report server drain status to desktop", { cause }),
+            ),
+          );
+      }),
+      Effect.forkScoped,
+    );
+  }),
+).pipe(Layer.provide(layerDesktopTelemetryReceiver));
+
 const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
+  ResetCreditExpiry.layer,
   AgentAwarenessRelay.layer,
   ProviderHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
+  layerDesktopDrainBridge,
   HeldHooksWaker.layer,
   layerThreadSettlementWorker,
   layerIdleCompactionWorker,

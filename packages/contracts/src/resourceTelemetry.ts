@@ -475,11 +475,19 @@ export const DesktopShellEnvironmentSnapshot = Schema.Struct({
 });
 export type DesktopShellEnvironmentSnapshot = typeof DesktopShellEnvironmentSnapshot.Type;
 
+export const DesktopServerDrainCommand = Schema.Struct({
+  version: Schema.Literal(1),
+  type: Schema.Literal("desktopServerDrain"),
+  draining: Schema.Boolean,
+});
+export type DesktopServerDrainCommand = typeof DesktopServerDrainCommand.Type;
+
 export const DesktopHostTelemetryMessage = Schema.Union([
   DesktopHostTelemetryHello,
   DesktopShellEnvironmentSnapshot,
   DesktopHostTelemetrySnapshot,
   DesktopUpdateStatusReport,
+  DesktopServerDrainCommand,
 ]);
 export type DesktopHostTelemetryMessage = typeof DesktopHostTelemetryMessage.Type;
 
@@ -531,8 +539,17 @@ export const DesktopTelemetryServerReady = Schema.Struct({
 });
 export type DesktopTelemetryServerReady = typeof DesktopTelemetryServerReady.Type;
 
+export const DesktopTelemetryServerDrainStatus = Schema.Struct({
+  version: Schema.Literal(1),
+  type: Schema.Literal("serverDrainStatus"),
+  draining: Schema.Boolean,
+  activeCount: NonNegativeInt,
+});
+export type DesktopTelemetryServerDrainStatus = typeof DesktopTelemetryServerDrainStatus.Type;
+
 export const DesktopTelemetryControlMessage = Schema.Union([
   DesktopTelemetryServerReady,
+  DesktopTelemetryServerDrainStatus,
   DesktopTelemetrySetDiagnosticsDemand,
   DesktopTelemetrySetHostPowerIntervals,
   DesktopTelemetryRequestDesktopUpdate,

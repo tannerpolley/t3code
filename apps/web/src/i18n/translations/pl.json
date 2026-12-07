@@ -9417,12 +9417,6 @@
   "da7dbb06eb0521bc": "Aktualne",
   "1d45e88138b4a837": "Aktualizacja gotowa do pobrania",
   "f44a122983fb1952": "Aktualizacja gotowa do instalacji",
-  "3ac5c5f3a546423a": [
-    "Zainstalować aktualizację ",
-    ["version"],
-    " i ponownie uruchomić T3 Code?\n\nWszelkie uruchomione zadania zostaną przerwane. Upewnij się, że jesteś gotowy, zanim kontynuujesz."
-  ],
-  "3675d866837f3ca0": "Zainstalować aktualizację i ponownie uruchomić T3 Code?\n\nWszelkie uruchomione zadania zostaną przerwane. Upewnij się, że jesteś gotowy, zanim kontynuujesz.",
   "592fa6b64e637926": "Automatyczne aktualizacje nie są dostępne w tej wersji.",
   "21f3082feec7a4a3": "Aktualizacje niedostępne",
   "785d723afe13e35d": "Sprawdź aktualizacje",
@@ -20364,10 +20358,7 @@
   "f3941fb9826ff5bc": "Status i komunikaty",
   "a6256e93c82bea1a": "Wszystko",
   "44f0287ad13c4ac1": "Nigdy",
-  "2fcaef7c15ea7ab2": "Nie udało się potwierdzić aktualizacji",
-  "a03f1edc7c67a30c": "Potwierdzenie aktualizacji nie powiodło się.",
   "d37284be709c98cf": "Nie udało się zainstalować aktualizacji",
-  "922783a6b2755f58": "Instalacja nie powiodła się.",
   "3ef224a6d1edb064": "Nie udało się sprawdzić aktualizacji",
   "3bd99f4244a51051": "Sprawdzenie aktualizacji nie powiodło się.",
   "a2574f8f3909bcee": "Pobierz",
@@ -24669,5 +24660,36 @@
   "b04d07a7e53f477b": "Model OpenRouter, który transkrybuje Twoje dyktowanie.",
   "e7099a2abf7a2773": "tts text to speech synteza mowy czytanie na głos czytaj mów głos odtwarzanie Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
-  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
+  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
+  "2b751bf74a276200": "Automatycznie wykorzystuj wygasające kredyty resetowania",
+  "71bf04accff8f2c3": "Wykorzystaj kredyt resetowania na kontach tego urządzenia na krótko przed jego wygaśnięciem.",
+  "f68191d8222fe66c": "Zainstalować aktualizację i uruchomić ponownie?",
+  "10a593ced7a7311c": "T3 Code uruchomi się ponownie, aby zakończyć instalację aktualizacji.",
+  "4c0fe26a3113568e": "Uruchom ponownie teraz",
+  "1b91309bc2ca6d88": "Uruchom ponownie po zakończeniu pracy",
+  "5bb0b0f82f836eca": "Nie udało się anulować aktualizacji",
+  "539e91edef4a8dcc": "Ponowne uruchomienie po zakończeniu pracy…",
+  "faff2556f492dee6": ["Zainstalować T3 Code ", ["version"], "?"],
+  "8364cd5540e472ac": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Oczekiwanie na aktywnych agentów: ", ["count"], "…"]
+      }
+    ]
+  ],
+  "b0b85dd04d6bfc7f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [
+          "Liczba aktywnych agentów: ",
+          ["count"],
+          ". Zaczekaj na zakończenie ich pracy lub uruchom ponownie teraz i wznów pracę po aktualizacji."
+        ]
+      }
+    ]
+  ]
 }

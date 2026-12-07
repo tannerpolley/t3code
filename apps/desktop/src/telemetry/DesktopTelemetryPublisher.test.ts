@@ -123,6 +123,71 @@ describe("DesktopTelemetryPublisher", () => {
         assert.isDefined(closeFiber.pollUnsafe());
       }),
   );
+
+  it.effect(
+    "replays desktopServerDrain on attach and tracks serverDrainStatus per control source",
+    () =>
+      Effect.gen(function* () {
+        const layerPower = Layer.succeed(
+          ElectronPowerMonitor.ElectronPowerMonitor,
+          ElectronPowerMonitor.ElectronPowerMonitor.of({
+            isOnBatteryPower: Effect.succeed(false),
+            getSystemIdleTime: Effect.succeed(0),
+            getSystemIdleState: () => Effect.succeed("active"),
+            getCurrentThermalState: Effect.succeed("nominal"),
+            onSimpleEvent: () => Effect.void,
+            onThermalStateChange: () => Effect.void,
+            onSpeedLimitChange: () => Effect.void,
+          }),
+        );
+        const layer = DesktopTelemetryPublisher.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              layerElectronApp([]),
+              layerPower,
+              layerHistory,
+              Layer.succeed(DesktopShellEnvironment.DesktopShellEnvironment, {
+                installIntoProcess: Effect.succeed(true),
+                awaitDiscovery: Effect.succeed(true),
+                awaitUserShellDiscovery: Effect.succeed(true),
+                discoveryFinished: Effect.succeed(true),
+                updates: Stream.empty,
+              }),
+            ),
+          ),
+        );
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const publisher = yield* DesktopTelemetryPublisher.DesktopTelemetryPublisher;
+            yield* publisher.setServerDrain(true);
+            const replayed = yield* publisher.encoded.pipe(
+              Stream.filter((bytes) =>
+                new TextDecoder().decode(bytes).includes('"type":"desktopServerDrain"'),
+              ),
+              Stream.runHead,
+            );
+            assert.isTrue(Option.isSome(replayed));
+            if (Option.isSome(replayed)) {
+              assert.include(new TextDecoder().decode(replayed.value), '"draining":true');
+            }
+
+            yield* publisher.handleControlForSource("primary", {
+              version: 1,
+              type: "serverDrainStatus",
+              draining: true,
+              activeCount: 2,
+            });
+            assert.deepEqual((yield* publisher.latestServerDrainStatuses).get("primary"), {
+              draining: true,
+              activeCount: 2,
+            });
+
+            yield* publisher.removeControlSource("primary");
+            assert.isUndefined((yield* publisher.latestServerDrainStatuses).get("primary"));
+          }).pipe(Effect.provide(layer)),
+        );
+      }),
+  );
 });
 
 describe("DesktopRendererHistory", () => {

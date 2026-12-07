@@ -8561,12 +8561,6 @@
   "da7dbb06eb0521bc": "À jour",
   "1d45e88138b4a837": "Mise à jour prête à être téléchargée",
   "f44a122983fb1952": "Mise à jour prête à être installée",
-  "3ac5c5f3a546423a": [
-    "Installer la mise à jour ",
-    ["version"],
-    " et redémarrer T3 Code ?\n\nToutes les tâches en cours seront interrompues. Assurez-vous d’être prêt avant de continuer."
-  ],
-  "3675d866837f3ca0": "Installer la mise à jour et redémarrer T3 Code ?\n\nToutes les tâches en cours seront interrompues. Assurez-vous d’être prêt avant de continuer.",
   "592fa6b64e637926": "Les mises à jour automatiques ne sont pas disponibles dans cette version.",
   "21f3082feec7a4a3": "Mises à jour indisponibles",
   "785d723afe13e35d": "Rechercher des mises à jour",
@@ -19019,10 +19013,7 @@
   "f3941fb9826ff5bc": "Statut et messages",
   "a6256e93c82bea1a": "Tout",
   "44f0287ad13c4ac1": "Jamais",
-  "2fcaef7c15ea7ab2": "Impossible de confirmer la mise à jour",
-  "a03f1edc7c67a30c": "La confirmation de la mise à jour a échoué.",
   "d37284be709c98cf": "Impossible d’installer la mise à jour",
-  "922783a6b2755f58": "L’installation a échoué.",
   "3ef224a6d1edb064": "Impossible de rechercher des mises à jour",
   "3bd99f4244a51051": "La recherche de mises à jour a échoué.",
   "a2574f8f3909bcee": "Télécharger",
@@ -23139,5 +23130,36 @@
   "b04d07a7e53f477b": "Le modèle OpenRouter qui transcrit votre dictée.",
   "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
-  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
+  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
+  "2b751bf74a276200": "Utiliser automatiquement les crédits de réinitialisation arrivant à expiration",
+  "71bf04accff8f2c3": "Utiliser un crédit de réinitialisation des comptes de cet appareil peu avant son expiration.",
+  "f68191d8222fe66c": "Installer la mise à jour et redémarrer ?",
+  "10a593ced7a7311c": "T3 Code redémarrera pour terminer la mise à jour.",
+  "4c0fe26a3113568e": "Redémarrer maintenant",
+  "1b91309bc2ca6d88": "Redémarrer après les tâches en cours",
+  "5bb0b0f82f836eca": "Impossible d’annuler la mise à jour",
+  "539e91edef4a8dcc": "Redémarrage après les tâches en cours…",
+  "faff2556f492dee6": ["Installer T3 Code ", ["version"], " ?"],
+  "8364cd5540e472ac": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["En attente des agents actifs : ", ["count"], "…"]
+      }
+    ]
+  ],
+  "b0b85dd04d6bfc7f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [
+          "Agents actifs : ",
+          ["count"],
+          ". Attendez la fin de leur travail ou redémarrez maintenant et reprenez-le après la mise à jour."
+        ]
+      }
+    ]
+  ]
 }
