@@ -41,6 +41,7 @@ import * as Schema from "effect/Schema";
 import { APP_VERSION, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
+import { DesktopIdleNotificationsRow } from "./DesktopIdleNotificationsRow";
 import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
 import {
   canCheckForUpdate,
@@ -548,6 +549,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.inAppNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
       ? [gt`In-app notifications`]
       : []),
+    ...(settings.mobileNotifyAfterDesktopIdleMinutes !==
+    DEFAULT_UNIFIED_SETTINGS.mobileNotifyAfterDesktopIdleMinutes
+      ? [gt`Phone alerts when away`]
+      : []),
     ...(settings.sidebarProjectGroupingMode !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode
       ? [gt`Project Grouping`]
       : []),
@@ -734,6 +739,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
       notificationMode: DEFAULT_UNIFIED_SETTINGS.notificationMode,
       inAppNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled,
+      mobileNotifyAfterDesktopIdleMinutes:
+        DEFAULT_UNIFIED_SETTINGS.mobileNotifyAfterDesktopIdleMinutes,
       wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap,
       persistComposerContextStrip: DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip,
       diffFilesCollapsed: DEFAULT_UNIFIED_SETTINGS.diffFilesCollapsed,
@@ -899,6 +906,7 @@ export function GeneralSettingsPanel() {
             />
           }
         />
+        <DesktopIdleNotificationsRow />
       </SettingsSection>
 
       <SettingsSection id="sidebar" title={gt`Sidebar`}>

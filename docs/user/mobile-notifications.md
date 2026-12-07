@@ -8,6 +8,10 @@ Get push alerts, Live Activities, and home-screen widgets on iOS and Android whe
 - Enable **Publish agent activity** in **Settings → Sharing & access** on the host.
 - Enable **Device Notifications** in **Settings → Notifications** on mobile (Android requires Android 7.0+ and Google Play services).
 
+## Only alert me when I'm away
+
+Set **Settings → General → Notifications → Phone alerts when away** to hold finished, failed, approval, and input alerts until the computer has been idle that long. Held alerts arrive once you step away, and the phone's live progress for that thread waits with them. This needs the desktop app to be running the server. With a headless server, or the app closed, alerts arrive right away.
+
 ## Live updates and widgets
 
 - **Live progress**: Enable **Live Activity Updates** (iOS), **Agent Live Updates** (Android 16+, check **Live Update Settings** if missing), or **Ongoing Agent Activity** (older Android). Finished results stay visible for up to 15 minutes.

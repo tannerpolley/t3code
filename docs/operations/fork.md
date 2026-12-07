@@ -23,6 +23,8 @@ Keep fork code in fork-owned files with small hooks in upstream files. When upst
 3. **Inline math baseline alignment** (`apps/web/src/markdown/wordsHast.ts` `--math-ascent` variable + `[data-fork-visuals="true"] .chat-markdown [data-markdown-math="inline"]` rules in `apps/web/src/index.css`). Gated on `forkVisualsEnabled`.
 4. **Merged-worktree cleanup** (`apps/server/src/vcs/worktreeCleanup.ts` and its minimal hook in `apps/server/src/storageCleanup.ts`): detects branches merged directly into the default branch via reflog + ancestry, upgrades `tracked-changes` to `uncommitted-changes` on merged worktrees, and cleans up integrated local/origin worktree branches after removal.
 
+5. **Desktop-idle phone alerts** (`apps/server/src/relay/DesktopIdleNotifications.ts`, `apps/web/src/components/settings/DesktopIdleNotificationsRow.tsx`, the `mobileNotifyAfterDesktopIdleMinutes` server setting, and small hooks in `AgentAwarenessRelay.ts`, `server.ts`, `SettingsPanels.tsx` and `settingsSearch.ts`). Defaults to `0` (upstream behavior). Reads the idle time the desktop app already reports; holds alerting T3 Connect publishes while the desktop is in use.
+
 ## Syncing with upstream
 
-Fetch `pingdotgg/main` and rebase or merge onto the fork. All fork code is isolated to the four items above; upstream changes everywhere else should be taken as-is.
+Fetch `pingdotgg/main` and rebase or merge onto the fork. All fork code is isolated to the five items above; upstream changes everywhere else should be taken as-is.

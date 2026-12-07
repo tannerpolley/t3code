@@ -24669,5 +24669,11 @@
   "b04d07a7e53f477b": "Model OpenRouter, który transkrybuje Twoje dyktowanie.",
   "e7099a2abf7a2773": "tts text to speech synteza mowy czytanie na głos czytaj mów głos odtwarzanie Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
-  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
+  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
+  "8958f7f766a65f7b": "Powiadomienia na telefon podczas nieobecności",
+  "9680a2abf141762f": "Wstrzymuje powiadomienia na telefon, dopóki ten komputer nie będzie bezczynny. Serwer musi działać w aplikacji desktopowej; w przeciwnym razie powiadomienia przychodzą od razu.",
+  "cb527ba34bc037c6": "Po 1 minucie",
+  "20c3ded4e005642c": ["Po ", ["value"], " min"],
+  "cd89282d62b73714": "Przywróć domyślne powiadomienia na telefon podczas nieobecności",
+  "d77aa467f6fecc46": "powiadomienie mobilne push telefon komputer bezczynność nieobecność"
 }
