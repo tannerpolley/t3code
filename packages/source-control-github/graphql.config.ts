@@ -9,5 +9,6 @@ export default defineConfig({
     GitRefname: "effect/Schema#String",
     // Preserve GitHub's strings for comparison with other reads.
     DateTime: "effect/Schema#String",
+    Date: "effect/Schema#String",
   },
 });

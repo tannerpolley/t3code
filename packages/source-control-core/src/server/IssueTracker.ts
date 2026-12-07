@@ -4,6 +4,7 @@
  */
 import * as Schema from "effect/Schema";
 import type * as Effect from "effect/Effect";
+import type * as Stream from "effect/Stream";
 import type {
   IssueState,
   IssueCandidates,
@@ -24,6 +25,9 @@ import type {
   IssueTrackerKind,
   IssueTrackerScope,
   IssueViewerPermissions,
+  ProjectBoardMoveInput,
+  ProjectBoardMoveResult,
+  ProjectBoardResult,
   StandaloneIssueTrackerDescriptor,
 } from "@t3tools/contracts";
 import { IssueTrackerKind as IssueTrackerKindSchema } from "@t3tools/contracts";
@@ -209,6 +213,15 @@ export interface IssueTrackerApi {
   readonly listCandidates?: (
     input: IssueScopeTarget & { readonly query?: string | undefined },
   ) => Effect.Effect<IssueCandidates, IssueTrackerError>;
+
+  /** The scope's linked project board (fork: `dispatch/`), read live and moved card by card. */
+  readonly projectBoard?: {
+    readonly subscribe: (scope: string) => Stream.Stream<ProjectBoardResult>;
+    readonly move: (
+      scope: string,
+      input: Omit<ProjectBoardMoveInput, "projectId">,
+    ) => Effect.Effect<ProjectBoardMoveResult, IssueTrackerError>;
+  };
 }
 
 /** What a user saved to reach a standalone tracker: the secret, and the descriptor's fields. */

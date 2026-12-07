@@ -49,6 +49,11 @@ const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
 const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
 const IssueDetailPanel = lazy(() => trackRequiredChunkLoad(loadIssueDetailPanel));
 const ThreadPullRequestsPanel = lazy(() => trackRequiredChunkLoad(loadThreadPullRequestsPanel));
+const RepoIssuesPanel = lazy(() =>
+  import("../../dispatch/components/issue/GitHubProjectBoard").then((module) => ({
+    default: module.RepoIssuesPanel,
+  })),
+);
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -253,6 +258,12 @@ export function RightPanelSurfaceContent(props: {
       return (
         <Suspense fallback={null}>
           <ThreadPullRequestsPanel threadRef={threadRef} />
+        </Suspense>
+      );
+    case "issues":
+      return (
+        <Suspense fallback={null}>
+          <RepoIssuesPanel threadRef={threadRef} projectId={props.pullRequest.projectId} />
         </Suspense>
       );
     case "thread":

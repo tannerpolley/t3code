@@ -65,6 +65,8 @@ export function asIssueTrackerAccount(
     setReaction: setReaction && ((input) => as(setReaction(input))),
     listTemplates: listTemplates && ((input) => as(listTemplates(input))),
     listCandidates: listCandidates && ((input) => as(listCandidates(input))),
+    // Projects boards are a git-host feature; standalone accounts have none.
+    projectBoard: undefined,
   };
   return Object.fromEntries(
     Object.entries(wrapped).filter(([, value]) => value !== undefined),
