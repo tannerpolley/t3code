@@ -1,8 +1,8 @@
 import type { SidebarFamilyRow } from "@t3tools/client-runtime/dispatch/sidebar-families";
 import {
-  SidebarLineageAgentPills,
+  SidebarLineageAgentIcon,
   SidebarLineageBranches,
-  SidebarLineageStop,
+  SidebarLineageTime,
   SidebarLineageToggle,
   sidebarLineageInset,
 } from "~/dispatch/components/SidebarLineage";
@@ -1519,6 +1519,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       other: part`${n} subagents running`,
     },
   )}`;
+  const lineageToggle =
+    familyRow && familyRow.childCount > 0 && onLineageExpansion && !sortable?.isDragging ? (
+      <SidebarLineageToggle
+        runningCount={runningSubagents}
+        runningLabel={subagentsLabel}
+        expanded={familyRow.expanded}
+        onToggle={() => onLineageExpansion(familyRow.key, !familyRow.expanded)}
+      />
+    ) : null;
+
   const subagentsBadge =
     runningSubagents > 0 ? (
       <SharedTooltipTrigger
@@ -1636,7 +1646,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "terminals":
         return runningTerminalIds.length > 0 ? terminalStatusIcon : null;
       case "subagents":
-        return subagentsBadge;
+        return lineageToggle ?? subagentsBadge;
       case "pullRequest":
         return prBadge;
       case "issues":
@@ -1767,15 +1777,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
-  const lineageToggle =
-    familyRow && familyRow.childCount > 0 && onLineageExpansion && !sortable?.isDragging ? (
-      <SidebarLineageToggle
-        childCount={familyRow.childCount}
-        expanded={familyRow.expanded}
-        onToggle={() => onLineageExpansion(familyRow.key, !familyRow.expanded)}
-      />
-    ) : null;
-
   if (variant !== "card") {
     const multiline = variant === "folder-multiline";
     const inFolder = variant === "folder" || multiline;
@@ -1851,6 +1852,24 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
               </span>
             )}
+            {isLineageChild ? (
+              <SidebarLineageAgentIcon
+                provider={providerEntry}
+                hasInstanceBadge={showInstanceBadge}
+                status={
+                  status !== "ready" && !(status === "waiting" && thread.runtime?.status === "idle")
+                    ? topStatus
+                    : thread.latestRun?.status === "failed"
+                      ? {
+                          label: gt({ context: "thread status" })`Failed`,
+                          className: "text-error-foreground",
+                        }
+                      : thread.latestRun?.status === "completed"
+                        ? { label: gt`Done`, className: "text-success-foreground" }
+                        : topStatus
+                }
+              />
+            ) : null}
             {draftIndicator}
             {title}
             {multiline ? titleLineItems : null}
@@ -1863,25 +1882,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 <T>Regenerating title</T>
               </span>
             ) : null}
-            {lineageToggle}
+            {!multiline || !shows("subagents") ? lineageToggle : null}
             {isLineageChild ? (
               jumpHintLabel ? (
                 <JumpHintBadge label={jumpHintLabel} />
               ) : (
-                <>
-                  <SidebarLineageAgentPills
-                    delegated={thread.delegatedFrom != null}
-                    status={
-                      topStatus ??
-                      (thread.latestRun?.status === "completed"
-                        ? { label: gt`Done`, className: "text-success-foreground" }
-                        : null)
-                    }
-                  />
-                  {canOperateThread && deriveCanInterruptRunningThread(true, thread.runtime) ? (
-                    <SidebarLineageStop thread={threadRef} />
-                  ) : null}
-                </>
+                <SidebarLineageTime
+                  time={activityTime}
+                  interruptibleThread={
+                    canOperateThread && deriveCanInterruptRunningThread(true, thread.runtime)
+                      ? threadRef
+                      : null
+                  }
+                />
               )
             ) : sortable?.isDragging ? (
               dragDestination
@@ -2124,7 +2137,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               {hostPressureIcon}
               {renderLine("top", topTokens.slice(leadingTopTokens))}
             </div>
-            {lineageToggle}
+            {!shows("subagents") ? lineageToggle : null}
             {sortable?.isDragging ? (
               dragDestination
             ) : (
