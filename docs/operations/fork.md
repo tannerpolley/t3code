@@ -22,7 +22,8 @@ Keep fork code in fork-owned files with small hooks in upstream files. When upst
 2. **Named sidebar sections and project drag-to-reorder** (`packages/contracts/src/dispatch/sidebarLayout.ts`, `apps/server/src/dispatch/sidebarLayout.ts`, `apps/web/src/dispatch/state/sidebarLayout.ts`, `apps/web/src/dispatch/components/SidebarProjectSections.tsx`, and minimal hooks in `Sidebar.tsx` / `SidebarProjectFolderHeader.tsx`). Preserves compatibility with existing `sidebar_layout` rows in `statev2.sqlite` via lazy `CREATE TABLE IF NOT EXISTS sidebar_layout` with zero `effect_sql_migrations` changes. Gated on `forkVisualsEnabled`.
 3. **Inline math baseline alignment** (`apps/web/src/markdown/wordsHast.ts` `--math-ascent` variable + `[data-fork-visuals="true"] .chat-markdown [data-markdown-math="inline"]` rules in `apps/web/src/index.css`). Gated on `forkVisualsEnabled`.
 4. **Merged-worktree cleanup** (`apps/server/src/vcs/worktreeCleanup.ts` and its minimal hook in `apps/server/src/storageCleanup.ts`): detects branches merged directly into the default branch via reflog + ancestry, upgrades `tracked-changes` to `uncommitted-changes` on merged worktrees, and cleans up integrated local/origin worktree branches after removal.
+5. **Pinned files and PDF bookmarks** in the Files surface (`apps/web/src/components/files/pinnedFiles.ts`, `PinnedFilesSection.tsx`, `pdfBookmarks.ts`, `PdfBookmarksPopover.tsx`, and minimal hooks in `FileBrowserPanel.tsx`, `FilePreviewPanel.tsx` and `PdfViewer.tsx`). Stored in the client's local storage; web and desktop only.
 
 ## Syncing with upstream
 
-Fetch `pingdotgg/main` and rebase or merge onto the fork. All fork code is isolated to the four items above; upstream changes everywhere else should be taken as-is.
+Fetch `pingdotgg/main` and rebase or merge onto the fork. All fork code is isolated to the items above; upstream changes everywhere else should be taken as-is.
