@@ -1,3 +1,12 @@
+import type { SidebarFamilyRow } from "@t3tools/client-runtime/dispatch/sidebar-families";
+import {
+  SidebarLineageAgentPills,
+  SidebarLineageBranches,
+  SidebarLineageStop,
+  SidebarLineageToggle,
+  sidebarLineageInset,
+} from "~/dispatch/components/SidebarLineage";
+import { deriveCanInterruptRunningThread } from "~/session-logic";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
@@ -562,6 +571,7 @@ export function sidebarCardHeightRem(input: {
 // re-renders every row and marker on each sidebar update.
 export const SIDEBAR_SORTABLE_DRAG_DISABLED = { draggable: true } as const;
 const SIDEBAR_SORTABLE_DRAG_ENABLED = { draggable: false } as const;
+const SIDEBAR_LINEAGE_DRAG_DISABLED = { draggable: true, droppable: true } as const;
 
 // Takes the row's props rather than a render function: a closure from the
 // sidebar body is new on every sidebar render, which rebuilt the bag and
@@ -581,9 +591,11 @@ export function SortableThreadRow(
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: sortableId,
     disabled:
-      sortableDisabled || !canOperateThread
-        ? SIDEBAR_SORTABLE_DRAG_DISABLED
-        : SIDEBAR_SORTABLE_DRAG_ENABLED,
+      rowProps.familyRow?.parentKey !== undefined
+        ? SIDEBAR_LINEAGE_DRAG_DISABLED
+        : sortableDisabled || !canOperateThread
+          ? SIDEBAR_SORTABLE_DRAG_DISABLED
+          : SIDEBAR_SORTABLE_DRAG_ENABLED,
     animateLayoutChanges: animateSidebarLayoutChanges,
   });
   // dnd-kit memoizes each field but not the bag, so the memoized row would
@@ -668,6 +680,9 @@ type SidebarThreadRowProps = {
   variant: "card" | "slim" | "folder" | "folder-multiline";
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
+  familyRow?: SidebarFamilyRow | undefined;
+  lineageInFolder?: boolean | undefined;
+  onLineageExpansion?: ((key: string, expanded: boolean) => void) | undefined;
   variantAction: SidebarSweepAction;
   settlementSupported: boolean;
   snoozeSupported: boolean;
@@ -1041,6 +1056,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     event.preventDefault();
     onContextMenu(threadRef, { x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
   };
+  const { familyRow, onLineageExpansion } = props;
+  const isLineageChild = familyRow?.parentKey !== undefined;
   const handleKeyDown = (event: ReactKeyboardEvent) => {
     if (event.target !== event.currentTarget) return;
     if (
@@ -1050,6 +1067,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ) {
       event.preventDefault();
       onStartRename(threadRef, thread.title);
+      return;
+    }
+    if (
+      familyRow &&
+      familyRow.childCount > 0 &&
+      onLineageExpansion &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing &&
+      event.key === (familyRow.expanded ? "ArrowLeft" : "ArrowRight")
+    ) {
+      event.preventDefault();
+      onLineageExpansion(familyRow.key, !familyRow.expanded);
       return;
     }
     if (event.key !== "Enter" && event.key !== " ") return;
@@ -1735,6 +1767,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
+  const lineageToggle =
+    familyRow && familyRow.childCount > 0 && onLineageExpansion && !sortable?.isDragging ? (
+      <SidebarLineageToggle
+        childCount={familyRow.childCount}
+        expanded={familyRow.expanded}
+        onToggle={() => onLineageExpansion(familyRow.key, !familyRow.expanded)}
+      />
+    ) : null;
+
   if (variant !== "card") {
     const multiline = variant === "folder-multiline";
     const inFolder = variant === "folder" || multiline;
@@ -1747,8 +1788,18 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           "list-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
           metaLine !== null && multiline && "[contain-intrinsic-size:auto_--spacing(13.5)]",
           sortable?.isDragging && "relative z-20",
+          isLineageChild && "relative",
         )}
+        style={
+          isLineageChild
+            ? {
+                ...sortableRootProps.style,
+                paddingInlineStart: sidebarLineageInset(familyRow.branches),
+              }
+            : sortableRootProps.style
+        }
       >
+        {isLineageChild ? <SidebarLineageBranches branches={familyRow.branches} /> : null}
         <ThreadHoverCardTrigger
           card={detailsTooltip}
           disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
@@ -1769,7 +1820,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   ? "flex flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
-                inFolder && "ps-9",
+                inFolder && (!isLineageChild || props.lineageInFolder) && "ps-9",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -1805,14 +1856,34 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {multiline ? titleLineItems : null}
             {pinIndicator}
             {hostPressureIcon}
-            {multiline || !shows("terminals") ? null : terminalStatusIcon}
-            {multiline || !shows("issues") ? null : issueBadge}
+            {multiline || isLineageChild || !shows("terminals") ? null : terminalStatusIcon}
+            {multiline || isLineageChild || !shows("issues") ? null : issueBadge}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
               </span>
             ) : null}
-            {sortable?.isDragging ? (
+            {lineageToggle}
+            {isLineageChild ? (
+              jumpHintLabel ? (
+                <JumpHintBadge label={jumpHintLabel} />
+              ) : (
+                <>
+                  <SidebarLineageAgentPills
+                    delegated={thread.delegatedFrom != null}
+                    status={
+                      topStatus ??
+                      (thread.latestRun?.status === "completed"
+                        ? { label: gt`Done`, className: "text-success-foreground" }
+                        : null)
+                    }
+                  />
+                  {canOperateThread && deriveCanInterruptRunningThread(true, thread.runtime) ? (
+                    <SidebarLineageStop thread={threadRef} />
+                  ) : null}
+                </>
+              )
+            ) : sortable?.isDragging ? (
               dragDestination
             ) : (
               <span
@@ -2053,6 +2124,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               {hostPressureIcon}
               {renderLine("top", topTokens.slice(leadingTopTokens))}
             </div>
+            {lineageToggle}
             {sortable?.isDragging ? (
               dragDestination
             ) : (
