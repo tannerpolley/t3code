@@ -321,6 +321,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     workingShelfExpanded,
     boringSidebarEnabled,
     boringSidebarSectionsEnabled,
+    boringSidebarDynamicFolderIcons,
     collapsedProjectFolderKeys,
     toggleSettledShelf,
     toggleSnoozedShelf,
@@ -527,6 +528,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     rowPermissionsByEnvironmentId,
     threadSearchMatchByKey,
     rowLayout,
+    boringSidebarDynamicFolderIcons,
   };
   useThreadJumpShortcuts(threadListV2Items, handleSelectThread, props.onOpenPendingTask);
   const sidebarItemsAreEqual = (previous: SidebarListItem, item: SidebarListItem): boolean => {
@@ -686,6 +688,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           onToggle: toggleProjectFolder,
           onToggleSection: toggleProjectSection,
           onToggleShowAll: toggleProjectFolderShowAll,
+          dynamicFolderIcons: boringSidebarDynamicFolderIcons,
           pane: "sidebar",
         });
       case "v2-working-shelf":

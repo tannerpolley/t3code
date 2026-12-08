@@ -22930,5 +22930,8 @@
   "013e2a7431ceaf1f": "Reset to view",
   "e72e6b0096408a49": "Draft issue",
   "59072ba8c5956a15": "Closed as not planned",
-  "84850b32da0ef056": "Closed as completed"
+  "84850b32da0ef056": "Closed as completed",
+  "aedf73e887cd64b5": "Projects using the folder icon show an open folder while expanded and a closed folder while collapsed. Custom colors and other icons stay unchanged.",
+  "54bfbcf4981c1455": "Dynamic folder icons",
+  "92f28b9d366cbef7": "beta boring sidebar project folder open closed icon"
 }

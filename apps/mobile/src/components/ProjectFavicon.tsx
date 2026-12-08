@@ -47,7 +47,7 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
   readonly fallbackProjects?: ReadonlyArray<ProjectFaviconSource>;
 }) {
   const size = props.size ?? 42;
-  const symbol = resolveProjectIconSymbol(props.projectIcon);
+  const symbol = resolveProjectIconSymbol(props.projectIcon, props.open);
   const glyph = resolveProjectIconGlyph(props.projectIcon, props.projectTitle);
   const faviconUrl = useAtomValue(
     props.workspaceRoot == null || glyph !== null

@@ -23287,5 +23287,8 @@
   "013e2a7431ceaf1f": "Auf Ansicht zurücksetzen",
   "e72e6b0096408a49": "Issue-Entwurf",
   "59072ba8c5956a15": "Als nicht geplant geschlossen",
-  "84850b32da0ef056": "Als erledigt geschlossen"
+  "84850b32da0ef056": "Als erledigt geschlossen",
+  "aedf73e887cd64b5": "Projekte mit dem Ordnersymbol zeigen im aufgeklappten Zustand einen offenen Ordner und im eingeklappten Zustand einen geschlossenen Ordner. Eigene Farben und andere Symbole bleiben unverändert.",
+  "54bfbcf4981c1455": "Dynamische Ordnersymbole",
+  "92f28b9d366cbef7": "beta schlichte seitenleiste projekt ordner offen geschlossen symbol"
 }

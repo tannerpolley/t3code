@@ -1,7 +1,7 @@
 import type { ProjectIconOverride } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { resolveProjectChipIcon } from "./projectIcon";
+import { resolveProjectChipIcon, resolveProjectIconSymbol } from "./projectIcon";
 
 const project = (title: string, projectIcon?: ProjectIconOverride) => ({
   title,
@@ -30,5 +30,42 @@ describe("resolveProjectChipIcon", () => {
         favicon,
       ),
     ).toEqual({ kind: "monogram", text: "LP", color: "emerald" });
+  });
+});
+
+describe("resolveProjectIconSymbol", () => {
+  it("resolves lucide folder icons to folder.open when open and preserves color", () => {
+    expect(resolveProjectIconSymbol({ kind: "lucide", name: "folder", color: "amber" })).toEqual({
+      name: "folder",
+      color: "amber",
+    });
+    expect(
+      resolveProjectIconSymbol({ kind: "lucide", name: "folder", color: "amber" }, false),
+    ).toEqual({
+      name: "folder",
+      color: "amber",
+    });
+    expect(
+      resolveProjectIconSymbol({ kind: "lucide", name: "folder", color: "amber" }, true),
+    ).toEqual({
+      name: "folder.open",
+      color: "amber",
+    });
+  });
+
+  it("leaves non-folder icons unchanged when open", () => {
+    expect(
+      resolveProjectIconSymbol(
+        { kind: "lucide", name: "message-square-dashed", color: "blue" },
+        true,
+      ),
+    ).toEqual({
+      name: "text.bubble",
+      color: "blue",
+    });
+    expect(
+      resolveProjectIconSymbol({ kind: "lucide", name: "rocket", color: "emerald" }, true),
+    ).toBeNull();
+    expect(resolveProjectIconSymbol({ kind: "emoji", emoji: "🚀" }, true)).toBeNull();
   });
 });

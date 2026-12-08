@@ -227,6 +227,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   folder: IconFolder,
   "folder.badge.plus": IconFolderPlus,
   "folder.fill": IconFolder,
+  "folder.open": IconFolderOpen,
   gearshape: IconSettings,
   globe: IconWorld,
   hammer: IconHammer,
@@ -319,7 +320,8 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
     | "git.commit"
     | "git.issue"
     | "file.diff"
-    | "robot",
+    | "robot"
+    | "folder.open",
     Icon
   >
 >;
@@ -331,7 +333,8 @@ const SF_ICON_LOOKUP: Partial<
     | "git.commit"
     | "git.issue"
     | "file.diff"
-    | "robot",
+    | "robot"
+    | "folder.open",
     Icon
   >
 > = ANDROID_ICON_BY_SF_SYMBOL;

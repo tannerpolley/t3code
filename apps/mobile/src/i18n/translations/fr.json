@@ -13975,5 +13975,9 @@
   "58e50732a57c3e94": "Supprimé lorsque vous vous déconnectez de T3 Connect ou changez de compte.",
   "5a6ecd53c23f1ef1": [["address"], " · associé directement"],
   "d26940b4c84bc412": "Impossible d’associer directement",
-  "cf60d69dc03bf548": "Cette route a été modifiée ou supprimée pendant l’association."
+  "cf60d69dc03bf548": "Cette route a été modifiée ou supprimée pendant l’association.",
+  "54bfbcf4981c1455": "Icônes de dossier dynamiques",
+  "aedf73e887cd64b5": "Les projets utilisant l’icône de dossier affichent un dossier ouvert lorsqu’ils sont dépliés et un dossier fermé lorsqu’ils sont repliés. Les couleurs personnalisées et les autres icônes restent inchangées.",
+  "3231419cc604e0af": "icônes de dossier dynamiques",
+  "124b32c94198fd3d": "dossier ouvert"
 }

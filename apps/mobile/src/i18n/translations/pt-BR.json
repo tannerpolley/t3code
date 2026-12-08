@@ -13918,5 +13918,9 @@
   "58e50732a57c3e94": "Removido quando você sai do T3 Connect ou troca de conta.",
   "5a6ecd53c23f1ef1": [["address"], " · pareado diretamente"],
   "d26940b4c84bc412": "Não foi possível parear diretamente",
-  "cf60d69dc03bf548": "Esta rota foi alterada ou removida durante o pareamento."
+  "cf60d69dc03bf548": "Esta rota foi alterada ou removida durante o pareamento.",
+  "54bfbcf4981c1455": "Ícones de pasta dinâmicos",
+  "aedf73e887cd64b5": "Projetos que usam o ícone de pasta mostram uma pasta aberta quando expandidos e fechada quando recolhidos. Cores personalizadas e outros ícones permanecem inalterados.",
+  "3231419cc604e0af": "ícones de pasta dinâmicos",
+  "124b32c94198fd3d": "pasta aberta"
 }

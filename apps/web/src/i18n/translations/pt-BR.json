@@ -23228,5 +23228,8 @@
   "013e2a7431ceaf1f": "Restaurar a visualização",
   "e72e6b0096408a49": "Rascunho de issue",
   "59072ba8c5956a15": "Fechado como não planejado",
-  "84850b32da0ef056": "Fechado como concluído"
+  "84850b32da0ef056": "Fechado como concluído",
+  "aedf73e887cd64b5": "Projetos que usam o ícone de pasta mostram uma pasta aberta quando expandidos e fechada quando recolhidos. Cores personalizadas e outros ícones permanecem inalterados.",
+  "54bfbcf4981c1455": "Ícones de pasta dinâmicos",
+  "92f28b9d366cbef7": "beta barra lateral sem graça projeto pasta aberta fechada ícone"
 }

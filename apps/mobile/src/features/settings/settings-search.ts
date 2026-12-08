@@ -187,6 +187,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`boring sidebar`,
     msg({ context: "settings search keyword" })`group by project`,
     msg({ context: "settings search keyword" })`project folders`,
+    msg({ context: "settings search keyword" })`dynamic folder icons`,
+    msg({ context: "settings search keyword" })`open folder`,
     msg({ context: "settings search keyword" })`linked environments`,
     msg({ context: "settings search keyword" })`link machine`,
     msg({ context: "settings search keyword" })`fast worktree checkout`,

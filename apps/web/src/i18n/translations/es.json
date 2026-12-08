@@ -23212,5 +23212,8 @@
   "013e2a7431ceaf1f": "Restablecer la vista",
   "e72e6b0096408a49": "Borrador de issue",
   "59072ba8c5956a15": "Cerrado como no planificado",
-  "84850b32da0ef056": "Cerrado como completado"
+  "84850b32da0ef056": "Cerrado como completado",
+  "aedf73e887cd64b5": "Los proyectos que usan el icono de carpeta muestran una carpeta abierta cuando están expandidos y cerrada cuando están contraídos. Los colores personalizados y otros iconos no cambian.",
+  "54bfbcf4981c1455": "Iconos de carpeta dinámicos",
+  "92f28b9d366cbef7": "beta barra lateral simple proyecto carpeta abierta cerrada icono"
 }

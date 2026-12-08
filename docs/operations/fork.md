@@ -50,14 +50,15 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 
 ### Fork UI (`fork/ui/*`)
 
-| Feature                                         | Branch                               | Base / notes                                                   |
-| ----------------------------------------------- | ------------------------------------ | -------------------------------------------------------------- |
-| Custom thread row layout in Boring sidebar      | `fork/ui/boring-sidebar-custom-rows` | standalone; defaults on (`boringSidebarCustomRowLayout: true`) |
-| Live child-agent lineage tree in sidebar        | `fork/ui/sidebar-lineage-tree`       | off `fork/infra/fork-visuals-toggle`; omits finished agents    |
-| Icon-only thread status option                  | `fork/ui/icon-only-thread-status`    | standalone; optional form in Sidebar thread rows editor        |
-| Bottom-right cross-thread question popup        | `fork/ui/question-popup`             | off `fork/infra/fork-visuals-toggle`                           |
-| Files panel pinning (workspace, worktree, host) | `fork/ui/files-pinning`              | standalone                                                     |
-| PDF bookmarks popover                           | `fork/ui/pdf-bookmarks`              | standalone                                                     |
+| Feature                                            | Branch                                        | Base / notes                                                                            |
+| -------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Custom thread row layout in Boring sidebar         | `fork/ui/boring-sidebar-custom-rows`          | standalone; defaults on (`boringSidebarCustomRowLayout: true`)                          |
+| Dynamic open/closed folder icons in Boring sidebar | `fork/ui/boring-sidebar-dynamic-folder-icons` | standalone; defaults on (`boringSidebarDynamicFolderIcons: true`), web/desktop & mobile |
+| Live child-agent lineage tree in sidebar           | `fork/ui/sidebar-lineage-tree`                | off `fork/infra/fork-visuals-toggle`; omits finished agents                             |
+| Icon-only thread status option                     | `fork/ui/icon-only-thread-status`             | standalone; optional form in Sidebar thread rows editor                                 |
+| Bottom-right cross-thread question popup           | `fork/ui/question-popup`                      | off `fork/infra/fork-visuals-toggle`                                                    |
+| Files panel pinning (workspace, worktree, host)    | `fork/ui/files-pinning`                       | standalone                                                                              |
+| PDF bookmarks popover                              | `fork/ui/pdf-bookmarks`                       | standalone                                                                              |
 
 ### Fork Server & Desktop (`fork/server/*`)
 
@@ -103,11 +104,11 @@ What each fork feature needs when the frontend is built from this fork:
 
 | Needs                       | Features                                                                                                                                                                                                                                                                                                   |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **UI only** (stock or fork) | `forkVisualsEnabled` toggle, inline math baseline, Boring sidebar custom row layout, sidebar lineage tree, icon-only thread status, cross-thread question popup, Files pinning, PDF bookmarks, right-panel project issues browser                                                                          |
+| **UI only** (stock or fork) | `forkVisualsEnabled` toggle, inline math baseline, Boring sidebar custom row layout, Boring sidebar dynamic folder icons, sidebar lineage tree, icon-only thread status, cross-thread question popup, Files pinning, PDF bookmarks, right-panel project issues browser                                     |
 | **Fork server**             | Boring sidebar project sections and drag-reorder, GitHub Projects board (`projectBoard.*`), desktop-idle phone alerts (`mobileNotifyAfterDesktopIdleMinutes`), auto-redeem expiring reset credits, queued wakes during human input, merged-worktree cleanup, turn-1 thread orientation, `role-models.json` |
 | **Fork desktop and server** | Staged Linux AppImage updates and server drain (`drainAndInstallUpdate`, `cancelUpdateDrain`)                                                                                                                                                                                                              |
 
-- On a stock desktop, `forkVisualsEnabled`, `boringSidebarCustomRowLayout` and `boringSidebarSectionsEnabled` don't persist: its `ClientSettingsSchema` drops them on save, so they return to their default (on) after a restart.
+- On a stock desktop, `forkVisualsEnabled`, `boringSidebarCustomRowLayout`, `boringSidebarSectionsEnabled` and `boringSidebarDynamicFolderIcons` don't persist: its `ClientSettingsSchema` drops them on save, so they return to their default (on) after a restart.
 - On a stock server, project sections offer no edits. Nothing else checks for the fork server: the Project pane, the phone alerts row and the reset credit switch can still appear and then fail or not save, and the other server features don't happen.
 - A new `DesktopBridge` method must be optional and checked before use, because the desktop may be older than the frontend.
 
