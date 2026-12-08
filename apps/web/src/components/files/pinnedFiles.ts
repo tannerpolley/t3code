@@ -5,7 +5,7 @@ import { useLocalStorage } from "~/hooks/useLocalStorage";
 
 export type PinnedFiles = Readonly<Record<string, readonly string[]>>;
 
-export const PINNED_FILES_STORAGE_KEY = "t3code.pinnedFiles";
+const PINNED_FILES_STORAGE_KEY = "t3code.pinnedFiles";
 export const PinnedFilesSchema = Schema.Record(Schema.String, Schema.Array(Schema.String));
 const NO_PINS: PinnedFiles = {};
 
