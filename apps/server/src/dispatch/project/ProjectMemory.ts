@@ -37,8 +37,12 @@ export const canWriteProjectMemory = (
   thread: Pick<OrchestrationV2AppThread, "delegatedRole" | "lineage" | "delegatedFrom">,
 ) => !isDelegatedAppThread(thread) && delegatedLeafSkill(thread.delegatedRole) === undefined;
 
+export const PROJECT_MEMORY_OVERVIEW_KEY = "overview";
+
 const PAGE_SIZE = 10;
 const PROMPT_MAX_BYTES = 2_000;
+const PROMPT_WITH_OVERVIEW_MAX_BYTES = 3_000;
+const OVERVIEW_MAX_BYTES = 1_500;
 const SUMMARY_MAX_BYTES = 120;
 
 const trimToBytes = (text: string, maxBytes: number) => {
@@ -59,17 +63,32 @@ const singleLine = (text: string) => text.replace(/\s+/gu, " ").trim();
 const quote = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-export function formatPromptIndex(index: ProjectMemoryIndex, canWrite: boolean): string {
-  if (index.entries.length === 0) return "";
+export function formatPromptIndex(
+  index: ProjectMemoryIndex,
+  canWrite: boolean,
+  overview: ProjectMemoryEntry | null = null,
+): string {
+  const entries = index.entries.filter(({ key }) => key !== PROJECT_MEMORY_OVERVIEW_KEY);
+  if (overview === null && entries.length === 0) {
+    return canWrite
+      ? `Project memory is empty. Save the project's purpose and working rules under key "${PROJECT_MEMORY_OVERVIEW_KEY}" with t3_project_memory_save so new threads see it here, and record decisions and owner corrections there as they come up.`
+      : "";
+  }
+  const maxBytes = overview === null ? PROMPT_MAX_BYTES : PROMPT_WITH_OVERVIEW_MAX_BYTES;
   let text =
     "Project memory index. Use t3_project_memory_read to open an entry by key." +
     (canWrite
       ? " Record project decisions and constraints in project memory and record owner corrections as soon as they are made with t3_project_memory_save."
       : "");
+  if (overview !== null) {
+    text +=
+      `\nProject overview (key ${PROJECT_MEMORY_OVERVIEW_KEY}): ${quote(singleLine(overview.title))}\n` +
+      trimToBytes(quote(overview.body.trim()), OVERVIEW_MAX_BYTES);
+  }
   const more = "\nUse t3_project_memory_index to see more entries.";
-  for (const { key, title, summary } of index.entries) {
+  for (const { key, title, summary } of entries) {
     const line = `\n- ${key} | ${quote(singleLine(title))}: ${quote(summary)}`;
-    if (Buffer.byteLength(text + line + more) > PROMPT_MAX_BYTES) return text + more;
+    if (Buffer.byteLength(text + line + more) > maxBytes) return text + more;
     text += line;
   }
   return index.nextOffset === null ? text : text + more;
@@ -78,8 +97,9 @@ export function formatPromptIndex(index: ProjectMemoryIndex, canWrite: boolean):
 export function memoryAppContext(
   index: ProjectMemoryIndex,
   thread: Parameters<typeof canWriteProjectMemory>[0],
+  overview: ProjectMemoryEntry | null = null,
 ) {
-  const text = formatPromptIndex(index, canWriteProjectMemory(thread));
+  const text = formatPromptIndex(index, canWriteProjectMemory(thread), overview);
   return text === "" ? [] : [{ key: "t3_project_memory", text }];
 }
 
@@ -163,7 +183,16 @@ const make = Effect.gen(function* () {
             WHERE ${liveProject(projectId)}
             RETURNING key, title, body
           `
-        : sql<ProjectMemoryEntry>`
+        : key === PROJECT_MEMORY_OVERVIEW_KEY
+          ? sql<ProjectMemoryEntry>`
+            INSERT INTO project_memory (project_id, key, title, body, updated_at)
+            SELECT ${projectId}, ${key}, ${title}, ${body}, ${timestamp}
+            WHERE ${liveProject(projectId)}
+            ON CONFLICT (project_id, key) DO UPDATE
+              SET title = excluded.title, body = excluded.body, updated_at = excluded.updated_at
+            RETURNING key, title, body
+          `
+          : sql<ProjectMemoryEntry>`
             UPDATE project_memory SET title = ${title}, body = ${body}, updated_at = ${timestamp}
             WHERE project_id = ${projectId} AND key = ${key} AND ${liveProject(projectId)}
             RETURNING key, title, body
@@ -176,7 +205,10 @@ const make = Effect.gen(function* () {
           entry === undefined
             ? Effect.fail(
                 new ProjectMemoryError({
-                  reason: key === undefined ? "missing-project" : "missing-entry",
+                  reason:
+                    key === undefined || key === PROJECT_MEMORY_OVERVIEW_KEY
+                      ? "missing-project"
+                      : "missing-entry",
                 }),
               )
             : Effect.succeed(entry),

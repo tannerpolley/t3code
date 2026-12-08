@@ -229,6 +229,10 @@ export class IssueService extends Context.Service<
     readonly comment: (input: IssueCommentInput) => Effect.Effect<void, IssueError>;
     readonly update: (input: IssueUpdateInput) => Effect.Effect<void, IssueError>;
     readonly projectBoard?: (projectId: ProjectId) => Effect.Effect<ProjectBoardResult, IssueError>;
+    /** The cached board, or undefined when it is cold; never calls the tracker. */
+    readonly peekProjectBoard?: (
+      projectId: ProjectId,
+    ) => Effect.Effect<ProjectBoardResult | undefined, IssueError>;
     readonly watchProjectBoard?: (
       projectId: ProjectId,
     ) => Stream.Stream<ProjectBoardResult, IssueError>;
@@ -1308,6 +1312,11 @@ const make = Effect.gen(function* () {
       const target = yield* projectBoardTarget(projectId);
       if (!target) return { status: "missing", canCreate: false } as const;
       return yield* target.api.get(target.scope, yield* workflowsFor(projectId));
+    }),
+    peekProjectBoard: Effect.fn("IssueService.peekProjectBoard")(function* (projectId: ProjectId) {
+      const target = yield* projectBoardTarget(projectId);
+      if (!target?.api.peek) return undefined;
+      return yield* target.api.peek(target.scope, yield* workflowsFor(projectId));
     }),
     watchProjectBoard: (projectId) =>
       Stream.unwrap(

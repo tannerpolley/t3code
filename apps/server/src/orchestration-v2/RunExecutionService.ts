@@ -47,6 +47,7 @@ import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ProjectMemory from "../dispatch/project/ProjectMemory.ts";
+import * as ThreadOrientation from "../dispatch/project/ThreadOrientation.ts";
 import * as RoleModelsContext from "../dispatch/orchestration-v2/RoleModelsContext.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as EventSink from "./EventSink.ts";
@@ -741,26 +742,54 @@ export const layer: Layer.Layer<
     const mcpAppModelContext = yield* McpAppModelContext.McpAppModelContext;
     const projectMemory = yield* Effect.serviceOption(ProjectMemory.ProjectMemory);
     const roleModelsContext = yield* Effect.serviceOption(RoleModelsContext.RoleModelsContext);
+    const threadOrientation = yield* Effect.serviceOption(ThreadOrientation.ThreadOrientation);
 
     const projectMemoryContext = Effect.fn("RunExecutionService.projectMemoryContext")(function* (
-      input: RunExecutionServiceV2StartRootRunInput,
+      thread: OrchestrationV2AppThread,
     ) {
-      const thread = input.appThread;
-      if (
-        Option.isNone(projectMemory) ||
-        (input.run.ordinal !== 1 && input.nativeThreadHasTurns === true) ||
-        (thread.linkOrigin !== undefined && linkOriginIsFenced(thread.linkOrigin))
-      )
-        return [];
-      const settings = yield* Effect.option(serverSettings.getSettings);
-      if (Option.isNone(settings) || settings.value.dispatchEnabled === false) return [];
-      const index = yield* projectMemory.value.index(thread.projectId).pipe(
+      if (Option.isNone(projectMemory)) return [];
+      const read = yield* Effect.all(
+        [
+          projectMemory.value.index(thread.projectId),
+          projectMemory.value.read({
+            projectId: thread.projectId,
+            key: ProjectMemory.PROJECT_MEMORY_OVERVIEW_KEY,
+          }),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(
         Effect.tapError((error) => Effect.logWarning(error.message)),
         Effect.option,
       );
-      if (Option.isNone(index)) return [];
-      return ProjectMemory.memoryAppContext(index.value, thread);
+      if (Option.isNone(read)) return [];
+      const [index, overview] = read.value;
+      return ProjectMemory.memoryAppContext(index, thread, overview);
     });
+
+    // Project memory and orientation go only into a new native thread, and never into a fenced link.
+    const firstTurnDispatchContext = Effect.fn("RunExecutionService.firstTurnDispatchContext")(
+      function* (input: RunExecutionServiceV2StartRootRunInput) {
+        const thread = input.appThread;
+        if (
+          (input.run.ordinal !== 1 && input.nativeThreadHasTurns === true) ||
+          (thread.linkOrigin !== undefined && linkOriginIsFenced(thread.linkOrigin))
+        )
+          return [];
+        const settings = yield* Effect.option(serverSettings.getSettings);
+        if (Option.isNone(settings) || settings.value.dispatchEnabled === false) return [];
+        const [orientation, memory] = yield* Effect.all(
+          [
+            Option.isSome(threadOrientation)
+              ? threadOrientation.value.forThread(thread)
+              : Effect.succeed([]),
+            projectMemoryContext(thread),
+          ],
+          { concurrency: "unbounded" },
+        );
+        return [...orientation, ...memory];
+      },
+    );
+
     const previewAgentActivity = yield* PreviewAgentActivity.PreviewAgentActivity;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const finalizationObserver = yield* RunFinalizationService.RunFinalizationObserver;
@@ -2311,14 +2340,14 @@ export const layer: Layer.Layer<
         );
         yield* touchMcpCredential;
         const notes = yield* McpAppModelContext.forProvider(mcpAppModelContext, input.run.threadId);
-        const memory = yield* projectMemoryContext(input);
+        const dispatchContext = yield* firstTurnDispatchContext(input);
         const roleModels = Option.isSome(roleModelsContext)
           ? yield* roleModelsContext.value.forTurn({
               thread: input.appThread,
               providerThreadId: input.providerThread.id,
             })
           : [];
-        const appContext = [...memory, ...notes, ...roleModels];
+        const appContext = [...dispatchContext, ...notes, ...roleModels];
         const turnInput = {
           appThread: input.appThread,
           threadId: input.run.threadId,

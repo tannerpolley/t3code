@@ -904,6 +904,18 @@ export const make = Effect.gen(function* () {
   return {
     get: (scope: string, workflows: DispatchWorkflows = {}) =>
       getRaw(scope).pipe(Effect.map((result) => projectResult(scope, result, workflows))),
+    // Reads only settled cache entries: never loads, waits or resolves a credential.
+    peek: Effect.fn("GitHubProjects.peek")(function* (
+      scope: string,
+      workflows: DispatchWorkflows = {},
+    ) {
+      const canonical = scope.toLowerCase();
+      for (const [key, result] of yield* Cache.entries(cache)) {
+        if (key.slice(0, key.indexOf("\0")) === canonical && result.status === "ready")
+          return projectResult(scope, result, workflows);
+      }
+      return undefined;
+    }),
     subscribe: <E>(
       scope: string,
       workflows: Stream.Stream<DispatchWorkflows, E> = Stream.make({}),
