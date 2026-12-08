@@ -1288,4 +1288,56 @@ describe("boring sidebar project sections", () => {
       saved.mock.lastCall?.[0].sidebarProjectSections.map((entry: { id: string }) => entry.id),
     ).toEqual(["work", "play"]);
   });
+
+  it("reorders project folders manually in Boring sidebar even when Project sections is off", async () => {
+    using stack = new DisposableStack();
+    await using _viewport = await useDesktopViewport();
+    const { screen } = await renderSidebar(stack, {
+      boringSidebarEnabled: true,
+      boringSidebarSectionsEnabled: false,
+    });
+    await using _screen = screen;
+
+    const folderButtons = () => [
+      ...screen.container.querySelectorAll<HTMLElement>(
+        '[data-testid="sidebar-project-folder"] > button',
+      ),
+    ];
+    const folderNames = () =>
+      folderButtons().map((node) => node.querySelector("span.truncate")?.textContent?.trim() ?? "");
+    const folder = (name: string) =>
+      folderButtons().find((node) => node.textContent?.includes(name))!;
+
+    const before = folderNames();
+    expect(before.slice(0, 2)).toEqual(["alpha", "beta"]);
+
+    const source = folder("alpha");
+    const target = folder("beta");
+    const from = source.getBoundingClientRect();
+    const to = target.getBoundingClientRect();
+    const x = from.left + from.width / 2;
+    const startY = from.top + from.height / 2;
+    const endY = to.top + to.height / 2;
+    const pointer = (node: Node, type: string, y: number, buttons: number) =>
+      node.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          isPrimary: true,
+          pointerId: 1,
+          button: 0,
+          buttons,
+          clientX: x,
+          clientY: y,
+        }),
+      );
+
+    pointer(source, "pointerdown", startY, 1);
+    pointer(document, "pointermove", startY + 10, 1);
+    await vi.waitFor(() => expect(source.closest("li")!.style.transform).not.toBe(""));
+    pointer(document, "pointermove", endY, 1);
+    await vi.waitFor(() => expect(target.closest("li")!.className).toContain("after:h-0.5"));
+    pointer(document, "pointerup", endY, 0);
+
+    await vi.waitFor(() => expect(folderNames().slice(0, 2)).toEqual(["beta", "alpha"]));
+  });
 });
