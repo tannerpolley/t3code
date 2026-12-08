@@ -19,6 +19,7 @@ import {
   useCanNavigateHistory,
   type HistoryDirection,
 } from "../../navigationHistory";
+import { useQuietThreadShell } from "../../state/entities";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import {
@@ -242,6 +243,7 @@ function SidebarRoleModelsItem() {
   const thread = useThreadRouteRef();
   const primary = usePrimaryEnvironmentId();
   const connected = useConnectedEnvironmentIds();
+  const projectId = useQuietThreadShell(thread)?.projectId;
   const environmentId =
     thread?.environmentId ?? primary ?? (connected.length === 1 ? connected[0] : undefined);
   if (environmentId === undefined) return null;
@@ -249,6 +251,7 @@ function SidebarRoleModelsItem() {
     <SidebarMenuItem className="shrink-0">
       <RoleModelsPopover
         environmentId={environmentId}
+        projectId={projectId}
         trigger={
           <SidebarMenuButton size="icon">
             <ShuffleIcon />

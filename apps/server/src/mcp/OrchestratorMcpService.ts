@@ -2,6 +2,7 @@ import {
   CommandId,
   delegatedLeafSkill,
   isDelegationModelRole,
+  workerRoleModel,
   type RunId,
   idleCompactionOf,
   isProviderAvailable,
@@ -90,6 +91,8 @@ import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -100,6 +103,7 @@ import * as Stream from "effect/Stream";
 
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as RoleModelsContext from "../dispatch/orchestration-v2/RoleModelsContext.ts";
+import { readRoleModelsTable } from "../dispatch/orchestration-v2/RoleModelsFile.ts";
 import * as IssueStatusSync from "../dispatch/project/IssueStatusSync.ts";
 import * as IssueService from "../issue/IssueService.ts";
 import * as ThreadIssueService from "../orchestration-v2/ThreadIssueService.ts";
@@ -147,12 +151,10 @@ import {
 } from "./McpInvocationContext.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import {
-  availableRoleModels,
   interactionModeRank,
   refuseAgentModePick,
   resolveInteractionMode,
   resolveRuntimeMode,
-  resolveRoleModelPick,
   roleModelTarget,
   runtimeModeRank,
   taskPrompt,
@@ -1443,6 +1445,7 @@ const make = Effect.gen(function* () {
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
   const issues = yield* IssueService.IssueService;
+  const home = yield* HostProcess.HomeDirectory;
   const threadIssues = yield* ThreadIssueService.ThreadIssueService;
   const issueStatusSync = yield* Effect.serviceOption(IssueStatusSync.IssueStatusSync);
   const roleModelsContext = yield* Effect.serviceOption(RoleModelsContext.RoleModelsContext);
@@ -1779,6 +1782,22 @@ const make = Effect.gen(function* () {
           ),
           Effect.orElseSucceed(() => undefined),
         );
+
+  /** The `role-models.json` that governs a project, as `role-start` would find it there. */
+  const projectRoleModels = (projectId: ProjectId | undefined) =>
+    (projectId === undefined
+      ? Effect.undefined
+      : projects.getById(projectId).pipe(
+          Effect.map((project) =>
+            Option.getOrUndefined(Option.map(project, ({ workspaceRoot }) => workspaceRoot)),
+          ),
+          Effect.orElseSucceed(() => undefined),
+        )
+    ).pipe(
+      Effect.flatMap(readRoleModelsTable),
+      Effect.provide(NodeServices.layer),
+      Effect.provideService(HostProcess.HomeDirectory, home),
+    );
 
   const scanWorkspace = (instanceId: ServerProvider["instanceId"], cwd: string) =>
     projects
@@ -2992,7 +3011,8 @@ const make = Effect.gen(function* () {
       const settings = yield* serverSettings.getSettings.pipe(
         Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
       );
-      const roleModels = availableRoleModels(settings, providers);
+      const roleModelsTable = yield* projectRoleModels(parent?.thread.projectId);
+      const roleModels = roleModelsTable.roles;
       if (
         Option.isSome(roleModelsContext) &&
         parent !== undefined &&
@@ -3001,7 +3021,7 @@ const make = Effect.gen(function* () {
       ) {
         yield* roleModelsContext.value.recordObserved({
           providerThreadId: parent.thread.activeProviderThreadId,
-          roleModels,
+          table: roleModelsTable,
         });
       }
       const inherited = parent?.thread.modelSelection;
@@ -3176,8 +3196,7 @@ const make = Effect.gen(function* () {
       }
       const providers = yield* loadProviders;
       const settings =
-        role !== undefined ||
-        (dispatchEnabled && isolation === "worktree" && input.verify !== false)
+        dispatchEnabled && isolation === "worktree" && input.verify !== false
           ? yield* serverSettings.getSettings.pipe(
               Effect.mapError(() =>
                 failure("orchestration_error", "Unable to read server settings."),
@@ -3185,9 +3204,13 @@ const make = Effect.gen(function* () {
             )
           : undefined;
       const roleModel =
-        role === undefined || settings === undefined
+        role === undefined
           ? undefined
-          : resolveRoleModelPick(availableRoleModels(settings, providers)[role], input.complexity);
+          : workerRoleModel(
+              (yield* projectRoleModels(parent.thread.projectId)).roles,
+              role,
+              input.complexity,
+            );
       const target = yield* resolveTargetRechecking({
         parent,
         target: roleModel ? roleModelTarget(roleModel, input.target?.options) : input.target,

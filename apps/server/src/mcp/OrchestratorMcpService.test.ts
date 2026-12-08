@@ -31,7 +31,9 @@ import {
   type OrchestrationV2StoredEvent,
   type OrchestrationV2ThreadProjection,
   type ServerProvider,
+  type RoleModelsTable,
 } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import { formatThreadLink, hostedThreadLink } from "@t3tools/shared/threadLinks";
 import * as DateTime from "effect/DateTime";
@@ -68,6 +70,7 @@ import {
 } from "../orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as RoleModelsContext from "../dispatch/orchestration-v2/RoleModelsContext.ts";
+import { parseRoleModelsTable } from "../dispatch/orchestration-v2/RoleModelsFile.ts";
 import * as ServerConfig from "../config.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -96,11 +99,17 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 
 const decodeTarget = Schema.decodeUnknownEffect(OrchestratorMcpTarget);
 
-const layerOrchestratorService = OrchestratorMcpService.layer.pipe(
-  Layer.provide(layerUnusedIssueServices),
-  Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
-  Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
-);
+// The service reads the global role-models.json from this home, never the developer's own.
+const testHome = "/nonexistent/role-models-home";
+const layerTestHome = Layer.succeed(HostProcess.HomeDirectory, testHome);
+const layerOrchestratorServiceAt = (home: string) =>
+  OrchestratorMcpService.layer.pipe(
+    Layer.provide(layerUnusedIssueServices),
+    Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
+    Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
+    Layer.provide(Layer.succeed(HostProcess.HomeDirectory, home)),
+  );
+const layerOrchestratorService = layerOrchestratorServiceAt(testHome);
 
 describe("OrchestratorMcpService", () => {
   it.effect("retries terminal acknowledgement with a fresh command id", () =>
@@ -1648,6 +1657,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         const states: Array<string> = [];
         const unavailable = new IssueOperationError({ operation: "tracker", detail: "offline" });
         const layerTest = OrchestratorMcpService.layer.pipe(
+          Layer.provide(layerTestHome),
           Layer.provideMerge(layerThreads),
           Layer.provide(
             Layer.mock(IssueStatusSync.IssueStatusSync)({
@@ -2977,6 +2987,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           detail: "fatal: not a git repository (or any of the parent directories): .git",
         });
       const layerService = OrchestratorMcpService.layer.pipe(
+        Layer.provide(layerTestHome),
         Layer.provide(layerUnusedIssueServices),
         Layer.provide(
           Layer.mock(ThreadLaunchService.ThreadLaunchService)({
@@ -3107,6 +3118,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         }).pipe(
           Effect.provide(
             OrchestratorMcpService.layer.pipe(
+              Layer.provide(layerTestHome),
               Layer.provide(layerUnusedIssueServices),
               Layer.provide(dependencies),
             ),
@@ -3561,6 +3573,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           ServerSettings.layerTest(),
         );
         const layerService = OrchestratorMcpService.layer.pipe(
+          Layer.provide(layerTestHome),
           Layer.provide(layerUnusedIssueServices),
           Layer.provide(
             Layer.mock(ThreadLaunchService.ThreadLaunchService)({
@@ -4417,6 +4430,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       created?: Ref.Ref<ReadonlyArray<ScheduledTask>>,
     ) =>
       OrchestratorMcpService.layer.pipe(
+        Layer.provide(layerTestHome),
         Layer.provide(layerUnusedIssueServices),
         Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
         Layer.provide(
@@ -4701,6 +4715,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       } = { project: existing.modelSelection },
     ) =>
       OrchestratorMcpService.layer.pipe(
+        Layer.provide(layerTestHome),
         Layer.provide(layerUnusedIssueServices),
         Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
         Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)(git)),
@@ -5159,16 +5174,17 @@ describe("OrchestratorMcpService provider resolution", () => {
         const base = { ...inherited, options: [inherited.options[0]] };
         const override = [{ id: "reasoningEffort", value: "max" }] as const;
         const reviewPick = { instanceId: antigravityId, model: "gemini-4-neon" };
-        const roleModels = {
-          review: {
-            routine: { ...reviewPick, effort: { id: "thought_level", value: "medium" } },
-            complex: {
-              instanceId: codexInstanceId,
-              model: inherited.model,
-              effort: "orchestrator",
-            },
-          },
+        // role-models.json slots, as the owner's table spells them.
+        const reviewLevels = {
+          routine: { provider: "antigravity", model: "gemini-4-neon", effort: "medium" },
+          complex: { provider: "codex", model: inherited.model, effort: "coordinator" },
         } as const;
+        const fs = yield* FileSystem.FileSystem;
+        const home = yield* fs.makeTempDirectoryScoped();
+        yield* fs.makeDirectory(`${home}/.agents`);
+        const tablePath = `${home}/.agents/role-models.json`;
+        const writeTable = (roles: object) =>
+          fs.writeFileString(tablePath, JSON.stringify({ schemaVersion: 1, roles }));
         const cases = [
           {
             name: "inherits reasoning and follows environment speed with a Fast parent",
@@ -5216,7 +5232,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             name: "an opening role line labels a default-role task without applying the role's model",
             task: "Use the role-reviewer skill.\n\nReview the change.",
             expectedRole: "review",
-            roleModels,
+            table: { reviewer: reviewLevels },
             target: { providerInstanceId: peerId, model: inherited.model },
             expected: { instanceId: peerId, model: inherited.model },
           },
@@ -5272,7 +5288,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             role: "scientific",
             task: "Validate the model.",
             expectedTask: "Act as the scientific sub-agent for this task.\n\nValidate the model.",
-            roleModels: { scientific: roleModels.review },
+            table: { builder: reviewLevels },
             target: { model: "other-model" },
             expected: {
               ...reviewPick,
@@ -5280,13 +5296,13 @@ describe("OrchestratorMcpService provider resolution", () => {
             },
           },
           {
-            name: "scientific research uses its own light pick even with no routine or complex pick",
+            name: "scientific research at light complexity uses the researcher's routine slot",
             role: "scientific_research",
             complexity: "light",
             task: "Check the equation in the literature.",
             expectedTask:
               "Act as the scientific researcher sub-agent for this task.\n\nCheck the equation in the literature.",
-            roleModels: { scientific_research: { light: roleModels.review.routine } },
+            table: { researcher: { routine: reviewLevels.routine } },
             target: { model: "other-model" },
             expected: { ...reviewPick, options: [{ id: "thought_level", value: "medium" }] },
           },
@@ -5296,39 +5312,22 @@ describe("OrchestratorMcpService provider resolution", () => {
             task: "Check the derivation.",
             expectedTask:
               "Act as the scientific reviewer sub-agent for this task.\n\nCheck the derivation.",
-            roleModels: { scientific_review: roleModels.review },
+            table: { reviewer: reviewLevels },
             target: { model: "other-model" },
             expected: { ...reviewPick, options: [{ id: "thought_level", value: "medium" }] },
           },
           {
-            name: "an unset light pick uses routine rather than complex or the delegate target",
+            name: "light uses the routine slot rather than complex or the delegate target",
             role: "review",
             complexity: "light",
-            roleModels,
-            target: { model: "other-model" },
-            expected: { ...reviewPick, options: [{ id: "thought_level", value: "medium" }] },
-          },
-          {
-            name: "a hidden light pick is omitted and uses routine",
-            role: "review",
-            complexity: "light",
-            roleModels: {
-              review: {
-                ...roleModels.review,
-                light: { instanceId: codexInstanceId, model: "other-model" },
-              },
-            },
-            availableRoleModels: roleModels,
-            providerModelPreferences: {
-              [codexInstanceId]: { hiddenModels: ["other-model"], modelOrder: [] },
-            },
+            table: { reviewer: reviewLevels },
             target: { model: "other-model" },
             expected: { ...reviewPick, options: [{ id: "thought_level", value: "medium" }] },
           },
           {
             name: "the owner pick replaces the delegate provider, model, and effort",
             role: "review",
-            roleModels,
+            table: { reviewer: reviewLevels },
             target: {
               providerInstanceId: peerId,
               driverKind: driver,
@@ -5345,7 +5344,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             name: "complex uses its own pick and keeps the orchestrator's effort",
             role: "review",
             complexity: "complex",
-            roleModels,
+            table: { reviewer: reviewLevels },
             target: { providerInstanceId: peerId, model: "not-advertised", options: override },
             expected: { ...base, options: override },
           },
@@ -5353,29 +5352,18 @@ describe("OrchestratorMcpService provider resolution", () => {
             name: "orchestrator decides uses the model default if no effort was passed",
             role: "review",
             complexity: "complex",
-            roleModels,
+            table: { reviewer: reviewLevels },
             target: {},
             expected: { ...base, options: [] },
           },
           {
             name: "model default clears requested and inherited effort",
             role: "review",
-            roleModels: {
-              review: { routine: { instanceId: codexInstanceId, model: inherited.model } },
+            table: {
+              reviewer: { routine: { provider: "codex", model: inherited.model, effort: null } },
             },
             target: { options: override },
             expected: { ...base, options: [] },
-          },
-          {
-            name: "a hidden routine pick falls back to the delegate target and leaves complex available",
-            role: "review",
-            roleModels,
-            availableRoleModels: { review: { complex: roleModels.review.complex } },
-            providerModelPreferences: {
-              [antigravityId]: { hiddenModels: ["gemini-4-neon"], modelOrder: [] },
-            },
-            target: { model: "other-model" },
-            expected: { instanceId: codexInstanceId, model: "other-model" },
           },
           {
             name: "a named role without a pick still follows the delegate target",
@@ -5424,6 +5412,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           },
         ] as const;
         for (const testCase of cases) {
+          yield* writeTable("table" in testCase ? testCase.table : {});
           const commands: Array<unknown> = [];
           const task = {
             id: taskId,
@@ -5453,7 +5442,7 @@ describe("OrchestratorMcpService provider resolution", () => {
               dispatch: (command) =>
                 Effect.sync(() => {
                   commands.push(command);
-                  if ("roleModels" in testCase) {
+                  if ("table" in testCase) {
                     task.id = derive.delegatedTaskNode({ commandId: command.commandId });
                   }
                   return {
@@ -5462,13 +5451,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                   } as never;
                 }),
             }),
-            ServerSettings.layerTest({
-              codexDefaultSpeed: "normal",
-              ...("roleModels" in testCase ? { roleModels: testCase.roleModels } : {}),
-              ...("providerModelPreferences" in testCase
-                ? { providerModelPreferences: testCase.providerModelPreferences }
-                : {}),
-            }),
+            ServerSettings.layerTest({ codexDefaultSpeed: "normal" }),
             providerRegistryLayer([
               {
                 ...providerSnapshot({
@@ -5602,41 +5585,46 @@ describe("OrchestratorMcpService provider resolution", () => {
                 task: testCase.expectedTask,
               });
             }
-            if ("roleModels" in testCase) {
+            if ("table" in testCase) {
               assert.deepEqual(
                 capabilities.roleModels,
-                "availableRoleModels" in testCase
-                  ? testCase.availableRoleModels
-                  : testCase.roleModels,
+                parseRoleModelsTable(yield* fs.readFileString(tablePath)).roles,
               );
               assert.equal(result.model, testCase.expected.model);
               if ("expectedRole" in testCase) return;
-              const settings = yield* ServerSettings.ServerSettingsService;
-              yield* settings.updateSettings({ roleModels: { [testCase.role]: null } });
+              yield* writeTable({});
               const retried = yield* service.delegateTask(scope, request);
               assert.equal(retried.taskId, result.taskId);
               assert.equal(retried.model, result.model);
               assert.lengthOf(commands, 1);
             }
-          }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provideMerge(dependencies))));
+          }).pipe(
+            Effect.provide(layerOrchestratorServiceAt(home).pipe(Layer.provideMerge(dependencies))),
+          );
         }
-      }),
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.effect(
-    "records observed roleModels for orchestrator-capable threads on capabilities calls",
+    "reads roleModels from role-models.json and records them for orchestrator-capable threads",
     () =>
       Effect.gen(function* () {
         const providerThreadId = ProviderThreadId.make("provider-thread:cap-observed");
         const driver = ProviderDriverKind.make("codex");
         const observed: Array<{
           readonly providerThreadId: ProviderThreadId;
-          readonly roleModels: RoleModelsContext.DelegationRoleModels;
+          readonly table: RoleModelsTable;
         }> = [];
+        const fs = yield* FileSystem.FileSystem;
+        const home = yield* fs.makeTempDirectoryScoped();
+        yield* fs.makeDirectory(`${home}/.agents`);
+        const tablePath = `${home}/.agents/role-models.json`;
+        yield* fs.writeFileString(
+          tablePath,
+          '{"schemaVersion":1,"roles":{"builder":{"complex":{"provider":"codex","model":"gpt-6.2-sol","effort":null}}}}',
+        );
         const roleModels = {
-          scientific: {
-            complex: { instanceId: codexInstanceId, model: "gpt-6.2-sol" },
-          },
+          builder: { complex: { instanceId: codexInstanceId, model: "gpt-6.2-sol" } },
         };
         const threadShell = {
           ...liveThreadShell(parentThreadId),
@@ -5646,7 +5634,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         };
         const dependencies = Layer.mergeAll(
           NodeCrypto.layer,
-          ServerSettings.layerTest({ roleModels }),
+          ServerSettings.layerTest(),
           Layer.mock(ThreadManagementService.ThreadManagementService)({
             getThreadRecords: () => Effect.succeed(idleThreadProjection(threadShell)),
           }),
@@ -5666,9 +5654,16 @@ describe("OrchestratorMcpService provider resolution", () => {
           const service = yield* OrchestratorMcpService.OrchestratorMcpService;
           const result = yield* service.capabilities(scope);
           assert.deepEqual(result.roleModels, roleModels);
-        }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provideMerge(dependencies))));
-        assert.deepEqual(observed, [{ providerThreadId, roleModels }]);
-      }),
+        }).pipe(
+          Effect.provide(layerOrchestratorServiceAt(home).pipe(Layer.provideMerge(dependencies))),
+        );
+        assert.deepEqual(observed, [
+          {
+            providerThreadId,
+            table: { source: "global", path: tablePath, coordinator: null, roles: roleModels },
+          },
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.effect("a task may pick the agent's own mode only from a full-access parent", () =>
@@ -6075,6 +6070,7 @@ describe("OrchestratorMcpService provider resolution", () => {
               Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
             );
             return OrchestratorMcpService.layer.pipe(
+              Layer.provide(layerTestHome),
               Layer.provide(layerUnusedIssueServices),
               Layer.provide(
                 Layer.mock(ThreadLaunchService.ThreadLaunchService)({
@@ -6184,6 +6180,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           let parentWorktreePath: string | null = null;
           let failResolveCommitForCwd: ((cwd: string) => boolean) | undefined;
           const layer = OrchestratorMcpService.layer.pipe(
+            Layer.provide(layerTestHome),
             Layer.provide(layerUnusedIssueServices),
             Layer.provide(
               Layer.mock(ThreadLaunchService.ThreadLaunchService)({
@@ -6463,6 +6460,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           );
 
           const layerService = OrchestratorMcpService.layer.pipe(
+            Layer.provide(layerTestHome),
             Layer.provide(layerUnusedIssueServices),
             Layer.provide(
               Layer.mock(ThreadLaunchService.ThreadLaunchService)({

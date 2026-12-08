@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { TrimmedNonEmptyString } from "../baseSchemas.ts";
+import { ProjectId, TrimmedNonEmptyString } from "../baseSchemas.ts";
 import { ProviderOptionSelection } from "../model.ts";
 import { ProviderInstanceId } from "../providerInstance.ts";
 
@@ -76,3 +76,59 @@ export const RoleModels = Schema.Record(
   DelegationModelRole,
   Schema.optionalKey(CompatibleRoleModelLevels),
 );
+
+/** The worker roles of the owner's `role-models.json`, each with a routine and a complex slot. */
+export const WorkerRole = Schema.Literals([
+  "scout",
+  "operator",
+  "designer",
+  "tester",
+  "builder",
+  "reviewer",
+  "researcher",
+  "architect",
+  "writer",
+]);
+export type WorkerRole = typeof WorkerRole.Type;
+
+export const WorkerComplexity = Schema.Literals(["routine", "complex"]);
+export type WorkerComplexity = typeof WorkerComplexity.Type;
+
+export const WorkerRoleModels = Schema.Record(
+  WorkerRole,
+  Schema.optionalKey(Schema.Record(WorkerComplexity, Schema.optionalKey(RoleModel))),
+);
+export type WorkerRoleModels = typeof WorkerRoleModels.Type;
+
+/** The resolved `role-models.json`: the repo's own table, else the global one. */
+export const RoleModelsTable = Schema.Struct({
+  source: Schema.Literals(["repo", "global", "none"]),
+  path: Schema.NullOr(Schema.String),
+  coordinator: Schema.NullOr(RoleModel),
+  roles: WorkerRoleModels,
+});
+export type RoleModelsTable = typeof RoleModelsTable.Type;
+
+export const RoleModelsTableInput = Schema.Struct({ projectId: Schema.optionalKey(ProjectId) });
+export type RoleModelsTableInput = typeof RoleModelsTableInput.Type;
+
+const WORKER_ROLE_FOR: Record<DelegationModelRole, WorkerRole> = {
+  implementation: "builder",
+  scientific: "builder",
+  research: "researcher",
+  scientific_research: "researcher",
+  review: "reviewer",
+  scientific_review: "reviewer",
+  design: "architect",
+  test: "tester",
+  writer: "writer",
+};
+
+/** The table slot a `delegate_task` role and complexity route to; `light` is routine. */
+export function workerRoleModel(
+  roles: WorkerRoleModels | undefined,
+  role: DelegationModelRole,
+  complexity: DelegationComplexity = "routine",
+): RoleModel | undefined {
+  return roles?.[WORKER_ROLE_FOR[role]]?.[complexity === "complex" ? "complex" : "routine"];
+}

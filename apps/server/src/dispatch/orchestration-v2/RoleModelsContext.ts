@@ -1,22 +1,25 @@
 import {
-  DelegationComplexity,
-  DelegationModelRole,
   isDelegatedAppThread,
   linkOriginIsFenced,
   type OrchestrationV2AppThread,
+  type ProjectId,
   type ProviderThreadId,
   type RoleModel,
+  type RoleModelsTable,
+  WorkerComplexity,
+  WorkerRole,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { availableRoleModels } from "../../mcp/delegatedTaskModes.ts";
-import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../../serverSettings.ts";
+import { readRoleModelsTable } from "./RoleModelsFile.ts";
 
 export const ROLE_MODELS_APP_CONTEXT_KEY = "t3_role_models";
 
@@ -25,20 +28,21 @@ export interface RoleModelsAppContextEntry {
   readonly text: string;
 }
 
-export type DelegationRoleModels = ReturnType<typeof availableRoleModels>;
-
 type RoleModelsThread = Pick<
   OrchestrationV2AppThread,
-  "lineage" | "delegatedFrom" | "delegatedRole" | "linkOrigin" | "forkedFrom"
+  "projectId" | "lineage" | "delegatedFrom" | "delegatedRole" | "linkOrigin" | "forkedFrom"
 >;
 
-interface StoredRoleModelsRow {
-  readonly baseline_json: string;
-  readonly diverged: number;
-}
+const encodeTableJson = Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 
-const escapeXml = (text: string) =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const MAX_VALUE_CHARS = 120;
+const MAX_PATH_CHARS = 300;
+
+const escapeXml = (text: string, max = MAX_VALUE_CHARS) =>
+  (text.length > max ? `${text.slice(0, max)}…` : text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 
 export const canDelegateWithRoleModels = (
   thread: Pick<RoleModelsThread, "lineage" | "delegatedFrom" | "delegatedRole" | "linkOrigin">,
@@ -46,75 +50,36 @@ export const canDelegateWithRoleModels = (
   (!isDelegatedAppThread(thread) || thread.delegatedRole === "orchestrator") &&
   (thread.linkOrigin === undefined || !linkOriginIsFenced(thread.linkOrigin));
 
-function normalizeRoleModel(pick: RoleModel): RoleModel {
-  return {
-    instanceId: pick.instanceId,
-    model: pick.model,
-    ...(pick.effort === undefined
-      ? {}
-      : {
-          effort:
-            pick.effort === "orchestrator"
-              ? "orchestrator"
-              : { id: pick.effort.id, value: pick.effort.value },
-        }),
-  };
-}
-
-const encodeRoleModelsJson = Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
-
-function canonicalRoleModels(roleModels: DelegationRoleModels): DelegationRoleModels {
-  const canonical: DelegationRoleModels = {};
-  for (const role of DelegationModelRole.literals) {
-    const levels = roleModels[role];
-    if (levels === undefined) continue;
-    const normalizedLevels: Partial<Record<DelegationComplexity, RoleModel>> = {};
-    for (const complexity of DelegationComplexity.literals) {
-      const pick = levels[complexity];
-      if (pick !== undefined) {
-        normalizedLevels[complexity] = normalizeRoleModel(pick);
-      }
-    }
-    if (Object.keys(normalizedLevels).length > 0) {
-      canonical[role] = normalizedLevels;
-    }
-  }
-  return canonical;
-}
-
-function formatRolePick(pick: RoleModel): string {
+function formatPick(pick: RoleModel): string {
   const effort =
     pick.effort === undefined
       ? ""
       : pick.effort === "orchestrator"
-        ? " (effort=orchestrator)"
-        : ` (${escapeXml(pick.effort.id)}=${escapeXml(String(pick.effort.value))})`;
-  return `provider=${escapeXml(pick.instanceId)} model=${escapeXml(pick.model)}${effort}`;
+        ? " effort=orchestrator"
+        : ` ${escapeXml(pick.effort.id)}=${escapeXml(String(pick.effort.value))}`;
+  return `${escapeXml(pick.instanceId)} ${escapeXml(pick.model)}${effort}`;
 }
 
-export function formatRoleModelsUpdate(roleModels: DelegationRoleModels): string {
-  const canonical = canonicalRoleModels(roleModels);
-  const lines: Array<string> = [];
-  for (const role of DelegationModelRole.literals) {
-    const levels = canonical[role];
-    if (levels === undefined) continue;
-    const parts: Array<string> = [];
-    for (const complexity of DelegationComplexity.literals) {
-      const pick = levels[complexity];
-      if (pick !== undefined) {
-        parts.push(`${complexity}: ${formatRolePick(pick)}`);
-      }
-    }
-    if (parts.length > 0) {
-      lines.push(`- ${role}: ${parts.join("; ")}`);
-    }
+export function formatRoleModelsTable(table: RoleModelsTable): string {
+  if (table.path === null) {
+    return "No role-models.json is active now; this supersedes any earlier role models table. Pick `delegate_task` targets yourself.";
   }
-  const header =
-    "Role models settings changed; this supersedes any earlier `orchestrator_capabilities.roleModels` snapshot.";
-  if (lines.length === 0) {
-    return `${header} No delegation role models are currently configured.`;
+  const lines = [
+    `Role models table (${table.source}: ${escapeXml(table.path, MAX_PATH_CHARS)}); this supersedes any earlier role models table or \`orchestrator_capabilities.roleModels\` snapshot. Each slot is a \`delegate_task\` target: providerInstanceId, model, then its effort option; effort=orchestrator means you choose the effort.`,
+  ];
+  if (table.coordinator !== null) {
+    lines.push(`- coordinator (advisory): ${formatPick(table.coordinator)}`);
   }
-  return `${header} Current \`roleModels\` for \`delegate_task\`:\n${lines.join("\n")}\nUnlisted roles have no configured role model.`;
+  for (const role of WorkerRole.literals) {
+    const levels = table.roles[role];
+    const parts = WorkerComplexity.literals.flatMap((level) => {
+      const pick = levels?.[level];
+      return pick === undefined ? [] : [`${level} ${formatPick(pick)}`];
+    });
+    if (parts.length > 0) lines.push(`- ${role}: ${parts.join("; ")}`);
+  }
+  if (lines.length === 1) lines.push("The table has no valid slots.");
+  return lines.join("\n");
 }
 
 export class RoleModelsContext extends Context.Service<
@@ -127,9 +92,10 @@ export class RoleModelsContext extends Context.Service<
     readonly forSteer: (
       providerThreadId: ProviderThreadId,
     ) => Effect.Effect<ReadonlyArray<RoleModelsAppContextEntry>>;
+    /** The table a coordinator just read from `orchestrator_capabilities`, so its next turn stays quiet. */
     readonly recordObserved: (input: {
       readonly providerThreadId: ProviderThreadId;
-      readonly roleModels: DelegationRoleModels;
+      readonly table: RoleModelsTable;
     }) => Effect.Effect<void>;
   }
 >()("t3/dispatch/orchestration-v2/RoleModelsContext") {}
@@ -137,8 +103,9 @@ export class RoleModelsContext extends Context.Service<
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
-  const providerRegistry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
+  const files = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 
+  // `diverged` is unused since the table moved to role-models.json; kept so existing databases load.
   yield* sql`
     CREATE TABLE IF NOT EXISTS thread_role_models_context (
       provider_thread_id TEXT PRIMARY KEY,
@@ -147,141 +114,114 @@ const make = Effect.gen(function* () {
     )
   `;
 
-  const currentSnapshot = Effect.gen(function* () {
-    const settings = yield* Effect.option(serverSettings.getSettings);
-    if (Option.isNone(settings) || settings.value.dispatchEnabled === false) {
-      return null;
-    }
-    const providers = Option.isSome(providerRegistry)
-      ? yield* providerRegistry.value.getProviders.pipe(Effect.orElseSucceed(() => []))
-      : [];
-    const roleModels = canonicalRoleModels(availableRoleModels(settings.value, providers));
-    const json = yield* encodeRoleModelsJson(roleModels).pipe(Effect.option);
-    if (Option.isNone(json)) return null;
-    return {
-      roleModels,
-      json: json.value,
-    };
+  const dispatchEnabled = serverSettings.getSettings.pipe(
+    Effect.map((settings) => settings.dispatchEnabled !== false),
+    Effect.orElseSucceed(() => false),
+  );
+
+  const snapshot = Effect.fn("RoleModelsContext.snapshot")(function* (
+    workspaceRoot: string | undefined,
+  ) {
+    const table = yield* readRoleModelsTable(workspaceRoot).pipe(Effect.provide(files));
+    return { table, json: yield* encodeTableJson(table) };
   });
 
-  const readRow = (providerThreadId: ProviderThreadId) =>
-    sql<StoredRoleModelsRow>`
-      SELECT baseline_json, diverged
-      FROM thread_role_models_context
+  const projectRoot = (projectId: ProjectId) =>
+    sql<{ readonly workspace_root: string }>`
+      SELECT workspace_root FROM projection_projects WHERE project_id = ${projectId} LIMIT 1
+    `.pipe(Effect.map((rows) => rows[0]?.workspace_root));
+
+  const providerThreadRoot = (providerThreadId: ProviderThreadId) =>
+    sql<{ readonly workspace_root: string }>`
+      SELECT p.workspace_root
+      FROM orchestration_v2_projection_provider_threads pt
+      JOIN orchestration_v2_projection_threads t ON t.thread_id = pt.thread_id
+      JOIN projection_projects p ON p.project_id = t.project_id
+      WHERE pt.provider_thread_id = ${providerThreadId}
+      LIMIT 1
+    `.pipe(Effect.map((rows) => rows[0]?.workspace_root));
+
+  const readBaseline = (providerThreadId: ProviderThreadId) =>
+    sql<{ readonly baseline_json: string }>`
+      SELECT baseline_json FROM thread_role_models_context
       WHERE provider_thread_id = ${providerThreadId}
       LIMIT 1
-    `.pipe(Effect.map((rows) => rows[0]));
+    `.pipe(Effect.map((rows) => rows[0]?.baseline_json));
 
-  const markDiverged = (providerThreadId: ProviderThreadId) => sql`
-    UPDATE thread_role_models_context
-    SET diverged = 1
-    WHERE provider_thread_id = ${providerThreadId} AND diverged = 0
+  const storeBaseline = (providerThreadId: ProviderThreadId, json: string) => sql`
+    INSERT INTO thread_role_models_context (provider_thread_id, baseline_json, diverged)
+    VALUES (${providerThreadId}, ${json}, 0)
+    ON CONFLICT(provider_thread_id) DO UPDATE SET baseline_json = excluded.baseline_json
   `;
 
-  const evaluateExisting = Effect.fn("RoleModelsContext.evaluateExisting")(function* (
+  /** Emits the table when it differs from what the thread last saw, and records it as seen. */
+  const emitIfChanged = Effect.fn("RoleModelsContext.emitIfChanged")(function* (
     providerThreadId: ProviderThreadId,
-    row: StoredRoleModelsRow,
-    current: { readonly roleModels: DelegationRoleModels; readonly json: string },
+    baseline: string | undefined,
+    current: { readonly table: RoleModelsTable; readonly json: string },
   ) {
-    if (row.diverged === 0 && row.baseline_json === current.json) {
-      return [] as ReadonlyArray<RoleModelsAppContextEntry>;
-    }
-    if (row.diverged === 0) {
-      yield* markDiverged(providerThreadId);
-    }
+    if (baseline === current.json) return [] as ReadonlyArray<RoleModelsAppContextEntry>;
+    yield* storeBaseline(providerThreadId, current.json);
+    // A thread's first look at an absent table has nothing to say.
+    if (baseline === undefined && current.table.path === null) return [];
     return [
-      {
-        key: ROLE_MODELS_APP_CONTEXT_KEY,
-        text: formatRoleModelsUpdate(current.roleModels),
-      },
+      { key: ROLE_MODELS_APP_CONTEXT_KEY, text: formatRoleModelsTable(current.table) },
     ] as const;
   });
 
-  const forTurn: RoleModelsContext["Service"]["forTurn"] = Effect.fn("RoleModelsContext.forTurn")(
-    function* (input) {
-      if (!canDelegateWithRoleModels(input.thread)) return [];
-      const current = yield* currentSnapshot;
-      if (current === null) return [];
-
-      return yield* Effect.gen(function* () {
-        const existing = yield* readRow(input.providerThreadId);
-        if (existing !== undefined) {
-          return yield* evaluateExisting(input.providerThreadId, existing, current);
-        }
-
-        const forkedParent =
-          input.thread.forkedFrom?.type === "provider_thread"
-            ? yield* readRow(input.thread.forkedFrom.providerThreadId)
-            : undefined;
-        if (forkedParent !== undefined) {
-          const diverged =
-            forkedParent.diverged !== 0 || forkedParent.baseline_json !== current.json ? 1 : 0;
-          yield* sql`
-            INSERT INTO thread_role_models_context (provider_thread_id, baseline_json, diverged)
-            VALUES (${input.providerThreadId}, ${forkedParent.baseline_json}, ${diverged})
-            ON CONFLICT(provider_thread_id) DO NOTHING
-          `;
-          if (diverged === 0) return [];
-          return [
-            {
-              key: ROLE_MODELS_APP_CONTEXT_KEY,
-              text: formatRoleModelsUpdate(current.roleModels),
-            },
-          ] as const;
-        }
-
-        yield* sql`
-          INSERT INTO thread_role_models_context (provider_thread_id, baseline_json, diverged)
-          VALUES (${input.providerThreadId}, ${current.json}, 0)
-          ON CONFLICT(provider_thread_id) DO NOTHING
-        `;
-        return [] as ReadonlyArray<RoleModelsAppContextEntry>;
-      }).pipe(
+  const quietly =
+    (message: string) =>
+    <E, R>(effect: Effect.Effect<ReadonlyArray<RoleModelsAppContextEntry>, E, R>) =>
+      effect.pipe(
         Effect.catch((cause) =>
-          Effect.logWarning("Failed to read or update thread role models context.", { cause }).pipe(
+          Effect.logWarning(message, { cause }).pipe(
             Effect.as([] as ReadonlyArray<RoleModelsAppContextEntry>),
           ),
         ),
       );
+
+  const forTurn: RoleModelsContext["Service"]["forTurn"] = Effect.fn("RoleModelsContext.forTurn")(
+    function* (input) {
+      if (!canDelegateWithRoleModels(input.thread) || !(yield* dispatchEnabled)) return [];
+      return yield* Effect.gen(function* () {
+        const current = yield* snapshot(yield* projectRoot(input.thread.projectId));
+        const own = yield* readBaseline(input.providerThreadId);
+        // A fork already carries the table its parent saw in its history.
+        const baseline =
+          own ??
+          (input.thread.forkedFrom?.type === "provider_thread"
+            ? yield* readBaseline(input.thread.forkedFrom.providerThreadId)
+            : undefined);
+        if (own === undefined && baseline !== undefined) {
+          yield* storeBaseline(input.providerThreadId, baseline);
+        }
+        return yield* emitIfChanged(input.providerThreadId, baseline, current);
+      }).pipe(quietly("Failed to read or update thread role models context."));
     },
   );
 
   const forSteer: RoleModelsContext["Service"]["forSteer"] = Effect.fn(
     "RoleModelsContext.forSteer",
   )(function* (providerThreadId) {
-    const current = yield* currentSnapshot;
-    if (current === null) return [];
-
+    if (!(yield* dispatchEnabled)) return [];
     return yield* Effect.gen(function* () {
-      const existing = yield* readRow(providerThreadId);
-      if (existing === undefined) return [];
-      return yield* evaluateExisting(providerThreadId, existing, current);
-    }).pipe(
-      Effect.catch((cause) =>
-        Effect.logWarning("Failed to read thread role models context for steer.", { cause }).pipe(
-          Effect.as([] as ReadonlyArray<RoleModelsAppContextEntry>),
-        ),
-      ),
-    );
+      const baseline = yield* readBaseline(providerThreadId);
+      if (baseline === undefined) return [];
+      // Without its project, a steer could compare against the wrong table; the next turn checks.
+      const workspaceRoot = yield* providerThreadRoot(providerThreadId);
+      if (workspaceRoot === undefined) return [];
+      const current = yield* snapshot(workspaceRoot);
+      return yield* emitIfChanged(providerThreadId, baseline, current);
+    }).pipe(quietly("Failed to read thread role models context for steer."));
   });
 
   const recordObserved: RoleModelsContext["Service"]["recordObserved"] = Effect.fn(
     "RoleModelsContext.recordObserved",
   )(function* (input) {
-    const settings = yield* Effect.option(serverSettings.getSettings);
-    if (Option.isNone(settings) || settings.value.dispatchEnabled === false) return;
-    const json = yield* encodeRoleModelsJson(canonicalRoleModels(input.roleModels)).pipe(
-      Effect.option,
-    );
+    if (!(yield* dispatchEnabled)) return;
+    const json = yield* encodeTableJson(input.table).pipe(Effect.option);
     if (Option.isNone(json)) return;
-    // Only refresh the pre-divergence baseline so already-diverged threads keep emitting for adapter dedup.
-    yield* sql`
-      INSERT INTO thread_role_models_context (provider_thread_id, baseline_json, diverged)
-      VALUES (${input.providerThreadId}, ${json.value}, 0)
-      ON CONFLICT(provider_thread_id) DO UPDATE
-      SET baseline_json = excluded.baseline_json
-      WHERE diverged = 0
-    `.pipe(
+    yield* storeBaseline(input.providerThreadId, json.value).pipe(
       Effect.catch((cause) =>
         Effect.logWarning("Failed to record observed thread role models.", { cause }),
       ),

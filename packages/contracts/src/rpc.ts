@@ -549,6 +549,7 @@ import {
   ProjectMemorySaveInput,
   ProjectMemoryScope,
 } from "./dispatch/projectMemory.ts";
+import { RoleModelsTable, RoleModelsTableInput } from "./dispatch/delegatedRole.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -663,6 +664,7 @@ export const WS_METHODS = {
 
   serverProbe: "server.probe",
   serverGetConfig: "server.getConfig",
+  serverGetRoleModels: "server.getRoleModels",
   serverGetNpmRelease: "server.getNpmRelease",
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
@@ -859,6 +861,12 @@ const WsServerGetConfigRpc = Rpc.make(WS_METHODS.serverGetConfig, {
   payload: Schema.Struct({}),
   success: ServerConfig,
   error: Schema.Union([KeybindingsConfigError, ServerSettingsError, EnvironmentAuthorizationError]),
+});
+
+const WsServerGetRoleModelsRpc = Rpc.make(WS_METHODS.serverGetRoleModels, {
+  payload: RoleModelsTableInput,
+  success: RoleModelsTable,
+  error: EnvironmentAuthorizationError,
 });
 
 export const WsServerRefreshProvidersRpc = Rpc.make(WS_METHODS.serverRefreshProviders, {
@@ -2789,6 +2797,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsGuestShareCreateRpc,
   WsServerProbeRpc,
   WsServerGetConfigRpc,
+  WsServerGetRoleModelsRpc,
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,
   WsServerUpdateProviderRpc,
