@@ -7703,6 +7703,7 @@
   "1764defd1d3b1deb": "Dispositivo",
   "c3117cc485d775d5": "Mira un simulador de iOS o un emulador de Android.",
   "e00d3a5841d2ccdc": "Haz una pregunta aparte mientras este hilo sigue trabajando.",
+  "77c0f975e83753fb": "Incidencias",
   "39727ba5f67a4a40": ["Hilo en ", ["label"]],
   "f95dc5670367329e": "necesita aprobación",
   "89d8a5ccb300286d": "necesita respuesta",
@@ -23028,6 +23029,5 @@
   "b04d07a7e53f477b": "El modelo de OpenRouter que transcribe tu dictado.",
   "e7099a2abf7a2773": "tts texto a voz hablar leer en voz alta voz reproducción Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
-  "6b4e8b77f4bb9907": "Incidencias del proyecto",
   "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
 }

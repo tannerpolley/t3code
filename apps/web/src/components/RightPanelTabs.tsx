@@ -448,7 +448,6 @@ function RightPanelEmptyState(props: {
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.device),
       onClick: props.onAddDevice,
     },
-    ...(props.onAddProjectIssues ? [projectIssuesAction(props.onAddProjectIssues)] : []),
     ...(props.onAddSideChat
       ? [
           {
@@ -463,6 +462,7 @@ function RightPanelEmptyState(props: {
           },
         ]
       : []),
+    ...(props.onAddProjectIssues ? [projectIssuesAction(props.onAddProjectIssues)] : []),
   ] as const;
 
   type SurfaceAction = (typeof actions)[number];
@@ -632,7 +632,7 @@ function RightPanelEmptyState(props: {
 
 function projectIssuesAction(onClick: () => void) {
   return {
-    label: msg("Project issues"),
+    label: msg("Issues"),
     icon: CircleDotIcon,
     shortcut: "I",
     available: true as const,
@@ -665,7 +665,7 @@ function surfaceTitle(
     case "pull-requests":
       return resolve(msg("Linked items"));
     case "project-issues":
-      return resolve(msg("Project issues"));
+      return resolve(msg("Issues"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -1380,7 +1380,6 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       disabledReason: messages(SURFACE_DISABLED_REASONS.device),
       onClick: props.onAddDevice,
     },
-    ...(props.onAddProjectIssues ? [projectIssuesAction(props.onAddProjectIssues)] : []),
     ...(props.onAddSideChat
       ? [
           {
@@ -1394,6 +1393,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           },
         ]
       : []),
+    ...(props.onAddProjectIssues ? [projectIssuesAction(props.onAddProjectIssues)] : []),
   ] as const;
   const canAddSurface = addSurfaceActions.some((action) => action.available);
 
