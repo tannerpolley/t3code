@@ -23028,5 +23028,13 @@
   "b04d07a7e53f477b": "El modelo de OpenRouter que transcribe tu dictado.",
   "e7099a2abf7a2773": "tts texto a voz hablar leer en voz alta voz reproducción Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
-  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
+  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
+  "da7e4d694dafe270": "Pregunta de un agente",
+  "0a36da2fb1553ed5": ["1 de ", ["total"]],
+  "ebbd6f5cd56fa8c9": "Cerrar preguntas",
+  "47c77a112e5698f7": "O escribe tu propia respuesta",
+  "321de757f3cb7b62": "Tu propia respuesta",
+  "eb84517c95dccad2": "Enviar",
+  "5eb8c8980296dbfb": "Siguiente",
+  "11abf926b7c35e41": "Más tarde"
 }
