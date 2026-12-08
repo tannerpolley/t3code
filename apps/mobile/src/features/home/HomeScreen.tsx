@@ -452,6 +452,7 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfExpanded,
     boringSidebarEnabled,
     boringSidebarSectionsEnabled,
+    boringSidebarDynamicFolderIcons,
     collapsedProjectFolderKeys,
     toggleSettledShelf,
     toggleSnoozedShelf,
@@ -677,6 +678,7 @@ export function HomeScreen(props: HomeScreenProps) {
         onToggle: toggleProjectFolder,
         onToggleSection: toggleProjectSection,
         onToggleShowAll: toggleProjectFolderShowAll,
+        dynamicFolderIcons: boringSidebarDynamicFolderIcons,
         pane: sidebarSurface ? "sidebar" : "screen",
       });
     }
@@ -827,6 +829,7 @@ export function HomeScreen(props: HomeScreenProps) {
     folderScopeByKey,
     threadSearchMatchByKey,
     rowLayout,
+    boringSidebarDynamicFolderIcons,
   };
 
   // A hidden list gets no layout, so it never reports its rows as laid out.

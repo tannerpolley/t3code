@@ -23276,5 +23276,8 @@
   "321de757f3cb7b62": "Votre réponse",
   "eb84517c95dccad2": "Envoyer",
   "5eb8c8980296dbfb": "Suivant",
-  "11abf926b7c35e41": "Plus tard"
+  "11abf926b7c35e41": "Plus tard",
+  "aedf73e887cd64b5": "Les projets utilisant l’icône de dossier affichent un dossier ouvert lorsqu’ils sont dépliés et un dossier fermé lorsqu’ils sont repliés. Les couleurs personnalisées et les autres icônes restent inchangées.",
+  "54bfbcf4981c1455": "Icônes de dossier dynamiques",
+  "92f28b9d366cbef7": "bêta barre latérale classique projet dossier ouvert fermé icône"
 }

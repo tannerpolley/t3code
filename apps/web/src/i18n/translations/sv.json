@@ -23014,5 +23014,8 @@
   "321de757f3cb7b62": "Ditt eget svar",
   "eb84517c95dccad2": "Skicka",
   "5eb8c8980296dbfb": "Nästa",
-  "11abf926b7c35e41": "Senare"
+  "11abf926b7c35e41": "Senare",
+  "aedf73e887cd64b5": "Projekt som använder mappikonen visar en öppen mapp när de är utfällda och en stängd mapp när de är hopfällda. Anpassade färger och andra ikoner förblir oförändrade.",
+  "54bfbcf4981c1455": "Dynamiska mappikoner",
+  "92f28b9d366cbef7": "beta enkelt sidofält projekt mapp öppen stängd ikon"
 }

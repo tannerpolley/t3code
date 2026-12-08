@@ -51,3 +51,47 @@ it("asks for a new URL when a remote icon's URL stops loading", async () => {
     registry.dispose();
   }
 });
+
+it("renders folder-open for lucide folder icons only when open and preserves color", async () => {
+  const folderProject: ProjectFaviconProject = {
+    environmentId: EnvironmentId.make("test"),
+    workspaceRoot: "/folder-project",
+    title: "Folder Project",
+    faviconPath: null,
+    projectIcon: { kind: "lucide", name: "folder", color: "amber" },
+  };
+  const rocketProject: ProjectFaviconProject = {
+    environmentId: EnvironmentId.make("test"),
+    workspaceRoot: "/rocket-project",
+    title: "Rocket Project",
+    faviconPath: null,
+    projectIcon: { kind: "lucide", name: "rocket", color: "emerald" },
+  };
+
+  {
+    await using closedScreen = await render(
+      <ProjectFavicon project={folderProject} open={false} />,
+    );
+    await expect
+      .poll(() => closedScreen.container.querySelector("svg.lucide-folder"))
+      .not.toBeNull();
+    expect(closedScreen.container.querySelector("svg.lucide-folder-open")).toBeNull();
+    expect(closedScreen.container.querySelector("svg")?.getAttribute("class")).toContain("amber");
+  }
+
+  {
+    await using openScreen = await render(<ProjectFavicon project={folderProject} open />);
+    await expect
+      .poll(() => openScreen.container.querySelector("svg.lucide-folder-open"))
+      .not.toBeNull();
+    expect(openScreen.container.querySelector("svg")?.getAttribute("class")).toContain("amber");
+  }
+
+  {
+    await using rocketScreen = await render(<ProjectFavicon project={rocketProject} open />);
+    await expect
+      .poll(() => rocketScreen.container.querySelector("svg.lucide-rocket"))
+      .not.toBeNull();
+    expect(rocketScreen.container.querySelector("svg.lucide-folder-open")).toBeNull();
+  }
+});

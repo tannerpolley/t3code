@@ -24806,5 +24806,8 @@
   "321de757f3cb7b62": "Twoja odpowiedź",
   "eb84517c95dccad2": "Wyślij",
   "5eb8c8980296dbfb": "Dalej",
-  "11abf926b7c35e41": "Później"
+  "11abf926b7c35e41": "Później",
+  "aedf73e887cd64b5": "Projekty używające ikony folderu wyświetlają otwarty folder po rozwinięciu i zamknięty po zwinięciu. Niestandardowe kolory i inne ikony pozostają bez zmian.",
+  "54bfbcf4981c1455": "Dynamiczne ikony folderów",
+  "92f28b9d366cbef7": "beta nieciekawy nudny panel boczny projekt folder otwarty zamknięty ikona"
 }

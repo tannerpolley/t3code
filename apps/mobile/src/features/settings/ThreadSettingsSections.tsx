@@ -43,6 +43,9 @@ export function SettingsLabsRouteScreen() {
     AsyncResult.isSuccess(preferences) && preferences.value.boringSidebarEnabled === true;
   const boringSidebarSectionsEnabled =
     AsyncResult.isSuccess(preferences) && preferences.value.boringSidebarSectionsEnabled === true;
+  const boringSidebarDynamicFolderIcons =
+    AsyncResult.isSuccess(preferences) &&
+    preferences.value.boringSidebarDynamicFolderIcons !== false;
 
   return (
     <SettingsScreen title={gt`Labs`}>
@@ -70,6 +73,17 @@ export function SettingsLabsRouteScreen() {
                 value={boringSidebarSectionsEnabled}
                 onValueChange={(value) => {
                   void savePreferences({ boringSidebarSectionsEnabled: value });
+                }}
+              />
+            ) : null}
+            {boringSidebarEnabled ? (
+              <SettingsSwitchRow
+                icon="folder.open"
+                label={gt`Dynamic folder icons`}
+                subtitle={gt`Projects using the folder icon show an open folder while expanded and a closed folder while collapsed. Custom colors and other icons stay unchanged.`}
+                value={boringSidebarDynamicFolderIcons}
+                onValueChange={(value) => {
+                  void savePreferences({ boringSidebarDynamicFolderIcons: value });
                 }}
               />
             ) : null}

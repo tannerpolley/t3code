@@ -13893,5 +13893,9 @@
   "ee904ce2d9eb12e8": "Não foi possível carregar esta imagem.",
   "3b4425712658dc07": "Permita que o T3 Code adicione fotos nos Ajustes.",
   "9cbfb8fc9be6b579": ["Monitorando os pull requests ", ["references"]],
-  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente."
+  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente.",
+  "54bfbcf4981c1455": "Ícones de pasta dinâmicos",
+  "aedf73e887cd64b5": "Projetos que usam o ícone de pasta mostram uma pasta aberta quando expandidos e fechada quando recolhidos. Cores personalizadas e outros ícones permanecem inalterados.",
+  "3231419cc604e0af": "ícones de pasta dinâmicos",
+  "124b32c94198fd3d": "pasta aberta"
 }

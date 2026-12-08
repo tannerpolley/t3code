@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { vi } from "vite-plus/test";
 import { ProviderInstanceId } from "@t3tools/contracts";
@@ -27,7 +28,9 @@ vi.mock("../lib/runtime", async () => {
 
 import { createMobilePreferencesState } from "./preferences";
 import { useAtomCommand } from "./use-atom-command";
+import * as MobileDatabase from "../persistence/mobile-database";
 import * as MobilePreferences from "../persistence/mobile-preferences";
+import * as MobileSecureStorage from "../persistence/mobile-secure-storage";
 
 function makePreferencesState(
   service: Omit<MobilePreferences.MobilePreferencesStore["Service"], "update"> &
@@ -122,6 +125,63 @@ describe("mobile preferences state", () => {
 
       unmountPreferences();
       registry.dispose();
+    }),
+  );
+
+  it.effect("round-trips boringSidebarDynamicFolderIcons through MobilePreferencesStore", () =>
+    Effect.gen(function* () {
+      let stored: Option.Option<MobileDatabase.StoredPreferencesJson> = Option.some({
+        payload: JSON.stringify({ boringSidebarEnabled: true }),
+        updatedAt: 1,
+      });
+      const secureValues = new Map<string, string>();
+      const databaseLayer = Layer.succeed(
+        MobileDatabase.MobileDatabase,
+        MobileDatabase.MobileDatabase.of({
+          loadCache: () => Effect.succeedNone,
+          listCache: () => Effect.succeed([]),
+          saveCache: () => Effect.void,
+          removeCache: () => Effect.void,
+          clearCacheKind: () => Effect.void,
+          clearEnvironmentCache: () => Effect.void,
+          clearAllCaches: Effect.void,
+          inspectCaches: Effect.succeed([]),
+          loadPreferencesJson: Effect.sync(() => stored),
+          savePreferencesJson: (payload, updatedAt) =>
+            Effect.sync(() => {
+              stored = Option.some({ payload, updatedAt });
+            }),
+        }),
+      );
+      const secureStorageLayer = Layer.succeed(
+        MobileSecureStorage.MobileSecureStorage,
+        MobileSecureStorage.MobileSecureStorage.of({
+          getItem: (key) => Effect.sync(() => secureValues.get(key) ?? null),
+          setItem: (key, value) =>
+            Effect.sync(() => {
+              secureValues.set(key, value);
+            }),
+          removeItem: (key) =>
+            Effect.sync(() => {
+              secureValues.delete(key);
+            }),
+        }),
+      );
+      const store = yield* MobilePreferences.MobilePreferencesStore.pipe(
+        Effect.provide(
+          MobilePreferences.layer.pipe(
+            Layer.provide(Layer.merge(databaseLayer, secureStorageLayer)),
+          ),
+        ),
+      );
+
+      expect((yield* store.load).boringSidebarDynamicFolderIcons).toBeUndefined();
+
+      yield* store.savePatch({ boringSidebarDynamicFolderIcons: false });
+      expect((yield* store.load).boringSidebarDynamicFolderIcons).toBe(false);
+
+      yield* store.savePatch({ boringSidebarDynamicFolderIcons: true });
+      expect((yield* store.load).boringSidebarDynamicFolderIcons).toBe(true);
     }),
   );
 });

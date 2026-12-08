@@ -14992,5 +14992,9 @@
   "ee904ce2d9eb12e8": "Nie udało się wczytać tego obrazu.",
   "3b4425712658dc07": "Zezwól aplikacji T3 Code na dodawanie zdjęć w Ustawieniach.",
   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
-  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
+  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
+  "54bfbcf4981c1455": "Dynamiczne ikony folderów",
+  "aedf73e887cd64b5": "Projekty używające ikony folderu wyświetlają otwarty folder po rozwinięciu i zamknięty po zwinięciu. Niestandardowe kolory i inne ikony pozostają bez zmian.",
+  "3231419cc604e0af": "dynamiczne ikony folderów",
+  "124b32c94198fd3d": "otwarty folder"
 }
