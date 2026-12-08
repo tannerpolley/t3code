@@ -2482,6 +2482,31 @@ code {
   font-size: 1.21em;
 }
 
+[data-fork-visuals="true"] .chat-markdown [data-markdown-math="inline"] {
+  display: inline-grid;
+  grid-template-columns: minmax(0, auto);
+  vertical-align: baseline;
+  /* Give the scrollport room for glyph overhang without reserving extra space in prose. */
+  padding: 0.15em;
+  margin: -0.15em;
+}
+
+[data-fork-visuals="true"] .chat-markdown [data-markdown-math="inline"]::before {
+  /* Publish the SVG baseline even when a horizontal scrollbar adds height below it. */
+  content: "";
+  grid-area: 1 / 1;
+  align-self: baseline;
+  block-size: var(--math-ascent);
+}
+
+[data-fork-visuals="true"] .chat-markdown [data-markdown-math="inline"] > svg {
+  display: block;
+  overflow: visible;
+  grid-area: 1 / 1;
+  align-self: start;
+  font-size: 1em;
+}
+
 /* Formula cells keep their natural width and scroll with the table. */
 .chat-markdown :is(th, td):has([data-markdown-math]) {
   max-width: none;

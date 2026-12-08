@@ -503,6 +503,12 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/appearance",
   },
   {
+    id: "fork-visuals",
+    title: msg("Fork visuals"),
+    to: "/settings/appearance",
+    searchTerms: [msg("sidebar sections drag reorder inline math upstream stock")],
+  },
+  {
     id: "project-grouping",
     title: msg("Project grouping"),
     to: "/settings/general",

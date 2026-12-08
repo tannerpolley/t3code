@@ -531,6 +531,31 @@ export function AppearanceSettingsPanel() {
               />
             }
           />
+          <SettingsRow
+            {...searchableSetting("fork-visuals")}
+            description={gt`Enable named sidebar sections, project drag-to-reorder, and inline math baseline alignment.`}
+            resetAction={
+              settings.forkVisualsEnabled !== DEFAULT_UNIFIED_SETTINGS.forkVisualsEnabled ? (
+                <SettingResetButton
+                  ariaLabel={gt`Reset fork visuals to default`}
+                  onClick={() =>
+                    updateSettings({
+                      forkVisualsEnabled: DEFAULT_UNIFIED_SETTINGS.forkVisualsEnabled,
+                    })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Switch
+                checked={settings.forkVisualsEnabled}
+                onCheckedChange={(checked) =>
+                  updateSettings({ forkVisualsEnabled: Boolean(checked) })
+                }
+                aria-label={gt`Enable fork visuals`}
+              />
+            }
+          />
         </AdvancedSettings>
       </SettingsSection>
 
