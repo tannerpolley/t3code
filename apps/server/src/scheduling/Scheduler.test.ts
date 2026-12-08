@@ -1,3 +1,5 @@
+import * as Layer from "effect/Layer";
+import * as ServerDrain from "../orchestration-v2/ServerDrain.ts";
 import { assert, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -76,4 +78,20 @@ it.effect("holds due work and the clock until startup recovery activates the ser
     );
     assert.isAtLeast(yield* Ref.get(runs), 1);
   }),
+);
+
+it.effect("skips due work while the server drains and runs it when the drain is cancelled", () =>
+  Effect.gen(function* () {
+    const drain = yield* ServerDrain.ServerDrain;
+    const scheduler = yield* Scheduler.Scheduler;
+    const runs = yield* Queue.unbounded<void>();
+    yield* scheduler.register("scheduled", Queue.offer(runs, undefined).pipe(Effect.asVoid));
+    yield* Queue.take(runs);
+    yield* drain.setDraining(true);
+    yield* TestClock.adjust("20 seconds");
+    assert.equal(yield* Queue.size(runs), 0);
+    // No clock movement: the release itself runs the due work.
+    yield* drain.setDraining(false);
+    yield* Queue.take(runs);
+  }).pipe(Effect.provide(Scheduler.layer.pipe(Layer.provideMerge(ServerDrain.layer)))),
 );

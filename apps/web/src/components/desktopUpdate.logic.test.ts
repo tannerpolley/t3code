@@ -3,6 +3,7 @@ import type { DesktopUpdateState } from "@t3tools/contracts";
 
 import {
   getDesktopUpdateButtonTooltip,
+  getDesktopUpdateDrainLabel,
   getDesktopUpdateActionError,
   installDesktopUpdate,
   resolveDesktopUpdateButtonAction,
@@ -88,5 +89,31 @@ describe("desktop update button state", () => {
       downloadedVersion: "1.1.0",
     };
     expect(resolveDesktopUpdateButtonAction(state)).toBe("download");
+  });
+});
+
+describe("desktop update drain state", () => {
+  it("formats live active-agent counts and idle drain labels", () => {
+    expect(getDesktopUpdateDrainLabel({ targetVersion: "1.2.0", activeCount: 1 })).toBe(
+      "Waiting for 1 agent…",
+    );
+    expect(getDesktopUpdateDrainLabel({ targetVersion: "1.2.0", activeCount: 3 })).toBe(
+      "Waiting for 3 agents…",
+    );
+    expect(getDesktopUpdateDrainLabel({ targetVersion: "1.2.0", activeCount: 0 })).toBe(
+      "Restarting when idle…",
+    );
+  });
+
+  it("uses the drain label as the button tooltip while preserving installable status", () => {
+    const draining: DesktopUpdateState = {
+      ...baseState,
+      status: "downloaded",
+      availableVersion: "1.2.0",
+      downloadedVersion: "1.2.0",
+      drain: { targetVersion: "1.2.0", activeCount: 2 },
+    };
+    expect(resolveDesktopUpdateButtonAction(draining)).toBe("install");
+    expect(getDesktopUpdateButtonTooltip(draining)).toBe("Waiting for 2 agents…");
   });
 });

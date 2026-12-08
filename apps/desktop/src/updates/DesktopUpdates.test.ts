@@ -803,4 +803,117 @@ describe("DesktopUpdates under a managed policy", () => {
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
+
+  it.effect(
+    "waits for draining acknowledgment and activeCount === 0 before installing, even with no open window",
+    () => {
+      const harness = makeHarness();
+
+      return Effect.scoped(
+        Effect.gen(function* () {
+          const updates = yield* DesktopUpdates.DesktopUpdates;
+          yield* updates.configure;
+          harness.emit("update-downloaded", { version: "1.2.4" });
+          yield* flushCallbacks;
+
+          const started = yield* updates.drainAndInstall("1.2.4");
+          assert.isTrue(started.accepted);
+          assert.equal(started.state.status, "downloaded");
+          assert.deepEqual(started.state.drain, { targetVersion: "1.2.4", activeCount: 0 });
+          assert.deepEqual(harness.serverDrainCommands, [true]);
+          assert.equal(harness.quitAndInstalls(), 0);
+
+          // Unacknowledged activeCount === 0 must not install before draining: true lands.
+          yield* harness.reportServerDrainStatus(DesktopBackendPool.PRIMARY_INSTANCE_ID, {
+            draining: false,
+            activeCount: 0,
+          });
+          yield* flushCallbacks;
+          assert.equal(harness.quitAndInstalls(), 0);
+
+          // Acknowledged with 2 active agents updates live count without installing.
+          yield* harness.reportServerDrainStatus(DesktopBackendPool.PRIMARY_INSTANCE_ID, {
+            draining: true,
+            activeCount: 2,
+          });
+          yield* flushCallbacks;
+          assert.deepEqual((yield* updates.getState).drain, {
+            targetVersion: "1.2.4",
+            activeCount: 2,
+          });
+          assert.equal(harness.quitAndInstalls(), 0);
+
+          // Dropping to 0 automatically triggers install without any renderer window open.
+          yield* harness.reportServerDrainStatus(DesktopBackendPool.PRIMARY_INSTANCE_ID, {
+            draining: true,
+            activeCount: 0,
+          });
+          for (let i = 0; i < 10; i += 1) yield* flushCallbacks;
+          assert.equal(harness.quitAndInstalls(), 1);
+        }),
+      ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+    },
+  );
+
+  it.effect("installs immediately on drainAndInstall when no local backend is running", () => {
+    const harness = makeHarness({ backendDesiredRunning: false });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        harness.emit("update-downloaded", { version: "1.2.4" });
+        yield* flushCallbacks;
+
+        const result = yield* updates.drainAndInstall("1.2.4");
+        assert.isTrue(result.accepted);
+        assert.equal(harness.quitAndInstalls(), 1);
+        assert.deepEqual(harness.serverDrainCommands, []);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect(
+    "supports cancelDrain, Restart now preemption, and releases drain on install failure",
+    () => {
+      const harness = makeHarness({
+        quitAndInstall: Effect.fail(
+          new ElectronUpdater.ElectronUpdaterQuitAndInstallError({
+            channel: "latest",
+            isSilent: true,
+            isForceRunAfter: true,
+            cause: new Error("installer failed"),
+          }),
+        ),
+      });
+
+      return Effect.scoped(
+        Effect.gen(function* () {
+          const updates = yield* DesktopUpdates.DesktopUpdates;
+          yield* updates.configure;
+          harness.emit("update-downloaded", { version: "1.2.4" });
+          yield* flushCallbacks;
+
+          yield* updates.drainAndInstall("1.2.4");
+          yield* harness.reportServerDrainStatus(DesktopBackendPool.PRIMARY_INSTANCE_ID, {
+            draining: true,
+            activeCount: 1,
+          });
+          yield* flushCallbacks;
+
+          const cancelled = yield* updates.cancelDrain;
+          assert.isUndefined(cancelled.drain);
+          assert.equal(cancelled.status, "downloaded");
+          assert.deepEqual(harness.serverDrainCommands, [true, false]);
+
+          // Preempt a fresh drain with Restart now; failed install must release server drain.
+          yield* updates.drainAndInstall("1.2.4");
+          const failed = yield* updates.install;
+          assert.equal(failed.state.errorContext, "install");
+          assert.isUndefined(failed.state.drain);
+          assert.deepEqual(harness.serverDrainCommands, [true, false, true, false]);
+        }),
+      ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+    },
+  );
 });

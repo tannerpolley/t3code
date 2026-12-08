@@ -2,10 +2,11 @@ import { desktopTrackMismatchText } from "@t3tools/client-runtime/state/server";
 import type {
   DesktopBridge,
   DesktopUpdateActionResult,
+  DesktopUpdateDrainState,
   DesktopUpdateState,
 } from "@t3tools/contracts";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
-import { msg } from "gt-react";
+import { msg, part, plural } from "gt-react";
 
 import { m, type MessageResolver } from "../i18n/messages";
 import { channelSwitchLabel } from "./sidebar/updateEverything.logic";
@@ -111,10 +112,24 @@ export function getArm64IntelBuildWarningDescription(
   );
 }
 
+export function getDesktopUpdateDrainLabel(
+  drain: DesktopUpdateDrainState,
+  resolve: MessageResolver = m,
+): string {
+  return drain.activeCount > 0
+    ? resolve(
+        msg`${plural({ count: drain.activeCount }, { one: part`Waiting for ${{ count: drain.activeCount }} agent…`, other: part`Waiting for ${{ count: drain.activeCount }} agents…` })}`,
+      )
+    : resolve(msg("Restarting when idle…"));
+}
+
 export function getDesktopUpdateButtonTooltip(
   state: DesktopUpdateState,
   resolve: MessageResolver = m,
 ): string {
+  if (state.drain !== undefined) {
+    return getDesktopUpdateDrainLabel(state.drain, resolve);
+  }
   if (
     state.notAppliedVersion !== undefined &&
     (state.status === "available" || state.status === "downloaded") &&
@@ -198,24 +213,6 @@ export function getDesktopUpdateCardTitle(
     if (state.status === "downloaded") return resolve(msg("Update ready to install"));
   }
   return getDesktopUpdateButtonTooltip(state, resolve);
-}
-
-export function getDesktopUpdateInstallConfirmationMessage(
-  state: Pick<DesktopUpdateState, "availableVersion" | "downloadedVersion">,
-  resolve: MessageResolver = m,
-): string {
-  const version = state.downloadedVersion ?? state.availableVersion;
-  return version
-    ? resolve(
-        msg`Install update ${{ version }} and restart T3 Code?
-
-Any running tasks will be interrupted. Make sure you're ready before continuing.`,
-      )
-    : resolve(
-        msg(
-          "Install update and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
-        ),
-      );
 }
 
 export function getDesktopUpdateActionError(result: DesktopUpdateActionResult): string | null {

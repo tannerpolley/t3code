@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { DesktopUpdateDrainState } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { type ReactNode, useSyncExternalStore } from "react";
 
@@ -6,6 +7,7 @@ import type { MessageResolver } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentUpdateStatesAtom } from "~/state/server";
+import { getDesktopUpdateDrainLabel } from "../desktopUpdate.logic";
 import { useServerUpdate } from "../ServerUpdateAction";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -236,6 +238,70 @@ export function SidebarUpdateCapsule({
               ) : null}
             </div>
           ) : null}
+        </div>
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+export function SidebarUpdateDrainCapsule({
+  drain,
+  icon,
+  busy = false,
+  onCancel,
+  onRestartNow,
+}: {
+  readonly drain: DesktopUpdateDrainState;
+  readonly icon: ReactNode;
+  readonly busy?: boolean;
+  readonly onCancel: () => void;
+  readonly onRestartNow: () => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const label = getDesktopUpdateDrainLabel(drain, m);
+
+  return (
+    <Popover>
+      <div className="relative ml-auto flex h-8 w-8 shrink-0 items-center justify-end rounded-full bg-sidebar-control-surface text-sidebar-foreground transition-[width] duration-200 ease-out motion-reduce:transition-none @min-[5rem]/sidebar-update:w-full">
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              aria-label={label}
+              className="absolute inset-0 cursor-pointer rounded-full outline-hidden ring-ring hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset"
+            />
+          }
+        />
+        <span className="pointer-events-none relative hidden min-w-0 flex-1 truncate pl-3 text-xs transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none @min-[5rem]/sidebar-update:block">
+          {label}
+        </span>
+        <button
+          type="button"
+          disabled={busy}
+          className="relative hidden shrink-0 cursor-pointer pr-3 pl-1.5 text-xs underline decoration-muted-foreground/60 underline-offset-3 hover:decoration-current transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none disabled:opacity-50 @min-[5rem]/sidebar-update:block"
+          onClick={onCancel}
+        >
+          {gt`Cancel`}
+        </button>
+        <span className="pointer-events-none relative grid size-8 shrink-0 place-items-center @min-[5rem]/sidebar-update:hidden">
+          {icon}
+        </span>
+      </div>
+      <PopoverPopup side="top" align="end" padding="compact" width="sm">
+        <div className="flex flex-col gap-1.5 text-xs">
+          <div className="flex items-center justify-between gap-3">
+            <span className="font-mono text-xs">{drain.targetVersion}</span>
+            <span className="text-muted-foreground tabular-nums">{label}</span>
+          </div>
+          <div className="mt-0.5 flex justify-end gap-1">
+            <Button size="xs" variant="outline" disabled={busy} onClick={onCancel}>
+              <T>Cancel</T>
+            </Button>
+            <Button size="xs" disabled={busy} onClick={onRestartNow}>
+              <T>Restart now</T>
+            </Button>
+          </div>
         </div>
       </PopoverPopup>
     </Popover>

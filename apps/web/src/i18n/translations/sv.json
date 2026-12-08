@@ -22877,5 +22877,14 @@
   "b04d07a7e53f477b": "OpenRouter-modellen som transkriberar din diktering.",
   "e7099a2abf7a2773": "tts text till tal uppläsning läs upp röst uppspelning Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Bevakar pull requests ", ["references"]],
-  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön."
+  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön.",
+  "f68191d8222fe66c": "Installera uppdateringen och starta om?",
+  "10a593ced7a7311c": "T3 Code startar om för att slutföra uppdateringen.",
+  "4c0fe26a3113568e": "Starta om nu",
+  "1b91309bc2ca6d88": "Starta om när arbetet är klart",
+  "5bb0b0f82f836eca": "Det gick inte att avbryta uppdateringen",
+  "539e91edef4a8dcc": "Startar om när arbetet är klart…",
+  "faff2556f492dee6": ["Installera T3 Code ", ["version"], "?"],
+  "8364cd5540e472ac": [["count", "plural", {"other": ["Väntar på aktiva agenter: ", ["count"], "…"]}]],
+  "b0b85dd04d6bfc7f": [["count", "plural", {"other": ["Aktiva agenter: ", ["count"], ". Vänta tills deras arbete är klart eller starta om nu och återuppta arbetet efter uppdateringen."]}]]
 }

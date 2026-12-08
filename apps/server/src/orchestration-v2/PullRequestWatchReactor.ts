@@ -45,6 +45,7 @@ import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ServerDrain from "./ServerDrain.ts";
 import { isTerminalRunStatus } from "./ThreadManagementService.ts";
 import {
   combinePullRequestWatchWakes,
@@ -248,6 +249,7 @@ export const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const pullRequests = yield* PullRequestService.PullRequestService;
+  const serverDrain = yield* ServerDrain.ServerDrain;
   const random = yield* SecureRandom.SecureRandom;
   const bootedAt = yield* Clock.currentTimeMillis;
   const lives = new Map<string, WatchLife>();
@@ -783,6 +785,7 @@ export const make = Effect.gen(function* () {
   /** Every watch, or with `changed`, only that pull request's after its host reported a change. */
   // The sweep and change reads each name their own span.
   const pass = Effect.fnUntraced(function* (changed: string | undefined) {
+    if (yield* serverDrain.isDraining) return;
     held = [];
     const threads = yield* projections.getThreadsWithPullRequests();
     const targets = threads.flatMap((thread) =>
@@ -879,6 +882,11 @@ export const make = Effect.gen(function* () {
         ),
       { concurrency: "unbounded", discard: true },
     );
+    if (yield* serverDrain.isDraining) {
+      for (const item of held) lastReads.delete(item.groupKey);
+      held = [];
+      return;
+    }
     yield* sendHeld;
   }, passes.withPermit);
 
@@ -1004,6 +1012,9 @@ export const make = Effect.gen(function* () {
         Effect.repeat(Schedule.spaced(`${SWEEP_MINUTES} minutes`)),
         Effect.asVoid,
       ),
+    );
+    yield* forkParked(
+      Stream.runForEach(serverDrain.released, () => sweep.pipe(Effect.andThen(follow))),
     );
   });
 

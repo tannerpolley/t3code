@@ -23139,5 +23139,14 @@
   "b04d07a7e53f477b": "Le modèle OpenRouter qui transcrit votre dictée.",
   "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
-  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
+  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
+  "f68191d8222fe66c": "Installer la mise à jour et redémarrer ?",
+  "10a593ced7a7311c": "T3 Code redémarrera pour terminer la mise à jour.",
+  "4c0fe26a3113568e": "Redémarrer maintenant",
+  "1b91309bc2ca6d88": "Redémarrer après les tâches en cours",
+  "5bb0b0f82f836eca": "Impossible d’annuler la mise à jour",
+  "539e91edef4a8dcc": "Redémarrage après les tâches en cours…",
+  "faff2556f492dee6": ["Installer T3 Code ", ["version"], " ?"],
+  "8364cd5540e472ac": [["count", "plural", {"other": ["En attente des agents actifs : ", ["count"], "…"]}]],
+  "b0b85dd04d6bfc7f": [["count", "plural", {"other": ["Agents actifs : ", ["count"], ". Attendez la fin de leur travail ou redémarrez maintenant et reprenez-le après la mise à jour."]}]]
 }

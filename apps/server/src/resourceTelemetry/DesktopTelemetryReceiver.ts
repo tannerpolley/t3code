@@ -177,6 +177,8 @@ export class DesktopTelemetryReceiver extends Context.Service<
     >;
     /** Emits when a desktop shell environment changes this process's PATH; replays the last one. */
     readonly pathChanges: Stream.Stream<void>;
+    /** Emits desktop drain toggles (`desktopServerDrain`); replays the last one. */
+    readonly drainCommands: Stream.Stream<boolean>;
     readonly health: Effect.Effect<DesktopTelemetryReceiverHealth>;
     readonly subscribeHealth: Effect.Effect<
       {
@@ -191,6 +193,10 @@ export class DesktopTelemetryReceiver extends Context.Service<
     ) => Effect.Effect<void, DesktopTelemetryControlError>;
     /** Tells the desktop parent that the server accepts requests, so it can skip readiness polling. */
     readonly announceServerReady: Effect.Effect<void, DesktopTelemetryControlError>;
+    readonly reportServerDrainStatus: (status: {
+      readonly draining: boolean;
+      readonly activeCount: number;
+    }) => Effect.Effect<void, DesktopTelemetryControlError>;
     readonly requestDesktopUpdate: (
       requestId: string,
       trackSwitch?: DesktopTrackSwitch,
@@ -443,6 +449,11 @@ export const make = Effect.fn("resourceTelemetry.desktopTelemetryReceiver.make")
   const healthChanges = yield* PubSub.sliding<DesktopTelemetryReceiverHealth>(4);
   const latestUpdateReport = yield* Ref.make(Option.none<DesktopUpdateStatusReport>());
   const updateReportChanges = yield* PubSub.sliding<DesktopUpdateStatusReport>(16);
+  // Replayed, because the drain bridge may subscribe after desktop replayed its drain state.
+  const drainCommands = yield* Effect.acquireRelease(
+    PubSub.sliding<boolean>({ capacity: 1, replay: 1 }),
+    PubSub.shutdown,
+  );
   const controlMutex = yield* Semaphore.make(1);
   const snapshotMutex = yield* Semaphore.make(1);
   const health = yield* Ref.make<DesktopTelemetryReceiverHealth>({
@@ -631,6 +642,13 @@ export const make = Effect.fn("resourceTelemetry.desktopTelemetryReceiver.make")
           );
         }
 
+        if (message.type === "desktopServerDrain") {
+          return recordContact.pipe(
+            Effect.andThen(PubSub.publish(drainCommands, message.draining)),
+            Effect.asVoid,
+          );
+        }
+
         const sampledAt = DateTime.makeUnsafe(message.sampledAtUnixMs);
         return snapshotMutex.withPermits(1)(
           recordContact.pipe(
@@ -728,6 +746,7 @@ export const make = Effect.fn("resourceTelemetry.desktopTelemetryReceiver.make")
     latest: Ref.get(latest),
     changes: Stream.fromPubSub(changes),
     pathChanges: shellEnvironment.pathChanges,
+    drainCommands: Stream.fromPubSub(drainCommands),
     subscribe: snapshotMutex.withPermits(1)(
       Effect.gen(function* () {
         const initial = yield* Ref.get(latest);
@@ -743,6 +762,16 @@ export const make = Effect.fn("resourceTelemetry.desktopTelemetryReceiver.make")
     setDiagnosticsDemand,
     announceServerReady: sendControlMessage({ version: 1, type: "serverReady" }).pipe(
       Effect.withSpan("DesktopTelemetryReceiver.announceServerReady"),
+    ),
+    reportServerDrainStatus: Effect.fn("DesktopTelemetryReceiver.reportServerDrainStatus")(
+      function (status) {
+        return sendControlMessage({
+          version: 1,
+          type: "serverDrainStatus",
+          draining: status.draining,
+          activeCount: status.activeCount,
+        });
+      },
     ),
     requestDesktopUpdate: Effect.fn("DesktopTelemetryReceiver.requestDesktopUpdate")(
       function (requestId, trackSwitch) {
@@ -795,6 +824,7 @@ export const layerTest = (
       latest,
       changes,
       pathChanges: overrides.pathChanges ?? Stream.empty,
+      drainCommands: overrides.drainCommands ?? Stream.empty,
       subscribe:
         overrides.subscribe ??
         latest.pipe(
@@ -816,6 +846,11 @@ export const layerTest = (
         return Effect.void;
       }),
       announceServerReady: Effect.void,
+      reportServerDrainStatus: Effect.fn("DesktopTelemetryReceiver.reportServerDrainStatus")(
+        function () {
+          return Effect.void;
+        },
+      ),
       requestDesktopUpdate: Effect.fn("DesktopTelemetryReceiver.requestDesktopUpdate")(function () {
         return Effect.void;
       }),

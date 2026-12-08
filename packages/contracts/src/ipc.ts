@@ -277,6 +277,16 @@ export interface DesktopRuntimeInfo {
   runningUnderArm64Translation: boolean;
 }
 
+export interface DesktopUpdateDrainState {
+  readonly targetVersion: string;
+  readonly activeCount: number;
+}
+
+export const DesktopUpdateDrainStateSchema = Schema.Struct({
+  targetVersion: Schema.String,
+  activeCount: Schema.Number,
+});
+
 export interface DesktopUpdateState {
   enabled: boolean;
   status: DesktopUpdateStatus;
@@ -299,6 +309,8 @@ export interface DesktopUpdateState {
   channelBlockedByPolicy?: true;
   /** The check failed only because this build's track differs from the saved `channel`. */
   trackMismatch?: { readonly buildChannel: DesktopUpdateChannel };
+  /** Set while holding new work so the update restarts once active agents finish. */
+  drain?: DesktopUpdateDrainState;
 }
 
 export interface DesktopUpdateReleaseNote {
@@ -344,6 +356,7 @@ export const DesktopUpdateStateSchema = Schema.Struct({
   notAppliedVersion: Schema.optionalKey(Schema.String),
   channelBlockedByPolicy: Schema.optionalKey(Schema.Literal(true)),
   trackMismatch: Schema.optionalKey(Schema.Struct({ buildChannel: DesktopUpdateChannelSchema })),
+  drain: Schema.optionalKey(DesktopUpdateDrainStateSchema),
 });
 
 export const DesktopCliCommandStateSchema = Schema.Struct({
@@ -1247,6 +1260,9 @@ export interface DesktopBridge {
   downloadUpdate: () => Promise<DesktopUpdateActionResult>;
   /** With a version, installs only that downloaded build. */
   installUpdate: (expectedVersion?: string) => Promise<DesktopUpdateActionResult>;
+  /** Holds new work and installs the downloaded build once active agents finish. */
+  drainAndInstallUpdate?: (expectedVersion?: string) => Promise<DesktopUpdateActionResult>;
+  cancelUpdateDrain?: () => Promise<DesktopUpdateState>;
   onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;
   cliCommand: {
     getState: () => Promise<DesktopCliCommandState>;

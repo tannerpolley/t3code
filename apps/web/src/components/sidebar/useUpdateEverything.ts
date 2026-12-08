@@ -137,9 +137,11 @@ export function useUpdateEverything(
     run: async ({
       downloadLocal,
       installLocal,
+      drainLocal = false,
     }: {
       downloadLocal?: (reportError: ReportLocalUpdateError) => Promise<boolean>;
       installLocal?: (reportError: ReportLocalUpdateError) => Promise<boolean>;
+      drainLocal?: boolean;
     }) => {
       const localFailures: Array<string> = [];
       const reportLocalError: ReportLocalUpdateError = (title, description) => {
@@ -276,7 +278,14 @@ export function useUpdateEverything(
             providers: outcome.providers,
           });
         if (outcome.localReady && installLocal) {
-          if (await waitForUpdateRestart(UPDATE_RESTART_DELAY_MS)) {
+          if (drainLocal) {
+            saveUpdateEverythingResult({ ...result(finishedServers), localVersion });
+            if (await installLocal(reportLocalError)) {
+              setUpdateEverythingRun(() => null);
+              return;
+            }
+            clearSavedUpdateEverythingResult();
+          } else if (await waitForUpdateRestart(UPDATE_RESTART_DELAY_MS)) {
             setUpdateEverythingRun(
               (run) => run && { ...run, phase: "installing", restartAt: null },
             );

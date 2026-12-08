@@ -22742,5 +22742,14 @@
   "b04d07a7e53f477b": "The OpenRouter model that transcribes your dictation.",
   "e7099a2abf7a2773": "tts text to speech speak read aloud Grok OpenRouter ElevenLabs voice playback",
   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
-  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment."
+  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
+  "f68191d8222fe66c": "Install update and restart?",
+  "10a593ced7a7311c": "T3 Code will restart to finish installing the update.",
+  "4c0fe26a3113568e": "Restart now",
+  "1b91309bc2ca6d88": "Restart when idle",
+  "5bb0b0f82f836eca": "Could not cancel update",
+  "539e91edef4a8dcc": "Restarting when idle…",
+  "faff2556f492dee6": ["Install T3 Code ", ["version"], "?"],
+  "8364cd5540e472ac": [["count", "plural", {"one": ["Waiting for ", ["count"], " agent…"], "other": ["Waiting for ", ["count"], " agents…"]}]],
+  "b0b85dd04d6bfc7f": [["count", "plural", {"one": [["count"], " agent is still running. Wait for active agents to finish before restarting, or restart now and resume them after the update."], "other": [["count"], " agents are still running. Wait for active agents to finish before restarting, or restart now and resume them after the update."]}]]
 }

@@ -1591,3 +1591,14 @@ export class ServerSelfUpdateError extends Schema.TaggedError<ServerSelfUpdateEr
     return `Server update failed: ${this.reason}`;
   }
 }
+
+export const ServerDrainState = Schema.Struct({
+  draining: Schema.Boolean,
+  activeCount: Schema.NullOr(NonNegativeInt),
+});
+export type ServerDrainState = typeof ServerDrainState.Type;
+
+export const ServerSetDrainInput = Schema.Struct({
+  draining: Schema.Boolean,
+});
+export type ServerSetDrainInput = typeof ServerSetDrainInput.Type;
