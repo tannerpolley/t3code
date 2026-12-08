@@ -131,7 +131,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         "group/project-folder",
         drag.className,
         "mt-1",
-        props.sectionRowId !== null && "ps-3",
+        props.sectionRowId !== null && "ps-2",
       )}
     >
       <button

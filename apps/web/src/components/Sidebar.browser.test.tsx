@@ -1232,14 +1232,19 @@ describe("sidebar thread card layout", () => {
       : surface("lineage-parent").querySelector(":scope > .contents > :first-child")!;
     const childLead = (id: string) =>
       surface(id).querySelector(":scope > .contents > :first-child")!;
-    const caret = surface("lineage-parent").querySelector(
+    const caret = item("lineage-parent").querySelector(
       ':scope > button[aria-label="Collapse child threads"]',
     )!;
     const caretBox = caret.getBoundingClientRect();
     const parentBox = surface("lineage-parent").getBoundingClientRect();
+    const sidebarBox = item("lineage-parent")
+      .closest('[data-slot="sidebar-group"]')!
+      .getBoundingClientRect();
 
-    expect(caretBox.left + caretBox.width / 2 - parentBox.left).toBeCloseTo(5, 0);
+    expect(getComputedStyle(item("lineage-parent")).contentVisibility).toBe("visible");
+    expect(caretBox.right).toBeLessThanOrEqual(parentBox.left);
     expect(caretBox.right).toBeLessThanOrEqual(left(parentIcon));
+    expect(caretBox.left).toBeGreaterThanOrEqual(sidebarBox.left);
     expect(left(childLead("lineage-child"))).toBeCloseTo(left(parentIcon), 0);
     expect(left(childLead("lineage-grandchild")) - left(parentIcon)).toBeCloseTo(12, 0);
     for (const [id, depth] of [
@@ -1251,7 +1256,10 @@ describe("sidebar thread card layout", () => {
       expect(getComputedStyle(item(id)).contentVisibility).toBe("visible");
       expect(fontSize(id)).toBe("12px");
       const elbow = item(id).querySelector(".rounded-es")!.getBoundingClientRect();
-      expect(elbow.left - left(item("lineage-parent"))).toBeCloseTo((depth - 1) * 12 + 5, 0);
+      if (depth === 1) {
+        expect(elbow.left).toBeCloseTo(caretBox.left + caretBox.width / 2, 0);
+      }
+      expect(elbow.left - parentBox.left).toBeCloseTo((depth - 1) * 12 - 4, 0);
       expect(elbow.right).toBeLessThan(left(childLead(id)));
       expect(elbow.bottom - row.top).toBeCloseTo(14, 0);
     }
@@ -1290,9 +1298,11 @@ describe("sidebar thread card layout", () => {
       );
     }
 
+    const navigate = vi.spyOn(screen.router!, "navigate").mockResolvedValue(undefined);
     await userEvent.click(caret);
     expect(screen.getByText("Title of lineage-child").query()).toBeNull();
     expect(caret.getAttribute("aria-expanded")).toBe("false");
+    expect(navigate).not.toHaveBeenCalled();
   });
 });
 
@@ -1465,6 +1475,66 @@ describe("boring sidebar project sections", () => {
     expect(folderButton("alpha").getAttribute("aria-expanded")).toBe("true");
     expect(folderButton("beta").getAttribute("aria-expanded")).toBe("false");
     expect(screen.container.textContent).not.toContain("beta thread");
+  });
+
+  it("indents section rows by 8px and aligns outer lineage caret and elbow inside a section", async () => {
+    await using _viewport = await useDesktopViewport();
+    using stack = new DisposableStack();
+    const { screen } = await renderSidebar(
+      stack,
+      { boringSidebarEnabled: true, boringSidebarSectionsEnabled: true },
+      true,
+    );
+    await using _screen = screen;
+    await expect.element(screen.getByText("child agent")).toBeVisible();
+
+    const sectionRow = [
+      ...screen.container.querySelectorAll<HTMLElement>('[data-testid="sidebar-project-section"]'),
+    ].find((node) => node.textContent?.includes("Work"))!;
+    const alphaFolder = [
+      ...screen.container.querySelectorAll<HTMLElement>(
+        '[data-testid="sidebar-project-folder"] button[data-sidebar-row]',
+      ),
+    ].find((node) => node.textContent?.includes("alpha"))!;
+    const parentItem = screen.container.querySelector<HTMLElement>(
+      '[data-thread-item$="thread-alpha"]',
+    )!;
+    const childItem = screen.container.querySelector<HTMLElement>(
+      '[data-thread-item$="thread-child"]',
+    )!;
+    const parentSurface = parentItem.querySelector<HTMLElement>("[data-sidebar-row]")!;
+    const childSurface = childItem.querySelector<HTMLElement>("[data-sidebar-row]")!;
+    const childLead = childSurface.querySelector(":scope > .contents > :first-child")!;
+    const caret = parentItem.querySelector(':scope > button[aria-label="Collapse child threads"]')!;
+
+    const sectionBox = sectionRow.getBoundingClientRect();
+    const folderBox = alphaFolder.getBoundingClientRect();
+    const parentBox = parentSurface.getBoundingClientRect();
+    const childBox = childSurface.getBoundingClientRect();
+    const caretBox = caret.getBoundingClientRect();
+    const sidebarBox = parentItem.closest('[data-slot="sidebar-group"]')!.getBoundingClientRect();
+    const elbow = childItem.querySelector(".rounded-es")!.getBoundingClientRect();
+
+    // Folders and threads inside a section indent by 8px (ps-2 / ms-2).
+    expect(folderBox.left - sectionBox.left).toBeCloseTo(8, 0);
+    expect(parentBox.left - sectionBox.left).toBeCloseTo(8, 0);
+    expect(childBox.left - sectionBox.left).toBeCloseTo(8, 0);
+
+    // Outer caret sits in the left gutter outside the highlight pill and inside the sidebar.
+    expect(getComputedStyle(parentItem).contentVisibility).toBe("visible");
+    expect(caretBox.right).toBeLessThanOrEqual(parentBox.left);
+    expect(caretBox.left).toBeGreaterThanOrEqual(sidebarBox.left);
+
+    // Depth-1 child elbow drops straight from the parent caret center and meets the h-7 midpoint.
+    expect(elbow.left).toBeCloseTo(caretBox.left + caretBox.width / 2, 0);
+    expect(elbow.right).toBeLessThan(childLead.getBoundingClientRect().left);
+    expect(elbow.bottom - childBox.top).toBeCloseTo(14, 0);
+
+    const navigate = vi.spyOn(screen.router!, "navigate").mockResolvedValue(undefined);
+    await userEvent.click(caret);
+    expect(screen.getByText("child agent").query()).toBeNull();
+    expect(caret.getAttribute("aria-expanded")).toBe("false");
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it("saves drops over thread rows, across sections, onto headers and between sections", async () => {
