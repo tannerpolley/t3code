@@ -67,6 +67,7 @@ const layerElectronApp = Layer.succeed(ElectronApp.ElectronApp, {
 interface MenuServices {
   readonly checkResult?: DesktopUpdateCheckResult;
   readonly shownMessageBox?: Deferred.Deferred<Electron.MessageBoxOptions>;
+  readonly customFrontend?: DesktopAppSettings.DesktopSettings["customFrontend"];
 }
 
 const layerElectronDialog = ({ shownMessageBox }: MenuServices) =>
@@ -154,7 +155,12 @@ const configureMenu = (
         ),
         Layer.provideMerge(DesktopCustomFrontend.layer),
         Layer.provideMerge(layerDesktopWindow(selectedAction)),
-        Layer.provideMerge(DesktopAppSettings.layerTest()),
+        Layer.provideMerge(
+          DesktopAppSettings.layerTest({
+            ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
+            customFrontend: services.customFrontend ?? null,
+          }),
+        ),
         Layer.provideMerge(ElectronShell.layer),
         Layer.provideMerge(NodeServices.layer),
         Layer.provideMerge(
@@ -391,6 +397,31 @@ describe("DesktopApplicationMenu", () => {
       }
     }),
   );
+  // Restoring is the only way out of a custom frontend that draws no button of its own.
+  it.effect.each([
+    { customFrontend: null, restore: false },
+    { customFrontend: { server: "http://localhost:5733", publicKey: "key" }, restore: true },
+  ])("offers Restore Bundled Frontend: $restore", ({ customFrontend, restore }) =>
+    Effect.gen(function* () {
+      const applicationMenuTemplate =
+        yield* Deferred.make<readonly Electron.MenuItemConstructorOptions[]>();
+      yield* configureMenu(
+        yield* Deferred.make<string>(),
+        applicationMenuTemplate,
+        { isPackaged: true },
+        { customFrontend },
+      );
+
+      const view = (yield* Deferred.await(applicationMenuTemplate)).find(
+        (item) => item.label === "View",
+      );
+      const submenu = (view?.submenu ?? []) as Electron.MenuItemConstructorOptions[];
+      const labels = submenu.map((item) => item.label);
+      assert.include(labels, "Use Custom Frontend…");
+      assert.equal(labels.includes("Restore Bundled Frontend"), restore);
+    }),
+  );
+
   it.effect("tells the user which update the menu check found", () =>
     Effect.gen(function* () {
       const dialog = yield* checkForUpdatesFromMacMenu({
