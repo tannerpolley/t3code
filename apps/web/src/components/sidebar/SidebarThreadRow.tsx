@@ -1531,6 +1531,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <SidebarLineageCaret
         expanded={familyRow.expanded}
         onToggle={() => onLineageExpansion(familyRow.key, !familyRow.expanded)}
+        actionFor={isLineageChild ? undefined : threadKey}
         className={
           isLineageChild
             ? "h-6 w-5 shrink-0"

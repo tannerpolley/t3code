@@ -1242,6 +1242,9 @@ describe("sidebar thread card layout", () => {
       .getBoundingClientRect();
 
     expect(getComputedStyle(item("lineage-parent")).contentVisibility).toBe("visible");
+    expect(caret.getAttribute("data-sidebar-action-for")).toBe(
+      surface("lineage-parent").dataset.sidebarRow,
+    );
     expect(caretBox.right).toBeLessThanOrEqual(parentBox.left);
     expect(caretBox.right).toBeLessThanOrEqual(left(parentIcon));
     expect(caretBox.left).toBeGreaterThanOrEqual(sidebarBox.left);
