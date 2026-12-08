@@ -1829,7 +1829,7 @@ function FilePreviewPanelContent({
               <Globe2 className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
-          {previewPath !== null && !isHostFile && attachment === undefined ? (
+          {previewPath !== null && attachment === undefined ? (
             <FileSurfaceAction
               label={pins.isPinned(previewPath) ? gt`Unpin file` : gt`Pin file`}
               pressed={pins.isPinned(previewPath)}
@@ -2112,7 +2112,7 @@ function FilePreviewPanelContent({
                     ? relativePath
                     : trailChildOf(hostFolderPath, breadcrumbTrail ?? hostFolderPath)
                 }
-                pinKey={hostFolderPath === null ? pinKey : undefined}
+                pinKey={pinKey}
                 selectedPathRevealId={revealRequestId}
                 onOpenFile={onOpenFile}
                 onOpenFilePreview={(path) => {

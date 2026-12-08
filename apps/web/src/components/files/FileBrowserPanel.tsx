@@ -61,7 +61,7 @@ interface FileBrowserPanelProps {
   cwd: string;
   projectName: string;
   selectedPath: string | null;
-  /** Absent for host folders, which have no pins. */
+  /** Key used to store project-scoped pins. */
   pinKey?: string | undefined;
   selectedPathRevealId: number;
   onOpenFile: (relativePath: string, tabMode?: FileTabMode) => void;
@@ -262,7 +262,8 @@ export default function FileBrowserPanel({
         entryKindsRef.current.get(relativePath) === "file" &&
         isMarkdownPreviewFile(relativePath);
       const canPin = pinKey !== undefined && item.kind !== "directory";
-      const pinned = pins.isPinned(relativePath);
+      const pinTarget = panelPath(relativePath);
+      const pinned = pins.isPinned(pinTarget);
       // The app menu owns focus; the tree's outside-click handler would dismiss it before click.
       context.close({ restoreFocus: !pointerIsFresh });
       void settlePromise(async () => {
@@ -296,7 +297,7 @@ export default function FileBrowserPanel({
           return;
         }
         if (clicked === "toggle-pin") {
-          pins.setPinned(relativePath, !pinned);
+          pins.setPinned(pinTarget, !pinned);
           return;
         }
         if (clicked === "download") {
@@ -727,7 +728,7 @@ export default function FileBrowserPanel({
           environmentId={environmentId}
           cwd={cwd}
           projectKey={pinKey}
-          selectedPath={selectedPath}
+          selectedPath={selectedPath === null ? null : panelPath(selectedPath)}
           onOpenFile={(path) => onOpenFile(path, "kept")}
         />
       ) : null}

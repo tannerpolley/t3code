@@ -13,7 +13,7 @@ import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { cn } from "~/lib/utils";
 import { projectEnvironment } from "~/state/projects";
 
-import { pinnedFileStatus, usePinnedFiles } from "./pinnedFiles";
+import { pinnedFileLookup, pinnedFileStatus, usePinnedFiles } from "./pinnedFiles";
 
 function PinnedFileRow(props: {
   environmentId: EnvironmentId;
@@ -24,20 +24,21 @@ function PinnedFileRow(props: {
   onUnpin: () => void;
 }) {
   const gt = useGT();
-  const slash = props.path.lastIndexOf("/");
-  const directoryPath = props.path.slice(0, Math.max(0, slash));
+  const { name, directoryLabel, listCwd, listDirectoryPath, matchPath } = pinnedFileLookup(
+    props.cwd,
+    props.path,
+  );
   const result = useAtomValue(
     projectEnvironment.listEntries({
       environmentId: props.environmentId,
-      input: { cwd: props.cwd, directoryPath },
+      input: { cwd: listCwd, directoryPath: listDirectoryPath },
     }),
   );
   const status = pinnedFileStatus(
-    props.path,
+    matchPath,
     Option.getOrNull(AsyncResult.value(result)),
     AsyncResult.isFailure(result),
   );
-  const name = props.path.slice(slash + 1);
   return (
     <li
       className={cn(
@@ -64,7 +65,7 @@ function PinnedFileRow(props: {
             ? gt`Not found`
             : status === "unavailable"
               ? gt`Unavailable`
-              : directoryPath}
+              : directoryLabel}
         </span>
       </SharedTooltipTrigger>
       <span className="flex shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">

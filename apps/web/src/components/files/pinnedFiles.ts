@@ -1,3 +1,4 @@
+import { isHostPath } from "@t3tools/shared/path";
 import * as Schema from "effect/Schema";
 
 import { useLocalStorage } from "~/hooks/useLocalStorage";
@@ -35,6 +36,30 @@ export function usePinnedFiles(projectKey: string) {
     isPinned: (path: string) => paths.includes(path),
     setPinned: (path: string, pinned: boolean) =>
       setAll((current) => setFilePinned(current, projectKey, path, pinned)),
+  };
+}
+
+/** Splits a workspace-relative or absolute host pin into its listing query and entry match path. */
+export function pinnedFileLookup(cwd: string, path: string) {
+  const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const name = path.slice(slash + 1);
+  const directoryPath = path.slice(0, Math.max(0, slash));
+  if (isHostPath(path)) {
+    const parent = directoryPath || (path.startsWith("/") ? "/" : path.slice(0, slash + 1));
+    return {
+      name,
+      directoryLabel: parent,
+      listCwd: parent,
+      listDirectoryPath: "",
+      matchPath: name,
+    };
+  }
+  return {
+    name,
+    directoryLabel: directoryPath,
+    listCwd: cwd,
+    listDirectoryPath: directoryPath,
+    matchPath: path,
   };
 }
 
