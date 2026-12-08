@@ -11,7 +11,7 @@ import { Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
-import { act, render, stubGlobal } from "../../../../test/render";
+import { act, render } from "../../../../test/render";
 import "~/index.css";
 import { GitHubProjectBoard, RepoIssuesPanel } from "./GitHubProjectBoard";
 
@@ -283,8 +283,6 @@ const identity = {
 const threadRef = { environmentId, threadId: ThreadId.make("thread") };
 
 it("shows the linked board for a GitHub repository and explains when there is none", async () => {
-  // A custom frontend on a desktop that has none of this fork's bridge methods.
-  using _customFrontend = stubGlobal("desktopBridge", { isCustomFrontend: () => true });
   useProject.mockReturnValue({ repositoryIdentity: identity });
   {
     await using screen = await render(

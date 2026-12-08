@@ -11,7 +11,7 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { act, render, stubGlobal } from "../../../test/render";
+import { act, render } from "../../../test/render";
 
 const selectedIssue = {
   who: "all",
@@ -217,8 +217,6 @@ describe("IssuesPage selection", () => {
 });
 
 it("lists only the thread's environment and project and opens detail in that thread", async () => {
-  // A custom frontend on a desktop that has none of this fork's bridge methods.
-  using _customFrontend = stubGlobal("desktopBridge", { isCustomFrontend: () => true });
   using fixture = setup();
   const threadRef = { environmentId, threadId: ThreadId.make("active") };
   const projectId = ProjectId.make("project-1");

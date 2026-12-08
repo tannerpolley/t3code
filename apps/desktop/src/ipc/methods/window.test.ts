@@ -12,15 +12,13 @@ import * as Stream from "effect/Stream";
 import { vi } from "vite-plus/test";
 import type * as Electron from "electron";
 
-const { focusedWebContents, ownerWindow, getApplicationMenu } = vi.hoisted(() => ({
+const { focusedWebContents, ownerWindow } = vi.hoisted(() => ({
   focusedWebContents: vi.fn(),
   ownerWindow: vi.fn(),
-  getApplicationMenu: vi.fn(),
 }));
 vi.mock("electron", () => ({
   webContents: { getFocusedWebContents: focusedWebContents },
   BrowserWindow: { fromWebContents: ownerWindow },
-  Menu: { getApplicationMenu },
 }));
 
 import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
@@ -32,7 +30,6 @@ import * as DesktopShellEnvironment from "../../shell/DesktopShellEnvironment.ts
 import * as DesktopManagedPolicy from "../../app/DesktopManagedPolicy.ts";
 import * as DesktopWslEnvironment from "../../wsl/DesktopWslEnvironment.ts";
 import * as ElectronDialog from "../../electron/ElectronDialog.ts";
-import * as ElectronMenu from "../../electron/ElectronMenu.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
@@ -42,7 +39,6 @@ import {
   pickFolder,
   probeRemoteEditors,
   readMedia,
-  showApplicationMenu,
   syncHtmlFullscreen,
   toLocalBackendPath,
 } from "./window.ts";
@@ -393,31 +389,6 @@ describe("readMedia", () => {
       });
     }),
   );
-});
-
-describe("showApplicationMenu", () => {
-  it.effect("pops up the application menu under the zoomed button", () => {
-    const popup = vi.fn();
-    getApplicationMenu.mockReturnValue({ popup, items: [] });
-    const window = {
-      webContents: { getZoomFactor: () => 1.5 },
-    } as unknown as Electron.BrowserWindow;
-    return Effect.gen(function* () {
-      yield* showApplicationMenu.handler({ x: 11, y: 40 });
-      assert.deepEqual(popup.mock.calls, [[{ window, x: 16, y: 60 }]]);
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          Layer.effect(ElectronMenu.ElectronMenu, ElectronMenu.make).pipe(
-            Layer.provide(Layer.succeed(HostProcess.Platform, "linux")),
-          ),
-          Layer.mock(ElectronWindow.ElectronWindow)({
-            focusedMainOrFirst: Effect.succeedSome(window),
-          }),
-        ),
-      ),
-    );
-  });
 });
 
 describe("syncHtmlFullscreen", () => {

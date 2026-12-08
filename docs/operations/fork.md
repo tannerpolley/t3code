@@ -38,15 +38,15 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 
 ### Upstream-bound (`upstream-fix/*`, `upstream-feat/*`)
 
-| Feature / fix                                    | Branch                                           | Upstream PR                                              |
-| ------------------------------------------------ | ------------------------------------------------ | -------------------------------------------------------- |
-| Grouped sidebar respects Created thread sort     | `upstream-fix/grouped-sidebar-created-sort`      | [#50868](https://github.com/pingdotgg/t3code/pull/50868) |
-| Sidebar row editor Boring preview fix            | `upstream-fix/sidebar-row-editor-boring-preview` | [#50869](https://github.com/pingdotgg/t3code/pull/50869) |
-| Sidebar row preview sample environment name      | `upstream-fix/sidebar-row-preview-sample-env`    | [#50870](https://github.com/pingdotgg/t3code/pull/50870) |
-| Inline math baseline alignment                   | `upstream-fix/inline-math-baseline`              | queued                                                   |
-| Queue automatic wakes while awaiting human input | `upstream-fix/queue-wakes-during-human-input`    | queued                                                   |
-| Right-panel project issues browser               | `upstream-feat/right-panel-project-issues`       | queued                                                   |
-| Boring sidebar project sections & folder reorder | `upstream-feat/boring-sidebar-sections`          | queued                                                   |
+| Feature / fix                                    | Branch                                           | Upstream PR                                                                          |
+| ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Grouped sidebar respects Created thread sort     | `upstream-fix/grouped-sidebar-created-sort`      | [#50868](https://github.com/pingdotgg/t3code/pull/50868)                             |
+| Sidebar row editor Boring preview fix            | `upstream-fix/sidebar-row-editor-boring-preview` | [#50869](https://github.com/pingdotgg/t3code/pull/50869), closed unmerged 2026-12-08 |
+| Sidebar row preview sample environment name      | `upstream-fix/sidebar-row-preview-sample-env`    | [#50870](https://github.com/pingdotgg/t3code/pull/50870)                             |
+| Inline math baseline alignment                   | `upstream-fix/inline-math-baseline`              | queued                                                                               |
+| Queue automatic wakes while awaiting human input | `upstream-fix/queue-wakes-during-human-input`    | queued                                                                               |
+| Right-panel project issues browser               | `upstream-feat/right-panel-project-issues`       | queued                                                                               |
+| Boring sidebar project sections & folder reorder | `upstream-feat/boring-sidebar-sections`          | queued                                                                               |
 
 ### Fork UI (`fork/ui/*`)
 
@@ -122,7 +122,7 @@ The installed app must include the cherry-picks above, and so must the frontend 
 
 ### Match the installed fork build
 
-Fork AppImages are versioned `<upstream>-v<fork>`, such as `0.1.15-v2.13.46.16`, and tagged `release/v2.13.46.16`. No upstream tag has that name, so the upstream guide's `git rebase v<installed version>` doesn't work here.
+Fork AppImages are versioned `<upstream>-v<fork>`, such as `0.1.14-v2.13.46.16`, and tagged `release/v2.13.46.16`. No upstream tag has that name, so the upstream guide's `git rebase v<installed version>` doesn't work here.
 
 - To match the installed build, base the worktree on `release/<fork version>`.
 - To bring a topic branch up to date, rebase it onto `git merge-base main pingdotgg/main`, never onto a release tag, which carries the whole fork.

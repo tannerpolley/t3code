@@ -1173,8 +1173,6 @@ describe("sidebar thread card layout", () => {
       hidden: ["branch", "subagents"],
     },
   ])("lineage rows align, shrink and follow the row layout: $name", async (scenario) => {
-    // A custom frontend on a desktop that has none of this fork's bridge methods.
-    using _customFrontend = stubGlobal("desktopBridge", { isCustomFrontend: () => true });
     await using _viewport = await useDesktopViewport();
     using stack = new DisposableStack();
     const style = document.createElement("style");
@@ -1464,8 +1462,6 @@ describe("boring sidebar project sections", () => {
   );
 
   it("hides threads inside a closed section and preserves folder collapse state across section toggle", async () => {
-    // A custom frontend on a desktop that has none of this fork's bridge methods.
-    using _customFrontend = stubGlobal("desktopBridge", { isCustomFrontend: () => true });
     using stack = new DisposableStack();
     const initialExpanded = useUiStateStore.getState().projectExpandedById;
     stack.defer(() => useUiStateStore.setState({ projectExpandedById: initialExpanded }));
