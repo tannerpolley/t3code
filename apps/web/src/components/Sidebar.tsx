@@ -457,16 +457,9 @@ function routeThreadOnly(
 /** The thread rows listed directly under a folder or section header. */
 function sectionRowThreads(
   row: ProjectSectionRow<{ readonly threads: readonly EnvironmentThreadShell[] }>,
-  routeThreadKey: string | null,
 ): readonly EnvironmentThreadShell[] {
-  if (row.kind === "folder") return row.folder.threads;
-  // A closed section still lists the open thread, as a closed folder does.
-  return row.collapsed
-    ? routeThreadOnly(
-        row.folders.flatMap((folder) => folder.threads),
-        routeThreadKey,
-      )
-    : EMPTY_THREADS;
+  // Closed sections hide their projects and threads instead of floating an orphan thread.
+  return row.kind === "folder" ? row.folder.threads : EMPTY_THREADS;
 }
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
@@ -638,7 +631,7 @@ function useSidebarThreads(input: {
     ...pinnedThreads,
     ...(projectRows === null
       ? activeThreads
-      : projectRows.flatMap((row) => sectionRowThreads(row, routeRowThreadKey))),
+      : projectRows.flatMap((row) => sectionRowThreads(row))),
     ...visibleWorkingThreads,
     ...visibleSnoozedThreads,
     ...renderedSettledThreads,
@@ -696,7 +689,8 @@ function useSidebarThreads(input: {
     projectRows,
     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
       const keys = sidebarFolderExpansionKeys(group);
-      setProjectExpanded(keys, !resolveProjectExpanded(projectExpandedById, keys));
+      const current = useUiStateStore.getState().projectExpandedById;
+      setProjectExpanded(keys, !resolveProjectExpanded(current, keys));
     },
     toggleProjectFolderShowAll: (projectKey: string) =>
       setShowAllFolderKeys((current) => {
@@ -4093,7 +4087,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 onContextMenu={projectSections.openSectionMenu}
                               />,
                             );
-                            for (const thread of sectionRowThreads(row, lineage.routeRootKey)) {
+                            for (const thread of sectionRowThreads(row)) {
                               items.push(...renderThreadFamily(thread, "active", row.id, true));
                             }
                             continue;

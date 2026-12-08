@@ -38,6 +38,7 @@ import { useState } from "react";
 import { act, fakeTimers, render, stubGlobal } from "../../test/render";
 import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
+import { useUiStateStore } from "../uiStateStore";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -1205,8 +1206,10 @@ describe("boring sidebar project sections", () => {
     },
   );
 
-  it("keeps an open child agent and its parent listed in a closed section", async () => {
+  it("hides threads inside a closed section and preserves folder collapse state across section toggle", async () => {
     using stack = new DisposableStack();
+    const initialExpanded = useUiStateStore.getState().projectExpandedById;
+    stack.defer(() => useUiStateStore.setState({ projectExpandedById: initialExpanded }));
     const { screen } = await renderSidebar(
       stack,
       { boringSidebarEnabled: true, boringSidebarSectionsEnabled: true },
@@ -1214,15 +1217,40 @@ describe("boring sidebar project sections", () => {
     );
     await using _screen = screen;
     await expect.element(screen.getByText("child agent")).toBeVisible();
+    await expect.element(screen.getByText("beta thread")).toBeVisible();
 
-    const work = [
-      ...screen.container.querySelectorAll<HTMLElement>('[data-testid="sidebar-project-section"]'),
-    ].find((node) => node.textContent?.includes("Work"))!;
-    await act(async () => work.click());
+    const folderButton = (name: string) =>
+      [
+        ...screen.container.querySelectorAll<HTMLElement>(
+          '[data-testid="sidebar-project-folder"] button[data-sidebar-row]',
+        ),
+      ].find((node) => node.textContent?.includes(name))!;
+    const sectionButton = (name: string) =>
+      [
+        ...screen.container.querySelectorAll<HTMLElement>(
+          '[data-testid="sidebar-project-section"]',
+        ),
+      ].find((node) => node.textContent?.includes(name))!;
 
+    // Collapse beta before collapsing its section.
+    await act(async () => folderButton("beta").click());
+    await expect.poll(() => folderButton("beta").getAttribute("aria-expanded")).toBe("false");
     await expect.poll(() => screen.container.textContent).not.toContain("beta thread");
+
+    // Collapsing Work hides its folders and active thread without floating an orphan row.
+    await act(async () => sectionButton("Work").click());
+    await expect.poll(() => sectionButton("Work").getAttribute("aria-expanded")).toBe("false");
+    await expect.poll(() => screen.container.textContent).not.toContain("alpha thread");
+    await expect.poll(() => screen.container.textContent).not.toContain("child agent");
+    await expect.poll(() => screen.container.textContent).not.toContain("beta thread");
+
+    // Re-expanding Work restores beta's collapsed state and keeps alpha expanded.
+    await act(async () => sectionButton("Work").click());
+    await expect.poll(() => sectionButton("Work").getAttribute("aria-expanded")).toBe("true");
     await expect.element(screen.getByText("alpha thread")).toBeVisible();
-    await expect.element(screen.getByText("child agent")).toBeVisible();
+    expect(folderButton("alpha").getAttribute("aria-expanded")).toBe("true");
+    expect(folderButton("beta").getAttribute("aria-expanded")).toBe("false");
+    expect(screen.container.textContent).not.toContain("beta thread");
   });
 
   it("saves drops over thread rows, across sections, onto headers and between sections", async () => {
