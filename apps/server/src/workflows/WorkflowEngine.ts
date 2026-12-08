@@ -33,10 +33,6 @@ import {
   workflowQuestionKey,
 } from "@t3tools/contracts";
 
-import {
-  hasIssuePipelinePoll,
-  watchIssuePipelineSettings,
-} from "../dispatch/workflows/IssuePipelineSettings.ts";
 import { checkOutput, rejectionText } from "../orchestration-v2/runOutput.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { isMissedFixedTimeRun, nextScheduledRunAt } from "../scheduledTasks/Schedule.ts";
@@ -394,21 +390,6 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
   const latestDefinitions = [...new Set(registered.map(([definition]) => definition.name))].map(
     (name) => latest(name)![0],
   );
-  if (Option.isSome(settings) && hasIssuePipelinePoll(latestDefinitions)) {
-    yield* watchIssuePipelineSettings(settings.value, (workflow, scheduledAt) =>
-      start(workflow, { scheduledAt }, { idempotencyKey: `dispatch-settings:${scheduledAt}` }).pipe(
-        Effect.asVoid,
-        Effect.catch((cause) =>
-          Effect.logWarning("Could not wake the Dispatch issue pipeline", { cause }),
-        ),
-      ),
-    ).pipe(
-      Effect.catch((cause) =>
-        Effect.logWarning("Could not watch Dispatch workflow settings", { cause }),
-      ),
-      Effect.forkScoped,
-    );
-  }
   // A daily schedule saved under an id that followed its spelling keeps that id, for its next
   // time and for the keys of its runs: a time it has started is then not started again.
   const savedIds = yield* store.triggerIds;

@@ -1,11 +1,5 @@
 import * as Schema from "effect/Schema";
 import { ProjectId } from "../baseSchemas.ts";
-import {
-  defaultStatusField,
-  DispatchWorkflow,
-  DispatchWorkflowSettings,
-} from "./projectWorkflow.ts";
-import { DispatchTemplate } from "./projectWorkflowTemplates.ts";
 
 const Option = Schema.Struct({
   id: Schema.String,
@@ -45,7 +39,6 @@ export const ProjectBoard = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   url: Schema.String,
-  workflow: Schema.optionalKey(DispatchWorkflow),
   partial: Schema.optionalKey(Schema.Boolean),
   fields: Schema.Array(
     Schema.Struct({
@@ -61,10 +54,10 @@ export const ProjectBoard = Schema.Struct({
 export type ProjectBoard = typeof ProjectBoard.Type;
 export type ProjectBoardItem = typeof Item.Type;
 
-export const projectBoardStatusField = (board: ProjectBoard) =>
-  board.workflow
-    ? board.fields.find(({ id }) => id === board.workflow?.fieldId)
-    : defaultStatusField(board);
+export const projectBoardStatusField = (board: Pick<ProjectBoard, "fields">) =>
+  board.fields.find(
+    ({ name, type }) => name.toLowerCase() === "status" && type === "SINGLE_SELECT",
+  );
 
 export const ProjectBoardInput = Schema.Struct({ projectId: ProjectId });
 export type ProjectBoardInput = typeof ProjectBoardInput.Type;
@@ -74,25 +67,6 @@ export const ProjectBoardGrant = Schema.Struct({
   credential: Schema.NullOr(Schema.Literals(["settings", "app", "env", "gh"])),
 });
 export type ProjectBoardGrant = typeof ProjectBoardGrant.Type;
-
-export const ProjectBoardCreateInput = Schema.Struct({
-  ...ProjectBoardInput.fields,
-  template: Schema.optionalKey(DispatchTemplate),
-});
-export type ProjectBoardCreateInput = typeof ProjectBoardCreateInput.Type;
-
-export const ProjectBoardWorkflowInput = Schema.Struct({
-  ...ProjectBoardInput.fields,
-  boardId: Schema.String,
-  settings: DispatchWorkflowSettings,
-});
-export type ProjectBoardWorkflowInput = typeof ProjectBoardWorkflowInput.Type;
-
-export const ProjectBoardAddStatusesInput = Schema.Struct({
-  ...ProjectBoardInput.fields,
-  boardId: Schema.String,
-});
-export type ProjectBoardAddStatusesInput = typeof ProjectBoardAddStatusesInput.Type;
 
 export const ProjectBoardMoveInput = Schema.Struct({
   ...ProjectBoardInput.fields,
@@ -109,18 +83,9 @@ export const ProjectBoardMoveResult = Schema.Union([
 ]);
 export type ProjectBoardMoveResult = typeof ProjectBoardMoveResult.Type;
 
-export const ProjectBoardCreateResult = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("created") }),
-  ProjectBoardGrant,
-]);
-export type ProjectBoardCreateResult = typeof ProjectBoardCreateResult.Type;
-
 export const ProjectBoardResult = Schema.Union([
   Schema.Struct({ status: Schema.Literal("ready"), board: ProjectBoard }),
-  Schema.Struct({
-    status: Schema.Literal("missing"),
-    canCreate: Schema.Boolean,
-  }),
+  Schema.Struct({ status: Schema.Literal("missing") }),
   ProjectBoardGrant,
   Schema.Struct({
     status: Schema.Literals(["rate-limited", "failed"]),

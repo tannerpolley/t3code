@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import {
   IssueTrackerKind,
   SourceControlProviderKind,
@@ -94,8 +93,6 @@ function fixture(intake: string | null = "Backlog") {
     subscribe: () => {
       throw new Error("unused");
     },
-    create: () => Effect.die("unused"),
-    addStatuses: () => Effect.die("unused"),
     move: (_scope, input) => record("move", { status: "moved" } as const)(input),
     moveIssue: (input) => record("moveIssue", true)(input.move),
     setRole: () => Effect.die("unused"),
@@ -143,7 +140,7 @@ function fixture(intake: string | null = "Backlog") {
             ),
             Layer.mock(ProjectService.ProjectService)({
               listShells: () => Effect.succeed([shell]),
-              getShell: () => Effect.succeed(Option.some(shell)),
+              getShell: () => Effect.succeedSome(shell),
             }),
             Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
               resolve: () => Effect.succeed(null),
@@ -224,7 +221,7 @@ describe("Dispatch Project board issues", () => {
         labels: [],
         assignees: [],
       });
-      expect(created.projectWarning).toContain("intake status");
+      expect(created.projectWarning).toContain("Add a Backlog or Triage Status option");
       expect(calls.at(-1)).toEqual([
         "moveIssue",
         { boardId: "PV_1", fieldId: "F", optionId: null, add: true },

@@ -114,9 +114,10 @@ const linkedBoard = Effect.fn(function* (project: string) {
 });
 
 function boardAdmission(board: ProjectBoard) {
-  const { fieldId, roles } = projectWorkflow(board);
-  const ready = roles.ready.optionId;
-  const active = roles.active.optionId;
+  const {
+    fieldId,
+    roles: { ready, active },
+  } = projectWorkflow(board);
   return fieldId && ready && active ? { fieldId, ready, active } : null;
 }
 

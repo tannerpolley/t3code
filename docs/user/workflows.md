@@ -97,8 +97,8 @@ issue you delegate:
 - **In progress** while a delegated agent works on it.
 - **In review** once a pull request that closes the issue, or names it (`#123`) in its title, is
   open and not a draft.
-- **Needs you** 15 minutes after the last agent stops without one. If no status is mapped to
-  that role, the card returns to where it was or to Backlog, never to Ready.
+- **Needs you** 15 minutes after the last agent stops without one. If the board has no Needs
+  you status, the card returns to where it was or to Backlog, never to Ready.
 - **Done** when the issue closes.
 
 T3 moves a card only when the work changes, so a card you drag stays where you put it. Issues
@@ -107,12 +107,10 @@ that were never delegated are left alone.
 ## Run the fork's GitHub issue pipeline
 
 The fork ships [an issue pipeline](../../workflows/issue-pipeline.ts) for GitHub repositories.
-When a GitHub Project is linked to the repository, the pipeline uses the workflow roles in
-the board’s **Workflow settings**. The standard Status names work automatically. For other
-layouts, choose the single-select field and map its statuses to the roles. You can also pick
-a workflow template when creating a board in T3. The Dispatch default files new issues in
-Backlog. For an existing board, **Add missing statuses** adds Needs you and any other missing
-Dispatch statuses while retaining the existing options and card values.
+When a GitHub Project is linked to the repository, the pipeline reads the board's **Status**
+field and matches these option names: Triage or Backlog (new issues), Ready, In progress,
+Needs you, In review and Done. Create the board and its statuses on GitHub; a role whose
+status is missing is skipped.
 Repositories without a Project use GitHub’s repository-level issue statuses. If you sign
 in with the GitHub App, you can provide a classic GitHub token with the `project` scope in
 Source control settings for user-owned Projects. Enable Dispatch and Workflows
@@ -126,11 +124,10 @@ To have a coordinator pick up Ready issues, turn on **Coordinator Ready pickup**
 in **Settings → Labs → Dispatch**, or for one checkout in its project settings. On mobile, use
 Threads settings, and select a project and environment to change only that project.
 The project's main active thread (pinned first, otherwise oldest) receives a batch when it is
-idle and the mapped active column is below its Dispatch WIP limit, if one is configured.
-Set or clear this limit in **Workflow settings**. The issue pipeline skips projects with pickup
-enabled and an eligible active coordinator thread.
+idle. The issue pipeline skips projects with pickup enabled and an eligible active coordinator
+thread.
 
-The poll runs each minute. Move issues to the mapped Ready status on the Project, or to Todo on a repository
+The poll runs each minute. Move issues to Ready on the Project, or to Todo on a repository
 without a Project. The **Needs you** and **Needs coordinator** labels hold an issue out of
 the queue. Up to four issues run at a time, configurable with
 `T3_ISSUE_PIPELINE_LIMIT`. An implementation runs in its own worktree and a fresh agent
@@ -149,7 +146,7 @@ after merging and asks you to intervene if it finds a different target.
 
 A blocked review, local check, publication, or merge opens a question on the Workflows page
 with the details. The question lets you acknowledge the handoff. The branch and any PR
-are kept for you to resolve. To retry a stopped issue, return it to the mapped Ready status (or Todo without a Project) and start a new `issue-pipeline` run with a new key and an input containing
+are kept for you to resolve. To retry a stopped issue, return it to Ready (or Todo without a Project) and start a new `issue-pipeline` run with a new key and an input containing
 `project` (the registered checkout path) and `url` (the issue URL).
 
 ## Clean up after a delegated pull request merges

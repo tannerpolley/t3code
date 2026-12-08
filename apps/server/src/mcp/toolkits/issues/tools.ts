@@ -179,13 +179,6 @@ export const ReadIssueResult = Schema.Struct({
     Schema.Struct({
       current: Schema.NullOr(Schema.String),
       options: Schema.Array(Schema.String),
-      activeCapacity: Schema.optionalKey(
-        Schema.Struct({
-          name: Schema.String,
-          count: Schema.Number,
-          limit: Schema.Number,
-        }),
-      ),
     }),
   ),
   author: Schema.NullOr(Schema.String),
@@ -285,7 +278,7 @@ const ListIssuesTool = Tool.make("list_issues", {
 
 const ReadIssueTool = Tool.make("read_issue", {
   description:
-    "Read an issue: body, state, labels, assignees, recent comments and linked pull requests. Lists linked GitHub Project status options, current status, and active WIP capacity when available. Pass its url, or its key.",
+    "Read an issue: body, state, labels, assignees, recent comments and linked pull requests. Lists linked GitHub Project status options and current status when available. Pass its url, or its key.",
   parameters: IssueTargetInput,
   success: ReadIssueResult,
   failure: IssueToolError,

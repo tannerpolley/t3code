@@ -548,11 +548,10 @@ describe("issue toolkit handlers", () => {
                 Effect.as({ status: "ready", board } satisfies ProjectBoardResult),
               ),
             subscribe: () => Stream.empty,
-            create: () => Effect.die("unused"),
             setRole: () => Effect.die("unused"),
             completeCard: () => Effect.die("unused"),
             moveIssue: () => Effect.die("unused"),
-            addStatuses: () => Effect.die("unused"),
+            addSubIssue: () => Effect.die("unused"),
             move: () => Effect.die("unused"),
           },
         };
@@ -619,11 +618,10 @@ describe("issue toolkit handlers", () => {
             projectBoard: {
               get: () => Effect.succeed(boardResult),
               subscribe: () => Stream.empty,
-              create: () => Effect.die("unused"),
               setRole: () => Effect.die("unused"),
               completeCard: () => Effect.die("unused"),
               moveIssue: () => Effect.die("unused"),
-              addStatuses: () => Effect.die("unused"),
+              addSubIssue: () => Effect.die("unused"),
               move: () => Effect.die("unused"),
             },
           };
@@ -646,7 +644,7 @@ describe("issue toolkit handlers", () => {
           return makeHarness([], issueLayer);
         };
 
-        const unlinked = yield* makeGithubHarness({ status: "missing", canCreate: true });
+        const unlinked = yield* makeGithubHarness({ status: "missing" });
         const unlinkedResult = yield* unlinked.call("list_issues", {});
         expect(unlinkedResult.issues).toHaveLength(1);
         expect(unlinkedResult.issues[0]).not.toHaveProperty("projectStatus");

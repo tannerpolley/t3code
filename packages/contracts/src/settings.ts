@@ -1,4 +1,3 @@
-import { DispatchWorkflowSettings } from "./dispatch/projectWorkflow.ts";
 import { DispatchEnabled } from "./dispatch/settings.ts";
 import { EasDeviceHostConfigs, SimlockDeviceHostConfigs, SshDeviceHostConfigs } from "./device.ts";
 import {
@@ -1624,10 +1623,6 @@ export const ServerSettings = Schema.Struct({
   linkedEnvironmentsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Beta: durable workflows from the workflows folder of the T3 home. Off runs none of them. */
   dispatchEnabled: DispatchEnabled,
-  dispatchProjectWorkflows: Schema.Record(
-    ProjectId,
-    Schema.Record(Schema.String, DispatchWorkflowSettings),
-  ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   workflowsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Skipped top-level runs kept per workflow; older ones are deleted. */
   workflowSkippedRunsKept: WorkflowSkippedRunsKept.pipe(

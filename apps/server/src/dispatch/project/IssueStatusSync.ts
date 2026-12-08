@@ -112,13 +112,10 @@ function planCard(input: {
   const { fieldId, roles } = projectWorkflow(board);
   const value = projectStatusValue(item, fieldId);
   const status = typeof value === "string" ? value : undefined;
-  const working = [roles.active.optionId, roles.review.optionId].filter((id) => id !== null);
+  const working = [roles.active, roles.review].filter((id) => id !== null);
   const isWorking = status !== undefined && working.includes(status);
   const isResting =
-    status !== undefined &&
-    !isWorking &&
-    status !== roles.waiting.optionId &&
-    status !== roles.done.optionId;
+    status !== undefined && !isWorking && status !== roles.waiting && status !== roles.done;
   const from = isResting ? status : previous?.from;
   const record = { fact, ...(from === undefined ? {} : { from }) };
   const moveTo = (optionId: string | null): Plan => {
@@ -129,26 +126,26 @@ function planCard(input: {
   };
   switch (fact) {
     case "active":
-      return moveTo(roles.active.optionId);
+      return moveTo(roles.active);
     case "review":
-      return moveTo(roles.review.optionId ?? roles.active.optionId);
+      return moveTo(roles.review ?? roles.active);
     case "done": {
       // A column outside the workflow, such as Canceled or Released, can say more than Done.
-      const mapped = Object.values(roles).some(({ optionId }) => optionId === status);
+      const mapped = status !== undefined && Object.values(roles).includes(status);
       const completed = item.closeReason === undefined || item.closeReason === "completed";
       return status !== undefined && !mapped && (previous === undefined || !completed)
         ? { wait: false, record }
-        : moveTo(roles.done.optionId);
+        : moveTo(roles.done);
     }
     case "idle": {
       const due = input.idleSince + IDLE_GRACE_MS;
       if (input.now < due) return { wait: true, at: due };
       if (!isWorking) return { wait: false, record };
       const options = board.fields.find(({ id }) => id === fieldId)?.options;
-      const ready = roles.ready.optionId;
-      const intake = roles.intake.optionId;
+      const ready = roles.ready;
+      const intake = roles.intake;
       const target =
-        roles.waiting.optionId ??
+        roles.waiting ??
         [from, uniqueStatusOption(options, "Backlog")?.id, intake].find(
           (id) =>
             id != null &&
@@ -283,8 +280,8 @@ const make = Effect.gen(function* () {
       const inReview =
         previous?.fact === "review" ||
         (fieldId !== null &&
-          roles.review.optionId !== null &&
-          projectStatusValue(item, fieldId) === roles.review.optionId);
+          roles.review !== null &&
+          projectStatusValue(item, fieldId) === roles.review);
       const fact: Fact =
         item.state !== "open"
           ? "done"
@@ -361,8 +358,7 @@ const make = Effect.gen(function* () {
   const sync: IssueStatusSync["Service"]["sync"] = Effect.fn("IssueStatusSync.sync")(
     function* (projectId: ProjectId) {
       const result = yield* (
-        issues.projectBoard?.(projectId) ??
-        Effect.succeed({ status: "missing", canCreate: false } as const)
+        issues.projectBoard?.(projectId) ?? Effect.succeed({ status: "missing" } as const)
       );
       if (result.status === "missing") {
         retry.delete(projectId);

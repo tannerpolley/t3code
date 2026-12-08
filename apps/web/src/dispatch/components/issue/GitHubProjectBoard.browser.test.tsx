@@ -4,7 +4,6 @@ import {
   RunId,
   SourceControlProviderKind,
   ThreadId,
-  resolveDispatchWorkflow,
   type ProjectBoard,
   type ProjectBoardMoveResult,
   type RepositoryIdentity,
@@ -22,7 +21,7 @@ const { runMove, boardOverride, useBoardQuery, useProject, useProjectOverviewThr
   () => ({
     runMove: vi.fn(),
     boardOverride: vi.fn<() => ProjectBoard | undefined>(),
-    useBoardQuery: vi.fn<() => { status: "missing"; canCreate: boolean } | undefined>(),
+    useBoardQuery: vi.fn<() => { status: "missing" } | undefined>(),
     useProject: vi.fn<() => { repositoryIdentity: RepositoryIdentity | null }>(),
     useProjectOverviewThreads: vi.fn(),
   }),
@@ -34,10 +33,7 @@ vi.mock("../../state/projectBoard", () => {
   return {
     projectBoard: {
       watch: () => null,
-      create: { permissionAtom },
       move: { permissionAtom },
-      configure: { permissionAtom },
-      addStatuses: { permissionAtom },
     },
   };
 });
@@ -187,61 +183,29 @@ it("opens an issue card, links its live threads, and collapses a status group", 
   await expect.element(backlog.getByRole("button", cardName)).toBeVisible();
 });
 
-it("drags to a mapped field and shows its whole-column Dispatch WIP limit under a filter", async () => {
-  boardOverride.mockReset();
-  runMove.mockReset();
-  const status = {
+it("groups cards by the Status field, not another single-select field", async () => {
+  const stage = {
     id: "stage",
     name: "Delivery stage",
     type: "SINGLE_SELECT",
-    options: [
-      { id: "incoming", name: "New", color: "GREEN" },
-      { id: "busy", name: "Working", color: "YELLOW" },
-      { id: "verified", name: "Verified", color: "BLUE" },
-    ],
-  };
-  const mapped = {
-    ...board,
-    fields: [...board.fields, status],
-    items: board.items.map((item) => ({
-      ...item,
-      fields: [
-        ...item.fields,
-        { fieldId: status.id, values: [item.kind === "issue" ? "incoming" : "busy"] },
-      ],
-    })),
-  };
-  const settings = {
-    fieldId: status.id,
-    roles: { intake: "incoming", ready: "incoming", active: "busy", done: "verified" },
-    limits: { busy: 2 },
+    options: [{ id: "incoming", name: "New", color: "GREEN" }],
   };
   boardOverride.mockReturnValue({
-    ...mapped,
-    workflow: { ...resolveDispatchWorkflow(mapped, settings), counts: { incoming: 1, busy: 3 } },
+    ...board,
+    fields: [stage, ...board.fields],
+    items: board.items.map((item) => ({
+      ...item,
+      fields: [{ fieldId: stage.id, values: ["incoming"] }, ...item.fields],
+    })),
   });
-  runMove.mockResolvedValue({ _tag: "Success", value: { status: "moved" } });
   try {
     await using screen = await mount();
-    const working = screen.getByRole("region", { name: "Working" });
-    await expect.element(working.getByText("Old draft")).toBeVisible();
-    await userEvent.fill(
-      screen.getByRole("textbox", { name: "Filter Project items" }),
-      "Fix persistence",
-    );
-    await expect.element(working.getByText("Old draft")).not.toBeInTheDocument();
-    await expect
-      .element(working.getByText("3 / 2"))
-      .toHaveAttribute("aria-label", "3 / 2 · Over the Dispatch WIP limit for the whole column");
-    const card = screen.getByRole("region", { name: "New" }).getByRole("button", cardName);
-    await userEvent.dragAndDrop(card, working);
-    expect(runMove).toHaveBeenCalledExactlyOnceWith({
-      environmentId,
-      input: { projectId, boardId: board.id, fieldId: "stage", itemId: "card", optionId: "busy" },
-    });
+    const backlog = screen.getByRole("region", { name: "Backlog" });
+    await expect.element(backlog.getByRole("button", cardName)).toBeVisible();
+    await expect.element(backlog.getByText("1", { exact: true })).toBeVisible();
+    await expect.element(screen.getByRole("region", { name: "New" })).not.toBeInTheDocument();
   } finally {
     boardOverride.mockReset();
-    runMove.mockReset();
   }
 });
 
@@ -332,7 +296,7 @@ it("groups children, preserves the board filter and older-thread choice, and ope
 
 it("opens the Overview when the repository has no linked GitHub Project", async () => {
   setupOverview(identity);
-  useBoardQuery.mockReturnValueOnce({ status: "missing", canCreate: false });
+  useBoardQuery.mockReturnValueOnce({ status: "missing" });
   await using screen = await render(
     <RepoIssuesPanel threadRef={threadRef} projectId={projectId} />,
   );

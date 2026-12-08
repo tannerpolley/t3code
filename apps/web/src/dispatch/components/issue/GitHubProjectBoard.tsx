@@ -5,9 +5,7 @@ import {
   IssueTrackerKind,
   isDispatchEnabled,
   projectBoardStatusField,
-  projectWorkflow,
   projectStatusValue,
-  type DispatchTemplate,
   type EnvironmentId,
   type ProjectBoard,
   type ProjectBoardItem,
@@ -43,7 +41,6 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/
 import { Input } from "~/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
-import { toastManager } from "~/components/ui/toast";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
@@ -52,10 +49,6 @@ import { repoIssueBoardBinding } from "~/state/issues";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { projectBoard } from "../../state/projectBoard";
-import {
-  ProjectBoardWorkflowSettings,
-  WorkflowTemplatePicker,
-} from "./ProjectBoardWorkflowSettings";
 import {
   projectBoardColor,
   projectBoardItemPresentation,
@@ -188,26 +181,16 @@ export function GitHubProjectBoard({
   const visible = useSyncExternalStore(watchVisibility, isVisible, () => true);
   const watch = projectBoard.watch({ environmentId, input: { projectId } });
   const query = useEnvironmentQuery(active && visible ? watch : null);
-  const canCreate = useAtomValue(projectBoard.create.permissionAtom(environmentId));
-  const create = useAtomCommand(projectBoard.create, { reportFailure: false });
-  const [creating, setCreating] = useState(false);
-  const [template, setTemplate] = useState<DispatchTemplate>("dispatch");
-  const [writeGrant, setWriteGrant] = useState<ProjectBoardGrant | null>(null);
   const result = query.data;
   const [lastResult, setLastResult] = useState(result);
   if (result !== null && result !== lastResult) setLastResult(result);
-  const lastRead = result ?? lastResult;
-  const data = lastRead?.status === "ready" ? lastRead : (writeGrant ?? lastRead);
-  const retry = () => {
-    setWriteGrant(null);
-    query.refresh();
-  };
+  const data = result ?? lastResult;
   if (query.error)
     return (
       <PullRequestsUnavailableState
         title={gt("Projects unavailable")}
         error={query.error}
-        onRetry={retry}
+        onRetry={query.refresh}
       />
     );
   if (!data) return <PullRequestListGhost rows={3} />;
@@ -228,7 +211,7 @@ export function GitHubProjectBoard({
               <T>Source control settings</T>
             </Button>
           )}
-          <Button size="sm" variant="outline" onClick={retry}>
+          <Button size="sm" variant="outline" onClick={query.refresh}>
             <T>Retry</T>
           </Button>
         </div>
@@ -237,41 +220,10 @@ export function GitHubProjectBoard({
   }
   if (data.status === "missing") {
     return (
-      <div className="space-y-3 rounded-lg border p-4">
+      <div className="rounded-lg border p-4">
         <p className="text-sm text-muted-foreground">
           <T>No GitHub Project is linked to this repository.</T>
         </p>
-        {canCreate && data.canCreate && (
-          <div className="flex flex-col items-start gap-3">
-            <WorkflowTemplatePicker
-              template={template}
-              onChange={setTemplate}
-              disabled={creating}
-            />
-            <Button
-              size="sm"
-              disabled={creating}
-              onClick={async () => {
-                setCreating(true);
-                // useAtomCommand settles to a Result; it never throws.
-                const response = await create({ environmentId, input: { projectId, template } });
-                setCreating(false);
-                if (response._tag === "Failure") {
-                  const title = gt("Projects unavailable");
-                  toastManager.add({
-                    type: "error",
-                    title,
-                    description: readableFailure(squashAtomCommandFailure(response), title),
-                  });
-                } else if (response.value.status === "grant-access") {
-                  setWriteGrant(response.value);
-                }
-              }}
-            >
-              <T>Create board</T>
-            </Button>
-          </div>
-        )}
       </div>
     );
   }
@@ -284,7 +236,7 @@ export function GitHubProjectBoard({
             : gt("Projects unavailable")
         }
         error={data.detail}
-        onRetry={retry}
+        onRetry={query.refresh}
       />
     );
   }
@@ -477,21 +429,6 @@ function Board({
   }
   if (ungrouped.length > 0 || !status) groups.push({ option: null, items: ungrouped });
 
-  const workflow = projectWorkflow(snapshot);
-  function groupCount(option: StatusOption | null, count: number): GroupCount {
-    const limit = option && workflow.fieldId === status?.id && workflow.settings?.limits[option.id];
-    if (!option || !limit) return { count: String(count) };
-    const total = workflow.counts[option.id] ?? 0;
-    return {
-      count: `${total} / ${limit}`,
-      title:
-        total > limit
-          ? gt("Over the Dispatch WIP limit for the whole column")
-          : gt("Dispatch WIP limit for the whole column"),
-      overLimit: total > limit,
-    };
-  }
-
   return (
     <section className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
@@ -505,11 +442,6 @@ function Board({
           <ExternalLinkIcon aria-hidden />
         </Button>
       </div>
-      <ProjectBoardWorkflowSettings
-        board={snapshot}
-        environmentId={environmentId}
-        projectId={projectId}
-      />
       <Input
         aria-label={gt("Filter Project items")}
         placeholder={gt("Filter Project items")}
@@ -572,7 +504,9 @@ function Board({
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     {option?.color && <StatusRing color={option.color} />}
                     <span className="min-w-0 break-words text-sm font-semibold">{name}</span>
-                    <BoardGroupCount count={groupCount(option, items.length)} />
+                    <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
+                      {items.length}
+                    </span>
                   </span>
                   {option?.description && (
                     <span className="mt-0.5 block text-xs text-muted-foreground">
@@ -618,30 +552,6 @@ function StatusRing({ color }: { color: string }) {
       className="size-3.5 shrink-0 rounded-full border-2"
       style={{ borderColor: projectBoardColor(color) }}
     />
-  );
-}
-
-type GroupCount = { count: string; title?: string; overLimit?: boolean };
-
-function BoardGroupCount({ count }: { count: GroupCount }) {
-  const badge = (
-    <span
-      aria-label={count.title ? `${count.count} · ${count.title}` : undefined}
-      className={
-        count.overLimit
-          ? "rounded-full bg-destructive/10 px-1.5 text-xs tabular-nums text-destructive"
-          : "rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground"
-      }
-    >
-      {count.count}
-    </span>
-  );
-  return count.title ? (
-    <SharedTooltipTrigger label={count.title} render={badge}>
-      {count.count}
-    </SharedTooltipTrigger>
-  ) : (
-    badge
   );
 }
 

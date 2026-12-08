@@ -205,10 +205,7 @@ describe("IssueService", () => {
   it.effect("returns no workflow board when Dispatch is disabled", () =>
     Effect.gen(function* () {
       const service = yield* makeService({ projects: [], trackers: [fakeTracker()] });
-      expect(yield* service.projectBoard!("p" as ProjectId)).toEqual({
-        status: "missing",
-        canCreate: false,
-      });
+      expect(yield* service.projectBoard!("p" as ProjectId)).toEqual({ status: "missing" });
     }),
   );
 

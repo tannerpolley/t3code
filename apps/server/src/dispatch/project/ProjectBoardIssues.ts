@@ -1,30 +1,22 @@
 import {
   dispatchRoleMove,
-  dispatchWorkflowKey,
   IssueOperationError,
-  IssueTrackerKind,
   projectBoardStatusField,
   projectStatusValue,
   projectWorkflow,
-  resolveDispatchWorkflow,
   uniqueStatusOption,
   type DispatchRoleMove,
-  type DispatchWorkflowSettings,
-  type DispatchWorkflows,
   type IssueCreateInput,
   type IssueCreateResult,
   type IssueError,
   type IssueRef,
   type IssueScopeRef,
   type IssueSetStateInput,
-  type ProjectBoardAddStatusesInput,
-  type ProjectBoardCreateInput,
   type ProjectBoardMoveInput,
-  type ProjectBoardWorkflowInput,
   type ProjectId,
 } from "@t3tools/contracts";
 import {
-  IssueTrackerError,
+  type IssueTrackerError,
   type IssueTarget,
   type IssueTrackerApi,
   type ProjectIssueMove,
@@ -32,6 +24,7 @@ import {
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 
 import { ServerSettingsService } from "../../serverSettings.ts";
@@ -68,50 +61,19 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
 }) {
   const { requireProject, requireWritable, invalidateDetail, toIssueError, unsupported } = deps;
   const settings = yield* Effect.serviceOption(ServerSettingsService);
-  const settingsReadError = (cause: unknown) =>
-    new IssueOperationError({
-      operation: "projectBoard",
-      detail: "The server could not read the Dispatch setting.",
-      cause,
-    });
   const dispatchEnabled = Option.isSome(settings)
     ? settings.value.getSettings.pipe(
         Effect.map((settings) => settings.dispatchEnabled !== false),
-        Effect.mapError(settingsReadError),
-      )
-    : Effect.succeed(false);
-
-  const workflowsFor = (projectId: ProjectId) =>
-    Option.isSome(settings)
-      ? settings.value.getSettings.pipe(
-          Effect.map(
-            (current): DispatchWorkflows => current.dispatchProjectWorkflows[projectId] ?? {},
-          ),
-          Effect.mapError(settingsReadError),
-        )
-      : Effect.succeed({} as DispatchWorkflows);
-
-  const saveWorkflow = Effect.fn("IssueService.saveDispatchWorkflow")(function* (
-    projectId: ProjectId,
-    host: string,
-    boardId: string,
-    workflow: DispatchWorkflowSettings,
-  ) {
-    if (Option.isNone(settings) || !settings.value.updateDispatchWorkflow)
-      return yield* unsupported("projectBoard", "Dispatch settings");
-    yield* settings.value
-      .updateDispatchWorkflow(projectId, dispatchWorkflowKey(host, boardId), workflow)
-      .pipe(
         Effect.mapError(
           (cause) =>
             new IssueOperationError({
               operation: "projectBoard",
-              detail: "The server could not save the Dispatch workflow.",
+              detail: "The server could not read the Dispatch setting.",
               cause,
             }),
         ),
-      );
-  });
+      )
+    : Effect.succeed(false);
 
   /** The project's board RPC target: its first github.com scope. */
   const projectBoardTarget = Effect.fn("IssueService.projectBoardTarget")(function* (
@@ -121,14 +83,12 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
     const { supported } = yield* deps.listProjects({ projectId });
     const project = supported.find(({ host, api }) => host === "github.com" && api.projectBoard);
     const api = project?.api.projectBoard;
-    return project && api && { scope: project.scope, host: project.host, api };
+    return project && api && { scope: project.scope, api };
   });
   const requireTarget = (projectId: ProjectId) =>
     projectBoardTarget(projectId).pipe(
-      Effect.flatMap((target) =>
-        target
-          ? Effect.succeed(target)
-          : Effect.fail(unsupported("projectBoard", "GitHub Projects")),
+      Effect.filterOrFail(Predicate.isNotUndefined, () =>
+        unsupported("projectBoard", "GitHub Projects"),
       ),
     );
 
@@ -143,7 +103,7 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
     return {
       project,
       api,
-      result: yield* api.get(project.scope, yield* workflowsFor(ref.projectId)),
+      result: yield* api.get(project.scope),
     };
   });
 
@@ -173,7 +133,7 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
       operation: string,
       run: (
         api: NonNullable<IssueTrackerApi["projectBoard"]>,
-        input: IssueTarget & { readonly dispatchWorkflows: DispatchWorkflows },
+        input: IssueTarget,
       ) => Effect.Effect<A, IssueTrackerError>,
       otherwise: Effect.Effect<A, IssueError>,
     ) =>
@@ -187,7 +147,6 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
           host: project.host,
           scope: project.scope,
           key: input.key,
-          dispatchWorkflows: yield* workflowsFor(input.projectId),
         }).pipe(
           Effect.mapError(toIssueError(operation)),
           Effect.ensuring(invalidateDetail(project, input.key)),
@@ -223,7 +182,7 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
     if (!move)
       return yield* failure(
         "setProjectRole",
-        "Set an active status in Dispatch Workflow settings before moving the card.",
+        "Add an In progress Status option to the linked GitHub Project before moving the card.",
       );
     yield* setProjectRole(input, move);
   });
@@ -241,82 +200,13 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
   const methods = {
     projectBoard: Effect.fn("IssueService.projectBoard")(function* (projectId: ProjectId) {
       const target = yield* projectBoardTarget(projectId);
-      if (!target) return { status: "missing", canCreate: false } as const;
-      return yield* target.api.get(target.scope, yield* workflowsFor(projectId));
+      if (!target) return { status: "missing" } as const;
+      return yield* target.api.get(target.scope);
     }),
     watchProjectBoard: (projectId: ProjectId) =>
       Stream.unwrap(
-        Effect.gen(function* () {
-          const { api, scope } = yield* requireTarget(projectId);
-          const changes = Option.isSome(settings)
-            ? yield* settings.value.subscribeChanges
-            : Stream.empty;
-          const workflows = Stream.concat(
-            Stream.fromEffect(workflowsFor(projectId)),
-            changes.pipe(
-              Stream.map((current) => current.dispatchProjectWorkflows[projectId] ?? {}),
-            ),
-          ).pipe(Stream.changes);
-          return api.subscribe(scope, workflows);
-        }),
+        requireTarget(projectId).pipe(Effect.map(({ api, scope }) => api.subscribe(scope))),
       ),
-    createProjectBoard: interactive(
-      Effect.fn("IssueService.createProjectBoard")(function* ({
-        projectId,
-        template,
-      }: ProjectBoardCreateInput) {
-        const { api, scope, host } = yield* requireTarget(projectId);
-        return yield* api
-          .create(scope, template, (boardId, workflow) =>
-            saveWorkflow(projectId, host, boardId, workflow).pipe(
-              Effect.mapError(
-                (cause) =>
-                  new IssueTrackerError({
-                    tracker: IssueTrackerKind.make("github"),
-                    operation: "configureProject",
-                    reason: "failed",
-                    detail: cause.message,
-                    cause,
-                  }),
-              ),
-            ),
-          )
-          .pipe(Effect.mapError(toIssueError("createProjectBoard")));
-      }),
-    ),
-    addProjectBoardStatuses: interactive(
-      Effect.fn("IssueService.addProjectBoardStatuses")(function* ({
-        projectId,
-        boardId,
-      }: ProjectBoardAddStatusesInput) {
-        const { api, scope } = yield* requireTarget(projectId);
-        return yield* api
-          .addStatuses(scope, boardId)
-          .pipe(Effect.mapError(toIssueError("addProjectBoardStatuses")));
-      }),
-    ),
-    configureProjectBoard: interactive(
-      Effect.fn("IssueService.configureProjectBoard")(function* ({
-        projectId,
-        boardId,
-        settings: workflow,
-      }: ProjectBoardWorkflowInput) {
-        const { api, scope, host } = yield* requireTarget(projectId);
-        const result = yield* api.get(scope);
-        if (result.status !== "ready" || result.board.id !== boardId)
-          return yield* failure("projectBoard", "The linked GitHub Project changed.");
-        const resolved = resolveDispatchWorkflow(result.board, workflow);
-        if (
-          !resolved.fieldId ||
-          Object.values(resolved.roles).some(({ problem }) => problem === "conflict")
-        )
-          return yield* failure(
-            "projectBoard",
-            "Choose an available field and distinct statuses for the workflow roles.",
-          );
-        yield* saveWorkflow(projectId, host, boardId, workflow);
-      }),
-    ),
     /** Checked against the board this project shows, so a client moves only its own cards. */
     moveProjectBoardItem: interactive(
       Effect.fn("IssueService.moveProjectBoardItem")(function* ({
@@ -324,7 +214,7 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
         ...move
       }: ProjectBoardMoveInput) {
         const { api, scope } = yield* requireTarget(projectId);
-        const result = yield* api.get(scope, yield* workflowsFor(projectId));
+        const result = yield* api.get(scope);
         const board = result.status === "ready" ? result.board : undefined;
         const field = board && projectBoardStatusField(board);
         if (
@@ -371,21 +261,9 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
         board.items.find((item) => item.url.toLowerCase() === url.toLowerCase()),
         field.id,
       );
-      const workflow = projectWorkflow(board);
-      const option = field.options.find(({ id }) => id === workflow.roles.active.optionId);
-      const limit = option && workflow.settings?.limits[option.id];
       return {
         current: field.options.find(({ id }) => id === value)?.name ?? null,
         options: field.options.map(({ name }) => name),
-        ...(option && limit !== undefined
-          ? {
-              activeCapacity: {
-                name: option.name,
-                count: workflow.counts[option.id] ?? 0,
-                limit,
-              },
-            }
-          : {}),
       };
     }),
     scopeProjectStatuses: Effect.fn("IssueService.scopeProjectStatuses")(function* (
@@ -451,7 +329,7 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
     const result = found?.result;
     if (found && result?.status === "ready") {
       const { fieldId, roles } = projectWorkflow(result.board);
-      const optionId = fieldId && roles.intake.optionId;
+      const optionId = fieldId && roles.intake;
       const added = yield* moveCard(
         found,
         { ...input, key: created.key },
@@ -461,14 +339,12 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
       if (added._tag === "Failure") warnings.push(added.failure.message);
       else if (!optionId)
         warnings.push(
-          "The issue was linked. Set an intake status in Dispatch Workflow settings to move new cards.",
+          "The issue was linked. Add a Backlog or Triage Status option to the linked GitHub Project to move new cards.",
         );
-    } else if (result && result.status !== "missing")
-      warnings.push(
-        result.status === "grant-access"
-          ? "Grant GitHub Projects access to add new issues to the linked Project."
-          : result.detail,
-      );
+    } else if (result?.status === "grant-access")
+      warnings.push("Grant GitHub Projects access to add new issues to the linked Project.");
+    else if (result?.status === "rate-limited" || result?.status === "failed")
+      warnings.push(result.detail);
     return warnings.length > 0 ? { ...created, projectWarning: warnings.join(" ") } : created;
   });
 
