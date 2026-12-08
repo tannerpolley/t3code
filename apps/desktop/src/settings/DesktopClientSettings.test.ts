@@ -60,6 +60,7 @@ const clientSettings: ClientSettings = {
   sidebarThreadSortOrder: "created_at",
   boringSidebarEnabled: false,
   boringSidebarMultilineRows: false,
+  boringSidebarCustomRowLayout: false,
   boringSidebarSectionsEnabled: false,
   threadDetailsUsageEnabled: false,
   threadDetailsItems: {},

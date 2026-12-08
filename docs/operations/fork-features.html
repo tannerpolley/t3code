@@ -88,20 +88,17 @@
         font-size: 13.5px;
         line-height: 1.48;
       }
-      /* When embedded inside T3 html_render, keep outer canvas transparent */
       body.embedded {
         padding: 0;
         background: transparent;
       }
-
       .page {
-        max-width: 920px;
+        max-width: 940px;
         margin: 0 auto;
         display: flex;
         flex-direction: column;
         gap: 20px;
       }
-
       .top {
         display: flex;
         flex-direction: column;
@@ -131,7 +128,6 @@
         color: var(--fg);
         font-weight: 600;
       }
-
       .controls {
         display: flex;
         align-items: center;
@@ -168,7 +164,11 @@
         color: var(--accent-fg);
         border-color: transparent;
       }
-
+      .right-controls {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
       .toggle {
         display: inline-flex;
         align-items: center;
@@ -183,7 +183,6 @@
         cursor: pointer;
         margin: 0;
       }
-
       .pr-box {
         background: var(--surface);
         border: 1px solid var(--line);
@@ -231,7 +230,6 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-
       .group {
         display: flex;
         flex-direction: column;
@@ -260,7 +258,6 @@
         border-radius: 999px;
         font-variant-numeric: tabular-nums;
       }
-
       .grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -271,7 +268,6 @@
           grid-template-columns: 1fr;
         }
       }
-
       .card {
         background: var(--surface);
         border: 1px solid var(--line);
@@ -296,18 +292,38 @@
         font-weight: 600;
         line-height: 1.3;
       }
+      .pills {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        flex-shrink: 0;
+      }
       .card-desc {
         margin: 0;
         font-size: 12.5px;
         color: var(--muted);
         flex: 1;
       }
+      .where-line {
+        font-size: 11.5px;
+        color: var(--fg);
+        background: var(--surface-2);
+        border-radius: 6px;
+        padding: 5px 8px;
+        line-height: 1.35;
+      }
+      .where-label {
+        color: var(--muted);
+        font-weight: 600;
+      }
       .card-foot {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        margin-top: 4px;
+        margin-top: 2px;
         font-size: 11.5px;
         color: var(--muted);
       }
@@ -335,17 +351,28 @@
       .dot-heavy {
         background: var(--red);
       }
-
       .pill {
         display: inline-flex;
         align-items: center;
         flex-shrink: 0;
-        font-size: 11px;
+        font-size: 10.5px;
         font-weight: 500;
-        padding: 2px 8px;
+        padding: 2px 7px;
         border-radius: 999px;
         border: 1px solid var(--line);
         white-space: nowrap;
+      }
+      .s-on {
+        color: var(--green);
+        border-color: color-mix(in srgb, var(--green) 40%, transparent);
+        background: color-mix(in srgb, var(--green) 14%, transparent);
+        font-weight: 600;
+      }
+      .s-opt {
+        color: var(--amber);
+        border-color: color-mix(in srgb, var(--amber) 40%, transparent);
+        background: color-mix(in srgb, var(--amber) 14%, transparent);
+        font-weight: 600;
       }
       .t-green {
         color: var(--green);
@@ -371,8 +398,6 @@
         color: var(--muted);
         background: var(--surface-2);
       }
-
-      /* Technical provenance is hidden by default for a calm user-first view */
       .dev-block,
       .dev-footer {
         display: none;
@@ -432,11 +457,6 @@
         flex-shrink: 0;
         color: var(--muted);
       }
-      .right-controls {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-      }
     </style>
   </head>
   <body>
@@ -445,25 +465,26 @@
         <div class="title-row">
           <h1>Fork Feature Catalog</h1>
           <div class="stats">
-            <span><strong>16</strong> features</span>
+            <span><strong>17</strong> features (16 Auto-ON)</span>
             <span><strong>3</strong> open upstream PRs</span>
             <span><strong>0</strong> custom DB tables</span>
           </div>
         </div>
         <div class="controls">
           <div class="filters" role="toolbar" aria-label="Filter features">
-            <button type="button" class="fbtn active" data-filter="all">All (16)</button>
+            <button type="button" class="fbtn active" data-filter="all">All (17)</button>
+            <button type="button" class="fbtn" data-filter="settings">Has Setting (9)</button>
             <button type="button" class="fbtn" data-filter="upstream">Upstream PRs (6)</button>
-            <button type="button" class="fbtn" data-filter="fork">Fork Plugins (6)</button>
+            <button type="button" class="fbtn" data-filter="fork">Fork Plugins (7)</button>
             <button type="button" class="fbtn" data-filter="ops">Fork Ops (3)</button>
-            <button type="button" class="fbtn" data-filter="optional">Optional / Heavy (1)</button>
+            <button type="button" class="fbtn" data-filter="optional">Optional (1)</button>
           </div>
           <div class="right-controls">
             <label class="toggle">
               <input type="checkbox" id="dev-toggle" />
               <span>Show git details</span>
             </label>
-            <button type="button" class="fbtn" id="theme-toggle">Switch to Light</button>
+            <button type="button" class="fbtn" id="theme-toggle">Light mode</button>
           </div>
         </div>
       </header>
@@ -511,18 +532,25 @@
       <section class="group" data-group>
         <div class="group-head">
           <h2>Sidebar &amp; Navigation</h2>
-          <span class="group-count">3</span>
+          <span class="group-count">4</span>
         </div>
         <div class="grid">
-          <article class="card" data-kind="upstream">
+          <article class="card" data-kind="upstream" data-has-setting="true">
             <div class="card-top">
               <h3 class="card-title">Project Sections &amp; Drag-Reorder</h3>
-              <span class="pill t-green">PR Queued</span>
+              <div class="pills">
+                <span class="pill s-on">Auto-ON</span>
+                <span class="pill t-green">PR Queued</span>
+              </div>
             </div>
             <p class="card-desc">
-              Optional named sections under Boring sidebar with project &amp; section drag-reorder,
-              synced across devices via ServerSettings.
+              Named sections under Boring sidebar with project &amp; section drag-reorder, plus
+              manual project drag-reorder even with sections off.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Settings → Labs → Boring sidebar → Project
+              sections
+            </div>
             <div class="card-foot">
               <span class="surface">Desktop · Web · Mobile</span>
               <span class="weight"><i class="dot dot-med"></i>Medium</span>
@@ -530,12 +558,12 @@
             <div class="dev-block">
               <div class="dev-meta">
                 <span><strong>Branch:</strong> upstream-feat/boring-sidebar-sections</span>
-                <span><strong>Commit:</strong> c941c68a91</span>
-                <span><strong>Footprint:</strong> +1,510 / -50 (28 files)</span>
+                <span><strong>Commit:</strong> 50488b8be5</span>
+                <span><strong>Footprint:</strong> +1,485 / -50 (27 files)</span>
                 <span><strong>Seams:</strong> Sidebar.tsx, settings.ts, i18n</span>
               </div>
               <details class="files-box">
-                <summary>Owned files (28)</summary>
+                <summary>Owned files (27)</summary>
                 <div class="flist">
                   <div class="fitem">
                     <span class="fpath"
@@ -581,10 +609,6 @@
                   <div class="fitem">
                     <span class="fpath">apps/mobile/src/features/threads/useThreadListV2.ts</span
                     ><span class="fstat">+30/-2</span>
-                  </div>
-                  <div class="fitem">
-                    <span class="fpath">apps/web/src/components/settings/LabsSettingsPanel.tsx</span
-                    ><span class="fstat">+25/-0</span>
                   </div>
                   <div class="fitem">
                     <span class="fpath"
@@ -661,15 +685,63 @@
               </details>
             </div>
           </article>
-          <article class="card" data-kind="fork">
+          <article class="card" data-kind="fork" data-has-setting="true">
+            <div class="card-top">
+              <h3 class="card-title">Custom Thread Row Layout in Boring Sidebar</h3>
+              <div class="pills">
+                <span class="pill s-on">Auto-ON</span>
+                <span class="pill t-blue">Fork Plugin</span>
+              </div>
+            </div>
+            <p class="card-desc">
+              Renders folder threads with your full 1-, 2-, or 3-line layout from Sidebar thread
+              rows (omitting redundant project icon/name).
+            </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Settings → Labs → Boring sidebar → Use custom
+              thread row layout
+            </div>
+            <div class="card-foot">
+              <span class="surface">Desktop · Web</span>
+              <span class="weight"><i class="dot dot-tiny"></i>Tiny</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> rebuild/minimal-2026-12-07</span>
+                <span><strong>Commit:</strong> f49389d0e2</span>
+                <span><strong>Footprint:</strong> +50 / -0 (1 files)</span>
+                <span
+                  ><strong>Seams:</strong> Sidebar.tsx, SidebarThreadRow.tsx,
+                  threadRowLayout.ts</span
+                >
+              </div>
+              <details class="files-box">
+                <summary>Owned files (1)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/settings/LabsSettingsPanel.tsx</span
+                    ><span class="fstat">+50/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="fork" data-has-setting="true">
             <div class="card-top">
               <h3 class="card-title">Child-Agent Lineage Tree</h3>
-              <span class="pill t-blue">Fork Plugin</span>
+              <div class="pills">
+                <span class="pill s-on">Auto-ON</span>
+                <span class="pill t-blue">Fork Plugin</span>
+              </div>
             </div>
             <p class="card-desc">
               Click the running-count badge to expand nested child agents right in the sidebar, with
               hover stop controls.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Settings → Appearance → Advanced → Fork
+              visuals (master switch)
+            </div>
             <div class="card-foot">
               <span class="surface">Desktop · Web</span>
               <span class="weight"><i class="dot dot-light"></i>Light</span>
@@ -702,14 +774,21 @@
               </details>
             </div>
           </article>
-          <article class="card" data-kind="upstream">
+          <article class="card" data-kind="upstream" data-has-setting="true">
             <div class="card-top">
               <h3 class="card-title">Icon-Only Thread Status</h3>
-              <span class="pill t-green">PR Candidate</span>
+              <div class="pills">
+                <span class="pill s-opt">Row Editor</span>
+                <span class="pill t-green">PR Candidate</span>
+              </div>
             </div>
             <p class="card-desc">
               Compact icon-only mode for sidebar thread status with hover tooltips.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Settings → Appearance → Sidebar thread rows →
+              Time and status → Icon only
+            </div>
             <div class="card-foot">
               <span class="surface">Desktop · Web</span>
               <span class="weight"><i class="dot dot-tiny"></i>Tiny</span>
@@ -718,15 +797,19 @@
               <div class="dev-meta">
                 <span><strong>Branch:</strong> Bundled in b4a44f9b63 (splittable)</span>
                 <span><strong>Commit:</strong> b4a44f9b63</span>
-                <span><strong>Footprint:</strong> +18 / -9 (2 files)</span>
+                <span><strong>Footprint:</strong> +83 / -9 (3 files)</span>
                 <span><strong>Seams:</strong> SidebarThreadRow.tsx, i18n</span>
               </div>
               <details class="files-box">
-                <summary>Owned files (2)</summary>
+                <summary>Owned files (3)</summary>
                 <div class="flist">
                   <div class="fitem">
                     <span class="fpath">packages/client-runtime/src/threadRowLayout.ts</span
-                    ><span class="fstat">+12/-5</span>
+                    ><span class="fstat">+52/-5</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">packages/client-runtime/src/threadRowLayout.test.ts</span
+                    ><span class="fstat">+25/-0</span>
                   </div>
                   <div class="fitem">
                     <span class="fpath"
@@ -745,15 +828,22 @@
           <span class="group-count">2</span>
         </div>
         <div class="grid">
-          <article class="card" data-kind="fork">
+          <article class="card" data-kind="fork" data-has-setting="true">
             <div class="card-top">
               <h3 class="card-title">Unfocused Input Popup</h3>
-              <span class="pill t-blue">Fork Plugin</span>
+              <div class="pills">
+                <span class="pill s-on">Auto-ON</span>
+                <span class="pill t-blue">Fork Plugin</span>
+              </div>
             </div>
             <p class="card-desc">
-              Bottom-left toast-style popup that surfaces pending questions and approval prompts
-              from background threads.
+              Bottom-left floating popup that surfaces pending questions and approval prompts from
+              background threads.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Settings → Appearance → Advanced → Fork
+              visuals (master switch)
+            </div>
             <div class="card-foot">
               <span class="surface">Desktop · Web</span>
               <span class="weight"><i class="dot dot-light"></i>Light</span>
@@ -788,14 +878,21 @@
               </details>
             </div>
           </article>
-          <article class="card" data-kind="upstream">
+          <article class="card" data-kind="upstream" data-has-setting="true">
             <div class="card-top">
               <h3 class="card-title">Inline Math Alignment</h3>
-              <span class="pill t-green">PR Queued</span>
+              <div class="pills">
+                <span class="pill s-on">Auto-ON</span>
+                <span class="pill t-green">PR Queued</span>
+              </div>
             </div>
             <p class="card-desc">
               Fixes vertical baseline alignment for inline KaTeX math in chat messages.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Settings → Appearance → Advanced → Fork
+              visuals (master switch)
+            </div>
             <div class="card-foot">
               <span class="surface">Desktop · Web</span>
               <span class="weight"><i class="dot dot-tiny"></i>Tiny</span>
@@ -830,24 +927,31 @@
           <span class="group-count">2</span>
         </div>
         <div class="grid">
-          <article class="card" data-kind="fork">
+          <article class="card" data-kind="fork" data-has-setting="false">
             <div class="card-top">
-              <h3 class="card-title">Pinned Project Files</h3>
-              <span class="pill t-blue">Fork Plugin</span>
+              <h3 class="card-title">Pinned Project &amp; Worktree Files</h3>
+              <div class="pills">
+                <span class="pill s-on">Always On</span>
+                <span class="pill t-blue">Fork Plugin</span>
+              </div>
             </div>
             <p class="card-desc">
-              Pin key project files in the Files panel; clicking opens a permanent tab and pinning
-              promotes preview tabs.
+              Pin files from your project or any worktree; clicking opens a permanent tab and
+              pinning promotes preview tabs.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Files panel → Pin button in file header or
+              right-click menu
+            </div>
             <div class="card-foot">
               <span class="surface">Desktop · Web</span>
               <span class="weight"><i class="dot dot-light"></i>Light</span>
             </div>
             <div class="dev-block">
               <div class="dev-meta">
-                <span><strong>Branch:</strong> Bundled in 324ae2bebc (splittable)</span>
-                <span><strong>Commit:</strong> 324ae2bebc + 3bc8f8962b</span>
-                <span><strong>Footprint:</strong> +266 / -12 (5 files)</span>
+                <span><strong>Branch:</strong> Bundled in 324ae2bebc + a403b8a73b</span>
+                <span><strong>Commit:</strong> a403b8a73b</span>
+                <span><strong>Footprint:</strong> +310 / -12 (5 files)</span>
                 <span><strong>Seams:</strong> FileBrowserPanel, FilePreviewPanel</span>
               </div>
               <details class="files-box">
@@ -855,36 +959,42 @@
                 <div class="flist">
                   <div class="fitem">
                     <span class="fpath">apps/web/src/components/files/PinnedFilesSection.tsx</span
-                    ><span class="fstat">+130/-0</span>
+                    ><span class="fstat">+131/-0</span>
                   </div>
                   <div class="fitem">
                     <span class="fpath">apps/web/src/components/files/pinnedFiles.ts</span
-                    ><span class="fstat">+53/-0</span>
+                    ><span class="fstat">+78/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/files/pinnedFiles.test.ts</span
+                    ><span class="fstat">+44/-0</span>
                   </div>
                   <div class="fitem">
                     <span class="fpath">apps/web/src/components/files/FilePreviewPanel.tsx</span
                     ><span class="fstat">+32/-12</span>
                   </div>
                   <div class="fitem">
-                    <span class="fpath">apps/web/src/components/files/pinnedFiles.test.ts</span
-                    ><span class="fstat">+27/-0</span>
-                  </div>
-                  <div class="fitem">
                     <span class="fpath">apps/web/src/components/files/FileBrowserPanel.tsx</span
-                    ><span class="fstat">+24/-0</span>
+                    ><span class="fstat">+25/-0</span>
                   </div>
                 </div>
               </details>
             </div>
           </article>
-          <article class="card" data-kind="fork">
+          <article class="card" data-kind="fork" data-has-setting="false">
             <div class="card-top">
               <h3 class="card-title">PDF Bookmarks</h3>
-              <span class="pill t-blue">Fork Plugin</span>
+              <div class="pills">
+                <span class="pill s-on">Always On</span>
+                <span class="pill t-blue">Fork Plugin</span>
+              </div>
             </div>
             <p class="card-desc">
               Save named page bookmarks and jump straight to them inside the PDF viewer.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> PDF viewer toolbar → Bookmarks icon
+            </div>
             <div class="card-foot">
               <span class="surface">Desktop · Web</span>
               <span class="weight"><i class="dot dot-light"></i>Light</span>
@@ -927,15 +1037,21 @@
           <span class="group-count">2</span>
         </div>
         <div class="grid">
-          <article class="card" data-kind="upstream">
+          <article class="card" data-kind="upstream" data-has-setting="false">
             <div class="card-top">
               <h3 class="card-title">Right-Panel Project Issues</h3>
-              <span class="pill t-green">PR Queued</span>
+              <div class="pills">
+                <span class="pill s-on">Always On</span>
+                <span class="pill t-green">PR Queued</span>
+              </div>
             </div>
             <p class="card-desc">
               Lightweight Issues tab inside the thread right panel so you can browse repo issues
               alongside chat.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Thread right panel → Issues tab
+            </div>
             <div class="card-foot">
               <span class="surface">Desktop · Web</span>
               <span class="weight"><i class="dot dot-light"></i>Light</span>
@@ -1009,15 +1125,21 @@
               </details>
             </div>
           </article>
-          <article class="card" data-kind="optional">
+          <article class="card" data-kind="optional" data-has-setting="false">
             <div class="card-top">
               <h3 class="card-title">GitHub Projects Board Pane</h3>
-              <span class="pill t-red">Optional · Heavy</span>
+              <div class="pills">
+                <span class="pill s-on">Always On</span>
+                <span class="pill t-red">Optional · Heavy</span>
+              </div>
             </div>
             <p class="card-desc">
               Full kanban &amp; list view for GitHub Projects v2. Completely self-contained and
               optional if the right-panel tab is enough.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Sidebar / Project header → Issues board pane
+            </div>
             <div class="card-foot">
               <span class="surface">Desktop · Web · Server</span>
               <span class="weight"><i class="dot dot-heavy"></i>Heavy</span>
@@ -1134,15 +1256,22 @@
           <span class="group-count">4</span>
         </div>
         <div class="grid">
-          <article class="card" data-kind="upstream">
+          <article class="card" data-kind="upstream" data-has-setting="false">
             <div class="card-top">
               <h3 class="card-title">Queue Wakes During Human Input</h3>
-              <span class="pill t-green">Priority PR</span>
+              <div class="pills">
+                <span class="pill s-on">Always On</span>
+                <span class="pill t-green">Priority PR</span>
+              </div>
             </div>
             <p class="card-desc">
               Holds child-agent completion wakes while a thread waits on your question or approval
               answer instead of cancelling it.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Automatic in server orchestration (no toggle
+              needed)
+            </div>
             <div class="card-foot">
               <span class="surface">Server</span>
               <span class="weight"><i class="dot dot-light"></i>Light</span>
@@ -1174,15 +1303,22 @@
               </details>
             </div>
           </article>
-          <article class="card" data-kind="fork">
+          <article class="card" data-kind="fork" data-has-setting="true">
             <div class="card-top">
               <h3 class="card-title">Desktop-Idle Phone Alerts</h3>
-              <span class="pill t-blue">Fork Plugin</span>
+              <div class="pills">
+                <span class="pill s-on">Auto-ON (5m)</span>
+                <span class="pill t-blue">Fork Plugin</span>
+              </div>
             </div>
             <p class="card-desc">
-              Delays phone push notifications until your desktop has been idle for a chosen number
-              of minutes.
+              Delays phone push notifications until your desktop has been idle (defaults to 5
+              minutes).
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Settings → General → Notifications → Phone
+              alerts when away
+            </div>
             <div class="card-foot">
               <span class="surface">Server · Settings</span>
               <span class="weight"><i class="dot dot-light"></i>Light</span>
@@ -1226,14 +1362,21 @@
               </details>
             </div>
           </article>
-          <article class="card" data-kind="fork">
+          <article class="card" data-kind="fork" data-has-setting="true">
             <div class="card-top">
               <h3 class="card-title">Auto-Redeem Reset Credits</h3>
-              <span class="pill t-blue">Fork Plugin</span>
+              <div class="pills">
+                <span class="pill s-on">Auto-ON</span>
+                <span class="pill t-blue">Fork Plugin</span>
+              </div>
             </div>
             <p class="card-desc">
               Tracks expiring Claude and Codex reset credits and auto-redeems before windows expire.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Settings → Providers → Usage providers →
+              Auto-use expiring reset credits
+            </div>
             <div class="card-foot">
               <span class="surface">Server · Settings</span>
               <span class="weight"><i class="dot dot-med"></i>Medium</span>
@@ -1335,15 +1478,22 @@
               </details>
             </div>
           </article>
-          <article class="card" data-kind="upstream">
+          <article class="card" data-kind="upstream" data-has-setting="false">
             <div class="card-top">
               <h3 class="card-title">Merged-Worktree Cleanup</h3>
-              <span class="pill t-green">PR Candidate</span>
+              <div class="pills">
+                <span class="pill s-on">Always On</span>
+                <span class="pill t-green">PR Candidate</span>
+              </div>
             </div>
             <p class="card-desc">
               Automatically prunes merged git worktrees during cleanup while leaving active or
               unmerged branches untouched.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Automatic during storage cleanup (no toggle
+              needed)
+            </div>
             <div class="card-foot">
               <span class="surface">Server</span>
               <span class="weight"><i class="dot dot-tiny"></i>Tiny</span>
@@ -1382,15 +1532,22 @@
           <span class="group-count">3</span>
         </div>
         <div class="grid">
-          <article class="card" data-kind="ops">
+          <article class="card" data-kind="ops" data-has-setting="false">
             <div class="card-top">
               <h3 class="card-title">Staged Linux AppImage Updates</h3>
-              <span class="pill t-muted">Fork Ops</span>
+              <div class="pills">
+                <span class="pill s-on">Always On</span>
+                <span class="pill t-muted">Fork Ops</span>
+              </div>
             </div>
             <p class="card-desc">
               Stages local fork builds into pending/, shows an update pill and install dialog, and
               swaps cleanly on restart.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Sidebar update pill &amp;
+              ~/.local/opt/t3-code/pending/
+            </div>
             <div class="card-foot">
               <span class="surface">Desktop · Web</span>
               <span class="weight"><i class="dot dot-med"></i>Medium</span>
@@ -1531,15 +1688,21 @@
               </details>
             </div>
           </article>
-          <article class="card" data-kind="ops">
+          <article class="card" data-kind="ops" data-has-setting="false">
             <div class="card-top">
               <h3 class="card-title">Graceful Server Drain</h3>
-              <span class="pill t-muted">Fork Ops</span>
+              <div class="pills">
+                <span class="pill s-on">Always On</span>
+                <span class="pill t-muted">Fork Ops</span>
+              </div>
             </div>
             <p class="card-desc">
               Pauses new background work and waits for active runs before restarting into a staged
               update.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Automatic when restarting into a staged update
+            </div>
             <div class="card-foot">
               <span class="surface">Desktop · Server</span>
               <span class="weight"><i class="dot dot-med"></i>Medium</span>
@@ -1612,15 +1775,22 @@
               </details>
             </div>
           </article>
-          <article class="card" data-kind="ops">
+          <article class="card" data-kind="ops" data-has-setting="true">
             <div class="card-top">
               <h3 class="card-title">Fork Visuals Kill-Switch &amp; Guide</h3>
-              <span class="pill t-muted">Fork Shell</span>
+              <div class="pills">
+                <span class="pill s-on">Auto-ON</span>
+                <span class="pill t-muted">Fork Shell</span>
+              </div>
             </div>
             <p class="card-desc">
               Single Settings toggle to turn fork visual tweaks on or off live, plus this feature
               catalog.
             </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Settings → Appearance → Advanced → Fork
+              visuals
+            </div>
             <div class="card-foot">
               <span class="surface">Web · Docs</span>
               <span class="weight"><i class="dot dot-tiny"></i>Tiny</span>
@@ -1628,13 +1798,17 @@
             <div class="dev-block">
               <div class="dev-meta">
                 <span><strong>Branch:</strong> Bundled in 3a621f411a</span>
-                <span><strong>Commit:</strong> 3a621f411a + c5c8a4eeda</span>
-                <span><strong>Footprint:</strong> +85 / -0 (4 files)</span>
+                <span><strong>Commit:</strong> 3a621f411a + 7a83dc071c</span>
+                <span><strong>Footprint:</strong> +1,940 / -0 (5 files)</span>
                 <span><strong>Seams:</strong> settings.ts</span>
               </div>
               <details class="files-box">
-                <summary>Owned files (4)</summary>
+                <summary>Owned files (5)</summary>
                 <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">docs/operations/fork-features.html</span
+                    ><span class="fstat">+1855/-0</span>
+                  </div>
                   <div class="fitem">
                     <span class="fpath">docs/operations/fork.md</span
                     ><span class="fstat">+51/-0</span>
@@ -1661,18 +1835,18 @@
       <section class="pr-box dev-footer">
         <div class="pr-head">
           <span>Reconciled Diff &amp; Shared Seams</span>
-          <span>190 files · +16,583 / -827 vs pingdotgg/main</span>
+          <span>192 files · +18,722 / -831 vs pingdotgg/main</span>
         </div>
         <details class="files-box">
-          <summary>Shared hook-in seams &amp; i18n catalogs (33 files · +2,786 / -285)</summary>
+          <summary>Shared hook-in seams &amp; i18n catalogs (33 files · +2,936 / -289)</summary>
           <div class="flist">
             <div class="fitem">
               <span class="fpath">apps/web/src/components/Sidebar.browser.test.tsx</span
-              ><span class="fstat">+317/-6</span>
+              ><span class="fstat">+397/-6</span>
             </div>
             <div class="fitem">
               <span class="fpath">apps/web/src/components/Sidebar.tsx</span
-              ><span class="fstat">+248/-34</span>
+              ><span class="fstat">+302/-37</span>
             </div>
             <div class="fitem">
               <span class="fpath">apps/web/src/i18n/translations/en.json</span
@@ -1724,7 +1898,7 @@
             </div>
             <div class="fitem">
               <span class="fpath">apps/web/src/components/sidebar/SidebarThreadRow.tsx</span
-              ><span class="fstat">+127/-17</span>
+              ><span class="fstat">+132/-18</span>
             </div>
             <div class="fitem">
               <span class="fpath">apps/web/src/components/settings/SettingsPanels.tsx</span
@@ -1732,7 +1906,7 @@
             </div>
             <div class="fitem">
               <span class="fpath">packages/contracts/src/settings.ts</span
-              ><span class="fstat">+43/-1</span>
+              ><span class="fstat">+47/-1</span>
             </div>
             <div class="fitem">
               <span class="fpath">packages/contracts/src/rpc.ts</span
@@ -1742,12 +1916,12 @@
               <span class="fpath">apps/server/src/server.ts</span><span class="fstat">+38/-1</span>
             </div>
             <div class="fitem">
-              <span class="fpath">apps/web/src/components/ChatView.tsx</span
-              ><span class="fstat">+27/-2</span>
+              <span class="fpath">apps/web/src/components/settings/settingsSearch.ts</span
+              ><span class="fstat">+33/-0</span>
             </div>
             <div class="fitem">
-              <span class="fpath">apps/web/src/components/settings/settingsSearch.ts</span
-              ><span class="fstat">+26/-0</span>
+              <span class="fpath">apps/web/src/components/ChatView.tsx</span
+              ><span class="fstat">+27/-2</span>
             </div>
             <div class="fitem">
               <span class="fpath">apps/server/src/orchestration-v2/runtimeLayer.ts</span
@@ -1834,7 +2008,7 @@
       devToggle.addEventListener("change", () => {
         document.body.classList.toggle("show-dev", devToggle.checked);
       });
-      const btns = document.querySelectorAll(".fbtn");
+      const btns = document.querySelectorAll(".fbtn[data-filter]");
       const cards = document.querySelectorAll(".card");
       const groups = document.querySelectorAll("[data-group]");
       for (const btn of btns) {
@@ -1843,7 +2017,10 @@
           btn.classList.add("active");
           const f = btn.dataset.filter;
           for (const c of cards) {
-            c.classList.toggle("hidden", f !== "all" && c.dataset.kind !== f);
+            const show =
+              f === "all" ||
+              (f === "settings" ? c.dataset.hasSetting === "true" : c.dataset.kind === f);
+            c.classList.toggle("hidden", !show);
           }
           for (const g of groups) {
             g.classList.toggle("hidden", !g.querySelector(".card:not(.hidden)"));
