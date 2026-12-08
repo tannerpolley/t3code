@@ -3,6 +3,7 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   isDelegatedAppThread,
   isOrchestrationV2WorkActive,
+  linkOriginIsFenced,
   CommandId,
   type EventId,
   type ModelSelection,
@@ -34,6 +35,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
@@ -44,6 +46,7 @@ import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ThreadOrientation from "../fork/ThreadOrientation.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -730,6 +733,7 @@ export const layer: Layer.Layer<
     const providerEventIngestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
     const serverSettings = yield* ServerSettings.ServerSettingsService;
     const mcpAppModelContext = yield* McpAppModelContext.McpAppModelContext;
+    const threadOrientation = yield* Effect.serviceOption(ThreadOrientation.ThreadOrientation);
     const previewAgentActivity = yield* PreviewAgentActivity.PreviewAgentActivity;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const finalizationObserver = yield* RunFinalizationService.RunFinalizationObserver;
@@ -2293,10 +2297,18 @@ export const layer: Layer.Layer<
           }),
         );
         yield* touchMcpCredential;
-        const appContext = yield* McpAppModelContext.forProvider(
-          mcpAppModelContext,
-          input.run.threadId,
-        );
+        const notes = yield* McpAppModelContext.forProvider(mcpAppModelContext, input.run.threadId);
+        // Orientation goes only into a new native thread, and never into a fenced link.
+        const orientation =
+          Option.isSome(threadOrientation) &&
+          (input.run.ordinal === 1 || input.nativeThreadHasTurns !== true) &&
+          !(
+            input.appThread.linkOrigin !== undefined &&
+            linkOriginIsFenced(input.appThread.linkOrigin)
+          )
+            ? yield* threadOrientation.value.forThread(input.appThread)
+            : [];
+        const appContext = [...orientation, ...notes];
         const turnInput = {
           appThread: input.appThread,
           threadId: input.run.threadId,
