@@ -444,18 +444,6 @@ function RightPanelEmptyState(props: {
       onPreload: preloadThreadPullRequestsPanel,
       onClick: props.onAddPullRequests,
     },
-    ...(props.onAddIssues
-      ? [
-          {
-            label: msg("Issues board"),
-            icon: SquareKanbanIcon,
-            shortcut: "I",
-            available: true,
-            disabledReason: "",
-            onClick: props.onAddIssues,
-          },
-        ]
-      : []),
     {
       label: msg("Device"),
       description: msg("Watch an iOS Simulator or Android Emulator."),
@@ -480,6 +468,18 @@ function RightPanelEmptyState(props: {
         ]
       : []),
     ...(props.onAddProjectIssues ? [projectIssuesAction(props.onAddProjectIssues)] : []),
+    ...(props.onAddIssues
+      ? [
+          {
+            label: msg("Project"),
+            icon: SquareKanbanIcon,
+            shortcut: "J",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddIssues,
+          },
+        ]
+      : []),
   ] as const;
 
   type SurfaceAction = (typeof actions)[number];
@@ -682,7 +682,7 @@ function surfaceTitle(
     case "pull-requests":
       return resolve(msg("Linked items"));
     case "issues":
-      return resolve(msg("Issues board"));
+      return resolve(msg("Project"));
     case "project-issues":
       return resolve(msg("Issues"));
     case "issue":
@@ -1393,18 +1393,6 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       onPreload: preloadThreadPullRequestsPanel,
       onClick: props.onAddPullRequests,
     },
-    ...(props.onAddIssues
-      ? [
-          {
-            label: msg("Issues board"),
-            icon: SquareKanbanIcon,
-            shortcut: "I",
-            available: true,
-            disabledReason: "",
-            onClick: props.onAddIssues,
-          },
-        ]
-      : []),
     {
       label: msg("Device"),
       icon: Smartphone,
@@ -1427,6 +1415,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         ]
       : []),
     ...(props.onAddProjectIssues ? [projectIssuesAction(props.onAddProjectIssues)] : []),
+    ...(props.onAddIssues
+      ? [
+          {
+            label: msg("Project"),
+            icon: SquareKanbanIcon,
+            shortcut: "J",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddIssues,
+          },
+        ]
+      : []),
   ] as const;
   const canAddSurface = addSurfaceActions.some((action) => action.available);
 
