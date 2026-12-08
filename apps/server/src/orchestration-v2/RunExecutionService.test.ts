@@ -59,6 +59,7 @@ import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
+import * as ThreadOrientation from "../fork/ThreadOrientation.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RunFinalizationService from "./RunFinalizationService.ts";
@@ -794,7 +795,14 @@ it("selects only live background items from non-completed settled prior runs", (
   ]);
 });
 
-it.effect("passes the thread's MCP app context to the provider under a safe key", () =>
+const startWithAppContext = (
+  options: {
+    readonly ordinal?: number;
+    readonly nativeThreadHasTurns?: boolean;
+    readonly appThread?: Partial<OrchestrationV2AppThread>;
+    readonly orientation?: Layer.Layer<ThreadOrientation.ThreadOrientation>;
+  } = {},
+) =>
   Effect.gen(function* () {
     const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
     const started = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2TurnInput>();
@@ -809,13 +817,13 @@ it.effect("passes the thread's MCP app context to the provider under a safe key"
 
     yield* runExecution.startRootRun({
       commandId: CommandId.make("command:run-execution-app-context"),
-      appThread: rootAppThread(threadId),
+      appThread: { ...rootAppThread(threadId), ...options.appThread },
       providerSessionId: ProviderSessionId.make("session:run-execution-app-context"),
       session,
       run: {
         id: RunId.make("run:run-execution-app-context"),
         threadId,
-        ordinal: 1,
+        ordinal: options.ordinal ?? 1,
         providerInstanceId,
       } as OrchestrationV2Run,
       rootNode: {
@@ -831,6 +839,9 @@ it.effect("passes the thread's MCP app context to the provider under a safe key"
       attempt: { id: attemptId, providerTurnId: null } as OrchestrationV2RunAttempt,
       attemptId,
       providerTurnOrdinal: 1,
+      ...(options.nativeThreadHasTurns === undefined
+        ? {}
+        : { nativeThreadHasTurns: options.nativeThreadHasTurns }),
       message: {
         messageId: MessageId.make("message:run-execution-app-context"),
         text: "What is on my list?",
@@ -842,14 +853,7 @@ it.effect("passes the thread's MCP app context to the provider under a safe key"
       runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: process.cwd() },
     });
 
-    const input = yield* Deferred.await(started);
-    assert.deepEqual(input.appContext, [
-      {
-        key: "mcp_app_turn-item_provider_codex_native-item_call-1",
-        text: "2 overdue",
-        updatedAt: "2026-11-23T14:02:17.000Z",
-      },
-    ]);
+    return (yield* Deferred.await(started)).appContext;
   }).pipe(
     Effect.provide(
       RunExecutionService.layer.pipe(
@@ -879,11 +883,55 @@ it.effect("passes the thread's MCP app context to the provider under a safe key"
               ingestNormalized: () => Effect.succeed([]),
             }),
             ServerSettings.layerTest(),
+            options.orientation ?? Layer.empty,
           ),
         ),
       ),
     ),
-  ),
+  );
+
+const mcpAppNote = {
+  key: "mcp_app_turn-item_provider_codex_native-item_call-1",
+  text: "2 overdue",
+  updatedAt: "2026-11-23T14:02:17.000Z",
+};
+
+it.effect("passes the thread's MCP app context to the provider under a safe key", () =>
+  Effect.gen(function* () {
+    assert.deepEqual(yield* startWithAppContext(), [mcpAppNote]);
+  }),
+);
+
+const orientationNote = { key: "t3_thread_orientation", text: "Role: coordinator" };
+const layerOrientationTest = Layer.mock(ThreadOrientation.ThreadOrientation)({
+  forThread: () => Effect.succeed([orientationNote]),
+});
+
+it.effect.each([
+  { name: "the first run", options: {}, oriented: true },
+  { name: "a later run on a fresh native thread", options: { ordinal: 2 }, oriented: true },
+  {
+    name: "a later run on a native thread with turns",
+    options: { ordinal: 2, nativeThreadHasTurns: true },
+    oriented: false,
+  },
+  {
+    name: "a fenced linked thread",
+    options: { appThread: { linkOrigin: { sessionId: "link", label: "Laptop" } } },
+    oriented: false,
+  },
+  {
+    name: "an adopted linked thread",
+    options: { appThread: { linkOrigin: { sessionId: "link", label: "Laptop", adopted: true } } },
+    oriented: true,
+  },
+] as const)("orients $name: $oriented", ({ options, oriented }) =>
+  Effect.gen(function* () {
+    assert.deepEqual(
+      yield* startWithAppContext({ ...options, orientation: layerOrientationTest }),
+      oriented ? [orientationNote, mcpAppNote] : [mcpAppNote],
+    );
+  }),
 );
 
 it.effect(
