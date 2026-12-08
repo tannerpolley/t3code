@@ -192,6 +192,7 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import { withCommandMetrics } from "../observability/Metrics.ts";
 import type { OrchestrationEffectRequestV2, PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import { readRoleModelsTable } from "../dispatch/orchestration-v2/RoleModelsFile.ts";
 import {
@@ -1841,6 +1842,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const homeDirectory = yield* HostProcess.HomeDirectory;
   const providerAdapters = yield* ProviderAdapterRegistryV2;
   const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
   const manifest = yield* ModelManifest.ModelManifest;
@@ -17296,7 +17298,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const enabled = (instanceId: ProviderInstanceId) =>
           resolveProjectProviderInstanceEnabled(settings, thread.projectId, instanceId);
         const project = yield* projects.get(thread.projectId).pipe(mapDispatchError(command));
-        const roleTable = yield* readRoleModelsTable(Option.getOrUndefined(project)?.workspaceRoot);
+        const roleTable = yield* readRoleModelsTable(
+          Option.getOrUndefined(project)?.workspaceRoot,
+        ).pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+          Effect.provideService(HostProcess.HomeDirectory, homeDirectory),
+        );
         const coordinator = roleTable.coordinator ?? undefined;
         let modelSelection = thread.modelSelection;
         let usedCoordinatorPick = false;
