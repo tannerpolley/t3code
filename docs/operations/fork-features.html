@@ -465,18 +465,19 @@
         <div class="title-row">
           <h1>Fork Feature Catalog</h1>
           <div class="stats">
-            <span><strong>19</strong> features (18 Auto-ON)</span>
+            <span><strong>20</strong> features (18 Auto-ON)</span>
             <span><strong>3</strong> open upstream PRs</span>
             <span><strong>0</strong> custom DB tables</span>
+            <span>Updated 2026-12-08</span>
           </div>
         </div>
         <div class="controls">
           <div class="filters" role="toolbar" aria-label="Filter features">
-            <button type="button" class="fbtn active" data-filter="all">All (19)</button>
+            <button type="button" class="fbtn active" data-filter="all">All (20)</button>
             <button type="button" class="fbtn" data-filter="settings">Has Setting (9)</button>
             <button type="button" class="fbtn" data-filter="upstream">Upstream PRs (6)</button>
             <button type="button" class="fbtn" data-filter="fork">Fork Plugins (9)</button>
-            <button type="button" class="fbtn" data-filter="ops">Fork Ops (3)</button>
+            <button type="button" class="fbtn" data-filter="ops">Fork Ops (4)</button>
             <button type="button" class="fbtn" data-filter="optional">Optional (1)</button>
           </div>
           <div class="right-controls">
@@ -526,6 +527,34 @@
           <span class="pr-num">#50869</span>
           <span class="pr-title">Row editor previews folder rows in Boring sidebar</span>
           <span class="pill t-amber">CI Green · 0 Unresolved</span>
+        </a>
+      </section>
+
+      <section class="pr-box" aria-label="Temporary upstream cherry-picks">
+        <div class="pr-head">
+          <span>Temporary Upstream Cherry-picks (carried on main)</span>
+          <span>#51426 still open upstream, not carried</span>
+        </div>
+
+        <a
+          class="pr-row"
+          href="https://github.com/pingdotgg/t3code/pull/51351"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <span class="pr-num">#51351</span>
+          <span class="pr-title">Application menu button on Windows and Linux</span>
+          <span class="pill t-amber">Drop when upstream merges</span>
+        </a>
+        <a
+          class="pr-row"
+          href="https://github.com/pingdotgg/t3code/pull/51326"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <span class="pr-num">#51326</span>
+          <span class="pr-title">localhost custom frontends fall back to [::1]</span>
+          <span class="pill t-amber">Drop when upstream merges</span>
         </a>
       </section>
 
@@ -1599,7 +1628,7 @@
       <section class="group" data-group>
         <div class="group-head">
           <h2>Fork Packaging &amp; Operations</h2>
-          <span class="group-count">3</span>
+          <span class="group-count">4</span>
         </div>
         <div class="grid">
           <article class="card" data-kind="ops" data-has-setting="false">
@@ -1902,13 +1931,180 @@
               </details>
             </div>
           </article>
+          <article class="card" data-kind="ops" data-has-setting="false">
+            <div class="card-top">
+              <h3 class="card-title">Custom Frontends</h3>
+              <div class="pills">
+                <span class="pill s-on">Opt-in</span>
+                <span class="pill t-muted">Upstream Sync</span>
+              </div>
+            </div>
+            <p class="card-desc">
+              Run a worktree UI or a built folder inside the installed app. Upstream's feature, with
+              two temporary cherry-picks for Linux and compatibility checks for fork surfaces.
+            </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> ☰ Application menu → View → Use Custom
+              Frontend…
+            </div>
+            <div class="card-foot">
+              <span class="surface">Desktop</span>
+              <span class="weight"><i class="dot dot-tiny"></i>Tiny</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span
+                  ><strong>Branch:</strong> fork/infra/custom-frontend-sync ·
+                  fork/infra/custom-frontend-followup</span
+                >
+                <span
+                  ><strong>Commit:</strong> 146d27c823 + cf91a4d0af, 090e349e45, f8806c96ca</span
+                >
+                <span><strong>Footprint:</strong> +305 / -25 (30 files) after the sync</span>
+                <span><strong>Seams:</strong> Desktop IPC, AppSidebarLayout.tsx, ipc.ts</span>
+              </div>
+              <details class="files-box">
+                <summary>Follow-up files (30)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/AppSidebarLayout.tsx</span
+                    ><span class="fstat">+49/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/dispatch/forkCustomFrontend.browser.test.tsx</span
+                    ><span class="fstat">+49/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/electron/FrontendServer.ts</span
+                    ><span class="fstat">+23/-13</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/AppSidebarLayout.browser.test.tsx</span
+                    ><span class="fstat">+33/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/window/DesktopApplicationMenu.test.ts</span
+                    ><span class="fstat">+32/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/electron/ElectronMenu.ts</span
+                    ><span class="fstat">+32/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/ipc/methods/window.test.ts</span
+                    ><span class="fstat">+30/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/ipc/methods/window.ts</span
+                    ><span class="fstat">+13/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.tsx</span
+                    ><span class="fstat">+7/-4</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/electron/ElectronProtocol.test.ts</span
+                    ><span class="fstat">+5/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/Sidebar.browser.test.tsx</span
+                    ><span class="fstat">+4/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/issue/IssuesPage.browser.test.tsx</span
+                    ><span class="fstat">+3/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/dispatch/components/issue/GitHubProjectBoard.browser.test.tsx</span
+                    ><span class="fstat">+3/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">docs/user/custom-frontends.md</span
+                    ><span class="fstat">+3/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/ipc/DesktopIpcHandlers.ts</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/preload.ts</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">packages/contracts/src/ipc.ts</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/ipc/channels.ts</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/window/DesktopWindow.test.ts</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/de.json</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/en.json</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/es.json</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/fr.json</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/ja.json</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/ko.json</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/pl.json</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/pt-BR.json</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/ru.json</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/sv.json</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/zh.json</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
         </div>
       </section>
 
       <section class="pr-box dev-footer">
         <div class="pr-head">
           <span>Reconciled Diff &amp; Shared Seams</span>
-          <span>192 files · +18,722 / -831 vs pingdotgg/main</span>
+          <span
+            >211 files · +25,261 / -5,079 vs pingdotgg/main @ 0309b3fcba (incl. catalog
+            reordering)</span
+          >
         </div>
         <details class="files-box">
           <summary>Shared hook-in seams &amp; i18n catalogs (33 files · +2,936 / -289)</summary>
