@@ -7,7 +7,7 @@ export const PdfBookmarkSchema = Schema.Struct({ page: Schema.Number, label: Sch
 export type PdfBookmark = typeof PdfBookmarkSchema.Type;
 export type PdfBookmarks = Readonly<Record<string, readonly PdfBookmark[]>>;
 
-export const PDF_BOOKMARKS_STORAGE_KEY = "t3code.pdfBookmarks";
+const PDF_BOOKMARKS_STORAGE_KEY = "t3code.pdfBookmarks";
 export const PdfBookmarksSchema = Schema.Record(Schema.String, Schema.Array(PdfBookmarkSchema));
 const NO_BOOKMARKS: PdfBookmarks = {};
 
