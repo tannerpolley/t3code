@@ -663,7 +663,7 @@ const ThreadListV2ProjectSectionHeader = memo(function ThreadListV2ProjectSectio
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
     >
       <SymbolView
-        name="folder"
+        name={props.collapsed ? "folder" : "folder.open"}
         size={18}
         tintColorClassName={props.color ? projectIconColorClassNames(props.color).tint : mutedTint}
         type="monochrome"
