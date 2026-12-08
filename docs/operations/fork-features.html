@@ -1,0 +1,1795 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>T3 Code Fork — Feature Catalog</title>
+    <style>
+      :root {
+        color-scheme: dark light;
+        --bg: var(--background, #0e1014);
+        --surface: var(--card, #15181e);
+        --surface-2: var(--secondary, #1d212a);
+        --fg: var(--foreground, #eceef2);
+        --muted: var(--muted-foreground, #8e96a4);
+        --line: var(--border, #262b36);
+        --accent-bg: var(--primary, #6ea8fe);
+        --accent-fg: var(--primary-foreground, #0b101b);
+        --green: var(--success, #3fb950);
+        --blue: var(--info, #58a6ff);
+        --amber: var(--warning, #d29922);
+        --red: var(--destructive, #f85149);
+        --r: var(--radius, 10px);
+        --sans: var(
+          --font-sans,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif
+        );
+        --mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: var(--background, #f8f9fb);
+          --surface: var(--card, #ffffff);
+          --surface-2: var(--secondary, #f0f2f6);
+          --fg: var(--foreground, #14171f);
+          --muted: var(--muted-foreground, #5f6775);
+          --line: var(--border, #dfe3eb);
+          --accent-bg: var(--primary, #2563eb);
+          --accent-fg: var(--primary-foreground, #ffffff);
+          --green: var(--success, #16a34a);
+          --blue: var(--info, #2563eb);
+          --amber: var(--warning, #ca8a04);
+          --red: var(--destructive, #dc2626);
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 18px 20px 28px;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--sans);
+        font-size: 13.5px;
+        line-height: 1.48;
+      }
+      /* When embedded inside T3 html_render, keep outer canvas transparent */
+      body.embedded {
+        padding: 0;
+        background: transparent;
+      }
+
+      .page {
+        max-width: 920px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .top {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .title-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      h1 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 650;
+        letter-spacing: -0.015em;
+      }
+      .stats {
+        display: flex;
+        gap: 14px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .stats strong {
+        color: var(--fg);
+        font-weight: 600;
+      }
+
+      .controls {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .filters {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .fbtn {
+        appearance: none;
+        cursor: pointer;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        padding: 5px 11px;
+        border-radius: 999px;
+        background: var(--surface);
+        color: var(--muted);
+        border: 1px solid var(--line);
+        transition:
+          background 120ms,
+          color 120ms,
+          border-color 120ms;
+      }
+      .fbtn:hover {
+        color: var(--fg);
+      }
+      .fbtn.active {
+        background: var(--accent-bg);
+        color: var(--accent-fg);
+        border-color: transparent;
+      }
+
+      .toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        cursor: pointer;
+        user-select: none;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .toggle input {
+        accent-color: var(--blue);
+        cursor: pointer;
+        margin: 0;
+      }
+
+      .pr-box {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--r);
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .pr-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11.5px;
+        color: var(--muted);
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding-bottom: 2px;
+      }
+      .pr-row {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 8px;
+        border-radius: 7px;
+        text-decoration: none;
+        color: inherit;
+        transition: background 120ms;
+      }
+      .pr-row:hover {
+        background: var(--surface-2);
+      }
+      .pr-num {
+        font-family: var(--mono);
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--blue);
+      }
+      .pr-title {
+        font-size: 13px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .group {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+      }
+      .group.hidden {
+        display: none;
+      }
+      .group-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 2px;
+      }
+      .group-head h2 {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--fg);
+      }
+      .group-count {
+        font-size: 11px;
+        color: var(--muted);
+        background: var(--surface-2);
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      @media (max-width: 640px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--r);
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .card.hidden {
+        display: none;
+      }
+      .card-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .card-title {
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 600;
+        line-height: 1.3;
+      }
+      .card-desc {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--muted);
+        flex: 1;
+      }
+      .card-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 4px;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      .weight {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-weight: 500;
+      }
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        display: inline-block;
+      }
+      .dot-tiny {
+        background: var(--green);
+      }
+      .dot-light {
+        background: var(--blue);
+      }
+      .dot-med {
+        background: var(--amber);
+      }
+      .dot-heavy {
+        background: var(--red);
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        flex-shrink: 0;
+        font-size: 11px;
+        font-weight: 500;
+        padding: 2px 8px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      .t-green {
+        color: var(--green);
+        border-color: color-mix(in srgb, var(--green) 32%, transparent);
+        background: color-mix(in srgb, var(--green) 10%, transparent);
+      }
+      .t-blue {
+        color: var(--blue);
+        border-color: color-mix(in srgb, var(--blue) 32%, transparent);
+        background: color-mix(in srgb, var(--blue) 10%, transparent);
+      }
+      .t-amber {
+        color: var(--amber);
+        border-color: color-mix(in srgb, var(--amber) 32%, transparent);
+        background: color-mix(in srgb, var(--amber) 10%, transparent);
+      }
+      .t-red {
+        color: var(--red);
+        border-color: color-mix(in srgb, var(--red) 32%, transparent);
+        background: color-mix(in srgb, var(--red) 10%, transparent);
+      }
+      .t-muted {
+        color: var(--muted);
+        background: var(--surface-2);
+      }
+
+      /* Technical provenance is hidden by default for a calm user-first view */
+      .dev-block,
+      .dev-footer {
+        display: none;
+      }
+      body.show-dev .dev-block {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 6px;
+        padding-top: 8px;
+        border-top: 1px solid var(--line);
+      }
+      body.show-dev .dev-footer {
+        display: block;
+      }
+      .dev-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .dev-meta strong {
+        color: var(--fg);
+        font-weight: 500;
+      }
+      details.files-box > summary {
+        cursor: pointer;
+        font-size: 11px;
+        color: var(--blue);
+        user-select: none;
+      }
+      .flist {
+        margin-top: 5px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .fitem {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        padding: 2px 5px;
+        border-radius: 4px;
+      }
+      .fitem:nth-child(odd) {
+        background: var(--surface-2);
+      }
+      .fpath {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .fstat {
+        flex-shrink: 0;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="top">
+        <div class="title-row">
+          <h1>Fork Feature Catalog</h1>
+          <div class="stats">
+            <span><strong>16</strong> features</span>
+            <span><strong>3</strong> open upstream PRs</span>
+            <span><strong>0</strong> custom DB tables</span>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="filters" role="toolbar" aria-label="Filter features">
+            <button type="button" class="fbtn active" data-filter="all">All (16)</button>
+            <button type="button" class="fbtn" data-filter="upstream">Upstream PRs (6)</button>
+            <button type="button" class="fbtn" data-filter="fork">Fork Plugins (6)</button>
+            <button type="button" class="fbtn" data-filter="ops">Fork Ops (3)</button>
+            <button type="button" class="fbtn" data-filter="optional">Optional / Heavy (1)</button>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="dev-toggle" />
+            <span>Show git details</span>
+          </label>
+        </div>
+      </header>
+
+      <section class="pr-box" aria-label="Open upstream PRs">
+        <div class="pr-head">
+          <span>Open Upstream PRs (pingdotgg/t3code)</span>
+          <span>3 / 3 cap · all green</span>
+        </div>
+
+        <a
+          class="pr-row"
+          href="https://github.com/pingdotgg/t3code/pull/50868"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <span class="pr-num">#50868</span>
+          <span class="pr-title">Grouped sidebar keeps Created sort when working</span>
+          <span class="pill t-green">Approved · CI Green</span>
+        </a>
+        <a
+          class="pr-row"
+          href="https://github.com/pingdotgg/t3code/pull/50870"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <span class="pr-num">#50870</span>
+          <span class="pr-title"
+            >Row preview uses real linked environments or clear sample name</span
+          >
+          <span class="pill t-green">Approved · CI Green</span>
+        </a>
+        <a
+          class="pr-row"
+          href="https://github.com/pingdotgg/t3code/pull/50869"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <span class="pr-num">#50869</span>
+          <span class="pr-title">Row editor previews folder rows in Boring sidebar</span>
+          <span class="pill t-amber">CI Green · 0 Unresolved</span>
+        </a>
+      </section>
+
+      <section class="group" data-group>
+        <div class="group-head">
+          <h2>Sidebar &amp; Navigation</h2>
+          <span class="group-count">3</span>
+        </div>
+        <div class="grid">
+          <article class="card" data-kind="upstream">
+            <div class="card-top">
+              <h3 class="card-title">Project Sections &amp; Drag-Reorder</h3>
+              <span class="pill t-green">PR Queued</span>
+            </div>
+            <p class="card-desc">
+              Optional named sections under Boring sidebar with project &amp; section drag-reorder,
+              synced across devices via ServerSettings.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Desktop · Web · Mobile</span>
+              <span class="weight"><i class="dot dot-med"></i>Medium</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> upstream-feat/boring-sidebar-sections</span>
+                <span><strong>Commit:</strong> c941c68a91</span>
+                <span><strong>Footprint:</strong> +1,510 / -50 (28 files)</span>
+                <span><strong>Seams:</strong> Sidebar.tsx, settings.ts, i18n</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (28)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/sidebar/SidebarProjectSections.tsx</span
+                    ><span class="fstat">+421/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >packages/client-runtime/src/state/sidebarProjectSections.ts</span
+                    ><span class="fstat">+285/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/Sidebar.drag.ts</span
+                    ><span class="fstat">+144/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >packages/client-runtime/src/state/sidebarProjectSections.test.ts</span
+                    ><span class="fstat">+136/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/Sidebar.drag.test.ts</span
+                    ><span class="fstat">+114/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/mobile/src/features/threads/thread-list-v2-items.tsx</span
+                    ><span class="fstat">+84/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">packages/client-runtime/src/state/threadListV2.ts</span
+                    ><span class="fstat">+79/-23</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx</span
+                    ><span class="fstat">+73/-22</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/features/threads/threadListV2.test.ts</span
+                    ><span class="fstat">+54/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/features/threads/useThreadListV2.ts</span
+                    ><span class="fstat">+30/-2</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/settings/LabsSettingsPanel.tsx</span
+                    ><span class="fstat">+25/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/mobile/src/features/settings/ThreadSettingsSections.tsx</span
+                    ><span class="fstat">+17/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/features/home/HomeScreen.tsx</span
+                    ><span class="fstat">+8/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx</span
+                    ><span class="fstat">+8/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/persistence/mobile-preferences.ts</span
+                    ><span class="fstat">+5/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/mobile/src/features/threads/use-thread-list-v2-shelf-preferences.ts</span
+                    ><span class="fstat">+3/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/de.json</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/en.json</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/es.json</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/fr.json</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/ja.json</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/ko.json</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/pl.json</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/pt-BR.json</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/ru.json</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/sv.json</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/zh.json</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">docs/user/thread-sidebar.md</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="fork">
+            <div class="card-top">
+              <h3 class="card-title">Child-Agent Lineage Tree</h3>
+              <span class="pill t-blue">Fork Plugin</span>
+            </div>
+            <p class="card-desc">
+              Click the running-count badge to expand nested child agents right in the sidebar, with
+              hover stop controls.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Desktop · Web</span>
+              <span class="weight"><i class="dot dot-light"></i>Light</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> minimal-add/sidebar-lineage-tree</span>
+                <span><strong>Commit:</strong> cd84d8b86e + 62b9a2ee1c</span>
+                <span><strong>Footprint:</strong> +521 / -0 (3 files)</span>
+                <span><strong>Seams:</strong> Sidebar.tsx, SidebarThreadRow.tsx</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (3)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/dispatch/components/SidebarLineage.tsx</span
+                    ><span class="fstat">+209/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >packages/client-runtime/src/dispatch/state/sidebarFamilies.test.ts</span
+                    ><span class="fstat">+156/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >packages/client-runtime/src/dispatch/state/sidebarFamilies.ts</span
+                    ><span class="fstat">+156/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="upstream">
+            <div class="card-top">
+              <h3 class="card-title">Icon-Only Thread Status</h3>
+              <span class="pill t-green">PR Candidate</span>
+            </div>
+            <p class="card-desc">
+              Compact icon-only mode for sidebar thread status with hover tooltips.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Desktop · Web</span>
+              <span class="weight"><i class="dot dot-tiny"></i>Tiny</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> Bundled in b4a44f9b63 (splittable)</span>
+                <span><strong>Commit:</strong> b4a44f9b63</span>
+                <span><strong>Footprint:</strong> +18 / -9 (2 files)</span>
+                <span><strong>Seams:</strong> SidebarThreadRow.tsx, i18n</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (2)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">packages/client-runtime/src/threadRowLayout.ts</span
+                    ><span class="fstat">+12/-5</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/settings/SidebarRowLayoutRow.tsx</span
+                    ><span class="fstat">+6/-4</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section class="group" data-group>
+        <div class="group-head">
+          <h2>Chat &amp; Reading</h2>
+          <span class="group-count">2</span>
+        </div>
+        <div class="grid">
+          <article class="card" data-kind="fork">
+            <div class="card-top">
+              <h3 class="card-title">Unfocused Input Popup</h3>
+              <span class="pill t-blue">Fork Plugin</span>
+            </div>
+            <p class="card-desc">
+              Bottom-left toast-style popup that surfaces pending questions and approval prompts
+              from background threads.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Desktop · Web</span>
+              <span class="weight"><i class="dot dot-light"></i>Light</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> Bundled in b4a44f9b63 (splittable)</span>
+                <span><strong>Commit:</strong> b4a44f9b63</span>
+                <span><strong>Footprint:</strong> +500 / -0 (4 files)</span>
+                <span><strong>Seams:</strong> routes/_chat.tsx</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (4)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/dispatch/components/QuestionPopup.tsx</span
+                    ><span class="fstat">+305/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/dispatch/state/questionQueue.ts</span
+                    ><span class="fstat">+109/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/dispatch/state/questionQueue.test.ts</span
+                    ><span class="fstat">+84/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/routes/_chat.tsx</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="upstream">
+            <div class="card-top">
+              <h3 class="card-title">Inline Math Alignment</h3>
+              <span class="pill t-green">PR Queued</span>
+            </div>
+            <p class="card-desc">
+              Fixes vertical baseline alignment for inline KaTeX math in chat messages.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Desktop · Web</span>
+              <span class="weight"><i class="dot dot-tiny"></i>Tiny</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> upstream-fix/inline-math-baseline</span>
+                <span><strong>Commit:</strong> 3a621f411a</span>
+                <span><strong>Footprint:</strong> +28 / -0 (2 files)</span>
+                <span><strong>Seams:</strong> None (CSS + markdown)</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (2)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/index.css</span
+                    ><span class="fstat">+25/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/markdown/wordsHast.ts</span
+                    ><span class="fstat">+3/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section class="group" data-group>
+        <div class="group-head">
+          <h2>Files &amp; Documents</h2>
+          <span class="group-count">2</span>
+        </div>
+        <div class="grid">
+          <article class="card" data-kind="fork">
+            <div class="card-top">
+              <h3 class="card-title">Pinned Project Files</h3>
+              <span class="pill t-blue">Fork Plugin</span>
+            </div>
+            <p class="card-desc">
+              Pin key project files in the Files panel; clicking opens a permanent tab and pinning
+              promotes preview tabs.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Desktop · Web</span>
+              <span class="weight"><i class="dot dot-light"></i>Light</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> Bundled in 324ae2bebc (splittable)</span>
+                <span><strong>Commit:</strong> 324ae2bebc + 3bc8f8962b</span>
+                <span><strong>Footprint:</strong> +266 / -12 (5 files)</span>
+                <span><strong>Seams:</strong> FileBrowserPanel, FilePreviewPanel</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (5)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/files/PinnedFilesSection.tsx</span
+                    ><span class="fstat">+130/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/files/pinnedFiles.ts</span
+                    ><span class="fstat">+53/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/files/FilePreviewPanel.tsx</span
+                    ><span class="fstat">+32/-12</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/files/pinnedFiles.test.ts</span
+                    ><span class="fstat">+27/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/files/FileBrowserPanel.tsx</span
+                    ><span class="fstat">+24/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="fork">
+            <div class="card-top">
+              <h3 class="card-title">PDF Bookmarks</h3>
+              <span class="pill t-blue">Fork Plugin</span>
+            </div>
+            <p class="card-desc">
+              Save named page bookmarks and jump straight to them inside the PDF viewer.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Desktop · Web</span>
+              <span class="weight"><i class="dot dot-light"></i>Light</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> Bundled in 324ae2bebc (splittable)</span>
+                <span><strong>Commit:</strong> 324ae2bebc</span>
+                <span><strong>Footprint:</strong> +245 / -0 (4 files)</span>
+                <span><strong>Seams:</strong> PdfViewer.tsx</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (4)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/files/PdfBookmarksPopover.tsx</span
+                    ><span class="fstat">+172/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/files/pdfBookmarks.ts</span
+                    ><span class="fstat">+47/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/files/pdfBookmarks.test.ts</span
+                    ><span class="fstat">+19/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/files/PdfViewer.tsx</span
+                    ><span class="fstat">+7/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section class="group" data-group>
+        <div class="group-head">
+          <h2>Issues &amp; Tracking</h2>
+          <span class="group-count">2</span>
+        </div>
+        <div class="grid">
+          <article class="card" data-kind="upstream">
+            <div class="card-top">
+              <h3 class="card-title">Right-Panel Project Issues</h3>
+              <span class="pill t-green">PR Queued</span>
+            </div>
+            <p class="card-desc">
+              Lightweight Issues tab inside the thread right panel so you can browse repo issues
+              alongside chat.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Desktop · Web</span>
+              <span class="weight"><i class="dot dot-light"></i>Light</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> upstream-feat/right-panel-project-issues</span>
+                <span><strong>Commit:</strong> f9d5e9d8d9</span>
+                <span><strong>Footprint:</strong> +505 / -224 (13 files)</span>
+                <span><strong>Seams:</strong> ChatView, RightPanelTabs, i18n</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (13)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/issue/IssueListGroups.tsx</span
+                    ><span class="fstat">+148/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/issue/ProjectIssuesPanel.tsx</span
+                    ><span class="fstat">+80/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/issue/usePagedIssueList.ts</span
+                    ><span class="fstat">+79/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/RightPanelTabs.tsx</span
+                    ><span class="fstat">+56/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/issue/IssuesPage.browser.test.tsx</span
+                    ><span class="fstat">+36/-9</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/chat/RightPanelSurfaceContent.tsx</span
+                    ><span class="fstat">+26/-2</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/issue/IssuesPage.tsx</span
+                    ><span class="fstat">+20/-212</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/RightPanelTabs.browser.test.tsx</span
+                    ><span class="fstat">+14/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/rightPanelStore.test.ts</span
+                    ><span class="fstat">+14/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/issue/issueStateOptions.ts</span
+                    ><span class="fstat">+12/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/chat/useRightPanelActions.ts</span
+                    ><span class="fstat">+9/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/rightPanelStore.ts</span
+                    ><span class="fstat">+9/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/closedViewStore.ts</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="optional">
+            <div class="card-top">
+              <h3 class="card-title">GitHub Projects Board Pane</h3>
+              <span class="pill t-red">Optional · Heavy</span>
+            </div>
+            <p class="card-desc">
+              Full kanban &amp; list view for GitHub Projects v2. Completely self-contained and
+              optional if the right-panel tab is enough.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Desktop · Web · Server</span>
+              <span class="weight"><i class="dot dot-heavy"></i>Heavy</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> minimal-add/issues-board</span>
+                <span><strong>Commit:</strong> 0208e7ccba</span>
+                <span><strong>Footprint:</strong> +4,866 / -0 (19 files)</span>
+                <span><strong>Seams:</strong> rpc.ts, ws.ts, ChatView.tsx</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (19)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/dispatch/components/issue/GitHubProjectBoard.tsx</span
+                    ><span class="fstat">+1474/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >packages/source-control-github/src/server/dispatch/projects.graphql.ts</span
+                    ><span class="fstat">+929/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >packages/source-control-github/src/server/dispatch/GitHubProjects.ts</span
+                    ><span class="fstat">+430/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >packages/source-control-github/src/server/dispatch/projects.graphql</span
+                    ><span class="fstat">+324/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/dispatch/components/issue/projectBoardFilter.ts</span
+                    ><span class="fstat">+317/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/dispatch/components/issue/GitHubProjectBoard.browser.test.tsx</span
+                    ><span class="fstat">+301/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/dispatch/components/issue/projectBoardFilter.test.ts</span
+                    ><span class="fstat">+274/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/dispatch/components/issue/ProjectBoardViewMenu.tsx</span
+                    ><span class="fstat">+255/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">packages/contracts/src/dispatch/projectBoard.ts</span
+                    ><span class="fstat">+142/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/dispatch/components/issue/projectBoardView.ts</span
+                    ><span class="fstat">+134/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >packages/source-control-github/schema/github.graphql.ts</span
+                    ><span class="fstat">+111/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/dispatch/components/issue/projectBoardPresentation.ts</span
+                    ><span class="fstat">+91/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/issue/IssueService.ts</span
+                    ><span class="fstat">+37/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/dispatch/state/projectBoard.ts</span
+                    ><span class="fstat">+18/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >packages/source-control-core/src/server/IssueTracker.ts</span
+                    ><span class="fstat">+13/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/dispatch/issueBoardScope.ts</span
+                    ><span class="fstat">+9/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >packages/source-control-github/src/server/GitHubIssueTracker.ts</span
+                    ><span class="fstat">+4/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >packages/source-control-core/src/server/IssueTrackerHost.ts</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">packages/source-control-github/graphql.config.ts</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section class="group" data-group>
+        <div class="group-head">
+          <h2>Agents, Alerts &amp; Credits</h2>
+          <span class="group-count">4</span>
+        </div>
+        <div class="grid">
+          <article class="card" data-kind="upstream">
+            <div class="card-top">
+              <h3 class="card-title">Queue Wakes During Human Input</h3>
+              <span class="pill t-green">Priority PR</span>
+            </div>
+            <p class="card-desc">
+              Holds child-agent completion wakes while a thread waits on your question or approval
+              answer instead of cancelling it.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Server</span>
+              <span class="weight"><i class="dot dot-light"></i>Light</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> upstream-fix/queue-wakes-during-human-input</span>
+                <span><strong>Commit:</strong> 212644104c</span>
+                <span><strong>Footprint:</strong> +712 / -4 (3 files)</span>
+                <span><strong>Seams:</strong> Orchestrator.ts</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (3)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts</span
+                    ><span class="fstat">+335/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/orchestration-v2/CommandPolicy.test.ts</span
+                    ><span class="fstat">+295/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/orchestration-v2/CommandPolicy.ts</span
+                    ><span class="fstat">+82/-4</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="fork">
+            <div class="card-top">
+              <h3 class="card-title">Desktop-Idle Phone Alerts</h3>
+              <span class="pill t-blue">Fork Plugin</span>
+            </div>
+            <p class="card-desc">
+              Delays phone push notifications until your desktop has been idle for a chosen number
+              of minutes.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Server · Settings</span>
+              <span class="weight"><i class="dot dot-light"></i>Light</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> minimal-add/idle-mobile-alerts</span>
+                <span><strong>Commit:</strong> 2535d9d26c</span>
+                <span><strong>Footprint:</strong> +342 / -8 (6 files)</span>
+                <span><strong>Seams:</strong> settings.ts, server.ts</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (6)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/relay/DesktopIdleNotifications.test.ts</span
+                    ><span class="fstat">+91/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/relay/DesktopIdleNotifications.ts</span
+                    ><span class="fstat">+91/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/settings/DesktopIdleNotificationsRow.tsx</span
+                    ><span class="fstat">+70/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/relay/AgentAwarenessRelay.test.ts</span
+                    ><span class="fstat">+64/-2</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/relay/AgentAwarenessRelay.ts</span
+                    ><span class="fstat">+22/-6</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">docs/user/mobile-notifications.md</span
+                    ><span class="fstat">+4/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="fork">
+            <div class="card-top">
+              <h3 class="card-title">Auto-Redeem Reset Credits</h3>
+              <span class="pill t-blue">Fork Plugin</span>
+            </div>
+            <p class="card-desc">
+              Tracks expiring Claude and Codex reset credits and auto-redeems before windows expire.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Server · Settings</span>
+              <span class="weight"><i class="dot dot-med"></i>Medium</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> Bundled in c7bad3f38c (splittable)</span>
+                <span><strong>Commit:</strong> c7bad3f38c</span>
+                <span><strong>Footprint:</strong> +1,422 / -118 (20 files)</span>
+                <span><strong>Seams:</strong> settings.ts, runtimeLayer.ts</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (20)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/provider/ResetCreditExpiry.test.ts</span
+                    ><span class="fstat">+296/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/provider/ResetCreditExpiry.ts</span
+                    ><span class="fstat">+291/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/provider/claudeResetCredits.test.ts</span
+                    ><span class="fstat">+171/-10</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/provider/Drivers/CodexDriver.test.ts</span
+                    ><span class="fstat">+113/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/usage/UsageLimitSources.test.ts</span
+                    ><span class="fstat">+113/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/server/src/provider/resetCreditCoordinator.test.ts</span
+                    ><span class="fstat">+85/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/provider/Drivers/CodexDriver.ts</span
+                    ><span class="fstat">+63/-32</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/provider/Drivers/ClaudeDriver.ts</span
+                    ><span class="fstat">+50/-36</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/provider/resetCreditCoordinator.ts</span
+                    ><span class="fstat">+39/-12</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/provider/claudeResetCredits.ts</span
+                    ><span class="fstat">+37/-8</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/provider/codexUsageLimits.test.ts</span
+                    ><span class="fstat">+33/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/usage/UsageLimitSources.ts</span
+                    ><span class="fstat">+31/-6</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/usage/cliproxyApi.test.ts</span
+                    ><span class="fstat">+31/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/usage/cliproxyApi.ts</span
+                    ><span class="fstat">+25/-4</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/settings/UsageProviderSettings.tsx</span
+                    ><span class="fstat">+18/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/provider/codexUsageLimits.ts</span
+                    ><span class="fstat">+11/-7</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">packages/provider-core/src/server/driver.ts</span
+                    ><span class="fstat">+9/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">packages/shared/src/usageLimitsCopy.ts</span
+                    ><span class="fstat">+4/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/settings/ProviderSettingsPanel.tsx</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">packages/shared/src/usageLimits.ts</span
+                    ><span class="fstat">+1/-1</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="upstream">
+            <div class="card-top">
+              <h3 class="card-title">Merged-Worktree Cleanup</h3>
+              <span class="pill t-green">PR Candidate</span>
+            </div>
+            <p class="card-desc">
+              Automatically prunes merged git worktrees during cleanup while leaving active or
+              unmerged branches untouched.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Server</span>
+              <span class="weight"><i class="dot dot-tiny"></i>Tiny</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> Bundled in 3a621f411a (splittable)</span>
+                <span><strong>Commit:</strong> 3a621f411a</span>
+                <span><strong>Footprint:</strong> +243 / -27 (3 files)</span>
+                <span><strong>Seams:</strong> storageCleanup.ts</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (3)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/vcs/worktreeCleanup.ts</span
+                    ><span class="fstat">+124/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/vcs/worktreeCleanup.test.ts</span
+                    ><span class="fstat">+64/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/storageCleanup.ts</span
+                    ><span class="fstat">+55/-27</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section class="group" data-group>
+        <div class="group-head">
+          <h2>Fork Packaging &amp; Operations</h2>
+          <span class="group-count">3</span>
+        </div>
+        <div class="grid">
+          <article class="card" data-kind="ops">
+            <div class="card-top">
+              <h3 class="card-title">Staged Linux AppImage Updates</h3>
+              <span class="pill t-muted">Fork Ops</span>
+            </div>
+            <p class="card-desc">
+              Stages local fork builds into pending/, shows an update pill and install dialog, and
+              swaps cleanly on restart.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Desktop · Web</span>
+              <span class="weight"><i class="dot dot-med"></i>Medium</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> Bundled in c7bad3f38c (splittable)</span>
+                <span><strong>Commit:</strong> c7bad3f38c</span>
+                <span><strong>Footprint:</strong> +1,515 / -87 (29 files)</span>
+                <span><strong>Seams:</strong> Desktop IPC, Sidebar.tsx</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (29)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/updates/DesktopUpdates.staged.test.ts</span
+                    ><span class="fstat">+297/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/updates/DesktopUpdates.ts</span
+                    ><span class="fstat">+264/-15</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.tsx</span
+                    ><span class="fstat">+160/-3</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/updates/ForkStagedUpdates.ts</span
+                    ><span class="fstat">+155/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/sidebar/SidebarUpdatePill.tsx</span
+                    ><span class="fstat">+129/-41</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/updates/DesktopUpdates.test.ts</span
+                    ><span class="fstat">+113/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/sidebar/DesktopUpdateInstallDialog.tsx</span
+                    ><span class="fstat">+78/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/sidebar/SidebarUpdateCapsule.tsx</span
+                    ><span class="fstat">+66/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/updates/updatesTestHarness.ts</span
+                    ><span class="fstat">+47/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">scripts/build-desktop-artifact.test.ts</span
+                    ><span class="fstat">+46/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/desktopUpdate.logic.test.ts</span
+                    ><span class="fstat">+27/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/ipc/methods/updates.ts</span
+                    ><span class="fstat">+20/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/desktopUpdate.logic.ts</span
+                    ><span class="fstat">+16/-19</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">packages/contracts/src/ipc.ts</span
+                    ><span class="fstat">+16/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">scripts/build-desktop-artifact.ts</span
+                    ><span class="fstat">+13/-2</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/updates/updateMachine.ts</span
+                    ><span class="fstat">+12/-5</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">packages/contracts/src/server.ts</span
+                    ><span class="fstat">+11/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/sidebar/useUpdateEverything.ts</span
+                    ><span class="fstat">+10/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/sidebar/UpdateEverythingDialog.tsx</span
+                    ><span class="fstat">+9/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/app/DesktopConfig.ts</span
+                    ><span class="fstat">+4/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/ipc/DesktopIpcHandlers.ts</span
+                    ><span class="fstat">+4/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/backend/DesktopBackendManager.test.ts</span
+                    ><span class="fstat">+3/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/backend/DesktopBackendPool.test.ts</span
+                    ><span class="fstat">+3/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/preload.ts</span
+                    ><span class="fstat">+3/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/updates/DesktopRemoteUpdates.test.ts</span
+                    ><span class="fstat">+3/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/ipc/channels.ts</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/desktop/src/window/DesktopApplicationMenu.test.ts</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/desktop/resources/linux/staged-appimage-update.yml</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/desktop/src/settings/DesktopClientSettings.test.ts</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="ops">
+            <div class="card-top">
+              <h3 class="card-title">Graceful Server Drain</h3>
+              <span class="pill t-muted">Fork Ops</span>
+            </div>
+            <p class="card-desc">
+              Pauses new background work and waits for active runs before restarting into a staged
+              update.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Desktop · Server</span>
+              <span class="weight"><i class="dot dot-med"></i>Medium</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> Bundled in c7bad3f38c (splittable)</span>
+                <span><strong>Commit:</strong> c7bad3f38c</span>
+                <span><strong>Footprint:</strong> +1,019 / -3 (12 files)</span>
+                <span><strong>Seams:</strong> Orchestrator.ts, ws.ts</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (12)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/orchestration-v2/ServerDrain.test.ts</span
+                    ><span class="fstat">+516/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/orchestration-v2/ServerDrainMonitor.ts</span
+                    ><span class="fstat">+207/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/desktop/src/telemetry/DesktopTelemetryPublisher.ts</span
+                    ><span class="fstat">+68/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/orchestration-v2/ServerDrain.ts</span
+                    ><span class="fstat">+67/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/desktop/src/telemetry/DesktopTelemetryPublisher.test.ts</span
+                    ><span class="fstat">+65/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/server/src/resourceTelemetry/DesktopTelemetryReceiver.ts</span
+                    ><span class="fstat">+35/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/scheduling/Scheduler.test.ts</span
+                    ><span class="fstat">+18/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">packages/contracts/src/resourceTelemetry.ts</span
+                    ><span class="fstat">+17/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/server/src/orchestration-v2/PullRequestWatchReactor.ts</span
+                    ><span class="fstat">+11/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/scheduling/Scheduler.ts</span
+                    ><span class="fstat">+8/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/server/src/orchestration-v2/IdleCompactionService.ts</span
+                    ><span class="fstat">+6/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >packages/shared/src/orchestrationV2PendingBackgroundWork.ts</span
+                    ><span class="fstat">+1/-1</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="ops">
+            <div class="card-top">
+              <h3 class="card-title">Fork Visuals Kill-Switch &amp; Guide</h3>
+              <span class="pill t-muted">Fork Shell</span>
+            </div>
+            <p class="card-desc">
+              Single Settings toggle to turn fork visual tweaks on or off live, plus this feature
+              catalog.
+            </p>
+            <div class="card-foot">
+              <span class="surface">Web · Docs</span>
+              <span class="weight"><i class="dot dot-tiny"></i>Tiny</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> Bundled in 3a621f411a</span>
+                <span><strong>Commit:</strong> 3a621f411a + c5c8a4eeda</span>
+                <span><strong>Footprint:</strong> +85 / -0 (4 files)</span>
+                <span><strong>Seams:</strong> settings.ts</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (4)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">docs/operations/fork.md</span
+                    ><span class="fstat">+51/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/settings/AppearanceSettingsPanel.tsx</span
+                    ><span class="fstat">+25/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">AGENTS.md</span><span class="fstat">+6/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/appInit.tsx</span
+                    ><span class="fstat">+3/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="pr-box dev-footer">
+        <div class="pr-head">
+          <span>Reconciled Diff &amp; Shared Seams</span>
+          <span>190 files · +16,583 / -827 vs pingdotgg/main</span>
+        </div>
+        <details class="files-box">
+          <summary>Shared hook-in seams &amp; i18n catalogs (33 files · +2,786 / -285)</summary>
+          <div class="flist">
+            <div class="fitem">
+              <span class="fpath">apps/web/src/components/Sidebar.browser.test.tsx</span
+              ><span class="fstat">+317/-6</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/components/Sidebar.tsx</span
+              ><span class="fstat">+248/-34</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/i18n/translations/en.json</span
+              ><span class="fstat">+152/-10</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/i18n/translations/de.json</span
+              ><span class="fstat">+148/-10</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/i18n/translations/es.json</span
+              ><span class="fstat">+148/-10</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/i18n/translations/fr.json</span
+              ><span class="fstat">+148/-10</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/i18n/translations/ko.json</span
+              ><span class="fstat">+148/-10</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/i18n/translations/pl.json</span
+              ><span class="fstat">+148/-10</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/i18n/translations/pt-BR.json</span
+              ><span class="fstat">+148/-10</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/i18n/translations/ru.json</span
+              ><span class="fstat">+148/-10</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/i18n/translations/sv.json</span
+              ><span class="fstat">+148/-10</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/i18n/translations/zh.json</span
+              ><span class="fstat">+148/-10</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/i18n/translations/ja.json</span
+              ><span class="fstat">+147/-10</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/server/src/orchestration-v2/Orchestrator.ts</span
+              ><span class="fstat">+132/-35</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/components/sidebar/SidebarThreadRow.tsx</span
+              ><span class="fstat">+127/-17</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/components/settings/SettingsPanels.tsx</span
+              ><span class="fstat">+97/-73</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">packages/contracts/src/settings.ts</span
+              ><span class="fstat">+43/-1</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">packages/contracts/src/rpc.ts</span
+              ><span class="fstat">+41/-0</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/server/src/server.ts</span><span class="fstat">+38/-1</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/components/ChatView.tsx</span
+              ><span class="fstat">+27/-2</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/components/settings/settingsSearch.ts</span
+              ><span class="fstat">+26/-0</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/server/src/orchestration-v2/runtimeLayer.ts</span
+              ><span class="fstat">+16/-1</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">packages/client-runtime/src/state/threadList.ts</span
+              ><span class="fstat">+11/-2</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">packages/client-runtime/package.json</span
+              ><span class="fstat">+8/-0</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/server/src/ws.ts</span><span class="fstat">+7/-0</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/server/src/observability/RpcInstrumentation.ts</span
+              ><span class="fstat">+4/-0</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/web/src/components/sidebar/routeReveal.ts</span
+              ><span class="fstat">+4/-3</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">packages/contracts/src/clientRpcPermissions.ts</span
+              ><span class="fstat">+3/-0</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">packages/contracts/src/environment.ts</span
+              ><span class="fstat">+2/-0</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/server/src/auth/RpcAuthorization.ts</span
+              ><span class="fstat">+1/-0</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">apps/server/src/environment/ServerEnvironment.ts</span
+              ><span class="fstat">+1/-0</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">packages/client-runtime/src/rpc/client.ts</span
+              ><span class="fstat">+1/-0</span>
+            </div>
+            <div class="fitem">
+              <span class="fpath">packages/contracts/src/index.ts</span
+              ><span class="fstat">+1/-0</span>
+            </div>
+          </div>
+        </details>
+      </section>
+    </div>
+
+    <script>
+      if (
+        window.self !== window.top &&
+        getComputedStyle(document.documentElement).getPropertyValue("--card").trim()
+      ) {
+        document.body.classList.add("embedded");
+      }
+      const devToggle = document.getElementById("dev-toggle");
+      devToggle.addEventListener("change", () => {
+        document.body.classList.toggle("show-dev", devToggle.checked);
+      });
+      const btns = document.querySelectorAll(".fbtn");
+      const cards = document.querySelectorAll(".card");
+      const groups = document.querySelectorAll("[data-group]");
+      for (const btn of btns) {
+        btn.addEventListener("click", () => {
+          for (const b of btns) b.classList.remove("active");
+          btn.classList.add("active");
+          const f = btn.dataset.filter;
+          for (const c of cards) {
+            c.classList.toggle("hidden", f !== "all" && c.dataset.kind !== f);
+          }
+          for (const g of groups) {
+            g.classList.toggle("hidden", !g.querySelector(".card:not(.hidden)"));
+          }
+        });
+      }
+    </script>
+  </body>
+</html>
