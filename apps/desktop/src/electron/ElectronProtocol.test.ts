@@ -196,6 +196,7 @@ describe("ElectronProtocol", () => {
         const pin = publicKey.export({ format: "der", type: "spki" }).toString("base64url");
         let instance = "vite";
         netFetchMock.mockImplementation((url: string, init: RequestInit) => {
+          if (url.startsWith("http://127.0.0.1:5733/")) return Promise.reject(new Error("refused"));
           const challenge = new Headers(init.headers).get(DESKTOP_FRONTEND_HEADER)!;
           const headers = new Headers({
             [DESKTOP_FRONTEND_HEADER]: instance,
@@ -227,7 +228,10 @@ describe("ElectronProtocol", () => {
           yield* frontend.start;
           assert.isUndefined(frontend.current());
         }
-        assert.equal(netFetchMock.mock.calls.length, 3);
+        assert.deepEqual(
+          netFetchMock.mock.calls.slice(2).map(([url]) => new URL(url).host),
+          ["127.0.0.1:5733", "[::1]:5733"],
+        );
 
         const server = "https://dev.example.ts.net";
         yield* settings.setCustomFrontend({ server, publicKey: pin });

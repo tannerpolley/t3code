@@ -266,7 +266,11 @@ describe("SidebarUpdatePill graceful drain and install", () => {
     await vi.waitFor(() => expect(cancelUpdateDrain).toHaveBeenCalledTimes(1));
   });
 
-  it("omits Restart when idle when no agents are running", async () => {
+  // A custom frontend can run on a stock desktop, whose preload has no drain methods.
+  it.each([
+    { when: "no agents are running", runningCount: 0, forkDesktop: true },
+    { when: "the desktop cannot drain", runningCount: 2, forkDesktop: false },
+  ])("omits Restart when idle when $when", async ({ runningCount, forkDesktop }) => {
     const installUpdate = vi.fn(async () => ({
       accepted: true,
       completed: true,
@@ -275,13 +279,12 @@ describe("SidebarUpdatePill graceful drain and install", () => {
     using _bridge = withDesktopBridge({
       getLocalEnvironmentEnabled: () => false,
       getLocalEnvironmentBootstraps: () => [],
-      drainAndInstallUpdate: vi.fn(),
-      cancelUpdateDrain: vi.fn(),
+      ...(forkDesktop ? { drainAndInstallUpdate: vi.fn(), cancelUpdateDrain: vi.fn() } : {}),
       installUpdate,
       onUpdateState: () => () => {},
     } as unknown as DesktopBridge);
 
-    setup(downloadedUpdate(), { runningCount: 0 });
+    setup(downloadedUpdate(), { runningCount });
     await using screen = await render(<SidebarUpdatePill />);
     await userEvent.click(
       screen.getByRole("button", {
