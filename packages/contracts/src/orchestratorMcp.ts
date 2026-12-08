@@ -182,9 +182,13 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   isolation: Schema.optional(
     Schema.Literals(["shared", "worktree"]).annotate({
       description:
-        "'shared' (default): parent checkout. 'worktree': new prepared checkout from the parent commit, for a separate checkout or PR per child. Uncommitted edits stay out.",
+        "'shared' (default): parent checkout. 'worktree': new prepared checkout from `baseRef` or the parent commit, for a separate checkout or PR per child. Uncommitted edits stay out.",
     }),
   ),
+  baseRef: Schema.optional(GitRefName).annotate({
+    description:
+      "Only with isolation 'worktree': branch or commit in the project repository to start from. Default: the parent checkout's committed HEAD. Uncommitted edits stay out.",
+  }),
   mode: Schema.optional(
     Schema.Literals(["async", "wait"]).annotate({
       description:
