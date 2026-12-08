@@ -682,7 +682,6 @@ type SidebarThreadRowProps = {
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
   familyRow?: SidebarFamilyRow | undefined;
-  lineageInFolder?: boolean | undefined;
   onLineageExpansion?: ((key: string, expanded: boolean) => void) | undefined;
   /** A folder row under a project section, indented with its folder. */
   inSection?: boolean | undefined;
@@ -1842,8 +1841,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
-                // Lines titles up with the folder name, past its chevron and icon.
-                inFolder && (!isLineageChild || props.lineageInFolder) && "ps-9",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -2105,7 +2102,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       className={cn(
         "list-none [content-visibility:auto]",
         !props.inFolderCard && "py-0.5",
-        props.inSection ? (props.inFolderCard ? "ps-6" : "ps-3") : props.inFolderCard && "ps-3",
+        props.inSection && "ps-3",
         sortable?.isDragging && "relative z-20",
       )}
       style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}

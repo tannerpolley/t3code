@@ -3939,7 +3939,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           inFolderCard={useFolderCard}
                           layout={useFolderCard ? folderCardLayout : rowLayout}
                           familyRow={familyRow}
-                          lineageInFolder={folderRow !== undefined}
                           onLineageExpansion={
                             familyRow === undefined ? undefined : lineage.setExpanded
                           }
