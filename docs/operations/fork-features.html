@@ -6,20 +6,20 @@
     <title>T3 Code Fork — Feature Catalog</title>
     <style>
       :root {
-        color-scheme: dark light;
-        --bg: var(--background, #0e1014);
-        --surface: var(--card, #15181e);
-        --surface-2: var(--secondary, #1d212a);
-        --fg: var(--foreground, #eceef2);
-        --muted: var(--muted-foreground, #8e96a4);
-        --line: var(--border, #262b36);
-        --accent-bg: var(--primary, #6ea8fe);
-        --accent-fg: var(--primary-foreground, #0b101b);
-        --green: var(--success, #3fb950);
-        --blue: var(--info, #58a6ff);
-        --amber: var(--warning, #d29922);
-        --red: var(--destructive, #f85149);
-        --r: var(--radius, 10px);
+        color-scheme: light dark;
+        --bg: #f6f7f9;
+        --surface: #ffffff;
+        --surface-2: #edf0f4;
+        --fg: #111827;
+        --muted: #4b5563;
+        --line: #d4dce6;
+        --accent-bg: #111827;
+        --accent-fg: #ffffff;
+        --green: #15803d;
+        --blue: #1d4ed8;
+        --amber: #b45309;
+        --red: #b91c1c;
+        --r: 10px;
         --sans: var(
           --font-sans,
           system-ui,
@@ -30,21 +30,51 @@
         );
         --mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
       }
-      @media (prefers-color-scheme: light) {
-        :root {
-          --bg: var(--background, #f8f9fb);
-          --surface: var(--card, #ffffff);
-          --surface-2: var(--secondary, #f0f2f6);
-          --fg: var(--foreground, #14171f);
-          --muted: var(--muted-foreground, #5f6775);
-          --line: var(--border, #dfe3eb);
-          --accent-bg: var(--primary, #2563eb);
-          --accent-fg: var(--primary-foreground, #ffffff);
-          --green: var(--success, #16a34a);
-          --blue: var(--info, #2563eb);
-          --amber: var(--warning, #ca8a04);
-          --red: var(--destructive, #dc2626);
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #121214;
+          --surface: #1c1c20;
+          --surface-2: #27272d;
+          --fg: #f4f4f6;
+          --muted: #c8c8d2;
+          --line: #34343d;
+          --accent-bg: #f4f4f6;
+          --accent-fg: #121214;
+          --green: #4ade80;
+          --blue: #60a5fa;
+          --amber: #fbbf24;
+          --red: #f87171;
         }
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #121214;
+        --surface: #1c1c20;
+        --surface-2: #27272d;
+        --fg: #f4f4f6;
+        --muted: #c8c8d2;
+        --line: #34343d;
+        --accent-bg: #f4f4f6;
+        --accent-fg: #121214;
+        --green: #4ade80;
+        --blue: #60a5fa;
+        --amber: #fbbf24;
+        --red: #f87171;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --bg: #f6f7f9;
+        --surface: #ffffff;
+        --surface-2: #edf0f4;
+        --fg: #111827;
+        --muted: #4b5563;
+        --line: #d4dce6;
+        --accent-bg: #111827;
+        --accent-fg: #ffffff;
+        --green: #15803d;
+        --blue: #1d4ed8;
+        --amber: #b45309;
+        --red: #b91c1c;
       }
       * {
         box-sizing: border-box;
@@ -402,6 +432,11 @@
         flex-shrink: 0;
         color: var(--muted);
       }
+      .right-controls {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
     </style>
   </head>
   <body>
@@ -423,10 +458,13 @@
             <button type="button" class="fbtn" data-filter="ops">Fork Ops (3)</button>
             <button type="button" class="fbtn" data-filter="optional">Optional / Heavy (1)</button>
           </div>
-          <label class="toggle">
-            <input type="checkbox" id="dev-toggle" />
-            <span>Show git details</span>
-          </label>
+          <div class="right-controls">
+            <label class="toggle">
+              <input type="checkbox" id="dev-toggle" />
+              <span>Show git details</span>
+            </label>
+            <button type="button" class="fbtn" id="theme-toggle">Switch to Light</button>
+          </div>
         </div>
       </header>
 
@@ -1770,6 +1808,28 @@
       ) {
         document.body.classList.add("embedded");
       }
+      const themeBtn = document.getElementById("theme-toggle");
+      const currentTheme = () =>
+        document.documentElement.getAttribute("data-theme") ||
+        (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const syncThemeLabel = () => {
+        themeBtn.textContent = currentTheme() === "dark" ? "Light mode" : "Dark mode";
+      };
+      try {
+        const saved = localStorage.getItem("t3code.forkCatalogTheme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
+      } catch {}
+      syncThemeLabel();
+      themeBtn.addEventListener("click", () => {
+        const next = currentTheme() === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try {
+          localStorage.setItem("t3code.forkCatalogTheme", next);
+        } catch {}
+        syncThemeLabel();
+      });
       const devToggle = document.getElementById("dev-toggle");
       devToggle.addEventListener("change", () => {
         document.body.classList.toggle("show-dev", devToggle.checked);
