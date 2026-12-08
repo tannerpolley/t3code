@@ -1,8 +1,4 @@
 import {
-  ProjectBoardAddStatusesInput,
-  ProjectBoardCreateInput,
-  ProjectBoardCreateResult,
-  ProjectBoardWorkflowInput,
   ProjectBoardInput,
   ProjectBoardMoveInput,
   ProjectBoardMoveResult,
@@ -555,10 +551,7 @@ export const WS_METHODS = {
   projectsListIgnoredFiles: "projects.listIgnoredFiles",
   projectsReadFile: "projects.readFile",
   projectBoardSubscribe: "projectBoard.subscribe",
-  projectBoardCreate: "projectBoard.create",
   projectBoardMove: "projectBoard.move",
-  projectBoardAddStatuses: "projectBoard.addStatuses",
-  projectBoardConfigure: "projectBoard.configure",
   projectArtifactsSubscribe: "projectArtifacts.subscribe",
   projectArtifactsAdd: "projectArtifacts.add",
   projectArtifactsUpdate: "projectArtifacts.update",
@@ -1843,23 +1836,6 @@ const WsProjectBoardSubscribeRpc = Rpc.make(WS_METHODS.projectBoardSubscribe, {
   error: Schema.Union([IssueUnavailableError, IssueOperationError, EnvironmentAuthorizationError]),
   stream: true,
 });
-const WsProjectBoardCreateRpc = Rpc.make(WS_METHODS.projectBoardCreate, {
-  payload: ProjectBoardCreateInput,
-  success: ProjectBoardCreateResult,
-  error: Schema.Union([IssueUnavailableError, IssueOperationError, EnvironmentAuthorizationError]),
-});
-
-const WsProjectBoardConfigureRpc = Rpc.make(WS_METHODS.projectBoardConfigure, {
-  payload: ProjectBoardWorkflowInput,
-  success: Schema.Void,
-  error: Schema.Union([IssueUnavailableError, IssueOperationError, EnvironmentAuthorizationError]),
-});
-const WsProjectBoardAddStatusesRpc = Rpc.make(WS_METHODS.projectBoardAddStatuses, {
-  payload: ProjectBoardAddStatusesInput,
-  success: ProjectBoardCreateResult,
-  error: Schema.Union([IssueUnavailableError, IssueOperationError, EnvironmentAuthorizationError]),
-});
-
 const WsProjectBoardMoveRpc = Rpc.make(WS_METHODS.projectBoardMove, {
   payload: ProjectBoardMoveInput,
   success: ProjectBoardMoveResult,
@@ -2937,9 +2913,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsListIgnoredFilesRpc,
   WsProjectsReadFileRpc,
   WsProjectBoardSubscribeRpc,
-  WsProjectBoardCreateRpc,
-  WsProjectBoardConfigureRpc,
-  WsProjectBoardAddStatusesRpc,
   WsProjectBoardMoveRpc,
   WsProjectArtifactsSubscribeRpc,
   WsProjectArtifactsAddRpc,

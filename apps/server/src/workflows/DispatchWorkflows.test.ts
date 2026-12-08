@@ -9,7 +9,6 @@ import {
   dispatchRoleMove,
   projectStatusValue,
   projectWorkflow,
-  resolveDispatchWorkflow,
   type DispatchRoleMove,
   type ProjectBoard,
   type ProjectBoardResult,
@@ -49,14 +48,7 @@ const board: ProjectBoard = {
   id: "P",
   title: "Board",
   url: "https://github.com/users/octocat/projects/1",
-  viewer: "octocat",
-  cost: 1,
   items: [],
-  views: [],
-  labels: [],
-  assignees: [],
-  milestones: [],
-  types: [],
   fields: [
     {
       id: "F",
@@ -86,9 +78,19 @@ function recordPipeline(recorded: Map<string, unknown>) {
   }));
 }
 
-const mappedBoard = (roles: { done?: string; review?: string | null }): ProjectBoard => ({
+const statusBoard = (review: boolean): ProjectBoard => ({
   ...board,
-  workflow: { ...resolveDispatchWorkflow(board, { fieldId: "F", limits: {}, roles }), counts: {} },
+  fields: [
+    {
+      id: "F",
+      name: "Status",
+      type: "SINGLE_SELECT",
+      options: [
+        { id: "D", name: "Done", color: null },
+        ...(review ? [{ id: "V", name: "In review", color: null }] : []),
+      ],
+    },
+  ],
 });
 
 async function loadWorkflows() {
@@ -202,7 +204,7 @@ it.effect("admits Todo issues when the tracker explicitly has no linked board", 
     try {
       const { run, agent, projectBoard, setState, setProjectRole, recorded } =
         yield* Effect.promise(loadWorkflows);
-      projectBoard.mockReturnValue(Effect.succeed({ status: "missing", canCreate: true }));
+      projectBoard.mockReturnValue(Effect.succeed({ status: "missing" }));
       execFile.mockImplementation(async (file: string) => ({
         stdout:
           file === "git"
@@ -266,7 +268,7 @@ it.effect.each([
             { id: "A", name: "In progress", color: "YELLOW", description: "" },
           ],
         };
-        const { tracker, requests } = dispatchFixture((operation, variables) => {
+        const { tracker, requests } = dispatchFixture((operation) => {
           switch (operation) {
             case "DispatchBoard":
               return dispatchBoardReply(board, [field], [dispatchIssueCard(url, field.id, "R")]);
@@ -274,7 +276,7 @@ it.effect.each([
               return {
                 data: { repository: { issue: { id: "I_42", state: "OPEN", stateReason: null } } },
               };
-            case "DispatchProjectTarget":
+            case "DispatchProjectFields":
               return {
                 data: {
                   viewer: { id: "U_1" },
@@ -282,7 +284,15 @@ it.effect.each([
                     id: "R_1",
                     viewerPermission: "ADMIN",
                     projectsV2: {
-                      nodes: [{ id: board.id, title: board.title, url: board.url, field }],
+                      nodes: [
+                        {
+                          id: board.id,
+                          title: board.title,
+                          url: board.url,
+                          field,
+                          fields: { nodes: [field] },
+                        },
+                      ],
                     },
                   },
                 },
@@ -298,12 +308,7 @@ it.effect.each([
                             {
                               id: "CARD_42",
                               project: { id: board.id },
-                              ...(variables.withStatus === true
-                                ? {
-                                    fieldValues: dispatchIssueCard(url, field.id, liveStatus)
-                                      .fieldValues,
-                                  }
-                                : {}),
+                              fieldValues: dispatchIssueCard(url, field.id, liveStatus).fieldValues,
                             },
                           ]
                         : [],
@@ -332,7 +337,6 @@ it.effect.each([
               scope: "acme/repo",
               key: "42",
               move,
-              dispatchWorkflows: {},
             })
             .pipe(Effect.mapError(String)),
         );
@@ -458,7 +462,7 @@ it.effect.each([
                 content: null,
               });
             return dispatchBoardReply(board, metadata ? [field] : undefined, cards);
-          case "DispatchProjectTarget":
+          case "DispatchProjectFields":
             return {
               data: {
                 viewer: { id: "U_1" },
@@ -469,7 +473,15 @@ it.effect.each([
                     nodes:
                       completing && cache === "unlinked"
                         ? []
-                        : [{ id: board.id, title: board.title, url: board.url, field }],
+                        : [
+                            {
+                              id: board.id,
+                              title: board.title,
+                              url: board.url,
+                              field,
+                              fields: { nodes: [field] },
+                            },
+                          ],
                   },
                 },
               },
@@ -484,7 +496,9 @@ it.effect.each([
                 node: {
                   __typename: "Issue",
                   projectItems: {
-                    nodes: hasCard ? [{ id: "CARD_42", project: { id: board.id } }] : [],
+                    nodes: hasCard
+                      ? [{ id: "CARD_42", project: { id: board.id }, fieldValues: { nodes: [] } }]
+                      : [],
                     pageInfo: { hasNextPage: false, endCursor: null },
                   },
                 },
@@ -519,7 +533,6 @@ it.effect.each([
           .setRole({
             ...issueTarget,
             move,
-            dispatchWorkflows: {},
           })
           .pipe(
             Effect.tap(() => (move.role === "review" ? cacheBeforeCompletion : Effect.void)),
@@ -527,7 +540,7 @@ it.effect.each([
           ),
       );
       completeProjectCard.mockImplementation(() =>
-        api.completeCard({ ...issueTarget, dispatchWorkflows: {} }).pipe(Effect.mapError(String)),
+        api.completeCard(issueTarget).pipe(Effect.mapError(String)),
       );
       if (pipeline) {
         recordPipeline(recorded);
@@ -595,7 +608,7 @@ it.effect.each([
           yield* Effect.promise(loadWorkflows);
         recordPipeline(recorded);
         const liveBoard: ProjectBoard = {
-          ...mappedBoard({ review: mode === "unmapped" ? null : "V", done: "D" }),
+          ...statusBoard(mode !== "unmapped"),
           items: [
             {
               id: "CARD_42",
@@ -605,14 +618,8 @@ it.effect.each([
               number: 42,
               state: "open",
               repository: "acme/repo",
-              author: null,
               labels: [],
-              assignees: [],
-              milestone: null,
-              issueType: null,
-              subIssues: null,
-              pullRequest: null,
-              createdAt: "2026-11-26T00:00:00Z",
+              pullRequests: [],
               updatedAt: "2026-11-26T00:00:00Z",
               fields: [],
             },

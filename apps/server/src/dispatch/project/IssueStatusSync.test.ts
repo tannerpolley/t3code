@@ -1,16 +1,12 @@
 import { assert, it } from "@effect/vitest";
 import {
-  dispatchTemplates,
   EventId,
   IssueOperationError,
   MessageId,
   ProjectId,
   ProviderInstanceId,
-  resolveDispatchWorkflow,
   RunId,
-  templateWorkflow,
   ThreadId,
-  type DispatchTemplate,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadShell,
   type ProjectBoard,
@@ -64,10 +60,8 @@ const pullRequest = (
 const closingPullRequest = (isDraft = false) => ({
   number: 91,
   url: "https://github.com/acme/app/pull/91",
-  title: "Fix it",
   state: "OPEN",
   isDraft,
-  checks: null,
 });
 
 interface Linked {
@@ -80,26 +74,18 @@ interface Linked {
   readonly shell?: Partial<OrchestrationV2ThreadShell>;
 }
 
+const dispatchStatuses = ["Backlog", "Ready", "In progress", "Needs you", "In review", "Done"];
+const without = (...names: ReadonlyArray<string>) =>
+  dispatchStatuses.filter((name) => !names.includes(name));
+
 const setup = Effect.fn("IssueStatusSync.testSetup")(function* (
-  options: {
-    readonly template?: DispatchTemplate;
-    readonly unmap?: ReadonlyArray<"waiting" | "review" | "active">;
-  } = {},
+  statuses: ReadonlyArray<string> = dispatchStatuses,
 ) {
-  const template = options.template ?? "dispatch";
   const field = {
     id: "status",
     name: "Status",
     type: "SINGLE_SELECT",
-    options: dispatchTemplates[template].statuses.map((name) => ({ id: name, name, color: null })),
-  };
-  const mapped = templateWorkflow(template, field)!;
-  const workflow = {
-    ...mapped,
-    roles: {
-      ...mapped.roles,
-      ...Object.fromEntries((options.unmap ?? []).map((role) => [role, null])),
-    },
+    options: statuses.map((name) => ({ id: name, name, color: null })),
   };
   const world = {
     threads: [] as ReadonlyArray<Linked>,
@@ -126,14 +112,8 @@ const setup = Effect.fn("IssueStatusSync.testSetup")(function* (
     number,
     state: "open",
     repository: "acme/app",
-    author: null,
     labels: [],
-    assignees: [],
-    milestone: null,
-    issueType: null,
-    subIssues: null,
-    pullRequest: null,
-    createdAt: "2026-11-01",
+    pullRequests: [],
     updatedAt: "2026-11-01",
     fields: [{ fieldId: "status", values: [status] }],
     ...card,
@@ -142,17 +122,9 @@ const setup = Effect.fn("IssueStatusSync.testSetup")(function* (
     id: "board",
     title: "Board",
     url: "https://github.com/users/acme/projects/1",
-    viewer: "acme",
-    cost: 1,
     ...(world.partial ? { partial: true } : {}),
-    workflow: { ...resolveDispatchWorkflow({ fields: [field] }, workflow), counts: {} },
     fields: [field],
     items: [...world.cards].map(item),
-    views: [],
-    labels: [],
-    assignees: [],
-    milestones: [],
-    types: [],
   });
   const shell = (linked: Linked): OrchestrationV2ThreadShell => {
     const createdAt = "2026-11-01T00:00:00.000Z";
@@ -227,7 +199,7 @@ const setup = Effect.fn("IssueStatusSync.testSetup")(function* (
             });
           const card = world.cards.get(Number(key));
           if (!card || (fromOptionId !== undefined && card.status !== fromOptionId)) return false;
-          world.cards.set(Number(key), { ...card, status: optionId });
+          world.cards.set(Number(key), { ...card, status: optionId ?? card.status });
           writes.push(`#${key} ${optionId}`);
           yield* Queue.offer(written, `#${key} ${optionId}`);
           return true;
@@ -333,27 +305,37 @@ it.effect("writes nothing when another worker starts within the grace period", (
 );
 
 it.effect.each([
-  { name: "the status it came from", from: "Backlog", unmap: ["waiting"], to: "Backlog" },
-  { name: "Backlog when it came from Ready", from: "Ready", unmap: ["waiting"], to: "Backlog" },
-  { name: "intake on a board without Backlog", template: "bugs", from: "Triaged", to: "Triaged" },
   {
-    name: "nowhere when intake is shared with Ready",
-    template: "simple",
-    from: "Todo",
+    name: "the status it came from",
+    from: "Backlog",
+    statuses: without("Needs you"),
+    to: "Backlog",
+  },
+  {
+    name: "Backlog when it came from Ready",
+    from: "Ready",
+    statuses: without("Needs you"),
+    to: "Backlog",
+  },
+  {
+    name: "intake on a board without Backlog",
+    from: "Ready",
+    statuses: ["Triage", ...without("Backlog", "Needs you")],
+    to: "Triage",
+  },
+  {
+    name: "nowhere when Ready is all it could return to",
+    from: "Ready",
+    statuses: without("Backlog", "Needs you"),
     to: undefined,
   },
 ] as const)("without a waiting status, rests a card in $name", (scenario) =>
   Effect.gen(function* () {
-    const options = { unmap: [], ...scenario };
-    const t = yield* setup(options);
-    const review = "template" in scenario && scenario.template === "bugs";
-    t.world.cards.set(1, {
-      status: scenario.from,
-      ...(review ? { pullRequest: closingPullRequest() } : {}),
-    });
+    const t = yield* setup(scenario.statuses);
+    t.world.cards.set(1, { status: scenario.from });
     t.world.threads = [running];
     yield* t.sync;
-    const working = review ? "Fixed" : "In progress";
+    const working = "In progress";
     assert.equal(t.status(1), working);
     t.world.cards.set(1, { status: working });
     t.world.threads = [stopped];
@@ -383,8 +365,12 @@ it.effect("keeps no issue active for a running coordinator linked to several", (
 );
 
 it.effect.each([
-  { name: "a closing pull request", card: { pullRequest: closingPullRequest() }, to: "In review" },
-  { name: "a closing draft", card: { linkedPullRequests: [closingPullRequest(true)] } },
+  {
+    name: "a closing pull request",
+    card: { pullRequests: [closingPullRequest()] },
+    to: "In review",
+  },
+  { name: "a closing draft", card: { pullRequests: [closingPullRequest(true)] } },
   { name: "a title naming the issue", pr: pullRequest("Fix the board (#1)"), to: "In review" },
   { name: "a title naming issue 12", pr: pullRequest("Fix the board (#12)") },
   { name: "a title naming another repository", pr: pullRequest("Port acme/lib#1") },
@@ -408,8 +394,8 @@ it.effect.each([
 
 it.effect("shows review as active where no review status is mapped", () =>
   Effect.gen(function* () {
-    const t = yield* setup({ template: "simple" });
-    t.world.cards.set(1, { status: "Todo", pullRequest: closingPullRequest() });
+    const t = yield* setup(["Todo", "In progress", "Done"]);
+    t.world.cards.set(1, { status: "Todo", pullRequests: [closingPullRequest()] });
     t.world.threads = [stopped];
     yield* t.sync;
     assert.equal(t.status(1), "In progress");
@@ -417,7 +403,7 @@ it.effect("shows review as active where no review status is mapped", () =>
 );
 
 it.effect.each([
-  { delegatedRole: "review", card: { pullRequest: closingPullRequest() } },
+  { delegatedRole: "review", card: { pullRequests: [closingPullRequest()] } },
   { delegatedRole: "review", card: {} },
   { delegatedRole: "scientific_review", card: {} },
 ] as const)(
@@ -440,7 +426,7 @@ it.effect.each([
       t.world.cards.set(1, { status: "In review", ...card });
       t.world.threads = [running];
       yield* t.sync;
-      assert.deepEqual(t.writes, "pullRequest" in card ? [] : ["#1 In progress"]);
+      assert.deepEqual(t.writes, "pullRequests" in card ? [] : ["#1 In progress"]);
     }),
 );
 
@@ -496,7 +482,7 @@ it.effect("after a restart, rests only workers that stay stopped through the gra
 
 it.effect("moves a closed issue to Done, but not out of a status outside the workflow", () =>
   Effect.gen(function* () {
-    const t = yield* setup({ template: "linear" });
+    const t = yield* setup([...dispatchStatuses, "Canceled"]);
     const closed = { state: "closed", closeReason: "completed" } as const;
     t.world.cards.set(1, { status: "In progress", ...closed });
     t.world.cards.set(2, { status: "Canceled", state: "closed", closeReason: "not-planned" });
@@ -521,7 +507,7 @@ it.effect("retries after a rate limit or a failed write, and reports a missing b
     t.world.failWrites = false;
     yield* TestClock.adjust("5 minutes");
     assert.equal(yield* t.written, "#1 In progress");
-    t.world.read = { status: "missing", canCreate: true };
+    t.world.read = { status: "missing" };
     assert.isFalse(yield* t.sync);
   }),
 );
@@ -533,7 +519,7 @@ it.effect("starts work on a partial board but never ends it there", () =>
     t.world.cards.set(1, { status: "Ready" });
     t.world.threads = [running];
     yield* t.sync;
-    t.world.cards.set(1, { status: "In progress", pullRequest: closingPullRequest() });
+    t.world.cards.set(1, { status: "In progress", pullRequests: [closingPullRequest()] });
     yield* t.sync;
     t.world.cards.set(1, { status: "In review" });
     yield* t.sync;
@@ -547,11 +533,11 @@ it.effect("starts work on a partial board but never ends it there", () =>
 
 it.effect("leaves cards alone where the active status is unmapped", () =>
   Effect.gen(function* () {
-    const t = yield* setup({ unmap: ["active", "review"] });
+    const t = yield* setup(without("In progress", "In review"));
     t.world.cards.set(1, { status: "Ready" });
     t.world.threads = [running];
     yield* t.sync;
-    t.world.cards.set(1, { status: "Ready", pullRequest: closingPullRequest() });
+    t.world.cards.set(1, { status: "Ready", pullRequests: [closingPullRequest()] });
     yield* t.sync;
     assert.isEmpty(t.writes);
   }),

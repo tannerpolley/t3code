@@ -472,8 +472,6 @@ describe("issue toolkit handlers", () => {
           id: "PVT_1",
           title: "Roadmap",
           url: "https://github.com/users/t3tools/projects/1",
-          viewer: "alice",
-          cost: 1,
           fields: [
             {
               id: "FIELD_STATUS",
@@ -495,14 +493,8 @@ describe("issue toolkit handlers", () => {
               number: 1,
               state: "open",
               repository: "T3Tools/T3Code",
-              author: "alice",
               labels: [],
-              assignees: [],
-              milestone: null,
-              issueType: null,
-              subIssues: null,
-              pullRequest: null,
-              createdAt: "2026-08-01T00:00:00.000Z",
+              pullRequests: [],
               updatedAt: "2026-08-01T00:00:00.000Z",
               fields: [{ fieldId: "FIELD_STATUS", values: ["OPT_READY"] }],
             },
@@ -514,14 +506,8 @@ describe("issue toolkit handlers", () => {
               number: 2,
               state: "open",
               repository: "T3Tools/T3Code",
-              author: "alice",
               labels: [],
-              assignees: [],
-              milestone: null,
-              issueType: null,
-              subIssues: null,
-              pullRequest: null,
-              createdAt: "2026-08-01T00:00:00.000Z",
+              pullRequests: [],
               updatedAt: "2026-08-02T00:00:00.000Z",
               fields: [{ fieldId: "FIELD_STATUS", values: ["OPT_ACTIVE"] }],
             },
@@ -533,23 +519,12 @@ describe("issue toolkit handlers", () => {
               number: 3,
               state: "open",
               repository: "T3Tools/T3Code",
-              author: "alice",
               labels: [],
-              assignees: [],
-              milestone: null,
-              issueType: null,
-              subIssues: null,
-              pullRequest: null,
-              createdAt: "2026-08-01T00:00:00.000Z",
+              pullRequests: [],
               updatedAt: "2026-08-03T00:00:00.000Z",
               fields: [],
             },
           ],
-          views: [],
-          labels: [],
-          assignees: [],
-          milestones: [],
-          types: [],
         };
         const github: IssueTrackerApi = {
           kind: GITHUB,
@@ -573,11 +548,10 @@ describe("issue toolkit handlers", () => {
                 Effect.as({ status: "ready", board } satisfies ProjectBoardResult),
               ),
             subscribe: () => Stream.empty,
-            create: () => Effect.die("unused"),
             setRole: () => Effect.die("unused"),
             completeCard: () => Effect.die("unused"),
             moveIssue: () => Effect.die("unused"),
-            addStatuses: () => Effect.die("unused"),
+            addSubIssue: () => Effect.die("unused"),
             move: () => Effect.die("unused"),
           },
         };
@@ -644,11 +618,10 @@ describe("issue toolkit handlers", () => {
             projectBoard: {
               get: () => Effect.succeed(boardResult),
               subscribe: () => Stream.empty,
-              create: () => Effect.die("unused"),
               setRole: () => Effect.die("unused"),
               completeCard: () => Effect.die("unused"),
               moveIssue: () => Effect.die("unused"),
-              addStatuses: () => Effect.die("unused"),
+              addSubIssue: () => Effect.die("unused"),
               move: () => Effect.die("unused"),
             },
           };
@@ -671,7 +644,7 @@ describe("issue toolkit handlers", () => {
           return makeHarness([], issueLayer);
         };
 
-        const unlinked = yield* makeGithubHarness({ status: "missing", canCreate: true });
+        const unlinked = yield* makeGithubHarness({ status: "missing" });
         const unlinkedResult = yield* unlinked.call("list_issues", {});
         expect(unlinkedResult.issues).toHaveLength(1);
         expect(unlinkedResult.issues[0]).not.toHaveProperty("projectStatus");

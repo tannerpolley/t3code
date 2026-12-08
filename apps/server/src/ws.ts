@@ -3487,15 +3487,6 @@ export const layerWsRpc = (
         [WS_METHODS.projectBoardSubscribe]: ({ projectId }) =>
           issues.watchProjectBoard?.(projectId) ??
           Stream.fail(new IssueUnavailableError({ reason: "tracker-unsupported" })),
-        [WS_METHODS.projectBoardCreate]: (input) =>
-          issues.createProjectBoard?.(input) ??
-          Effect.fail(new IssueUnavailableError({ reason: "tracker-unsupported" })),
-        [WS_METHODS.projectBoardConfigure]: (input) =>
-          issues.configureProjectBoard?.(input) ??
-          Effect.fail(new IssueUnavailableError({ reason: "tracker-unsupported" })),
-        [WS_METHODS.projectBoardAddStatuses]: (input) =>
-          issues.addProjectBoardStatuses?.(input) ??
-          Effect.fail(new IssueUnavailableError({ reason: "tracker-unsupported" })),
         [WS_METHODS.projectBoardMove]: (input) =>
           issues.moveProjectBoardItem?.(input) ??
           Effect.fail(new IssueUnavailableError({ reason: "tracker-unsupported" })),

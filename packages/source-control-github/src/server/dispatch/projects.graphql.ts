@@ -3,118 +3,6 @@ import { GraphQL, GraphQLGroup } from "effect/graphql"
 import * as Schema from "effect/Schema"
 import * as Shared from "../../../schema/github.graphql.ts"
 
-/** A field inside a project. */
-export const DispatchFieldIdProjectV2Field = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2Field"),
-  /** The Node ID of the ProjectV2Field object */
-  id: Shared.ID
-})
-export interface DispatchFieldIdProjectV2Field extends Schema.Struct.Type<typeof DispatchFieldIdProjectV2Field.fields> {}
-
-/** An iteration field inside a project. */
-export const DispatchFieldIdProjectV2IterationField = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2IterationField"),
-  /** The Node ID of the ProjectV2IterationField object */
-  id: Shared.ID
-})
-export interface DispatchFieldIdProjectV2IterationField extends Schema.Struct.Type<typeof DispatchFieldIdProjectV2IterationField.fields> {}
-
-/** A multi select field inside a project. */
-export const DispatchFieldIdProjectV2MultiSelectField = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2MultiSelectField"),
-  /** The Node ID of the ProjectV2MultiSelectField object */
-  id: Shared.ID
-})
-export interface DispatchFieldIdProjectV2MultiSelectField extends Schema.Struct.Type<typeof DispatchFieldIdProjectV2MultiSelectField.fields> {}
-
-/** A single select field inside a project. */
-export const DispatchFieldIdProjectV2SingleSelectField = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2SingleSelectField"),
-  /** The Node ID of the ProjectV2SingleSelectField object */
-  id: Shared.ID
-})
-export interface DispatchFieldIdProjectV2SingleSelectField extends Schema.Struct.Type<typeof DispatchFieldIdProjectV2SingleSelectField.fields> {}
-
-/** Configurations for project fields. */
-export const DispatchFieldIdProjectV2FieldConfigurationOther = Schema.Struct({
-  __typename: GraphQL.otherTypename<Shared.Typename.ProjectV2FieldConfiguration>()(["ProjectV2Field", "ProjectV2IterationField", "ProjectV2MultiSelectField", "ProjectV2SingleSelectField"])
-})
-export interface DispatchFieldIdProjectV2FieldConfigurationOther extends Schema.Struct.Type<typeof DispatchFieldIdProjectV2FieldConfigurationOther.fields> {}
-
-/**
- * `fragment DispatchFieldId on ProjectV2FieldConfiguration`
- *
- * Configurations for project fields.
- */
-export const DispatchFieldId = Schema.Union([
-  DispatchFieldIdProjectV2Field,
-  DispatchFieldIdProjectV2IterationField,
-  DispatchFieldIdProjectV2MultiSelectField,
-  DispatchFieldIdProjectV2SingleSelectField,
-  DispatchFieldIdProjectV2FieldConfigurationOther
-])
-export type DispatchFieldId = typeof DispatchFieldId.Type
-
-/** A field inside a project. */
-export const DispatchFieldProjectV2Field = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2Field"),
-  /** The Node ID of the ProjectV2Field object */
-  id: Shared.ID,
-  /** The project field's name. */
-  name: Schema.String,
-  /** The field's type. */
-  dataType: GraphQL.enumLiterals(Shared.ProjectV2FieldType.literals)
-})
-export interface DispatchFieldProjectV2Field extends Schema.Struct.Type<typeof DispatchFieldProjectV2Field.fields> {}
-
-/** Iteration field iteration settings for a project. */
-export const ProjectV2IterationFieldIteration = Schema.Struct({
-  /** The iteration's ID. */
-  id: Schema.String,
-  /** The iteration's title. */
-  title: Schema.String,
-  /** The iteration's start date */
-  startDate: Shared.Date,
-  /** The iteration's duration in days */
-  duration: Shared.Int
-})
-export interface ProjectV2IterationFieldIteration extends Schema.Struct.Type<typeof ProjectV2IterationFieldIteration.fields> {}
-
-/** Iteration field configuration for a project. */
-export const ProjectV2IterationFieldConfiguration = Schema.Struct({
-  /** The iteration's iterations */
-  iterations: Schema.Array(ProjectV2IterationFieldIteration),
-  /** The iteration's completed iterations */
-  completedIterations: Schema.Array(ProjectV2IterationFieldIteration)
-})
-export interface ProjectV2IterationFieldConfiguration extends Schema.Struct.Type<typeof ProjectV2IterationFieldConfiguration.fields> {}
-
-/** An iteration field inside a project. */
-export const DispatchFieldProjectV2IterationField = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2IterationField"),
-  /** The Node ID of the ProjectV2IterationField object */
-  id: Shared.ID,
-  /** The project field's name. */
-  name: Schema.String,
-  /** The field's type. */
-  dataType: GraphQL.enumLiterals(Shared.ProjectV2FieldType.literals),
-  /** Iteration configuration settings */
-  configuration: ProjectV2IterationFieldConfiguration
-})
-export interface DispatchFieldProjectV2IterationField extends Schema.Struct.Type<typeof DispatchFieldProjectV2IterationField.fields> {}
-
-/** A multi select field inside a project. */
-export const DispatchFieldProjectV2MultiSelectField = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2MultiSelectField"),
-  /** The Node ID of the ProjectV2MultiSelectField object */
-  id: Shared.ID,
-  /** The project field's name. */
-  name: Schema.String,
-  /** The field's type. */
-  dataType: GraphQL.enumLiterals(Shared.ProjectV2FieldType.literals)
-})
-export interface DispatchFieldProjectV2MultiSelectField extends Schema.Struct.Type<typeof DispatchFieldProjectV2MultiSelectField.fields> {}
-
 /** Single select field option for a configuration for a project. */
 export const ProjectV2SingleSelectFieldOption = Schema.Struct({
   /** The option's ID. */
@@ -135,12 +23,16 @@ export const DispatchFieldProjectV2SingleSelectField = Schema.Struct({
   id: Shared.ID,
   /** The project field's name. */
   name: Schema.String,
-  /** The field's type. */
-  dataType: GraphQL.enumLiterals(Shared.ProjectV2FieldType.literals),
   /** Options for the single select field */
   options: Schema.Array(ProjectV2SingleSelectFieldOption)
 })
 export interface DispatchFieldProjectV2SingleSelectField extends Schema.Struct.Type<typeof DispatchFieldProjectV2SingleSelectField.fields> {}
+
+/** Configurations for project fields. */
+export const DispatchFieldProjectV2FieldConfigurationOther = Schema.Struct({
+  __typename: GraphQL.otherTypename<Shared.Typename.ProjectV2FieldConfiguration>()(["ProjectV2SingleSelectField"])
+})
+export interface DispatchFieldProjectV2FieldConfigurationOther extends Schema.Struct.Type<typeof DispatchFieldProjectV2FieldConfigurationOther.fields> {}
 
 /**
  * `fragment DispatchField on ProjectV2FieldConfiguration`
@@ -148,56 +40,10 @@ export interface DispatchFieldProjectV2SingleSelectField extends Schema.Struct.T
  * Configurations for project fields.
  */
 export const DispatchField = Schema.Union([
-  DispatchFieldProjectV2Field,
-  DispatchFieldProjectV2IterationField,
-  DispatchFieldProjectV2MultiSelectField,
   DispatchFieldProjectV2SingleSelectField,
-  DispatchFieldIdProjectV2FieldConfigurationOther
+  DispatchFieldProjectV2FieldConfigurationOther
 ])
 export type DispatchField = typeof DispatchField.Type
-
-/** A single select field inside a project. */
-export const FieldProjectV2SingleSelectField = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2SingleSelectField"),
-  /** The Node ID of the ProjectV2SingleSelectField object */
-  id: Shared.ID,
-  /** Options for the single select field */
-  options: Schema.Array(ProjectV2SingleSelectFieldOption)
-})
-export interface FieldProjectV2SingleSelectField extends Schema.Struct.Type<typeof FieldProjectV2SingleSelectField.fields> {}
-
-/** Configurations for project fields. */
-export const FieldProjectV2FieldConfigurationOther = Schema.Struct({
-  __typename: GraphQL.otherTypename<Shared.Typename.ProjectV2FieldConfiguration>()(["ProjectV2SingleSelectField"])
-})
-export interface FieldProjectV2FieldConfigurationOther extends Schema.Struct.Type<typeof FieldProjectV2FieldConfigurationOther.fields> {}
-
-/**
- * `fragment DispatchStatus on ProjectV2`
- *
- * New projects that manage issues, pull requests and drafts using tables and boards.
- */
-export const DispatchStatus = Schema.Struct({
-  /** The Node ID of the ProjectV2 object */
-  id: Shared.ID,
-  /** The project's name. */
-  title: Schema.String,
-  /** The HTTP URL for this project */
-  url: Shared.URI,
-  /** A field of the project */
-  field: Schema.NullOr(Schema.Union([
-    FieldProjectV2SingleSelectField,
-    FieldProjectV2FieldConfigurationOther
-  ]))
-})
-export interface DispatchStatus extends Schema.Struct.Type<typeof DispatchStatus.fields> {}
-
-/** Represents the rollup for both the check runs and status for a commit. */
-export const StatusCheckRollup = Schema.Struct({
-  /** The combined status for the commit. */
-  state: GraphQL.enumLiterals(Shared.StatusState.literals)
-})
-export interface StatusCheckRollup extends Schema.Struct.Type<typeof StatusCheckRollup.fields> {}
 
 /**
  * `fragment DispatchPullRequest on PullRequest`
@@ -209,30 +55,12 @@ export const DispatchPullRequest = Schema.Struct({
   number: Shared.Int,
   /** The HTTP URL for this pull request. */
   url: Shared.URI,
-  /** Identifies the pull request title. */
-  title: Schema.String,
   /** Identifies the state of the pull request. */
   pullRequestState: GraphQL.enumLiterals(Shared.PullRequestState.literals),
   /** Identifies if the pull request is a draft. */
-  isDraft: Schema.Boolean,
-  /** Check and Status rollup information for the PR's head ref. */
-  statusCheckRollup: Schema.NullOr(StatusCheckRollup)
+  isDraft: Schema.Boolean
 })
 export interface DispatchPullRequest extends Schema.Struct.Type<typeof DispatchPullRequest.fields> {}
-
-/** A user is an individual's account on GitHub that owns repositories and can make new content. */
-export const DispatchBoardViewerUser = Schema.Struct({
-  /** The username used to login. */
-  login: Schema.String
-})
-export interface DispatchBoardViewerUser extends Schema.Struct.Type<typeof DispatchBoardViewerUser.fields> {}
-
-/** Represents the client's rate limit. */
-export const RateLimit = Schema.Struct({
-  /** The point cost for the current query counting against the rate limit. */
-  cost: Shared.Int
-})
-export interface RateLimit extends Schema.Struct.Type<typeof RateLimit.fields> {}
 
 /** A label for categorizing Issues, Pull Requests, Milestones, or Discussions with a given Repository. */
 export const Label = Schema.Struct({
@@ -250,98 +78,105 @@ export const LabelConnection = Schema.Struct({
 })
 export interface LabelConnection extends Schema.Struct.Type<typeof LabelConnection.fields> {}
 
-/** A list of users. */
-export const UserConnection = Schema.Struct({
+/**
+ * `fragment DispatchLabels on Labelable`
+ *
+ * An object that can have labels assigned to it.
+ */
+export const DispatchLabels = Schema.Struct({
+  __typename: GraphQL.otherTypename<Shared.Typename.Labelable>()([]),
+  /** A list of labels associated with the object. */
+  labels: Schema.NullOr(LabelConnection)
+})
+export type DispatchLabels = typeof DispatchLabels.Type
+
+/** A field inside a project. */
+export const ProjectV2Field = Schema.Struct({
+  __typename: Schema.Literal("ProjectV2Field"),
+  /** The Node ID of the ProjectV2Field object */
+  id: Shared.ID
+})
+export interface ProjectV2Field extends Schema.Struct.Type<typeof ProjectV2Field.fields> {}
+
+/** An iteration field inside a project. */
+export const ProjectV2IterationField = Schema.Struct({
+  __typename: Schema.Literal("ProjectV2IterationField"),
+  /** The Node ID of the ProjectV2IterationField object */
+  id: Shared.ID
+})
+export interface ProjectV2IterationField extends Schema.Struct.Type<typeof ProjectV2IterationField.fields> {}
+
+/** A multi select field inside a project. */
+export const ProjectV2MultiSelectField = Schema.Struct({
+  __typename: Schema.Literal("ProjectV2MultiSelectField"),
+  /** The Node ID of the ProjectV2MultiSelectField object */
+  id: Shared.ID
+})
+export interface ProjectV2MultiSelectField extends Schema.Struct.Type<typeof ProjectV2MultiSelectField.fields> {}
+
+/** A single select field inside a project. */
+export const FieldProjectV2SingleSelectField = Schema.Struct({
+  __typename: Schema.Literal("ProjectV2SingleSelectField"),
+  /** The Node ID of the ProjectV2SingleSelectField object */
+  id: Shared.ID
+})
+export interface FieldProjectV2SingleSelectField extends Schema.Struct.Type<typeof FieldProjectV2SingleSelectField.fields> {}
+
+/** Configurations for project fields. */
+export const FieldProjectV2FieldConfigurationOther = Schema.Struct({
+  __typename: GraphQL.otherTypename<Shared.Typename.ProjectV2FieldConfiguration>()(["ProjectV2Field", "ProjectV2IterationField", "ProjectV2MultiSelectField", "ProjectV2SingleSelectField"])
+})
+export interface FieldProjectV2FieldConfigurationOther extends Schema.Struct.Type<typeof FieldProjectV2FieldConfigurationOther.fields> {}
+
+/** The value of a single select field in a Project item. */
+export const ProjectV2ItemFieldSingleSelectValue = Schema.Struct({
+  __typename: Schema.Literal("ProjectV2ItemFieldSingleSelectValue"),
+  /** The project field that contains this value. */
+  field: Schema.Union([
+    ProjectV2Field,
+    ProjectV2IterationField,
+    ProjectV2MultiSelectField,
+    FieldProjectV2SingleSelectField,
+    FieldProjectV2FieldConfigurationOther
+  ]),
+  /** The id of the selected single select option. */
+  optionId: Schema.NullOr(Schema.String)
+})
+export interface ProjectV2ItemFieldSingleSelectValue extends Schema.Struct.Type<typeof ProjectV2ItemFieldSingleSelectValue.fields> {}
+
+/** Project field values */
+export const ProjectV2ItemFieldValueOther = Schema.Struct({
+  __typename: GraphQL.otherTypename<Shared.Typename.ProjectV2ItemFieldValue>()(["ProjectV2ItemFieldSingleSelectValue"])
+})
+export interface ProjectV2ItemFieldValueOther extends Schema.Struct.Type<typeof ProjectV2ItemFieldValueOther.fields> {}
+
+/** The connection type for ProjectV2ItemFieldValue. */
+export const ProjectV2ItemFieldValueConnection = Schema.Struct({
   /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(DispatchBoardViewerUser)))
+  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.Union([
+    ProjectV2ItemFieldSingleSelectValue,
+    ProjectV2ItemFieldValueOther
+  ]))))
 })
-export interface UserConnection extends Schema.Struct.Type<typeof UserConnection.fields> {}
+export interface ProjectV2ItemFieldValueConnection extends Schema.Struct.Type<typeof ProjectV2ItemFieldValueConnection.fields> {}
 
-/** Represents a Milestone object on a given repository. */
-export const NodesMilestone = Schema.Struct({
-  /** Identifies the title of the milestone. */
-  title: Schema.String
+/**
+ * `fragment DispatchStatusValues on ProjectV2Item`
+ *
+ * An item within a Project.
+ */
+export const DispatchStatusValues = Schema.Struct({
+  /** The field values that are set on the item. */
+  fieldValues: ProjectV2ItemFieldValueConnection
 })
-export interface NodesMilestone extends Schema.Struct.Type<typeof NodesMilestone.fields> {}
-
-/** The connection type for Milestone. */
-export const MilestoneConnection = Schema.Struct({
-  /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(NodesMilestone)))
-})
-export interface MilestoneConnection extends Schema.Struct.Type<typeof MilestoneConnection.fields> {}
-
-/** Represents the type of Issue. */
-export const NodesIssueType = Schema.Struct({
-  /** The issue type's name. */
-  name: Schema.String
-})
-export interface NodesIssueType extends Schema.Struct.Type<typeof NodesIssueType.fields> {}
-
-/** The connection type for IssueType. */
-export const IssueTypeConnection = Schema.Struct({
-  /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(NodesIssueType)))
-})
-export interface IssueTypeConnection extends Schema.Struct.Type<typeof IssueTypeConnection.fields> {}
+export interface DispatchStatusValues extends Schema.Struct.Type<typeof DispatchStatusValues.fields> {}
 
 /** The connection type for ProjectV2FieldConfiguration. */
-export const ProjectsV2NodesFieldsProjectV2FieldConfigurationConnection = Schema.Struct({
+export const ProjectV2FieldConfigurationConnection = Schema.Struct({
   /** A list of nodes. */
   nodes: Schema.NullOr(Schema.Array(Schema.NullOr(DispatchField)))
 })
-export interface ProjectsV2NodesFieldsProjectV2FieldConfigurationConnection extends Schema.Struct.Type<typeof ProjectsV2NodesFieldsProjectV2FieldConfigurationConnection.fields> {}
-
-/** The connection type for ProjectV2FieldConfiguration. */
-export const ViewsNodesFieldsProjectV2FieldConfigurationConnection = Schema.Struct({
-  /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(DispatchFieldId)))
-})
-export interface ViewsNodesFieldsProjectV2FieldConfigurationConnection extends Schema.Struct.Type<typeof ViewsNodesFieldsProjectV2FieldConfigurationConnection.fields> {}
-
-/** Represents a sort by field and direction. */
-export const ProjectV2SortByField = Schema.Struct({
-  /** The direction of the sorting. Possible values are ASC and DESC. */
-  direction: GraphQL.enumLiterals(Shared.OrderDirection.literals),
-  /** The field by which items are sorted. */
-  field: DispatchFieldId
-})
-export interface ProjectV2SortByField extends Schema.Struct.Type<typeof ProjectV2SortByField.fields> {}
-
-/** The connection type for ProjectV2SortByField. */
-export const ProjectV2SortByFieldConnection = Schema.Struct({
-  /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(ProjectV2SortByField)))
-})
-export interface ProjectV2SortByFieldConnection extends Schema.Struct.Type<typeof ProjectV2SortByFieldConnection.fields> {}
-
-/** A view within a ProjectV2. */
-export const ProjectV2View = Schema.Struct({
-  /** The Node ID of the ProjectV2View object */
-  id: Shared.ID,
-  /** The project view's name. */
-  name: Schema.String,
-  /** The project view's filter. */
-  filter: Schema.NullOr(Schema.String),
-  /** The project view's layout. */
-  layout: GraphQL.enumLiterals(Shared.ProjectV2ViewLayout.literals),
-  /** The view's visible fields. */
-  fields: Schema.NullOr(ViewsNodesFieldsProjectV2FieldConfigurationConnection),
-  /** The view's group-by field. */
-  groupByFields: Schema.NullOr(ViewsNodesFieldsProjectV2FieldConfigurationConnection),
-  /** The view's vertical-group-by field. */
-  verticalGroupByFields: Schema.NullOr(ViewsNodesFieldsProjectV2FieldConfigurationConnection),
-  /** The view's sort-by config. */
-  sortByFields: Schema.NullOr(ProjectV2SortByFieldConnection)
-})
-export interface ProjectV2View extends Schema.Struct.Type<typeof ProjectV2View.fields> {}
-
-/** The connection type for ProjectV2View. */
-export const ProjectV2ViewConnection = Schema.Struct({
-  /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(ProjectV2View)))
-})
-export interface ProjectV2ViewConnection extends Schema.Struct.Type<typeof ProjectV2ViewConnection.fields> {}
+export interface ProjectV2FieldConfigurationConnection extends Schema.Struct.Type<typeof ProjectV2FieldConfigurationConnection.fields> {}
 
 /** Information about pagination in a connection. */
 export const PageInfo = Schema.Struct({
@@ -352,169 +187,13 @@ export const PageInfo = Schema.Struct({
 })
 export interface PageInfo extends Schema.Struct.Type<typeof PageInfo.fields> {}
 
-/** The value of a date field in a Project item. */
-export const ProjectV2ItemFieldDateValue = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2ItemFieldDateValue"),
-  /** The project field that contains this value. */
-  field: Schema.Union([
-    DispatchFieldIdProjectV2Field,
-    DispatchFieldIdProjectV2IterationField,
-    DispatchFieldIdProjectV2MultiSelectField,
-    DispatchFieldIdProjectV2SingleSelectField,
-    DispatchFieldIdProjectV2FieldConfigurationOther
-  ]),
-  /** Date value for the field */
-  date: Schema.NullOr(Shared.Date)
-})
-export interface ProjectV2ItemFieldDateValue extends Schema.Struct.Type<typeof ProjectV2ItemFieldDateValue.fields> {}
-
-/** The value of an iteration field in a Project item. */
-export const ProjectV2ItemFieldIterationValue = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2ItemFieldIterationValue"),
-  /** The project field that contains this value. */
-  field: Schema.Union([
-    DispatchFieldIdProjectV2Field,
-    DispatchFieldIdProjectV2IterationField,
-    DispatchFieldIdProjectV2MultiSelectField,
-    DispatchFieldIdProjectV2SingleSelectField,
-    DispatchFieldIdProjectV2FieldConfigurationOther
-  ]),
-  /** The ID of the iteration. */
-  iterationId: Schema.String
-})
-export interface ProjectV2ItemFieldIterationValue extends Schema.Struct.Type<typeof ProjectV2ItemFieldIterationValue.fields> {}
-
-/** Multi select field option for a configuration for a project. */
-export const ProjectV2MultiSelectFieldOption = Schema.Struct({
-  /** The option's ID. */
-  id: Schema.String,
-  /** The option's name. */
-  name: Schema.String,
-  /** The option's display color. */
-  color: GraphQL.enumLiterals(Shared.ProjectV2SingleSelectFieldOptionColor.literals)
-})
-export interface ProjectV2MultiSelectFieldOption extends Schema.Struct.Type<typeof ProjectV2MultiSelectFieldOption.fields> {}
-
-/** The value of a multi select field in a Project item. */
-export const ProjectV2ItemFieldMultiSelectValue = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2ItemFieldMultiSelectValue"),
-  /** The project field that contains this value. */
-  field: Schema.Union([
-    DispatchFieldIdProjectV2Field,
-    DispatchFieldIdProjectV2IterationField,
-    DispatchFieldIdProjectV2MultiSelectField,
-    DispatchFieldIdProjectV2SingleSelectField,
-    DispatchFieldIdProjectV2FieldConfigurationOther
-  ]),
-  /** The selected multi select options. */
-  options: Schema.NullOr(Schema.Array(ProjectV2MultiSelectFieldOption))
-})
-export interface ProjectV2ItemFieldMultiSelectValue extends Schema.Struct.Type<typeof ProjectV2ItemFieldMultiSelectValue.fields> {}
-
-/** The value of a number field in a Project item. */
-export const ProjectV2ItemFieldNumberValue = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2ItemFieldNumberValue"),
-  /** The project field that contains this value. */
-  field: Schema.Union([
-    DispatchFieldIdProjectV2Field,
-    DispatchFieldIdProjectV2IterationField,
-    DispatchFieldIdProjectV2MultiSelectField,
-    DispatchFieldIdProjectV2SingleSelectField,
-    DispatchFieldIdProjectV2FieldConfigurationOther
-  ]),
-  /** Number as a float(8) */
-  number: Schema.NullOr(Shared.Float)
-})
-export interface ProjectV2ItemFieldNumberValue extends Schema.Struct.Type<typeof ProjectV2ItemFieldNumberValue.fields> {}
-
-/** The value of a single select field in a Project item. */
-export const ProjectV2ItemFieldSingleSelectValue = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2ItemFieldSingleSelectValue"),
-  /** The project field that contains this value. */
-  field: Schema.Union([
-    DispatchFieldIdProjectV2Field,
-    DispatchFieldIdProjectV2IterationField,
-    DispatchFieldIdProjectV2MultiSelectField,
-    DispatchFieldIdProjectV2SingleSelectField,
-    DispatchFieldIdProjectV2FieldConfigurationOther
-  ]),
-  /** The id of the selected single select option. */
-  optionId: Schema.NullOr(Schema.String)
-})
-export interface ProjectV2ItemFieldSingleSelectValue extends Schema.Struct.Type<typeof ProjectV2ItemFieldSingleSelectValue.fields> {}
-
-/** The value of a text field in a Project item. */
-export const ProjectV2ItemFieldTextValue = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2ItemFieldTextValue"),
-  /** The project field that contains this value. */
-  field: Schema.Union([
-    DispatchFieldIdProjectV2Field,
-    DispatchFieldIdProjectV2IterationField,
-    DispatchFieldIdProjectV2MultiSelectField,
-    DispatchFieldIdProjectV2SingleSelectField,
-    DispatchFieldIdProjectV2FieldConfigurationOther
-  ]),
-  /** Text value of a field */
-  text: Schema.NullOr(Schema.String)
-})
-export interface ProjectV2ItemFieldTextValue extends Schema.Struct.Type<typeof ProjectV2ItemFieldTextValue.fields> {}
-
-/** Project field values */
-export const ItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther = Schema.Struct({
-  __typename: GraphQL.otherTypename<Shared.Typename.ProjectV2ItemFieldValue>()(["ProjectV2ItemFieldDateValue", "ProjectV2ItemFieldIterationValue", "ProjectV2ItemFieldMultiSelectValue", "ProjectV2ItemFieldNumberValue", "ProjectV2ItemFieldSingleSelectValue", "ProjectV2ItemFieldTextValue"])
-})
-export interface ItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther extends Schema.Struct.Type<typeof ItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther.fields> {}
-
-/** The connection type for ProjectV2ItemFieldValue. */
-export const ItemsNodesFieldValuesProjectV2ItemFieldValueConnection = Schema.Struct({
-  /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.Union([
-    ProjectV2ItemFieldDateValue,
-    ProjectV2ItemFieldIterationValue,
-    ProjectV2ItemFieldMultiSelectValue,
-    ProjectV2ItemFieldNumberValue,
-    ProjectV2ItemFieldSingleSelectValue,
-    ProjectV2ItemFieldTextValue,
-    ItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther
-  ]))))
-})
-export interface ItemsNodesFieldValuesProjectV2ItemFieldValueConnection extends Schema.Struct.Type<typeof ItemsNodesFieldValuesProjectV2ItemFieldValueConnection.fields> {}
-
-/** Represents an object which can take actions on GitHub. Typically a User or Bot. */
-export const Actor = Schema.Struct({
-  __typename: GraphQL.otherTypename<Shared.Typename.Actor>()([]),
-  /** The username of the actor. */
-  login: Schema.String
-})
-export interface Actor extends Schema.Struct.Type<typeof Actor.fields> {}
-
 /** A draft issue within a project. */
 export const DraftIssue = Schema.Struct({
   __typename: Schema.Literal("DraftIssue"),
   /** The title of the draft issue */
-  title: Schema.String,
-  /** The actor who created this draft issue. */
-  creator: Schema.NullOr(Actor),
-  /** A list of users to assigned to this draft issue. */
-  assignees: UserConnection
+  title: Schema.String
 })
 export interface DraftIssue extends Schema.Struct.Type<typeof DraftIssue.fields> {}
-
-/** Summary of the state of an issue's dependencies */
-export const IssueDependenciesSummary = Schema.Struct({
-  /** Count of issues this issue is blocked by */
-  blockedBy: Shared.Int
-})
-export interface IssueDependenciesSummary extends Schema.Struct.Type<typeof IssueDependenciesSummary.fields> {}
-
-/** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
-export const ParentIssue = Schema.Struct({
-  /** Identifies the issue number. */
-  number: Shared.Int,
-  /** The HTTP URL for this issue */
-  url: Shared.URI
-})
-export interface ParentIssue extends Schema.Struct.Type<typeof ParentIssue.fields> {}
 
 /** A repository contains the content for a project. */
 export const ContentRepositoryRepository = Schema.Struct({
@@ -522,15 +201,6 @@ export const ContentRepositoryRepository = Schema.Struct({
   nameWithOwner: Schema.String
 })
 export interface ContentRepositoryRepository extends Schema.Struct.Type<typeof ContentRepositoryRepository.fields> {}
-
-/** Summary of the state of an issue's sub-issues */
-export const SubIssuesSummary = Schema.Struct({
-  /** Count of total number of sub-issues */
-  total: Shared.Int,
-  /** Count of completed sub-issues */
-  completed: Shared.Int
-})
-export interface SubIssuesSummary extends Schema.Struct.Type<typeof SubIssuesSummary.fields> {}
 
 /** The connection type for PullRequest. */
 export const PullRequestConnection = Schema.Struct({
@@ -540,7 +210,7 @@ export const PullRequestConnection = Schema.Struct({
 export interface PullRequestConnection extends Schema.Struct.Type<typeof PullRequestConnection.fields> {}
 
 /** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
-export const NodesContentIssue = Schema.Struct({
+export const ContentIssue = Schema.Struct({
   __typename: Schema.Literal("Issue"),
   /** Identifies the issue number. */
   number: Shared.Int,
@@ -552,149 +222,51 @@ export const NodesContentIssue = Schema.Struct({
   state: GraphQL.enumLiterals(Shared.IssueState.literals),
   /** Identifies the reason for the issue state. */
   stateReason: Schema.NullOr(GraphQL.enumLiterals(Shared.IssueStateReason.literals)),
-  /** Summary of the state of an issue's dependencies */
-  issueDependenciesSummary: IssueDependenciesSummary,
-  /** Identifies the date and time when the object was created. */
-  createdAt: Shared.DateTime,
   /** Identifies the date and time when the object was last updated. */
   updatedAt: Shared.DateTime,
-  /** Identifies the date and time when the object was closed. */
-  closedAt: Schema.NullOr(Shared.DateTime),
-  /** The parent entity of the issue. */
-  parent: Schema.NullOr(ParentIssue),
-  /** The actor who authored the comment. */
-  author: Schema.NullOr(Actor),
   /** The repository associated with this node. */
   repository: ContentRepositoryRepository,
-  /** A list of Users assigned to this object. */
-  assignees: UserConnection,
   /** A list of labels associated with the object. */
   labels: Schema.NullOr(LabelConnection),
-  /** Identifies the milestone associated with the issue. */
-  milestone: Schema.NullOr(NodesMilestone),
-  /** The issue type for this Issue */
-  issueType: Schema.NullOr(NodesIssueType),
-  /** Summary of the state of an issue's sub-issues */
-  subIssuesSummary: SubIssuesSummary,
   /** List of open pull requests referenced from this issue */
   closedByPullRequestsReferences: Schema.NullOr(PullRequestConnection)
 })
-export interface NodesContentIssue extends Schema.Struct.Type<typeof NodesContentIssue.fields> {}
-
-/** A special type of user which takes actions on behalf of GitHub Apps. */
-export const Bot = Schema.Struct({
-  __typename: Schema.Literal("Bot"),
-  /** The username of the actor. */
-  login: Schema.String
-})
-export interface Bot extends Schema.Struct.Type<typeof Bot.fields> {}
-
-/** A placeholder user for attribution of imported data on GitHub. */
-export const Mannequin = Schema.Struct({
-  __typename: Schema.Literal("Mannequin"),
-  /** The username of the actor. */
-  login: Schema.String
-})
-export interface Mannequin extends Schema.Struct.Type<typeof Mannequin.fields> {}
-
-/** A user is an individual's account on GitHub that owns repositories and can make new content. */
-export const RequestedReviewerUser = Schema.Struct({
-  __typename: Schema.Literal("User"),
-  /** The username used to login. */
-  login: Schema.String
-})
-export interface RequestedReviewerUser extends Schema.Struct.Type<typeof RequestedReviewerUser.fields> {}
-
-/** A team of users in an organization. */
-export const Team = Schema.Struct({
-  __typename: Schema.Literal("Team"),
-  /** The slug corresponding to the team. */
-  slug: Schema.String
-})
-export interface Team extends Schema.Struct.Type<typeof Team.fields> {}
-
-/** A team that belongs to an enterprise and can be assigned to multiple organizations. */
-export const EnterpriseTeam = Schema.Struct({
-  __typename: Schema.Literal("EnterpriseTeam"),
-  /** The human-readable, unique identifier for the enterprise and team. */
-  slug: Schema.String
-})
-export interface EnterpriseTeam extends Schema.Struct.Type<typeof EnterpriseTeam.fields> {}
-
-/** Types that can be requested reviewers. */
-export const RequestedReviewerOther = Schema.Struct({
-  __typename: GraphQL.otherTypename<Shared.Typename.RequestedReviewer>()(["Bot", "Mannequin", "User", "Team", "EnterpriseTeam"])
-})
-export interface RequestedReviewerOther extends Schema.Struct.Type<typeof RequestedReviewerOther.fields> {}
-
-/** A request for a user to review a pull request. */
-export const ReviewRequest = Schema.Struct({
-  /** The reviewer that is requested. */
-  requestedReviewer: Schema.NullOr(Schema.Union([
-    Bot,
-    Mannequin,
-    RequestedReviewerUser,
-    Team,
-    EnterpriseTeam,
-    RequestedReviewerOther
-  ]))
-})
-export interface ReviewRequest extends Schema.Struct.Type<typeof ReviewRequest.fields> {}
-
-/** The connection type for ReviewRequest. */
-export const ReviewRequestConnection = Schema.Struct({
-  /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(ReviewRequest)))
-})
-export interface ReviewRequestConnection extends Schema.Struct.Type<typeof ReviewRequestConnection.fields> {}
+export interface ContentIssue extends Schema.Struct.Type<typeof ContentIssue.fields> {}
 
 /** A repository pull request. */
-export const NodesContentPullRequest = Schema.Struct({
+export const PullRequest = Schema.Struct({
   __typename: Schema.Literal("PullRequest"),
   ...DispatchPullRequest.fields,
-  /** Identifies the date and time when the object was created. */
-  createdAt: Shared.DateTime,
+  /** Identifies the pull request title. */
+  title: Schema.String,
   /** Identifies the date and time when the object was last updated. */
   updatedAt: Shared.DateTime,
-  /** Identifies the date and time when the object was closed. */
-  closedAt: Schema.NullOr(Shared.DateTime),
-  /** A list of review requests associated with the pull request. */
-  reviewRequests: Schema.NullOr(ReviewRequestConnection),
-  /** The actor who authored the comment. */
-  author: Schema.NullOr(Actor),
   /** The repository associated with this node. */
   repository: ContentRepositoryRepository,
-  /** A list of Users assigned to this object. */
-  assignees: UserConnection,
   /** A list of labels associated with the object. */
-  labels: Schema.NullOr(LabelConnection),
-  /** Identifies the milestone associated with the pull request. */
-  milestone: Schema.NullOr(NodesMilestone)
+  labels: Schema.NullOr(LabelConnection)
 })
-export interface NodesContentPullRequest extends Schema.Struct.Type<typeof NodesContentPullRequest.fields> {}
+export interface PullRequest extends Schema.Struct.Type<typeof PullRequest.fields> {}
 
 /** Types that can be inside Project Items. */
-export const NodesContentProjectV2ItemContentOther = Schema.Struct({
+export const ProjectV2ItemContentOther = Schema.Struct({
   __typename: GraphQL.otherTypename<Shared.Typename.ProjectV2ItemContent>()(["DraftIssue", "Issue", "PullRequest"])
 })
-export interface NodesContentProjectV2ItemContentOther extends Schema.Struct.Type<typeof NodesContentProjectV2ItemContentOther.fields> {}
+export interface ProjectV2ItemContentOther extends Schema.Struct.Type<typeof ProjectV2ItemContentOther.fields> {}
 
 /** An item within a Project. */
 export const ItemsNodesProjectV2Item = Schema.Struct({
   /** The Node ID of the ProjectV2Item object */
   id: Shared.ID,
-  /** Identifies the date and time when the object was created. */
-  createdAt: Shared.DateTime,
   /** Identifies the date and time when the object was last updated. */
   updatedAt: Shared.DateTime,
-  /** The field values that are set on the item. */
-  fieldValues: ItemsNodesFieldValuesProjectV2ItemFieldValueConnection,
+  ...DispatchStatusValues.fields,
   /** The content of the referenced draft issue, issue, pull request */
   content: Schema.NullOr(Schema.Union([
     DraftIssue,
-    NodesContentIssue,
-    NodesContentPullRequest,
-    NodesContentProjectV2ItemContentOther
+    ContentIssue,
+    PullRequest,
+    ProjectV2ItemContentOther
   ]))
 })
 export interface ItemsNodesProjectV2Item extends Schema.Struct.Type<typeof ItemsNodesProjectV2Item.fields> {}
@@ -717,9 +289,7 @@ export const DispatchBoardRepositoryProjectsV2NodesProjectV2 = Schema.Struct({
   /** The HTTP URL for this project */
   url: Shared.URI,
   /** List of fields and their constraints in the project */
-  fields: Schema.optionalKey(ProjectsV2NodesFieldsProjectV2FieldConfigurationConnection),
-  /** List of views in the project */
-  views: Schema.optionalKey(ProjectV2ViewConnection),
+  fields: Schema.optionalKey(ProjectV2FieldConfigurationConnection),
   /** List of items in the project */
   items: ItemsProjectV2ItemConnection
 })
@@ -734,16 +304,6 @@ export interface DispatchBoardRepositoryProjectsV2ProjectV2Connection extends Sc
 
 /** A repository contains the content for a project. */
 export const DispatchBoardRepositoryRepository = Schema.Struct({
-  /** The users permission level on the repository. Will return null if authenticated as an GitHub App. */
-  viewerPermission: Schema.NullOr(GraphQL.enumLiterals(Shared.RepositoryPermission.literals)),
-  /** A list of labels associated with the repository. */
-  labels: Schema.optionalKey(Schema.NullOr(LabelConnection)),
-  /** A list of users that can be assigned to issues in this repository. */
-  assignableUsers: Schema.optionalKey(UserConnection),
-  /** A list of milestones associated with the repository. */
-  milestones: Schema.optionalKey(Schema.NullOr(MilestoneConnection)),
-  /** A list of the repository's issue types */
-  issueTypes: Schema.optionalKey(Schema.NullOr(IssueTypeConnection)),
   /** List of projects linked to this repository. */
   projectsV2: DispatchBoardRepositoryProjectsV2ProjectV2Connection
 })
@@ -759,14 +319,13 @@ export const DispatchBoard = GraphQL.query("DispatchBoard", {
       { name: "metadata", body: "Boolean!" }
     ],
     selections: [
-      { name: "viewer", body: ["{login}"] },
-      { name: "rateLimit", body: ["{cost}"] },
-      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){viewerPermission labels(first:100)@include(if:$", "metadata", "){nodes{name color}}assignableUsers(first:100)@include(if:$", "metadata", "){nodes{login}}milestones(first:100 states:OPEN)@include(if:$", "metadata", "){nodes{title}}issueTypes(first:100)@include(if:$", "metadata", "){nodes{name}}projectsV2(first:1){nodes{id title url fields(first:100)@include(if:$", "metadata", "){nodes{__typename...DispatchField}}views(first:100)@include(if:$", "metadata", "){nodes{id name filter layout fields(first:100){nodes{__typename...DispatchFieldId}}groupByFields(first:1){nodes{__typename...DispatchFieldId}}verticalGroupByFields(first:1){nodes{__typename...DispatchFieldId}}sortByFields(first:10){nodes{direction field{__typename...DispatchFieldId}}}}}items(first:50 after:$", "cursor", " archivedStates:NOT_ARCHIVED){pageInfo{hasNextPage endCursor}nodes{id createdAt updatedAt fieldValues(first:100){nodes{__typename...on ProjectV2ItemFieldValueCommon{field{__typename...on ProjectV2FieldCommon{id}}}...on ProjectV2ItemFieldTextValue{text}...on ProjectV2ItemFieldDateValue{date}...on ProjectV2ItemFieldNumberValue{number}...on ProjectV2ItemFieldIterationValue{iterationId}...on ProjectV2ItemFieldSingleSelectValue{optionId}...on ProjectV2ItemFieldMultiSelectValue{options{id name color}}}}content{__typename...on DraftIssue{title creator{__typename login}assignees(first:20){nodes{login}}}...on Issue{number title url state stateReason issueDependenciesSummary{blockedBy}createdAt updatedAt closedAt parent{number url}author{__typename login}repository{nameWithOwner}assignees(first:20){nodes{login}}labels(first:100){nodes{name color}}milestone{title}issueType{name}subIssuesSummary{total completed}closedByPullRequestsReferences(first:20 includeClosedPrs:true orderByState:true){nodes{...DispatchPullRequest}}}...on PullRequest{...DispatchPullRequest createdAt updatedAt closedAt reviewRequests(first:20){nodes{requestedReviewer{__typename...on Actor{login}...on Team{slug}...on EnterpriseTeam{slug:combinedSlug}}}}author{__typename login}repository{nameWithOwner}assignees(first:20){nodes{login}}labels(first:100){nodes{name color}}milestone{title}}}}}}}}"] }
+      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){projectsV2(first:1){nodes{id title url fields(first:100)@include(if:$", "metadata", "){nodes{__typename...DispatchField}}items(first:50 after:$", "cursor", " archivedStates:NOT_ARCHIVED){pageInfo{hasNextPage endCursor}nodes{id updatedAt...DispatchStatusValues content{__typename...on DraftIssue{title}...on Issue{number title url state stateReason updatedAt repository{nameWithOwner}...DispatchLabels closedByPullRequestsReferences(first:20 includeClosedPrs:true orderByState:true){nodes{...DispatchPullRequest}}}...on PullRequest{...DispatchPullRequest title updatedAt repository{nameWithOwner}...DispatchLabels}}}}}}}"] }
     ],
     fragments: [
-      { name: "DispatchField", body: ["on ProjectV2FieldConfiguration{__typename...on ProjectV2FieldCommon{id name dataType}...on ProjectV2SingleSelectField{options{id name color description}}...on ProjectV2IterationField{configuration{iterations{id title startDate duration}completedIterations{id title startDate duration}}}}"] },
-      { name: "DispatchFieldId", body: ["on ProjectV2FieldConfiguration{__typename...on ProjectV2FieldCommon{id}}"] },
-      { name: "DispatchPullRequest", body: ["on PullRequest{number url title pullRequestState:state isDraft statusCheckRollup{state}}"] }
+      { name: "DispatchField", body: ["on ProjectV2FieldConfiguration{__typename...on ProjectV2SingleSelectField{id name options{id name color description}}}"] },
+      { name: "DispatchStatusValues", body: ["on ProjectV2Item{fieldValues(first:100){nodes{__typename...on ProjectV2ItemFieldSingleSelectValue{field{__typename...on ProjectV2FieldCommon{id}}optionId}}}}"] },
+      { name: "DispatchLabels", body: ["on Labelable{__typename labels(first:100){nodes{name color}}}"] },
+      { name: "DispatchPullRequest", body: ["on PullRequest{number url pullRequestState:state isDraft}"] }
     ]
   },
   variables: {
@@ -776,10 +335,6 @@ export const DispatchBoard = GraphQL.query("DispatchBoard", {
     metadata: Schema.Boolean
   },
   result: Schema.Struct({
-    /** The currently authenticated user. */
-    viewer: DispatchBoardViewerUser,
-    /** The client's rate limit information. */
-    rateLimit: Schema.NullOr(RateLimit),
     /** Lookup a given repository by the owner and repository name. */
     repository: Schema.NullOr(DispatchBoardRepositoryRepository)
   })
@@ -790,70 +345,54 @@ export declare namespace DispatchBoard {
 }
 
 /** New projects that manage issues, pull requests and drafts using tables and boards. */
-export const DispatchProjectTargetRepositoryProjectsV2NodesProjectV2 = Schema.Struct({
-  ...DispatchStatus.fields,
+export const DispatchProjectFieldsRepositoryProjectsV2NodesProjectV2 = Schema.Struct({
+  /** The Node ID of the ProjectV2 object */
+  id: Shared.ID,
   /** List of fields and their constraints in the project */
-  fields: Schema.optionalKey(ProjectsV2NodesFieldsProjectV2FieldConfigurationConnection)
+  fields: ProjectV2FieldConfigurationConnection
 })
-export interface DispatchProjectTargetRepositoryProjectsV2NodesProjectV2 extends Schema.Struct.Type<typeof DispatchProjectTargetRepositoryProjectsV2NodesProjectV2.fields> {}
+export interface DispatchProjectFieldsRepositoryProjectsV2NodesProjectV2 extends Schema.Struct.Type<typeof DispatchProjectFieldsRepositoryProjectsV2NodesProjectV2.fields> {}
 
 /** The connection type for ProjectV2. */
-export const DispatchProjectTargetRepositoryProjectsV2ProjectV2Connection = Schema.Struct({
+export const DispatchProjectFieldsRepositoryProjectsV2ProjectV2Connection = Schema.Struct({
   /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(DispatchProjectTargetRepositoryProjectsV2NodesProjectV2)))
+  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(DispatchProjectFieldsRepositoryProjectsV2NodesProjectV2)))
 })
-export interface DispatchProjectTargetRepositoryProjectsV2ProjectV2Connection extends Schema.Struct.Type<typeof DispatchProjectTargetRepositoryProjectsV2ProjectV2Connection.fields> {}
+export interface DispatchProjectFieldsRepositoryProjectsV2ProjectV2Connection extends Schema.Struct.Type<typeof DispatchProjectFieldsRepositoryProjectsV2ProjectV2Connection.fields> {}
 
 /** A repository contains the content for a project. */
-export const DispatchProjectTargetRepositoryRepository = Schema.Struct({
-  /** The Node ID of the Repository object */
-  id: Shared.ID,
-  /** The users permission level on the repository. Will return null if authenticated as an GitHub App. */
-  viewerPermission: Schema.NullOr(GraphQL.enumLiterals(Shared.RepositoryPermission.literals)),
+export const DispatchProjectFieldsRepositoryRepository = Schema.Struct({
   /** List of projects linked to this repository. */
-  projectsV2: DispatchProjectTargetRepositoryProjectsV2ProjectV2Connection
+  projectsV2: DispatchProjectFieldsRepositoryProjectsV2ProjectV2Connection
 })
-export interface DispatchProjectTargetRepositoryRepository extends Schema.Struct.Type<typeof DispatchProjectTargetRepositoryRepository.fields> {}
+export interface DispatchProjectFieldsRepositoryRepository extends Schema.Struct.Type<typeof DispatchProjectFieldsRepositoryRepository.fields> {}
 
-/** A user is an individual's account on GitHub that owns repositories and can make new content. */
-export const DispatchProjectTargetViewerUser = Schema.Struct({
-  /** The Node ID of the User object */
-  id: Shared.ID
-})
-export interface DispatchProjectTargetViewerUser extends Schema.Struct.Type<typeof DispatchProjectTargetViewerUser.fields> {}
-
-/** `query DispatchProjectTarget` */
-export const DispatchProjectTarget = GraphQL.query("DispatchProjectTarget", {
+/** `query DispatchProjectFields` */
+export const DispatchProjectFields = GraphQL.query("DispatchProjectFields", {
   document: {
     variables: [
       { name: "owner", body: "String!" },
-      { name: "name", body: "String!" },
-      { name: "workflow", body: "Boolean!" }
+      { name: "name", body: "String!" }
     ],
     selections: [
-      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){id viewerPermission projectsV2(first:1){nodes{...DispatchStatus fields(first:100)@include(if:$", "workflow", "){nodes{__typename...DispatchField}}}}}"] },
-      { name: "viewer", body: ["{id}"] }
+      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){projectsV2(first:1){nodes{id fields(first:100){nodes{__typename...DispatchField}}}}}"] }
     ],
     fragments: [
-      { name: "DispatchStatus", body: ["on ProjectV2{id title url field(name:\"Status\"){__typename...on ProjectV2SingleSelectField{id options{id name color description}}}}"] },
-      { name: "DispatchField", body: ["on ProjectV2FieldConfiguration{__typename...on ProjectV2FieldCommon{id name dataType}...on ProjectV2SingleSelectField{options{id name color description}}...on ProjectV2IterationField{configuration{iterations{id title startDate duration}completedIterations{id title startDate duration}}}}"] }
+      { name: "DispatchField", body: ["on ProjectV2FieldConfiguration{__typename...on ProjectV2SingleSelectField{id name options{id name color description}}}"] }
     ]
   },
   variables: {
     owner: Schema.String,
-    name: Schema.String,
-    workflow: Schema.Boolean
+    name: Schema.String
   },
   result: Schema.Struct({
     /** Lookup a given repository by the owner and repository name. */
-    repository: Schema.NullOr(DispatchProjectTargetRepositoryRepository),
-    /** The currently authenticated user. */
-    viewer: DispatchProjectTargetViewerUser
+    repository: Schema.NullOr(DispatchProjectFieldsRepositoryRepository)
   })
 })
-export declare namespace DispatchProjectTarget {
-  export type Variables = typeof DispatchProjectTarget.variables.Type
-  export type Result = typeof DispatchProjectTarget.result.Type
+export declare namespace DispatchProjectFields {
+  export type Variables = typeof DispatchProjectFields.variables.Type
+  export type Result = typeof DispatchProjectFields.result.Type
 }
 
 /** New projects that manage issues, pull requests and drafts using tables and boards. */
@@ -863,30 +402,13 @@ export const ProjectProjectV2 = Schema.Struct({
 })
 export interface ProjectProjectV2 extends Schema.Struct.Type<typeof ProjectProjectV2.fields> {}
 
-/** Project field values */
-export const ProjectItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther = Schema.Struct({
-  __typename: GraphQL.otherTypename<Shared.Typename.ProjectV2ItemFieldValue>()(["ProjectV2ItemFieldSingleSelectValue"])
-})
-export interface ProjectItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther extends Schema.Struct.Type<typeof ProjectItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther.fields> {}
-
-/** The connection type for ProjectV2ItemFieldValue. */
-export const ProjectItemsNodesFieldValuesProjectV2ItemFieldValueConnection = Schema.Struct({
-  /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.Union([
-    ProjectV2ItemFieldSingleSelectValue,
-    ProjectItemsNodesFieldValuesNodesProjectV2ItemFieldValueOther
-  ]))))
-})
-export interface ProjectItemsNodesFieldValuesProjectV2ItemFieldValueConnection extends Schema.Struct.Type<typeof ProjectItemsNodesFieldValuesProjectV2ItemFieldValueConnection.fields> {}
-
 /** An item within a Project. */
 export const ProjectItemsNodesProjectV2Item = Schema.Struct({
   /** The Node ID of the ProjectV2Item object */
   id: Shared.ID,
   /** The project that contains this item. */
   project: ProjectProjectV2,
-  /** The field values that are set on the item. */
-  fieldValues: Schema.optionalKey(ProjectItemsNodesFieldValuesProjectV2ItemFieldValueConnection)
+  ...DispatchStatusValues.fields
 })
 export interface ProjectItemsNodesProjectV2Item extends Schema.Struct.Type<typeof ProjectItemsNodesProjectV2Item.fields> {}
 
@@ -907,49 +429,9 @@ export const NodeIssue = Schema.Struct({
 })
 export interface NodeIssue extends Schema.Struct.Type<typeof NodeIssue.fields> {}
 
-/** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
-export const NodeContentIssue = Schema.Struct({
-  __typename: Schema.Literal("Issue"),
-  /** The repository associated with this node. */
-  repository: ContentRepositoryRepository
-})
-export interface NodeContentIssue extends Schema.Struct.Type<typeof NodeContentIssue.fields> {}
-
-/** A repository pull request. */
-export const NodeContentPullRequest = Schema.Struct({
-  __typename: Schema.Literal("PullRequest"),
-  /** The repository associated with this node. */
-  repository: ContentRepositoryRepository
-})
-export interface NodeContentPullRequest extends Schema.Struct.Type<typeof NodeContentPullRequest.fields> {}
-
-/** Types that can be inside Project Items. */
-export const NodeContentProjectV2ItemContentOther = Schema.Struct({
-  __typename: GraphQL.otherTypename<Shared.Typename.ProjectV2ItemContent>()(["Issue", "PullRequest"])
-})
-export interface NodeContentProjectV2ItemContentOther extends Schema.Struct.Type<typeof NodeContentProjectV2ItemContentOther.fields> {}
-
-/** An item within a Project. */
-export const NodeProjectV2Item = Schema.Struct({
-  __typename: Schema.Literal("ProjectV2Item"),
-  /** The Node ID of the ProjectV2Item object */
-  id: Shared.ID,
-  /** Whether the item is archived. */
-  isArchived: Schema.Boolean,
-  /** The project that contains this item. */
-  project: ProjectProjectV2,
-  /** The content of the referenced draft issue, issue, pull request */
-  content: Schema.NullOr(Schema.Union([
-    NodeContentIssue,
-    NodeContentPullRequest,
-    NodeContentProjectV2ItemContentOther
-  ]))
-})
-export interface NodeProjectV2Item extends Schema.Struct.Type<typeof NodeProjectV2Item.fields> {}
-
 /** An object with an ID. */
 export const NodeOther = Schema.Struct({
-  __typename: GraphQL.otherTypename<Shared.Typename.Node>()(["Issue", "ProjectV2Item"])
+  __typename: GraphQL.otherTypename<Shared.Typename.Node>()(["Issue"])
 })
 export interface NodeOther extends Schema.Struct.Type<typeof NodeOther.fields> {}
 
@@ -958,24 +440,23 @@ export const DispatchIssueProjectItems = GraphQL.query("DispatchIssueProjectItem
   document: {
     variables: [
       { name: "nodeId", body: "ID!" },
-      { name: "cursor", body: "String" },
-      { name: "withStatus", body: "Boolean!" }
+      { name: "cursor", body: "String" }
     ],
     selections: [
-      { name: "node", body: ["(id:$", "nodeId", "){__typename...on Issue{projectItems(first:100 after:$", "cursor", " includeArchived:false){pageInfo{hasNextPage endCursor}nodes{id project{id}fieldValues(first:100)@include(if:$", "withStatus", "){nodes{__typename...on ProjectV2ItemFieldSingleSelectValue{field{__typename...on ProjectV2FieldCommon{id}}optionId}}}}}}...on ProjectV2Item{id isArchived project{id}content{__typename...on Issue{repository{nameWithOwner}}...on PullRequest{repository{nameWithOwner}}}}}"] }
+      { name: "node", body: ["(id:$", "nodeId", "){__typename...on Issue{projectItems(first:100 after:$", "cursor", " includeArchived:false){pageInfo{hasNextPage endCursor}nodes{id project{id}...DispatchStatusValues}}}}"] }
     ],
-    fragments: []
+    fragments: [
+      { name: "DispatchStatusValues", body: ["on ProjectV2Item{fieldValues(first:100){nodes{__typename...on ProjectV2ItemFieldSingleSelectValue{field{__typename...on ProjectV2FieldCommon{id}}optionId}}}}"] }
+    ]
   },
   variables: {
     nodeId: Shared.ID,
-    cursor: Schema.optional(Schema.NullOr(Schema.String)),
-    withStatus: Schema.Boolean
+    cursor: Schema.optional(Schema.NullOr(Schema.String))
   },
   result: Schema.Struct({
     /** Fetches an object given its ID. */
     node: Schema.NullOr(Schema.Union([
       NodeIssue,
-      NodeProjectV2Item,
       NodeOther
     ]))
   })
@@ -983,124 +464,6 @@ export const DispatchIssueProjectItems = GraphQL.query("DispatchIssueProjectItem
 export declare namespace DispatchIssueProjectItems {
   export type Variables = typeof DispatchIssueProjectItems.variables.Type
   export type Result = typeof DispatchIssueProjectItems.result.Type
-}
-
-/** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
-export const NodesIssue = Schema.Struct({
-  /** The Node ID of the Issue object */
-  id: Shared.ID
-})
-export interface NodesIssue extends Schema.Struct.Type<typeof NodesIssue.fields> {}
-
-/** The connection type for Issue. */
-export const IssueConnection = Schema.Struct({
-  /** Information to aid in pagination. */
-  pageInfo: PageInfo,
-  /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(NodesIssue)))
-})
-export interface IssueConnection extends Schema.Struct.Type<typeof IssueConnection.fields> {}
-
-/** A repository contains the content for a project. */
-export const DispatchProjectOpenIssuesRepositoryRepository = Schema.Struct({
-  /** A list of issues that have been opened in the repository. */
-  issues: IssueConnection
-})
-export interface DispatchProjectOpenIssuesRepositoryRepository extends Schema.Struct.Type<typeof DispatchProjectOpenIssuesRepositoryRepository.fields> {}
-
-/** `query DispatchProjectOpenIssues` */
-export const DispatchProjectOpenIssues = GraphQL.query("DispatchProjectOpenIssues", {
-  document: {
-    variables: [
-      { name: "owner", body: "String!" },
-      { name: "name", body: "String!" },
-      { name: "cursor", body: "String" }
-    ],
-    selections: [
-      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){issues(first:100 after:$", "cursor", " states:OPEN){pageInfo{hasNextPage endCursor}nodes{id}}}"] }
-    ],
-    fragments: []
-  },
-  variables: {
-    owner: Schema.String,
-    name: Schema.String,
-    cursor: Schema.optional(Schema.NullOr(Schema.String))
-  },
-  result: Schema.Struct({
-    /** Lookup a given repository by the owner and repository name. */
-    repository: Schema.NullOr(DispatchProjectOpenIssuesRepositoryRepository)
-  })
-})
-export declare namespace DispatchProjectOpenIssues {
-  export type Variables = typeof DispatchProjectOpenIssues.variables.Type
-  export type Result = typeof DispatchProjectOpenIssues.result.Type
-}
-
-/** Autogenerated return type of CreateProjectV2. */
-export const CreateProjectV2Payload = Schema.Struct({
-  /** The new project. */
-  projectV2: Schema.NullOr(DispatchStatus)
-})
-export interface CreateProjectV2Payload extends Schema.Struct.Type<typeof CreateProjectV2Payload.fields> {}
-
-/** `mutation DispatchCreateProject` */
-export const DispatchCreateProject = GraphQL.mutation("DispatchCreateProject", {
-  document: {
-    variables: [
-      { name: "input", body: "CreateProjectV2Input!" }
-    ],
-    selections: [
-      { name: "createProjectV2", body: ["(input:$", "input", "){projectV2{...DispatchStatus}}"] }
-    ],
-    fragments: [
-      { name: "DispatchStatus", body: ["on ProjectV2{id title url field(name:\"Status\"){__typename...on ProjectV2SingleSelectField{id options{id name color description}}}}"] }
-    ]
-  },
-  variables: {
-    input: Shared.CreateProjectV2Input
-  },
-  result: Schema.Struct({
-    /** Creates a new project. */
-    createProjectV2: Schema.NullOr(CreateProjectV2Payload)
-  })
-})
-export declare namespace DispatchCreateProject {
-  export type Variables = typeof DispatchCreateProject.variables.Type
-  export type Result = typeof DispatchCreateProject.result.Type
-}
-
-/** Autogenerated return type of UpdateProjectV2Field. */
-export const UpdateProjectV2FieldPayload = Schema.Struct({
-  /** The updated field. */
-  projectV2Field: Schema.NullOr(Schema.Union([
-    FieldProjectV2SingleSelectField,
-    FieldProjectV2FieldConfigurationOther
-  ]))
-})
-export interface UpdateProjectV2FieldPayload extends Schema.Struct.Type<typeof UpdateProjectV2FieldPayload.fields> {}
-
-/** `mutation DispatchConfigureStatus` */
-export const DispatchConfigureStatus = GraphQL.mutation("DispatchConfigureStatus", {
-  document: {
-    variables: [
-      { name: "input", body: "UpdateProjectV2FieldInput!" }
-    ],
-    selections: [
-      { name: "updateProjectV2Field", body: ["(input:$", "input", "){projectV2Field{__typename...on ProjectV2SingleSelectField{id options{id name color description}}}}"] }
-    ],
-    fragments: []
-  },
-  variables: {
-    input: Shared.UpdateProjectV2FieldInput
-  },
-  result: Schema.Struct({
-    /** Update a project field. */
-    updateProjectV2Field: Schema.NullOr(UpdateProjectV2FieldPayload)
-  })
-})
-export declare namespace DispatchConfigureStatus {
-  export type Variables = typeof DispatchConfigureStatus.variables.Type
-  export type Result = typeof DispatchConfigureStatus.result.Type
 }
 
 /** An item within a Project. */
@@ -1175,114 +538,43 @@ export declare namespace DispatchMoveIssue {
   export type Result = typeof DispatchMoveIssue.result.Type
 }
 
-/** Represents the type of Issue. */
-export const IssueTypeIssueType = Schema.Struct({
-  /** The Node ID of the IssueType object */
-  id: Shared.ID
-})
-export interface IssueTypeIssueType extends Schema.Struct.Type<typeof IssueTypeIssueType.fields> {}
-
-/** Represents a Milestone object on a given repository. */
-export const MilestoneMilestone = Schema.Struct({
-  /** The Node ID of the Milestone object */
-  id: Shared.ID,
-  /** Identifies the state of the milestone. */
-  state: GraphQL.enumLiterals(Shared.MilestoneState.literals)
-})
-export interface MilestoneMilestone extends Schema.Struct.Type<typeof MilestoneMilestone.fields> {}
-
-/** A repository contains the content for a project. */
-export const DispatchIssueOptionsRepositoryRepository = Schema.Struct({
-  /** The Node ID of the Repository object */
-  id: Shared.ID,
-  /** Returns a single issue type by name */
-  issueType: Schema.optionalKey(Schema.NullOr(IssueTypeIssueType)),
-  /** Returns a single milestone from the current repository by number. */
-  milestone: Schema.optionalKey(Schema.NullOr(MilestoneMilestone)),
-  /** Returns a single issue from the current repository by number. */
-  issue: Schema.optionalKey(Schema.NullOr(NodesIssue))
-})
-export interface DispatchIssueOptionsRepositoryRepository extends Schema.Struct.Type<typeof DispatchIssueOptionsRepositoryRepository.fields> {}
-
-/** `query DispatchIssueOptions` */
-export const DispatchIssueOptions = GraphQL.query("DispatchIssueOptions", {
-  document: {
-    variables: [
-      { name: "owner", body: "String!" },
-      { name: "name", body: "String!" },
-      { name: "type", body: "String!" },
-      { name: "milestone", body: "Int!" },
-      { name: "parent", body: "Int!" },
-      { name: "withType", body: "Boolean!" },
-      { name: "withMilestone", body: "Boolean!" },
-      { name: "withParent", body: "Boolean!" }
-    ],
-    selections: [
-      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){id issueType(name:$", "type", ")@include(if:$", "withType", "){id}milestone(number:$", "milestone", ")@include(if:$", "withMilestone", "){id state}issue(number:$", "parent", ")@include(if:$", "withParent", "){id}}"] }
-    ],
-    fragments: []
-  },
-  variables: {
-    owner: Schema.String,
-    name: Schema.String,
-    type: Schema.String,
-    milestone: Shared.Int,
-    parent: Shared.Int,
-    withType: Schema.Boolean,
-    withMilestone: Schema.Boolean,
-    withParent: Schema.Boolean
-  },
-  result: Schema.Struct({
-    /** Lookup a given repository by the owner and repository name. */
-    repository: Schema.NullOr(DispatchIssueOptionsRepositoryRepository)
-  })
-})
-export declare namespace DispatchIssueOptions {
-  export type Variables = typeof DispatchIssueOptions.variables.Type
-  export type Result = typeof DispatchIssueOptions.result.Type
-}
-
 /** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
 export const IssueIssue = Schema.Struct({
   /** The Node ID of the Issue object */
-  id: Shared.ID,
-  /** Identifies the issue number. */
-  number: Shared.Int,
-  /** The HTTP URL for this issue */
-  url: Shared.URI
+  id: Shared.ID
 })
 export interface IssueIssue extends Schema.Struct.Type<typeof IssueIssue.fields> {}
 
-/** Autogenerated return type of CreateIssue. */
-export const CreateIssuePayload = Schema.Struct({
-  /** The new issue. */
+/** Autogenerated return type of AddSubIssue. */
+export const AddSubIssuePayload = Schema.Struct({
+  /** The parent issue that the sub-issue was added to. */
   issue: Schema.NullOr(IssueIssue)
 })
-export interface CreateIssuePayload extends Schema.Struct.Type<typeof CreateIssuePayload.fields> {}
+export interface AddSubIssuePayload extends Schema.Struct.Type<typeof AddSubIssuePayload.fields> {}
 
-/** `mutation DispatchCreateIssue` */
-export const DispatchCreateIssue = GraphQL.mutation("DispatchCreateIssue", {
+/** `mutation DispatchAddSubIssue` */
+export const DispatchAddSubIssue = GraphQL.mutation("DispatchAddSubIssue", {
   document: {
     variables: [
-      { name: "input", body: "CreateIssueInput!" }
+      { name: "input", body: "AddSubIssueInput!" }
     ],
     selections: [
-      { name: "createIssue", body: ["(input:$", "input", "){issue{id number url}}"] }
+      { name: "addSubIssue", body: ["(input:$", "input", "){issue{id}}"] }
     ],
     fragments: []
   },
   variables: {
-    input: Shared.CreateIssueInput
+    input: Shared.AddSubIssueInput
   },
   result: Schema.Struct({
-    /** Creates a new issue. */
-    createIssue: Schema.NullOr(CreateIssuePayload)
+    /** Adds a sub-issue to a given issue */
+    addSubIssue: Schema.NullOr(AddSubIssuePayload)
   })
 })
-export declare namespace DispatchCreateIssue {
-  export type Variables = typeof DispatchCreateIssue.variables.Type
-  export type Result = typeof DispatchCreateIssue.result.Type
+export declare namespace DispatchAddSubIssue {
+  export type Variables = typeof DispatchAddSubIssue.variables.Type
+  export type Result = typeof DispatchAddSubIssue.result.Type
 }
 
 /** Every operation in projects.graphql. */
-export const ProjectsGraphQLGroup = GraphQLGroup.make(DispatchBoard, DispatchProjectTarget, DispatchIssueProjectItems, DispatchProjectOpenIssues, DispatchCreateProject, DispatchConfigureStatus, DispatchAddIssue, DispatchMoveIssue, DispatchIssueOptions, DispatchCreateIssue)
+export const ProjectsGraphQLGroup = GraphQLGroup.make(DispatchBoard, DispatchProjectFields, DispatchIssueProjectItems, DispatchAddIssue, DispatchMoveIssue, DispatchAddSubIssue)

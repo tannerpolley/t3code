@@ -1,16 +1,7 @@
-fragment DispatchFieldId on ProjectV2FieldConfiguration {
-  ... on ProjectV2FieldCommon {
-    id
-  }
-}
-
 fragment DispatchField on ProjectV2FieldConfiguration {
-  ... on ProjectV2FieldCommon {
+  ... on ProjectV2SingleSelectField {
     id
     name
-    dataType
-  }
-  ... on ProjectV2SingleSelectField {
     options {
       id
       name
@@ -18,82 +9,41 @@ fragment DispatchField on ProjectV2FieldConfiguration {
       description
     }
   }
-  ... on ProjectV2IterationField {
-    configuration {
-      iterations {
-        id
-        title
-        startDate
-        duration
-      }
-      completedIterations {
-        id
-        title
-        startDate
-        duration
-      }
-    }
-  }
-}
-
-fragment DispatchStatus on ProjectV2 {
-  id
-  title
-  url
-  field(name: "Status") {
-    ... on ProjectV2SingleSelectField {
-      id
-      options {
-        id
-        name
-        color
-        description
-      }
-    }
-  }
 }
 
 fragment DispatchPullRequest on PullRequest {
   number
   url
-  title
   pullRequestState: state
   isDraft
-  statusCheckRollup {
-    state
+}
+
+fragment DispatchLabels on Labelable {
+  labels(first: 100) {
+    nodes {
+      name
+      color
+    }
+  }
+}
+
+fragment DispatchStatusValues on ProjectV2Item {
+  fieldValues(first: 100) {
+    nodes {
+      ... on ProjectV2ItemFieldSingleSelectValue {
+        field {
+          ... on ProjectV2FieldCommon {
+            id
+          }
+        }
+        optionId
+      }
+    }
   }
 }
 
 query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata: Boolean!) {
-  viewer {
-    login
-  }
-  rateLimit {
-    cost
-  }
   repository(owner: $owner, name: $name) {
-    viewerPermission
-    labels(first: 100) @include(if: $metadata) {
-      nodes {
-        name
-        color
-      }
-    }
-    assignableUsers(first: 100) @include(if: $metadata) {
-      nodes {
-        login
-      }
-    }
-    milestones(first: 100, states: OPEN) @include(if: $metadata) {
-      nodes {
-        title
-      }
-    }
-    issueTypes(first: 100) @include(if: $metadata) {
-      nodes {
-        name
-      }
-    }
     projectsV2(first: 1) {
       nodes {
         id
@@ -104,37 +54,6 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
             ...DispatchField
           }
         }
-        views(first: 100) @include(if: $metadata) {
-          nodes {
-            id
-            name
-            filter
-            layout
-            fields(first: 100) {
-              nodes {
-                ...DispatchFieldId
-              }
-            }
-            groupByFields(first: 1) {
-              nodes {
-                ...DispatchFieldId
-              }
-            }
-            verticalGroupByFields(first: 1) {
-              nodes {
-                ...DispatchFieldId
-              }
-            }
-            sortByFields(first: 10) {
-              nodes {
-                direction
-                field {
-                  ...DispatchFieldId
-                }
-              }
-            }
-          }
-        }
         items(first: 50, after: $cursor, archivedStates: NOT_ARCHIVED) {
           pageInfo {
             hasNextPage
@@ -142,53 +61,12 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
           }
           nodes {
             id
-            createdAt
             updatedAt
-            fieldValues(first: 100) {
-              nodes {
-                ... on ProjectV2ItemFieldValueCommon {
-                  field {
-                    ... on ProjectV2FieldCommon {
-                      id
-                    }
-                  }
-                }
-                ... on ProjectV2ItemFieldTextValue {
-                  text
-                }
-                ... on ProjectV2ItemFieldDateValue {
-                  date
-                }
-                ... on ProjectV2ItemFieldNumberValue {
-                  number
-                }
-                ... on ProjectV2ItemFieldIterationValue {
-                  iterationId
-                }
-                ... on ProjectV2ItemFieldSingleSelectValue {
-                  optionId
-                }
-                ... on ProjectV2ItemFieldMultiSelectValue {
-                  options {
-                    id
-                    name
-                    color
-                  }
-                }
-              }
-            }
+            ...DispatchStatusValues
             content {
               __typename
               ... on DraftIssue {
                 title
-                creator {
-                  login
-                }
-                assignees(first: 20) {
-                  nodes {
-                    login
-                  }
-                }
               }
               ... on Issue {
                 number
@@ -196,43 +74,11 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
                 url
                 state
                 stateReason
-                issueDependenciesSummary {
-                  blockedBy
-                }
-                createdAt
                 updatedAt
-                closedAt
-                parent {
-                  number
-                  url
-                }
-                author {
-                  login
-                }
                 repository {
                   nameWithOwner
                 }
-                assignees(first: 20) {
-                  nodes {
-                    login
-                  }
-                }
-                labels(first: 100) {
-                  nodes {
-                    name
-                    color
-                  }
-                }
-                milestone {
-                  title
-                }
-                issueType {
-                  name
-                }
-                subIssuesSummary {
-                  total
-                  completed
-                }
+                ...DispatchLabels
                 closedByPullRequestsReferences(
                   first: 20
                   includeClosedPrs: true
@@ -245,44 +91,12 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
               }
               ... on PullRequest {
                 ...DispatchPullRequest
-                createdAt
+                title
                 updatedAt
-                closedAt
-                reviewRequests(first: 20) {
-                  nodes {
-                    requestedReviewer {
-                      ... on Actor {
-                        login
-                      }
-                      ... on Team {
-                        slug
-                      }
-                      ... on EnterpriseTeam {
-                        slug: combinedSlug
-                      }
-                    }
-                  }
-                }
-                author {
-                  login
-                }
                 repository {
                   nameWithOwner
                 }
-                assignees(first: 20) {
-                  nodes {
-                    login
-                  }
-                }
-                labels(first: 100) {
-                  nodes {
-                    name
-                    color
-                  }
-                }
-                milestone {
-                  title
-                }
+                ...DispatchLabels
               }
             }
           }
@@ -292,14 +106,12 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
   }
 }
 
-query DispatchProjectTarget($owner: String!, $name: String!, $workflow: Boolean!) {
+query DispatchProjectFields($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
-    id
-    viewerPermission
     projectsV2(first: 1) {
       nodes {
-        ...DispatchStatus
-        fields(first: 100) @include(if: $workflow) {
+        id
+        fields(first: 100) {
           nodes {
             ...DispatchField
           }
@@ -307,12 +119,9 @@ query DispatchProjectTarget($owner: String!, $name: String!, $workflow: Boolean!
       }
     }
   }
-  viewer {
-    id
-  }
 }
 
-query DispatchIssueProjectItems($nodeId: ID!, $cursor: String, $withStatus: Boolean!) {
+query DispatchIssueProjectItems($nodeId: ID!, $cursor: String) {
   node(id: $nodeId) {
     ... on Issue {
       projectItems(first: 100, after: $cursor, includeArchived: false) {
@@ -325,76 +134,7 @@ query DispatchIssueProjectItems($nodeId: ID!, $cursor: String, $withStatus: Bool
           project {
             id
           }
-          fieldValues(first: 100) @include(if: $withStatus) {
-            nodes {
-              ... on ProjectV2ItemFieldSingleSelectValue {
-                field {
-                  ... on ProjectV2FieldCommon {
-                    id
-                  }
-                }
-                optionId
-              }
-            }
-          }
-        }
-      }
-    }
-    ... on ProjectV2Item {
-      id
-      isArchived
-      project {
-        id
-      }
-      content {
-        __typename
-        ... on Issue {
-          repository {
-            nameWithOwner
-          }
-        }
-        ... on PullRequest {
-          repository {
-            nameWithOwner
-          }
-        }
-      }
-    }
-  }
-}
-
-query DispatchProjectOpenIssues($owner: String!, $name: String!, $cursor: String) {
-  repository(owner: $owner, name: $name) {
-    issues(first: 100, after: $cursor, states: OPEN) {
-      pageInfo {
-        hasNextPage
-        endCursor
-      }
-      nodes {
-        id
-      }
-    }
-  }
-}
-
-mutation DispatchCreateProject($input: CreateProjectV2Input!) {
-  createProjectV2(input: $input) {
-    projectV2 {
-      ...DispatchStatus
-    }
-  }
-}
-
-mutation DispatchConfigureStatus($input: UpdateProjectV2FieldInput!) {
-  updateProjectV2Field(input: $input) {
-    projectV2Field {
-      ... on ProjectV2SingleSelectField {
-        id
-        options {
-          id
-          name
-          color
-          description
+          ...DispatchStatusValues
         }
       }
     }
@@ -417,37 +157,10 @@ mutation DispatchMoveIssue($input: UpdateProjectV2ItemFieldValueInput!) {
   }
 }
 
-query DispatchIssueOptions(
-  $owner: String!
-  $name: String!
-  $type: String!
-  $milestone: Int!
-  $parent: Int!
-  $withType: Boolean!
-  $withMilestone: Boolean!
-  $withParent: Boolean!
-) {
-  repository(owner: $owner, name: $name) {
-    id
-    issueType(name: $type) @include(if: $withType) {
-      id
-    }
-    milestone(number: $milestone) @include(if: $withMilestone) {
-      id
-      state
-    }
-    issue(number: $parent) @include(if: $withParent) {
-      id
-    }
-  }
-}
-
-mutation DispatchCreateIssue($input: CreateIssueInput!) {
-  createIssue(input: $input) {
+mutation DispatchAddSubIssue($input: AddSubIssueInput!) {
+  addSubIssue(input: $input) {
     issue {
       id
-      number
-      url
     }
   }
 }

@@ -61,7 +61,6 @@ export * from "./dispatch/projectArtifacts.ts";
 export * from "./dispatch/projectMemory.ts";
 export * from "./dispatch/projectBoard.ts";
 export * from "./dispatch/projectWorkflow.ts";
-export * from "./dispatch/projectWorkflowTemplates.ts";
 export * from "./filesystem.ts";
 export * from "./agentSessions.ts";
 export * from "./assets.ts";

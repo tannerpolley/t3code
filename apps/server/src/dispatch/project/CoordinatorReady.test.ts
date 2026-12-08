@@ -2,9 +2,6 @@ import { assert, it } from "@effect/vitest";
 import {
   EnvironmentId,
   EventId,
-  countProjectStatus,
-  resolveDispatchWorkflow,
-  type DispatchWorkflowSettings,
   IssueOperationError,
   MessageId,
   ProjectId,
@@ -88,14 +85,8 @@ function issue(number: number, status = "ready", labels: string[] = []): Project
     number,
     state: "open",
     repository: "acme/app",
-    author: null,
     labels: labels.map((name) => ({ name, color: "" })),
-    assignees: [],
-    milestone: null,
-    issueType: null,
-    subIssues: null,
-    pullRequest: null,
-    createdAt: "2026-11-01",
+    pullRequests: [],
     updatedAt: "2026-11-01",
     fields: [{ fieldId: "status", values: [status] }],
   };
@@ -105,8 +96,6 @@ const board = (...items: ProjectBoardItem[]): ProjectBoard => ({
   id: "board",
   title: "Board",
   url: "https://github.com/users/acme/projects/1",
-  viewer: "acme",
-  cost: 1,
   fields: [
     {
       id: "status",
@@ -120,11 +109,6 @@ const board = (...items: ProjectBoardItem[]): ProjectBoard => ({
     },
   ],
   items,
-  views: [],
-  labels: [],
-  assignees: [],
-  milestones: [],
-  types: [],
 });
 
 const setup = Effect.fn("CoordinatorReady.testSetup")(function* (
@@ -137,7 +121,6 @@ const setup = Effect.fn("CoordinatorReady.testSetup")(function* (
     readonly watchBoard?: ProjectBoard;
     readonly failFirstBoardSubscription?: boolean;
     readonly dispatchEnabled?: boolean;
-    readonly workflow?: DispatchWorkflowSettings;
     readonly threads?: ReadonlyArray<OrchestrationV2ThreadShell>;
   } = {},
 ) {
@@ -243,9 +226,6 @@ const setup = Effect.fn("CoordinatorReady.testSetup")(function* (
     Layer.succeedContext(storage),
     ServerSettings.layerTest({
       dispatchEnabled: options.dispatchEnabled ?? true,
-      ...(options.workflow
-        ? { dispatchProjectWorkflows: { [projectId]: { "github.com/board": options.workflow } } }
-        : {}),
       coordinatorReadyPickup: options.globalEnabled ?? false,
       projectSettingsOverrides:
         options.projectEnabled === null
@@ -425,51 +405,17 @@ it.effect.each([
   }),
 );
 
-it.effect("gates pickup at capacity and prunes holds without consuming an offer", () =>
+it.effect("offers only unheld Ready issues on a complete board", () =>
   Effect.gen(function* () {
-    const workflow = {
-      fieldId: "status",
-      roles: { ready: "ready", active: "active" },
-      limits: { active: 2, backlog: 1 },
-    };
-    const { check, messages } = yield* setup({ workflow });
-    const snapshot = (...items: ProjectBoardItem[]) => {
-      const result = board(...items);
-      return {
-        ...result,
-        workflow: {
-          ...resolveDispatchWorkflow(result, workflow),
-          counts: countProjectStatus(items, workflow.fieldId),
-        },
-      };
-    };
-    const activePr = { ...issue(30, "active"), kind: "pr" as const };
-    const activeDraft = { ...issue(31, "active"), kind: "draft" as const, number: null };
-    const activeIssue = issue(32, "active");
-    const backlog = issue(33, "backlog");
-    yield* check(snapshot(issue(1), activePr, backlog));
+    const { check, messages } = yield* setup();
+    yield* check(board(issue(1, "ready", ["Needs you"]), issue(2, "active")));
+    yield* check({ ...board(issue(1), issue(3)), partial: true });
+    assert.isEmpty(messages);
+    yield* check(board(issue(1, "ready", ["Needs you"]), issue(2, "active"), issue(3)));
     assert.lengthOf(messages, 1);
-
-    yield* check(
-      snapshot(issue(1, "ready", ["Needs you"]), issue(2), activePr, activeDraft, backlog),
-    );
-    yield* check(snapshot(issue(1), issue(2), activePr, activeDraft, activeIssue, backlog));
-    assert.lengthOf(messages, 1);
-
-    const below = snapshot(issue(1), issue(2), activePr, backlog);
-    yield* check({ ...below, partial: true });
-    assert.lengthOf(messages, 1);
-    yield* check(below);
-    assert.lengthOf(messages, 2);
-    assert.include(messages[1]?.text, '#1 "Issue 1"');
-    assert.notInclude(messages[1]?.text, '#2 "Issue 2"');
-    assert.include(messages[1]?.text, "WIP limit of 2 cards");
-
-    yield* check(snapshot(issue(1, "active"), issue(2), activePr, backlog));
-    assert.lengthOf(messages, 2);
-    yield* check(snapshot(issue(1, "done"), issue(2), activePr, backlog));
-    assert.lengthOf(messages, 3);
-    assert.include(messages[2]?.text, '#2 "Issue 2"');
+    assert.include(messages[0]?.text, '#3 "Issue 3"');
+    assert.notInclude(messages[0]?.text, '#1 "Issue 1"');
+    assert.notInclude(messages[0]?.text, '#2 "Issue 2"');
   }),
 );
 

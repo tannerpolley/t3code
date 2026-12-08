@@ -1,10 +1,6 @@
 import type {
   DispatchRoleMove,
-  DispatchTemplate,
-  DispatchWorkflowSettings,
-  DispatchWorkflows,
   IssueCreateInput,
-  ProjectBoardCreateResult,
   ProjectBoardMoveInput,
   ProjectBoardMoveResult,
   ProjectBoardResult,
@@ -119,10 +115,13 @@ export type IssueInvolvementFilter =
 
 export interface ProjectIssueMove {
   readonly boardId: string;
-  readonly fieldId: string;
-  readonly optionId: string;
+  /** Null leaves the card's status alone. */
+  readonly fieldId: string | null;
+  readonly optionId: string | null;
   /** Moves the card only while it still holds this option. */
   readonly fromOptionId?: string | undefined;
+  /** Adds the issue to the board; otherwise an issue without a card stays off it. */
+  readonly add?: boolean;
 }
 
 export interface IssueTrackerApi {
@@ -168,49 +167,26 @@ export interface IssueTrackerApi {
   ) => Effect.Effect<IssueCommentsPage, IssueTrackerError>;
 
   readonly projectBoard?: {
-    readonly get: (
-      scope: string,
-      workflows?: DispatchWorkflows,
-    ) => Effect.Effect<ProjectBoardResult>;
-    readonly subscribe: <E>(
-      scope: string,
-      workflows?: Stream.Stream<DispatchWorkflows, E>,
-    ) => Stream.Stream<ProjectBoardResult, E>;
-    readonly create: (
-      scope: string,
-      template?: DispatchTemplate,
-      save?: (
-        boardId: string,
-        settings: DispatchWorkflowSettings,
-      ) => Effect.Effect<void, IssueTrackerError>,
-    ) => Effect.Effect<ProjectBoardCreateResult, IssueTrackerError>;
-    readonly setRole: (
-      input: IssueTarget & {
-        readonly move: DispatchRoleMove;
-        readonly dispatchWorkflows: DispatchWorkflows;
-      },
-    ) => Effect.Effect<boolean, IssueTrackerError>;
-    /** Returns whether the card moved: it may be off the board or no longer in `fromOptionId`. */
-    readonly moveIssue: (
-      input: IssueTarget & {
-        readonly move: ProjectIssueMove;
-        readonly dispatchWorkflows: DispatchWorkflows;
-      },
-    ) => Effect.Effect<boolean, IssueTrackerError>;
-    // Returns whether a Project is linked, even if the issue has no card to move.
-    readonly completeCard: (
-      input: IssueTarget & { readonly dispatchWorkflows: DispatchWorkflows },
-    ) => Effect.Effect<boolean, IssueTrackerError>;
-
-    readonly addStatuses: (
-      scope: string,
-      boardId: string,
-    ) => Effect.Effect<ProjectBoardCreateResult, IssueTrackerError>;
+    readonly get: (scope: string) => Effect.Effect<ProjectBoardResult>;
+    readonly subscribe: (scope: string) => Stream.Stream<ProjectBoardResult>;
     readonly move: (
       scope: string,
-      input: Omit<ProjectBoardMoveInput, "projectId">,
-      workflows?: DispatchWorkflows,
+      input: Required<Omit<ProjectBoardMoveInput, "projectId">>,
     ) => Effect.Effect<ProjectBoardMoveResult, IssueTrackerError>;
+    /** Returns whether the card moved: it may be off the board or no longer in `fromOptionId`. */
+    readonly moveIssue: (
+      input: IssueTarget & { readonly move: ProjectIssueMove },
+    ) => Effect.Effect<boolean, IssueTrackerError>;
+    /** Moves the card to a workflow role, checked against the live board's Status options. */
+    readonly setRole: (
+      input: IssueTarget & { readonly move: DispatchRoleMove },
+    ) => Effect.Effect<boolean, IssueTrackerError>;
+    // Returns whether a Project is linked, even if the issue has no card to move.
+    readonly completeCard: (input: IssueTarget) => Effect.Effect<boolean, IssueTrackerError>;
+    /** Files the issue at `url` under this parent issue. */
+    readonly addSubIssue: (
+      input: IssueTarget & { readonly url: string },
+    ) => Effect.Effect<void, IssueTrackerError>;
   };
 
   /** Only called when `capabilities.create` is true. */
@@ -220,9 +196,7 @@ export interface IssueTrackerApi {
       readonly body: string;
       readonly labels: ReadonlyArray<string>;
       readonly assignees: ReadonlyArray<string>;
-      readonly useProject?: boolean;
-      readonly dispatchWorkflows?: DispatchWorkflows;
-    } & Pick<IssueCreateInput, "type" | "milestone" | "parent">,
+    } & Pick<IssueCreateInput, "type" | "milestone">,
   ) => Effect.Effect<IssueCreateResult, IssueTrackerError>;
 
   /** Only called when `capabilities.comment` is true; an internal audience only with `internalComments`. */
@@ -251,11 +225,7 @@ export interface IssueTrackerApi {
    * name comes from a client, so the tracker is what proves it.
    */
   readonly setState?: (
-    input: IssueTarget & {
-      readonly state: string;
-      readonly useProject?: boolean;
-      readonly dispatchWorkflows?: DispatchWorkflows;
-    },
+    input: IssueTarget & { readonly state: string },
   ) => Effect.Effect<void, IssueTrackerError>;
 
   /**

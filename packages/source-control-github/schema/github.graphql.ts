@@ -92,16 +92,6 @@ export const FileViewedState = Schema.Literals(["DISMISSED", "UNVIEWED", "VIEWED
 export type FileViewedState = typeof FileViewedState.Type
 
 /**
- * The confidence level associated with an agent's issue event action.
- *
- * - `HIGH`: High confidence.
- * - `LOW`: Low confidence.
- * - `MEDIUM`: Medium confidence.
- */
-export const IssueEventConfidenceLevel = Schema.Literals(["HIGH", "LOW", "MEDIUM"])
-export type IssueEventConfidenceLevel = typeof IssueEventConfidenceLevel.Type
-
-/**
  * The possible states of an issue.
  *
  * - `CLOSED`: An issue that has been closed
@@ -147,52 +137,6 @@ export const MergeableState = Schema.Literals(["CONFLICTING", "MERGEABLE", "UNKN
 export type MergeableState = typeof MergeableState.Type
 
 /**
- * The possible states of a milestone.
- *
- * - `CLOSED`: A milestone that has been closed.
- * - `OPEN`: A milestone that is still open.
- */
-export const MilestoneState = Schema.Literals(["CLOSED", "OPEN"])
-export type MilestoneState = typeof MilestoneState.Type
-
-/**
- * Possible directions in which to order a list of items when provided an `orderBy` argument.
- *
- * - `ASC`: Specifies an ascending order for a given `orderBy` argument.
- * - `DESC`: Specifies a descending order for a given `orderBy` argument.
- */
-export const OrderDirection = Schema.Literals(["ASC", "DESC"])
-export type OrderDirection = typeof OrderDirection.Type
-
-/**
- * The type of a project field.
- *
- * - `ASSIGNEES`: Assignees
- * - `CLOSED`: Closed
- * - `CREATED`: Created
- * - `DATE`: Date
- * - `ISSUE_TYPE`: Issue type
- * - `ITERATION`: Iteration
- * - `LABELS`: Labels
- * - `LINKED_PULL_REQUESTS`: Linked Pull Requests
- * - `MILESTONE`: Milestone
- * - `MULTI_SELECT`: Multi Select
- * - `NUMBER`: Number
- * - `PARENT_ISSUE`: Parent issue
- * - `REPOSITORY`: Repository
- * - `REVIEWERS`: Reviewers
- * - `SINGLE_SELECT`: Single Select
- * - `SUB_ISSUES_PROGRESS`: Sub-issues progress
- * - `TEXT`: Text
- * - `TITLE`: Title
- * - `TRACKED_BY`: Tracked by
- * - `TRACKS`: Tracks
- * - `UPDATED`: Updated
- */
-export const ProjectV2FieldType = Schema.Literals(["ASSIGNEES", "CLOSED", "CREATED", "DATE", "ISSUE_TYPE", "ITERATION", "LABELS", "LINKED_PULL_REQUESTS", "MILESTONE", "MULTI_SELECT", "NUMBER", "PARENT_ISSUE", "REPOSITORY", "REVIEWERS", "SINGLE_SELECT", "SUB_ISSUES_PROGRESS", "TEXT", "TITLE", "TRACKED_BY", "TRACKS", "UPDATED"])
-export type ProjectV2FieldType = typeof ProjectV2FieldType.Type
-
-/**
  * The display color of a single-select field option.
  *
  * - `BLUE`: BLUE
@@ -206,16 +150,6 @@ export type ProjectV2FieldType = typeof ProjectV2FieldType.Type
  */
 export const ProjectV2SingleSelectFieldOptionColor = Schema.Literals(["BLUE", "GRAY", "GREEN", "ORANGE", "PINK", "PURPLE", "RED", "YELLOW"])
 export type ProjectV2SingleSelectFieldOptionColor = typeof ProjectV2SingleSelectFieldOptionColor.Type
-
-/**
- * The layout of a project v2 view.
- *
- * - `BOARD_LAYOUT`: Board layout
- * - `ROADMAP_LAYOUT`: Roadmap layout
- * - `TABLE_LAYOUT`: Table layout
- */
-export const ProjectV2ViewLayout = Schema.Literals(["BOARD_LAYOUT", "ROADMAP_LAYOUT", "TABLE_LAYOUT"])
-export type ProjectV2ViewLayout = typeof ProjectV2ViewLayout.Type
 
 /**
  * The possible methods for updating a pull request's head branch with the base branch.
@@ -320,98 +254,20 @@ export const AddProjectV2ItemByIdInput = Schema.Struct({
 })
 export interface AddProjectV2ItemByIdInput extends Schema.Struct.Type<typeof AddProjectV2ItemByIdInput.fields> {}
 
-/** Represents configuration for assigning Copilot to an issue (public variant) */
-export const AgentAssignmentInput = Schema.Struct({
-  /** The base ref/branch for the repository. Defaults to the default branch if not provided. */
-  baseRef: Schema.optional(Schema.NullOr(Schema.String)),
-  /** Custom agent for Copilot. */
-  customAgent: Schema.optional(Schema.NullOr(Schema.String)),
-  /** Custom instructions for Copilot. */
-  customInstructions: Schema.optional(Schema.NullOr(Schema.String)),
-  /** The Node ID of the target repository where Copilot should work. Defaults to the issue's repository if not provided. */
-  targetRepositoryId: Schema.optional(Schema.NullOr(ID))
-})
-export interface AgentAssignmentInput extends Schema.Struct.Type<typeof AgentAssignmentInput.fields> {}
-
-/** Represents an issue field value that must be set on an issue during issue creation */
-export const IssueFieldCreateOrUpdateInput = Schema.Struct({
-  /** The confidence level the agent had when selecting this value. */
-  confidence: Schema.optional(Schema.NullOr(IssueEventConfidenceLevel)),
-  /** The date value, for a date field */
-  dateValue: Schema.optional(Schema.NullOr(Schema.String)),
-  /** Set to true to delete the field value */
-  delete: Schema.optional(Schema.NullOr(Schema.Boolean)),
-  /** The ID of the issue field */
-  fieldId: ID,
-  /** The IDs of the selected options, for a multi select field */
-  multiSelectOptionIds: Schema.optional(Schema.NullOr(Schema.Array(ID))),
-  /** The numeric value, for a number field */
-  numberValue: Schema.optional(Schema.NullOr(Float)),
-  /** Optional rationale describing why this value was selected. Max 280 characters. */
-  rationale: Schema.optional(Schema.NullOr(Schema.String)),
-  /** The ID of the selected option, for a single select field */
-  singleSelectOptionId: Schema.optional(Schema.NullOr(ID)),
-  /** If true, the value is stored as a pending suggestion for human review rather than being applied directly. */
-  suggest: Schema.optional(Schema.NullOr(Schema.Boolean)),
-  /** The text value, for a text field */
-  textValue: Schema.optional(Schema.NullOr(Schema.String))
-})
-export interface IssueFieldCreateOrUpdateInput extends Schema.Struct.Type<typeof IssueFieldCreateOrUpdateInput.fields> {}
-
-/** Autogenerated input type of CreateIssue */
-export const CreateIssueInput = Schema.Struct({
-  /** Configuration for assigning Copilot to this issue. */
-  agentAssignment: Schema.optional(Schema.NullOr(AgentAssignmentInput)),
-  /** The Node ID of assignees for this issue. */
-  assigneeIds: Schema.optional(Schema.NullOr(Schema.Array(ID))),
-  /** The body for the issue description. */
-  body: Schema.optional(Schema.NullOr(Schema.String)),
+/** Autogenerated input type of AddSubIssue */
+export const AddSubIssueInput = Schema.Struct({
   /** A unique identifier for the client performing the mutation. */
   clientMutationId: Schema.optional(Schema.NullOr(Schema.String)),
-  /** An array of issue fields to set on the issue during creation */
-  issueFields: Schema.optional(Schema.NullOr(Schema.Array(IssueFieldCreateOrUpdateInput))),
-  /** The name of an issue template in the repository, assigns labels and assignees from the template to the issue */
-  issueTemplate: Schema.optional(Schema.NullOr(Schema.String)),
-  /** The Node ID of the issue type for this issue */
-  issueTypeId: Schema.optional(Schema.NullOr(ID)),
-  /** An array of Node IDs of labels for this issue. */
-  labelIds: Schema.optional(Schema.NullOr(Schema.Array(ID))),
-  /** The Node ID of the milestone for this issue. */
-  milestoneId: Schema.optional(Schema.NullOr(ID)),
-  /** The Node ID of the parent issue to add this new issue to */
-  parentIssueId: Schema.optional(Schema.NullOr(ID)),
-  /** An array of Node IDs for projects associated with this issue. */
-  projectIds: Schema.optional(Schema.NullOr(Schema.Array(ID))),
-  /** An array of Node IDs for Projects V2 associated with this issue. */
-  projectV2Ids: Schema.optional(Schema.NullOr(Schema.Array(ID))),
-  /** The Node ID of the repository. */
-  repositoryId: ID,
-  /**
-   * The Node ID of the planning status the issue starts in. It must be an open one
-   * listed in the owner's planningStatuses. If you don't have permission to set
-   * the status, it's ignored and the issue starts in Backlog. Issue statuses are
-   * in preview and only available to accounts enrolled in the preview.
-   */
-  statusId: Schema.optional(Schema.NullOr(ID)),
-  /** The title for the issue. */
-  title: Schema.String
+  /** The id of the issue. */
+  issueId: ID,
+  /** Option to replace parent issue if one already exists */
+  replaceParent: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  /** The id of the sub-issue. */
+  subIssueId: Schema.optional(Schema.NullOr(ID)),
+  /** The url of the sub-issue. */
+  subIssueUrl: Schema.optional(Schema.NullOr(Schema.String))
 })
-export interface CreateIssueInput extends Schema.Struct.Type<typeof CreateIssueInput.fields> {}
-
-/** Autogenerated input type of CreateProjectV2 */
-export const CreateProjectV2Input = Schema.Struct({
-  /** A unique identifier for the client performing the mutation. */
-  clientMutationId: Schema.optional(Schema.NullOr(Schema.String)),
-  /** The owner ID to create the project under. */
-  ownerId: ID,
-  /** The repository to link the project to. */
-  repositoryId: Schema.optional(Schema.NullOr(ID)),
-  /** The team to link the project to. The team will be granted read permissions. */
-  teamId: Schema.optional(Schema.NullOr(ID)),
-  /** The title of the project. */
-  title: Schema.String
-})
-export interface CreateProjectV2Input extends Schema.Struct.Type<typeof CreateProjectV2Input.fields> {}
+export interface AddSubIssueInput extends Schema.Struct.Type<typeof AddSubIssueInput.fields> {}
 
 /** Autogenerated input type of EnablePullRequestAutoMerge */
 export const EnablePullRequestAutoMergeInput = Schema.Struct({
@@ -473,91 +329,6 @@ export const MergePullRequestInput = Schema.Struct({
   pullRequestId: ID
 })
 export interface MergePullRequestInput extends Schema.Struct.Type<typeof MergePullRequestInput.fields> {}
-
-/** Represents an iteration */
-export const ProjectV2Iteration = Schema.Struct({
-  /** The duration of the iteration, in days. */
-  duration: Int,
-  /** The ID of an existing iteration. Include this to preserve the iteration's identity during replacement updates. */
-  id: Schema.optional(Schema.NullOr(Schema.String)),
-  /** The start date for the iteration. */
-  startDate: Date,
-  /** The title for the iteration. */
-  title: Schema.String
-})
-export interface ProjectV2Iteration extends Schema.Struct.Type<typeof ProjectV2Iteration.fields> {}
-
-/** Represents an iteration field configuration. */
-export const ProjectV2IterationFieldConfigurationInput = Schema.Struct({
-  /** The duration of each iteration, in days. */
-  duration: Int,
-  /** Zero or more iterations for the field. */
-  iterations: Schema.Array(ProjectV2Iteration),
-  /** The start date for the first iteration. */
-  startDate: Date
-})
-export interface ProjectV2IterationFieldConfigurationInput extends Schema.Struct.Type<typeof ProjectV2IterationFieldConfigurationInput.fields> {}
-
-/** Represents a multi select field option */
-export const ProjectV2MultiSelectFieldOptionInput = Schema.Struct({
-  /** The display color of the option */
-  color: ProjectV2SingleSelectFieldOptionColor,
-  /** The description text of the option */
-  description: Schema.String,
-  /**
-   * The ID of an existing multi select option. Include this to preserve the
-   * option's identity during updates, preventing item field values from being cleared.
-   */
-  id: Schema.optional(Schema.NullOr(Schema.String)),
-  /** The name of the option */
-  name: Schema.String
-})
-export interface ProjectV2MultiSelectFieldOptionInput extends Schema.Struct.Type<typeof ProjectV2MultiSelectFieldOptionInput.fields> {}
-
-/** Represents a single select field option */
-export const ProjectV2SingleSelectFieldOptionInput = Schema.Struct({
-  /** The display color of the option */
-  color: ProjectV2SingleSelectFieldOptionColor,
-  /** The description text of the option */
-  description: Schema.String,
-  /**
-   * The ID of an existing single select option. Include this to preserve the
-   * option's identity during updates, preventing item field values from being cleared.
-   */
-  id: Schema.optional(Schema.NullOr(Schema.String)),
-  /** The name of the option */
-  name: Schema.String
-})
-export interface ProjectV2SingleSelectFieldOptionInput extends Schema.Struct.Type<typeof ProjectV2SingleSelectFieldOptionInput.fields> {}
-
-/** Autogenerated input type of UpdateProjectV2Field */
-export const UpdateProjectV2FieldInput = Schema.Struct({
-  /** A unique identifier for the client performing the mutation. */
-  clientMutationId: Schema.optional(Schema.NullOr(Schema.String)),
-  /** The ID of the field to update. */
-  fieldId: ID,
-  /**
-   * Configuration for a field of type ITERATION. Empty input is ignored, provided
-   * values overwrite the existing configuration, and existing configuration should
-   * be fetched for partial updates.
-   */
-  iterationConfiguration: Schema.optional(Schema.NullOr(ProjectV2IterationFieldConfigurationInput)),
-  /**
-   * Options for a field of type MULTI_SELECT. Empty input is ignored, provided
-   * values overwrite existing options, and existing options should be fetched for
-   * partial updates.
-   */
-  multiSelectOptions: Schema.optional(Schema.NullOr(Schema.Array(ProjectV2MultiSelectFieldOptionInput))),
-  /** The name to update. */
-  name: Schema.optional(Schema.NullOr(Schema.String)),
-  /**
-   * Options for a field of type SINGLE_SELECT. Empty input is ignored, provided
-   * values overwrite existing options, and existing options should be fetched for
-   * partial updates.
-   */
-  singleSelectOptions: Schema.optional(Schema.NullOr(Schema.Array(ProjectV2SingleSelectFieldOptionInput)))
-})
-export interface UpdateProjectV2FieldInput extends Schema.Struct.Type<typeof UpdateProjectV2FieldInput.fields> {}
 
 /** The values that can be used to update a field of an item inside a Project. Only 1 value can be updated at a time. */
 export const ProjectV2FieldValue = Schema.Struct({
@@ -643,6 +414,8 @@ export declare namespace Typename {
     | "ReopenedEvent" | "SubIssueAddedEvent" | "SubIssueRemovedEvent" | "SubscribedEvent" | "TransferredEvent"
     | "UnassignedEvent" | "UnlabeledEvent" | "UnlockedEvent" | "UnmarkedAsDuplicateEvent" | "UnpinnedEvent"
     | "UnsubscribedEvent" | "UserBlockedEvent"
+  /** Every possible `__typename` of interface `Labelable`. */
+  export type Labelable = "Discussion" | "Issue" | "PullRequest"
   /** Every possible `__typename` of interface `Node`. */
   export type Node =
     | "AddedToMergeQueueEvent" | "AddedToProjectEvent" | "AddedToProjectV2Event" | "AddedToStackEvent" | "App"
