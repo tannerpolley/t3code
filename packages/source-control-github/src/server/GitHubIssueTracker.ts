@@ -499,59 +499,57 @@ export const make = Effect.gen(function* () {
       }
     }),
 
-    setState: Effect.fn("GitHubIssueTracker.setState")(
-      function* (input) {
-        const { path, id, state, stateReason, owner, name, number } = yield* verifiedIssue(
-          input,
+    setState: Effect.fn("GitHubIssueTracker.setState")(function* (input) {
+      const { path, id, state, stateReason, owner, name, number } = yield* verifiedIssue(
+        input,
+        "setState",
+      );
+      const statuses = planningStatusesOf(
+        (yield* issueStatuses(input, owner, name, number, "setState"))?.planningStatuses,
+      );
+      const status = statuses.find((candidate) => candidate.name === input.state);
+      // Closing as a duplicate through a status needs the original issue, which nothing here
+      // names; closing it over REST leaves GitHub to pick the duplicate status.
+      if (status !== undefined && status.category.key !== "duplicate") {
+        return yield* client
+          .SetIssueStatus({ issueId: id, statusId: status.id })
+          .pipe(
+            graphql(input.host, "setState"),
+            Effect.asVoid,
+            Effect.ensuring(projects.invalidate(input.scope)),
+          );
+      }
+      if (status === undefined && statuses.length > 0) {
+        return yield* invalid("setState", `This repository has no "${input.state}" issue status.`);
+      }
+      const wanted =
+        status === undefined
+          ? ISSUE_STATES.find((candidate) => candidate.name === input.state)
+          : toPlanningState(status);
+      if (wanted === undefined) {
+        return yield* invalid("setState", `A GitHub issue has no "${input.state}" state.`);
+      }
+      const reason = wanted.closeReason?.replace("-", "_");
+      // GitHub ignores `state_reason` unless the state changes, and would answer with success.
+      if (reason !== undefined && state === "CLOSED" && stateReason?.toLowerCase() !== reason) {
+        return yield* invalid(
           "setState",
+          "GitHub cannot change why a closed issue was closed. Reopen it, then close it again.",
         );
-        const statuses = planningStatusesOf(
-          (yield* issueStatuses(input, owner, name, number, "setState"))?.planningStatuses,
-        );
-        const status = statuses.find((candidate) => candidate.name === input.state);
-        // Closing as a duplicate through a status needs the original issue, which nothing here
-        // names; closing it over REST leaves GitHub to pick the duplicate status.
-        if (status !== undefined && status.category.key !== "duplicate") {
-          return yield* client
-            .SetIssueStatus({ issueId: id, statusId: status.id })
-            .pipe(graphql(input.host, "setState"), Effect.asVoid);
-        }
-        if (status === undefined && statuses.length > 0) {
-          return yield* invalid(
-            "setState",
-            `This repository has no "${input.state}" issue status.`,
-          );
-        }
-        const wanted =
-          status === undefined
-            ? ISSUE_STATES.find((candidate) => candidate.name === input.state)
-            : toPlanningState(status);
-        if (wanted === undefined) {
-          return yield* invalid("setState", `A GitHub issue has no "${input.state}" state.`);
-        }
-        const reason = wanted.closeReason?.replace("-", "_");
-        // GitHub ignores `state_reason` unless the state changes, and would answer with success.
-        if (reason !== undefined && state === "CLOSED" && stateReason?.toLowerCase() !== reason) {
-          return yield* invalid(
-            "setState",
-            "GitHub cannot change why a closed issue was closed. Reopen it, then close it again.",
-          );
-        }
-        yield* api
-          .rest({
-            host: input.host,
-            operation: "setState",
-            method: "PATCH",
-            path,
-            body: {
-              state: wanted.category,
-              ...(reason === undefined ? {} : { state_reason: reason }),
-            },
-          })
-          .pipe(Effect.mapError(fail("setState")));
-      },
-      (effect, input) => effect.pipe(Effect.ensuring(projects.invalidate(input.scope))),
-    ),
+      }
+      yield* api
+        .rest({
+          host: input.host,
+          operation: "setState",
+          method: "PATCH",
+          path,
+          body: {
+            state: wanted.category,
+            ...(reason === undefined ? {} : { state_reason: reason }),
+          },
+        })
+        .pipe(Effect.mapError(fail("setState")), Effect.ensuring(projects.invalidate(input.scope)));
+    }),
 
     setReaction: Effect.fn("GitHubIssueTracker.setReaction")(function* (input) {
       let subjectId: string;
