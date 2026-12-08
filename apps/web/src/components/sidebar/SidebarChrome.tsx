@@ -11,8 +11,9 @@ import { memo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
+import { useComposerDraftStore } from "../../composerDraftStore";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
-import { useThreadRouteRef } from "../../hooks/useThreadRouteTarget";
+import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
 import { shortcutLabelForCommand } from "../../keybindings";
 import {
   navigateHistory,
@@ -240,12 +241,20 @@ function SidebarUtilityItem({
 }
 
 function SidebarRoleModelsItem() {
-  const thread = useThreadRouteRef();
+  const target = useThreadRouteTarget();
+  const thread = target?.kind === "server" ? target.threadRef : null;
+  const draftId = target?.kind === "draft" ? target.draftId : null;
+  const draftThread = useComposerDraftStore((state) =>
+    draftId !== null ? state.draftThreadsByThreadKey[draftId] : undefined,
+  );
   const primary = usePrimaryEnvironmentId();
   const connected = useConnectedEnvironmentIds();
-  const projectId = useQuietThreadShell(thread)?.projectId;
+  const projectId = useQuietThreadShell(thread)?.projectId ?? draftThread?.projectId;
   const environmentId =
-    thread?.environmentId ?? primary ?? (connected.length === 1 ? connected[0] : undefined);
+    thread?.environmentId ??
+    draftThread?.environmentId ??
+    primary ??
+    (connected.length === 1 ? connected[0] : undefined);
   if (environmentId === undefined) return null;
   return (
     <SidebarMenuItem className="shrink-0">

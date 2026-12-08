@@ -249,7 +249,7 @@ export function formatStalledTasksWake(tasks: ReadonlyArray<StalledDelegatedTask
     return `- ${entry.task.id} "${title}": thread ${entry.childThreadId}, last turn ended ${ended}, holding ${formatHolding(entry)}`;
   });
   return [
-    "Dispatch monitor: no delegated task under this thread is running or waiting on a person, and none has reported a result for 10 minutes. Nothing else will wake you for them.",
+    "Task monitor: no delegated task under this thread is running or waiting on a person, and none has reported a result for 10 minutes. Nothing else will wake you for them.",
     ...lines,
     "Read each with t3_thread_read. Send the next step with t3_thread_send, or stop it with task_cancel. The same stall is reported once.",
   ].join("\n");

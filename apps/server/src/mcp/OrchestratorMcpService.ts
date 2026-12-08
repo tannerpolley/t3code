@@ -95,8 +95,10 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -1446,6 +1448,17 @@ const make = Effect.gen(function* () {
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
   const issues = yield* IssueService.IssueService;
   const home = yield* HostProcess.HomeDirectory;
+  const providedFs = yield* Effect.serviceOption(FileSystem.FileSystem);
+  const providedPath = yield* Effect.serviceOption(Path.Path);
+  const { fs: roleModelsFs, path: roleModelsPath } =
+    Option.isSome(providedFs) && Option.isSome(providedPath)
+      ? { fs: providedFs.value, path: providedPath.value }
+      : yield* Effect.gen(function* () {
+          return {
+            fs: yield* FileSystem.FileSystem,
+            path: yield* Path.Path,
+          };
+        }).pipe(Effect.provide(NodeServices.layer));
   const threadIssues = yield* ThreadIssueService.ThreadIssueService;
   const issueStatusSync = yield* Effect.serviceOption(IssueStatusSync.IssueStatusSync);
   const roleModelsContext = yield* Effect.serviceOption(RoleModelsContext.RoleModelsContext);
@@ -1795,7 +1808,8 @@ const make = Effect.gen(function* () {
         )
     ).pipe(
       Effect.flatMap(readRoleModelsTable),
-      Effect.provide(NodeServices.layer),
+      Effect.provideService(FileSystem.FileSystem, roleModelsFs),
+      Effect.provideService(Path.Path, roleModelsPath),
       Effect.provideService(HostProcess.HomeDirectory, home),
     );
 

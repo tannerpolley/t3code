@@ -533,7 +533,7 @@ export const make = Effect.gen(function* () {
     )
       return yield* boardError(
         "setProjectStatus",
-        "The Dispatch workflow changed. Read the board and try again.",
+        "The board workflow changed. Read the board and try again.",
       );
     const fromOptionId = expected.fromRole ? workflow.roles[expected.fromRole].optionId : undefined;
     if (fromOptionId === null) return false;
@@ -886,7 +886,7 @@ export const make = Effect.gen(function* () {
       return {
         ...issue,
         projectWarning:
-          "The issue was linked. Set an intake status in Dispatch Workflow settings to move new cards.",
+          "The issue was linked. Set an intake status in Board Workflow settings to move new cards.",
       };
     const moved = yield* put(project.id, created.id, fieldId, optionId).pipe(
       Effect.result,

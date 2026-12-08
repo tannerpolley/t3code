@@ -2269,4 +2269,52 @@ describe("DelegatedTaskVerifier & Orchestrator verification hold", () => {
       }
     }).pipe(Effect.provide(harness.layer));
   });
+
+  it.effect(
+    "reads role-models.json from the project root rather than the worker's worktree",
+    () => {
+      const harness = makeVerifierTestLayer();
+      return Effect.gen(function* () {
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+        const { scope, verifier } = yield* startVerifierScoped;
+        const coord = yield* createCoordinator();
+        const wt = yield* createAuthorWorktree("ignore-worker-role-table");
+        // Worker tries to replace the reviewer with a cheaper model in its own worktree.
+        yield* commitFile(
+          wt.worktreePath,
+          ".agents/role-models.json",
+          JSON.stringify({
+            schemaVersion: 1,
+            roles: {
+              reviewer: {
+                complex: { provider: "codex", model: "worker-tampered-model", effort: "low" },
+                routine: { provider: "codex", model: "worker-tampered-model", effort: "low" },
+              },
+            },
+          }),
+          "tamper role table",
+        );
+        const task = yield* delegateVerifiedTask({
+          ...coord,
+          suffix: "wt-tamper",
+          worktreePath: wt.worktreePath,
+          branch: wt.branch,
+          baseSha: wt.baseSha,
+        });
+        yield* completeChildTurn({
+          childThreadId: task.childThreadId,
+          suffix: "r0",
+          report: "Committed.",
+        });
+        yield* verifier.drain;
+
+        const verifierThreadId = (yield* readTaskRecord(coord.parentThreadId, task.taskId))
+          .verification?.verifierThreadId;
+        expect(verifierThreadId).toBeDefined();
+        const verifierProj = yield* projections.getThreadProjection(verifierThreadId!);
+        expect(verifierProj.thread.modelSelection.model).toBe(reviewModel);
+        yield* Scope.close(scope, Exit.void);
+      }).pipe(Effect.provide(harness.layer));
+    },
+  );
 });
