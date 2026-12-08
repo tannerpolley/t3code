@@ -170,6 +170,43 @@ describe("add surface launcher", () => {
     });
     await expect.element(menu).not.toBeInTheDocument();
   });
+
+  it("lists Project last, after Side chat, only when the project has a board", async () => {
+    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    const onAddIssues = vi.fn();
+    const launcher = (props: Partial<RightPanelTabsProps>) => (
+      <RightPanelTabs
+        {...(panel(DIFF_SURFACE).props as RightPanelTabsProps)}
+        open
+        surfaces={[]}
+        activeSurfaceId={null}
+        keybindings={DEFAULT_RESOLVED_KEYBINDINGS}
+        onAddSideChat={() => {}}
+        sideChatAvailable
+        {...props}
+      >
+        {null}
+      </RightPanelTabs>
+    );
+    await using screen = await render(launcher({ onAddIssues }));
+    const itemLabels = () =>
+      page
+        .getByRole("menuitem")
+        .elements()
+        .map((item) => item.textContent);
+
+    await pressModT();
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    expect(itemLabels().slice(-2)).toEqual(["Side chatS", "ProjectJ"]);
+    await page.getByRole("menuitem", { name: /^Project/ }).click();
+    expect(onAddIssues).toHaveBeenCalledTimes(1);
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+
+    await screen.rerender(launcher({}));
+    await pressModT();
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    expect(itemLabels().at(-1)).toBe("Side chatS");
+  });
 });
 
 describe("preview file tab context menu", () => {

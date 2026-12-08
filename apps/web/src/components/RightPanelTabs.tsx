@@ -442,18 +442,6 @@ function RightPanelEmptyState(props: {
       onPreload: preloadThreadPullRequestsPanel,
       onClick: props.onAddPullRequests,
     },
-    ...(props.onAddIssues
-      ? [
-          {
-            label: msg("Issues board"),
-            icon: SquareKanbanIcon,
-            shortcut: "I",
-            available: true,
-            disabledReason: "",
-            onClick: props.onAddIssues,
-          },
-        ]
-      : []),
     {
       label: msg("Device"),
       description: msg("Watch an iOS Simulator or Android Emulator."),
@@ -474,6 +462,18 @@ function RightPanelEmptyState(props: {
             disabledReason:
               props.sideChatDisabledReason ?? messages(SURFACE_UNAVAILABLE_HINTS.sideChat),
             onClick: props.onAddSideChat,
+          },
+        ]
+      : []),
+    ...(props.onAddIssues
+      ? [
+          {
+            label: msg("Project"),
+            icon: SquareKanbanIcon,
+            shortcut: "J",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddIssues,
           },
         ]
       : []),
@@ -669,7 +669,7 @@ function surfaceTitle(
     case "pull-requests":
       return resolve(msg("Linked items"));
     case "issues":
-      return resolve(msg("Issues board"));
+      return resolve(msg("Project"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -1376,18 +1376,6 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       onPreload: preloadThreadPullRequestsPanel,
       onClick: props.onAddPullRequests,
     },
-    ...(props.onAddIssues
-      ? [
-          {
-            label: msg("Issues board"),
-            icon: SquareKanbanIcon,
-            shortcut: "I",
-            available: true,
-            disabledReason: "",
-            onClick: props.onAddIssues,
-          },
-        ]
-      : []),
     {
       label: msg("Device"),
       icon: Smartphone,
@@ -1406,6 +1394,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             disabledReason:
               props.sideChatDisabledReason ?? messages(SURFACE_DISABLED_REASONS.sideChat),
             onClick: props.onAddSideChat,
+          },
+        ]
+      : []),
+    ...(props.onAddIssues
+      ? [
+          {
+            label: msg("Project"),
+            icon: SquareKanbanIcon,
+            shortcut: "J",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddIssues,
           },
         ]
       : []),
