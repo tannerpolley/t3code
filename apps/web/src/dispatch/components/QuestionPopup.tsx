@@ -167,7 +167,7 @@ function QuestionPopupCard({
       data-question-popup
       role="dialog"
       aria-label={gt`Question from an agent`}
-      className="fixed left-4 bottom-4 z-40 w-[min(26rem,calc(100vw-2rem))]"
+      className="fixed right-4 bottom-4 z-40 w-[min(26rem,calc(100vw-2rem))]"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;
         event.stopPropagation();
