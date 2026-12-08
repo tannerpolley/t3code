@@ -22742,5 +22742,11 @@
   "b04d07a7e53f477b": "The OpenRouter model that transcribes your dictation.",
   "e7099a2abf7a2773": "tts text to speech speak read aloud Grok OpenRouter ElevenLabs voice playback",
   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
-  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment."
+  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
+  "f75948ebb1afa828": "Bookmarks",
+  "aa084bf8a7a6039b": ["Remove bookmark on page ", ["number"]],
+  "820261a71e34a9ec": "Bookmark label",
+  "8f87324fe7c12618": "My bookmarks",
+  "c86d858fa4ac7dba": "Document outline",
+  "b50a6260f27e6947": "This PDF has no outline."
 }

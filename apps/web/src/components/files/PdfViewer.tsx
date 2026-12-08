@@ -46,6 +46,7 @@ import {
   stepPdfZoom,
   visiblePdfPages,
 } from "./pdfLayout";
+import { PdfBookmarksPopover } from "./PdfBookmarksPopover";
 import "./pdfViewer.css";
 
 const MAX_PAGES = 2000;
@@ -643,6 +644,12 @@ export default function PdfViewer(props: {
           >
             <PlusIcon className="size-3.5" />
           </FileSurfaceAction>
+          <PdfBookmarksPopover
+            document={pdf}
+            page={current}
+            resolvePage={(dest) => pdfLinkPage(pdf, dest)}
+            onJump={showPage}
+          />
           {props.actions}
         </div>
       ) : null}
