@@ -684,6 +684,8 @@ type SidebarThreadRowProps = {
   familyRow?: SidebarFamilyRow | undefined;
   lineageInFolder?: boolean | undefined;
   onLineageExpansion?: ((key: string, expanded: boolean) => void) | undefined;
+  /** A folder row under a project section, indented with its folder. */
+  inSection?: boolean | undefined;
   variantAction: SidebarSweepAction;
   settlementSupported: boolean;
   snoozeSupported: boolean;
@@ -1804,6 +1806,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         className={cn(
           "list-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
           metaLine !== null && multiline && "[contain-intrinsic-size:auto_--spacing(13.5)]",
+          // A lineage child pads inline for its branches, so its section indent is a margin.
+          props.inSection && (isLineageChild ? "ms-3" : "ps-3"),
           sortable?.isDragging && "relative z-20",
           isLineageChild && "relative",
         )}

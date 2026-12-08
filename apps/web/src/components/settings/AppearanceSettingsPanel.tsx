@@ -533,7 +533,7 @@ export function AppearanceSettingsPanel() {
           />
           <SettingsRow
             {...searchableSetting("fork-visuals")}
-            description={gt`Enable named sidebar sections, project drag-to-reorder, and inline math baseline alignment.`}
+            description={gt`Show child agents in the sidebar, questions as pop-ups, and inline math on the text baseline.`}
             resetAction={
               settings.forkVisualsEnabled !== DEFAULT_UNIFIED_SETTINGS.forkVisualsEnabled ? (
                 <SettingResetButton

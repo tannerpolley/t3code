@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 import { type CollisionDetection } from "@dnd-kit/core";
 import type { SortingStrategy } from "@dnd-kit/sortable";
+import { buildProjectSectionRows } from "@t3tools/client-runtime/state/sidebar-project-sections";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import {
   createSidebarCollisionDetection,
+  createSidebarLayoutCollisionDetection,
+  createSidebarProjectSectionDrag,
   createSidebarSortingStrategy,
   restrictBelowSidebarLabel,
 } from "./Sidebar.drag";
@@ -352,5 +356,115 @@ describe("lifted card clearance", () => {
   // regression: #10453 the label clamp must not swallow drags that are already below it
   it("preserves pointer movement below the label", () => {
     expect(apply(511, 36, -200).y).toBe(-200);
+  });
+});
+
+describe("project section drag", () => {
+  const environmentId = EnvironmentId.make("local");
+  const [alpha, beta, gamma, delta] = ["alpha", "beta", "gamma", "delta"].map((id) =>
+    ProjectId.make(id),
+  ) as [ProjectId, ProjectId, ProjectId, ProjectId];
+  const layout = {
+    sidebarProjectSections: [
+      { id: "work", name: "Work", projectIds: [alpha, beta], collapsed: false },
+      { id: "play", name: "Play", projectIds: [gamma], collapsed: false },
+    ],
+    sidebarProjectOrder: [delta],
+  };
+  const drag = (scoped = false) =>
+    createSidebarProjectSectionDrag({
+      rows: buildProjectSectionRows(
+        [alpha, beta, gamma, delta].map((id) => ({
+          id,
+          memberProjectRefs: [{ environmentId, projectId: id }],
+        })),
+        new Map([[environmentId, layout.sidebarProjectSections]]),
+        new Map([[environmentId, layout.sidebarProjectOrder]]),
+        new Map(),
+        scoped,
+      ),
+      writable: new Set([environmentId]),
+      scoped,
+      folderRowId: (folder) => folder.id,
+    });
+  const section = (id: string) => `project-section:local:${id}`;
+  const dropped = (activeId: string, overId: string, scoped?: boolean) => {
+    const drop = drag(scoped).drop(activeId, overId);
+    if (!drop) return null;
+    const next = drop.edit(layout);
+    return {
+      edge: drop.edge,
+      lists: [
+        ...next.sidebarProjectSections.map((entry) => `${entry.id}:${entry.projectIds.join()}`),
+        `-:${next.sidebarProjectOrder.join()}`,
+      ],
+    };
+  };
+
+  it("reorders, moves across lists and sections, and orders sections", () => {
+    expect(dropped(alpha, beta)).toEqual({
+      edge: "after",
+      lists: ["work:beta,alpha", "play:gamma", "-:delta"],
+    });
+    expect(dropped(alpha, gamma)).toEqual({
+      edge: "before",
+      lists: ["work:beta", "play:alpha,gamma", "-:delta"],
+    });
+    expect(dropped(alpha, section("play"))).toEqual({
+      edge: "into",
+      lists: ["work:beta", "play:gamma,alpha", "-:delta"],
+    });
+    expect(dropped(beta, delta)).toEqual({
+      edge: "before",
+      lists: ["work:alpha", "play:gamma", "-:beta,delta"],
+    });
+    expect(dropped(section("play"), section("work"))).toEqual({
+      edge: "before",
+      lists: ["play:gamma", "work:alpha,beta", "-:delta"],
+    });
+    expect(dropped(alpha, section("work"))).toBeNull();
+    expect(dropped(section("work"), delta)).toBeNull();
+  });
+
+  it("leaves the unsectioned order alone while the list is filtered", () => {
+    expect(dropped(beta, delta, true)?.lists).toEqual(["work:alpha", "play:gamma", "-:delta"]);
+  });
+
+  // A thread row sits nearer the dragged header than any target; it must not take the drop.
+  it("collides with targets only", () => {
+    const rects = new Map(
+      [
+        ["alpha", 0],
+        ["thread", 40],
+        ["beta", 200],
+      ].map(([id, top]) => [
+        id as string,
+        {
+          top: top as number,
+          bottom: (top as number) + 32,
+          height: 32,
+          left: 0,
+          right: 200,
+          width: 200,
+        },
+      ]),
+    );
+    const detect = createSidebarLayoutCollisionDetection((id) => id === "beta");
+    const collisions = detect({
+      active: { id: "alpha" },
+      collisionRect: rects.get("thread")!,
+      droppableRects: rects,
+      droppableContainers: [...rects.keys()].map((id) => ({ id })),
+      pointerCoordinates: null,
+    } as unknown as Parameters<CollisionDetection>[0]);
+    expect(collisions.map(({ id }) => id)).toEqual(["alpha"]);
+    const below = detect({
+      active: { id: "alpha" },
+      collisionRect: { ...rects.get("thread")!, top: 150, bottom: 182 },
+      droppableRects: rects,
+      droppableContainers: [...rects.keys()].map((id) => ({ id })),
+      pointerCoordinates: null,
+    } as unknown as Parameters<CollisionDetection>[0]);
+    expect(below.map(({ id }) => id)).toEqual(["beta"]);
   });
 });

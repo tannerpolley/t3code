@@ -193,17 +193,13 @@ function SidebarLineageStop({ thread }: { thread: ScopedThreadRef }) {
       aria-label={gt`Stop child thread`}
       disabled={pending}
       onPointerDown={(event) => event.stopPropagation()}
-      onClick={async (event) => {
+      onClick={(event) => {
         event.stopPropagation();
         setPending(true);
-        try {
-          await interrupt({
-            environmentId: thread.environmentId,
-            input: { threadId: thread.threadId },
-          });
-        } finally {
-          setPending(false);
-        }
+        void interrupt({
+          environmentId: thread.environmentId,
+          input: { threadId: thread.threadId },
+        }).finally(() => setPending(false));
       }}
       className="rounded-md p-1 text-secondary-label hover:bg-sidebar-border hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(any-hover:hover)]:absolute [@media(any-hover:hover)]:end-0 [@media(any-hover:hover)]:pointer-events-none [@media(any-hover:hover)]:opacity-0 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100 group-focus-within/sidebar-row:pointer-events-auto group-focus-within/sidebar-row:opacity-100"
     >

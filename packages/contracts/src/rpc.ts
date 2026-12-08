@@ -6,11 +6,6 @@ import {
   OrchestrationV2SearchThreadsResult,
 } from "./orchestrationV2.ts";
 import {
-  SidebarLayoutError,
-  SidebarLayoutRecord,
-  SidebarLayoutUpdate,
-} from "./dispatch/sidebarLayout.ts";
-import {
   ProjectBoardInput,
   ProjectBoardMoveInput,
   ProjectBoardMoveResult,
@@ -802,8 +797,6 @@ export const WS_METHODS = {
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
   subscribeResourceTelemetry: "subscribeResourceTelemetry",
-  subscribeSidebarLayout: "sidebarLayout.subscribe",
-  sidebarLayoutUpdate: "sidebarLayout.update",
   projectBoardSubscribe: "projectBoard.subscribe",
   projectBoardMove: "projectBoard.move",
 } as const;
@@ -2713,19 +2706,6 @@ const WsSubscribeResourceTelemetryRpc = Rpc.make(WS_METHODS.subscribeResourceTel
   stream: true,
 });
 
-const WsSubscribeSidebarLayoutRpc = Rpc.make(WS_METHODS.subscribeSidebarLayout, {
-  payload: Schema.Struct({}),
-  success: SidebarLayoutRecord,
-  error: Schema.Union([SidebarLayoutError, EnvironmentAuthorizationError]),
-  stream: true,
-});
-
-const WsSidebarLayoutUpdateRpc = Rpc.make(WS_METHODS.sidebarLayoutUpdate, {
-  payload: SidebarLayoutUpdate,
-  success: SidebarLayoutRecord,
-  error: Schema.Union([SidebarLayoutError, EnvironmentAuthorizationError]),
-});
-
 const WsProjectBoardSubscribeRpc = Rpc.make(WS_METHODS.projectBoardSubscribe, {
   payload: ProjectBoardInput,
   success: ProjectBoardResult,
@@ -2745,8 +2725,6 @@ export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthori
 ) {}
 
 export const WsRpcGroup = RpcGroup.make(
-  WsSubscribeSidebarLayoutRpc,
-  WsSidebarLayoutUpdateRpc,
   WsProjectBoardSubscribeRpc,
   WsProjectBoardMoveRpc,
   WsIssuesListRpc,

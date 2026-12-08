@@ -1,10 +1,16 @@
 // @effect-diagnostics globalDate:off -- list rows read the wall clock for labels and snooze menus.
-import type { EnvironmentId, ProjectId, ScopedProjectRef } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ProjectId,
+  ScopedProjectRef,
+  SidebarProjectSection,
+} from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 import { mFallback, msg, type M } from "gt-i18n";
 
 import { resolveThreadProviderStack, type EnvironmentThreadShell } from "./models.ts";
+import { buildProjectSectionRows } from "./sidebarProjectSections.ts";
 import { createInboxReturnTracker } from "./threadInbox.ts";
 import {
   createMemoizedSettledThreadSorter,
@@ -358,6 +364,13 @@ export interface ThreadListV2ProjectFolders {
   }>;
   readonly collapsedKeys: ReadonlySet<string>;
   readonly showAllKeys: ReadonlySet<string>;
+  /** Project sections over the folders; absent keeps one flat list. */
+  readonly sections?: {
+    readonly sectionsByEnv: ReadonlyMap<EnvironmentId, ReadonlyArray<SidebarProjectSection>>;
+    readonly projectOrderByEnv: ReadonlyMap<EnvironmentId, ReadonlyArray<ProjectId>>;
+    readonly collapseOverrides: ReadonlyMap<string, boolean>;
+    readonly scoped: boolean;
+  } | null;
 }
 
 export interface ThreadListV2ProjectFolder {
@@ -368,6 +381,8 @@ export interface ThreadListV2ProjectFolder {
   readonly hiddenCount: number;
   readonly dot: ProjectFolderDot | null;
   readonly canShowLess: boolean;
+  /** Set on a project section header, which lists no folder of its own. */
+  readonly section?: Pick<SidebarProjectSection, "name" | "color">;
 }
 
 export function resolveProjectFolderDot(
@@ -409,34 +424,71 @@ export function buildProjectFolderSections(input: {
     const idx = groupIndexByProject.get(`${thread.environmentId}:${thread.projectId}`);
     if (idx !== undefined) buckets[idx]!.push(thread);
   }
+  const listed = groups.flatMap((group, index) => {
+    const threads = buckets[index]!;
+    return threads.length === 0 && !group.keepEmpty ? [] : [{ ...group, threads }];
+  });
+  const { sections } = input.projectFolders;
+  const rows = sections
+    ? buildProjectSectionRows(
+        listed,
+        sections.sectionsByEnv,
+        sections.projectOrderByEnv,
+        sections.collapseOverrides,
+        sections.scoped,
+      )
+    : listed.map((folder) => ({ kind: "folder" as const, folder }));
+  const isSelected = (thread: EnvironmentThreadShell) =>
+    `${thread.environmentId}:${thread.id}` === input.selectedThreadKey;
   const folders: ThreadListV2ProjectFolder[] = [];
   const visibleThreads: EnvironmentThreadShell[] = [];
-  for (let index = 0; index < groups.length; index += 1) {
-    const group = groups[index]!;
-    const threads = buckets[index]!;
-    if (threads.length === 0 && !group.keepEmpty) continue;
-    const collapsed = collapsedKeys.has(group.key);
-    const showAll = !collapsed && showAllKeys.has(group.key);
-    const previewCount = collapsed ? 0 : PROJECT_FOLDER_PREVIEW_COUNT;
-    const tail = threads.slice(previewCount);
-    const isSelected = (thread: EnvironmentThreadShell) =>
-      `${thread.environmentId}:${thread.id}` === input.selectedThreadKey;
-    const hidden = tail.filter((thread) => !isSelected(thread));
-    const listsAll = showAll || hidden.length === 0;
-    const shown = listsAll
-      ? threads
-      : [...threads.slice(0, previewCount), ...tail.filter(isSelected)];
-    const hiddenThreads = listsAll ? [] : hidden;
+  const push = (
+    folder: Omit<ThreadListV2ProjectFolder, "startIndex" | "rowCount">,
+    shown: ReadonlyArray<EnvironmentThreadShell>,
+  ) => {
     folders.push({
-      key: group.key,
-      collapsed,
+      ...folder,
       startIndex: input.startIndex + visibleThreads.length,
       rowCount: shown.length,
-      hiddenCount: hiddenThreads.length,
-      dot: resolveProjectFolderDot(hiddenThreads),
-      canShowLess: showAll && hidden.length > 0,
     });
     visibleThreads.push(...shown);
+  };
+  for (const row of rows) {
+    if (row.kind === "section") {
+      // A closed section still lists the open thread, as a closed folder does.
+      const inside = row.collapsed ? row.folders.flatMap((folder) => folder.threads) : [];
+      const { name, color } = row.section;
+      push(
+        {
+          key: row.id,
+          collapsed: row.collapsed,
+          hiddenCount: 0,
+          dot: resolveProjectFolderDot(inside.filter((thread) => !isSelected(thread))),
+          canShowLess: false,
+          section: { name, color },
+        },
+        inside.filter(isSelected),
+      );
+      continue;
+    }
+    const { key, threads } = row.folder;
+    const collapsed = collapsedKeys.has(key);
+    const showAll = !collapsed && showAllKeys.has(key);
+    const previewCount = collapsed ? 0 : PROJECT_FOLDER_PREVIEW_COUNT;
+    const tail = threads.slice(previewCount);
+    const hidden = tail.filter((thread) => !isSelected(thread));
+    const listsAll = showAll || hidden.length === 0;
+    const hiddenThreads = listsAll ? [] : hidden;
+    push(
+      {
+        key,
+        collapsed,
+        hiddenCount: hiddenThreads.length,
+        dot: resolveProjectFolderDot(hiddenThreads),
+        canShowLess: showAll && hidden.length > 0,
+      },
+      listsAll ? threads : [...threads.slice(0, previewCount), ...tail.filter(isSelected)],
+    );
   }
   return { folders, visibleThreads };
 }
@@ -525,6 +577,7 @@ export interface ThreadListV2ProjectFolderListItem {
   readonly hiddenCount: number;
   readonly dot: ProjectFolderDot | null;
   readonly disabled: boolean;
+  readonly section?: ThreadListV2ProjectFolder["section"];
 }
 
 export interface ThreadListV2ProjectFolderMoreListItem {
@@ -561,6 +614,7 @@ export function spliceProjectFolderListItems<Item>(
       hiddenCount: folder.hiddenCount,
       dot: folder.dot,
       disabled: shelfDisabled,
+      ...(folder.section ? { section: folder.section } : {}),
     });
     out.push(...threadItems.slice(folder.startIndex, folder.startIndex + folder.rowCount));
     if ((!folder.collapsed && folder.hiddenCount > 0) || folder.canShowLess) {
@@ -587,7 +641,9 @@ export function projectFolderListItemsAreEqual(
       prev.collapsed === item.collapsed &&
       prev.hiddenCount === item.hiddenCount &&
       prev.dot === item.dot &&
-      prev.disabled === item.disabled
+      prev.disabled === item.disabled &&
+      prev.section?.name === item.section?.name &&
+      prev.section?.color === item.section?.color
     );
   }
   const prev = previous as ThreadListV2ProjectFolderMoreListItem;

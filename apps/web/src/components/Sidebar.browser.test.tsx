@@ -18,6 +18,7 @@ import * as shelfHooks from "../state/olderSettledShelf";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   DEFAULT_CLIENT_SETTINGS,
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   IssueTrackerKind,
   ProjectId,
@@ -28,6 +29,7 @@ import {
 } from "@t3tools/contracts";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
+import * as Effect from "effect/Effect";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -39,11 +41,7 @@ import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
-import {
-  __setClientSettingsForTests,
-  getClientSettings,
-  updateClientSettings,
-} from "../hooks/useSettings";
+import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
 import {
@@ -53,7 +51,10 @@ import {
   useQuietThreadShells,
   useServerConfigs,
 } from "../state/entities";
-import { useEnvironmentIdentities } from "../state/environments";
+import { useConnectedEnvironmentIds, useEnvironmentIdentities } from "../state/environments";
+import { serverEnvironment } from "../state/server";
+import { useEnvironmentsWithScope } from "../state/session";
+import { readLocalApi } from "../localApi";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -63,7 +64,6 @@ import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SidebarProvider } from "./ui/sidebar";
-import * as sidebarLayoutModule from "../dispatch/state/sidebarLayout";
 
 vi.mock(import("../state/olderSettledShelf"), async (original) => {
   const actual = await original();
@@ -79,7 +79,6 @@ vi.mock("../state/session", { spy: true });
 vi.mock("../state/use-orchestration-command", { spy: true });
 vi.mock("../localApi", { spy: true });
 vi.mock("../state/terminalSessions", { spy: true });
-vi.mock("../dispatch/state/sidebarLayout", { spy: true });
 vi.mock(import("../state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   const { compileResolvedKeybindingsConfig } = await import("@t3tools/shared/keybindings");
@@ -1090,35 +1089,52 @@ describe("sidebar thread card layout", () => {
   });
 });
 
-describe("forkVisualsEnabled toggle", () => {
-  it("immediately disables named sidebar sections and restores stock upstream rendering when toggled off", async () => {
-    using stack = new DisposableStack();
+describe("boring sidebar project sections", () => {
+  const projects = ["alpha", "beta", "gamma", "delta"].map(project);
+  const [alpha, beta, gamma, delta] = projects as [Project, Project, Project, Project];
+  const sidebarProjectSections = [
+    { id: "work", name: "Work", projectIds: [alpha.id, beta.id], collapsed: false },
+    { id: "play", name: "Play", projectIds: [gamma.id], collapsed: false },
+  ];
+
+  async function renderSidebar(
+    stack: DisposableStack,
+    settings: { boringSidebarEnabled: boolean; boringSidebarSectionsEnabled: boolean },
+    openChild = false,
+  ) {
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({
-      ...DEFAULT_CLIENT_SETTINGS,
-      boringSidebarEnabled: true,
-      forkVisualsEnabled: true,
-    });
-
-    const alpha = project("alpha");
-    const beta = project("beta");
-    const threadAlpha = makeThreadFixture({
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, ...settings });
+    vi.mocked(useProjects).mockReturnValue(projects);
+    const threads = projects.map((owner) =>
+      makeThreadFixture({
+        environmentId: owner.environmentId,
+        id: ThreadId.make(`thread-${owner.id}`),
+        projectId: owner.id,
+        title: `${owner.id} thread`,
+      }),
+    );
+    const child = makeThreadFixture({
       environmentId: alpha.environmentId,
-      id: ThreadId.make("thread-alpha"),
+      id: ThreadId.make("thread-child"),
       projectId: alpha.id,
-      title: "Alpha thread",
+      title: "child agent",
+      lineage: {
+        parentThreadId: threads[0]!.id,
+        relationshipToParent: "subagent",
+        rootThreadId: threads[0]!.id,
+      },
     });
-    const threadBeta = makeThreadFixture({
-      environmentId: beta.environmentId,
-      id: ThreadId.make("thread-beta"),
-      projectId: beta.id,
-      title: "Beta thread",
-    });
-
-    vi.mocked(useProjects).mockReturnValue([alpha, beta]);
-    vi.mocked(useQuietThreadShells).mockReturnValue([threadAlpha, threadBeta]);
-    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useQuietThreadShells).mockReturnValue(openChild ? [...threads, child] : threads);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(
+      openChild
+        ? { kind: "server", threadRef: scopeThreadRef(child.environmentId, child.id) }
+        : null,
+    );
     vi.mocked(useHandleNewThread).mockReturnValue({
       activeDraftThread: null,
       activeThread: null,
@@ -1128,58 +1144,218 @@ describe("forkVisualsEnabled toggle", () => {
       routeDraftId: null,
       routeThreadRef: null,
     });
-    vi.mocked(sidebarLayoutModule.useSidebarLayout).mockImplementation((_envs, enabled = true) => ({
-      byEnvironment: enabled
-        ? new Map([
-            [
-              alpha.environmentId,
-              {
-                environmentId: alpha.environmentId,
-                writable: true,
-                record: {
-                  revision: 1,
-                  layout: {
-                    sidebarProjectSections: [
-                      {
-                        id: "sec-work",
-                        name: "Work",
-                        projectKeys: [alpha.id],
-                        collapsed: false,
-                      },
-                    ],
-                    projectExpandedById: {},
-                    projectOrder: [beta.id],
-                    sidebarOtherProjectsExpanded: true,
-                  },
-                },
-              },
-            ],
-          ])
-        : new Map(),
-      change: vi.fn().mockResolvedValue(true),
-    }));
-
-    await using screen = await render(
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [
+          alpha.environmentId,
+          {
+            environment: { capabilities: { sidebarProjectSections: true } },
+            settings: {
+              ...DEFAULT_SERVER_SETTINGS,
+              sidebarProjectSections,
+              sidebarProjectOrder: [delta.id],
+            },
+            providers: [],
+          } as unknown as EnvironmentServerConfig,
+        ],
+      ]),
+    );
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([alpha.environmentId]);
+    vi.mocked(useEnvironmentsWithScope).mockReturnValue(new Set([alpha.environmentId]));
+    // The server never echoes a change, so the rows keep each edit on their own.
+    const saved = vi.fn();
+    const run = vi
+      .spyOn(serverEnvironment.updateSettings, "run")
+      .mockImplementation((_registry, { input }) => {
+        saved(input.patch);
+        return Effect.succeed(DEFAULT_SERVER_SETTINGS);
+      });
+    stack.defer(() => {
+      run.mockRestore();
+      vi.mocked(useProjects).mockReset();
+      vi.mocked(useQuietThreadShells).mockReset();
+      vi.mocked(useServerConfigs).mockReset();
+      vi.mocked(useConnectedEnvironmentIds).mockReset();
+      vi.mocked(useEnvironmentsWithScope).mockReset();
+    });
+    const screen = await render(
       <SidebarProvider>
-        <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+        <div className="flex h-180 w-64 min-w-0 flex-col overflow-hidden">
           <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
         </div>
       </SidebarProvider>,
     );
+    return { screen, saved };
+  }
 
-    // With forkVisualsEnabled: true, the named section renders and nests alpha under it.
-    await expect.element(screen.getByTestId("sidebar-project-section")).toBeVisible();
-    await expect.element(screen.getByText("Work")).toBeVisible();
+  it.each([
+    { boringSidebarEnabled: false, boringSidebarSectionsEnabled: true, shown: 0 },
+    { boringSidebarEnabled: true, boringSidebarSectionsEnabled: false, shown: 0 },
+    { boringSidebarEnabled: true, boringSidebarSectionsEnabled: true, shown: 2 },
+  ])(
+    "boring=$boringSidebarEnabled sections=$boringSidebarSectionsEnabled shows $shown sections",
+    async ({ shown, ...settings }) => {
+      using stack = new DisposableStack();
+      const { screen } = await renderSidebar(stack, settings);
+      await using _screen = screen;
+      await expect.element(screen.getByText("delta thread")).toBeVisible();
+      expect(
+        screen.container.querySelectorAll('[data-testid="sidebar-project-section"]'),
+      ).toHaveLength(shown);
+    },
+  );
 
-    // Toggling forkVisualsEnabled to false immediately removes fork sections and restores stock folders.
-    await act(async () => {
-      await updateClientSettings({ forkVisualsEnabled: false });
+  it("keeps an open child agent and its parent listed in a closed section", async () => {
+    using stack = new DisposableStack();
+    const { screen } = await renderSidebar(
+      stack,
+      { boringSidebarEnabled: true, boringSidebarSectionsEnabled: true },
+      true,
+    );
+    await using _screen = screen;
+    await expect.element(screen.getByText("child agent")).toBeVisible();
+
+    const work = [
+      ...screen.container.querySelectorAll<HTMLElement>('[data-testid="sidebar-project-section"]'),
+    ].find((node) => node.textContent?.includes("Work"))!;
+    await act(async () => work.click());
+
+    await expect.poll(() => screen.container.textContent).not.toContain("beta thread");
+    await expect.element(screen.getByText("alpha thread")).toBeVisible();
+    await expect.element(screen.getByText("child agent")).toBeVisible();
+  });
+
+  it("saves drops over thread rows, across sections, onto headers and between sections", async () => {
+    using stack = new DisposableStack();
+    await using _viewport = await useDesktopViewport();
+    const { screen, saved } = await renderSidebar(stack, {
+      boringSidebarEnabled: true,
+      boringSidebarSectionsEnabled: true,
+    });
+    await using _screen = screen;
+    await expect.element(screen.getByText("delta thread")).toBeVisible();
+
+    const folder = (name: string) =>
+      [
+        ...screen.container.querySelectorAll<HTMLElement>(
+          '[data-testid="sidebar-project-folder"] button[data-sidebar-row]',
+        ),
+      ].find((node) => node.textContent?.includes(name))!;
+    const section = (name: string) =>
+      [
+        ...screen.container.querySelectorAll<HTMLElement>(
+          '[data-testid="sidebar-project-section"]',
+        ),
+      ].find((node) => node.textContent?.includes(name))!;
+    const dropMark = (node: Element) => {
+      if (node.hasAttribute("data-drop-into")) return "into";
+      const classes = node.closest("li")!.className;
+      if (classes.includes("before:h-0.5")) return "before";
+      return classes.includes("after:h-0.5") ? "after" : null;
+    };
+    // Releases once `marked` shows where the drop lands, and returns that mark with what it saved.
+    const drag = async (source: Element, target: Element, marked: Element = target) => {
+      saved.mockClear();
+      // The previous drop's reorder animation would skew the rects read below.
+      for (const animation of screen.container.getAnimations({ subtree: true })) animation.finish();
+      const from = source.getBoundingClientRect();
+      const to = target.getBoundingClientRect();
+      const x = from.left + from.width / 2;
+      const startY = from.top + from.height / 2;
+      const endY = to.top + to.height / 2;
+      const pointer = (node: Node, type: string, y: number, buttons: number) =>
+        node.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            isPrimary: true,
+            pointerId: 1,
+            button: 0,
+            buttons,
+            clientX: x,
+            clientY: y,
+          }),
+        );
+      const lifted = () => source.closest("li")!.style.transform;
+      // No act() here: dnd-kit measures and collides in effects between pointer events.
+      pointer(source, "pointerdown", startY, 1);
+      pointer(document, "pointermove", startY + 10, 1);
+      await vi.waitFor(() => expect(lifted()).not.toBe(""));
+      pointer(document, "pointermove", endY, 1);
+      const mark = await vi.waitFor(() => {
+        const found = dropMark(marked);
+        expect(found).not.toBeNull();
+        return found;
+      });
+      pointer(document, "pointerup", endY, 0);
+      await vi.waitFor(() => expect(lifted()).toBe(""));
+      const lists = saved.mock.calls.map(([patch]) => [
+        ...patch.sidebarProjectSections.map(
+          (entry: { id: string; projectIds: string[] }) => `${entry.id}:${entry.projectIds.join()}`,
+        ),
+        `-:${patch.sidebarProjectOrder.join()}`,
+      ]);
+      return { mark, lists };
+    };
+
+    // Released on a thread row under beta, which must not cancel the drop.
+    expect(
+      await drag(folder("alpha"), screen.getByText("beta thread").element(), folder("beta")),
+    ).toEqual({ mark: "after", lists: [["work:beta,alpha", "play:gamma", "-:delta"]] });
+    expect(await drag(folder("alpha"), folder("gamma"))).toEqual({
+      mark: "before",
+      lists: [["work:beta", "play:alpha,gamma", "-:delta"]],
+    });
+    expect(await drag(folder("alpha"), section("Work"))).toEqual({
+      mark: "into",
+      lists: [["work:beta,alpha", "play:gamma", "-:delta"]],
+    });
+    expect(await drag(folder("delta"), folder("beta"))).toEqual({
+      mark: "before",
+      lists: [["work:delta,beta,alpha", "play:gamma", "-:"]],
+    });
+    expect(await drag(section("Play"), section("Work"))).toEqual({
+      mark: "before",
+      lists: [["play:gamma", "work:delta,beta,alpha", "-:"]],
     });
 
-    await expect
-      .poll(() => screen.container.querySelector('[data-testid="sidebar-project-section"]'))
-      .toBeNull();
-    await expect.element(screen.getByText("alpha")).toBeVisible();
-    await expect.element(screen.getByText("beta")).toBeVisible();
+    saved.mockClear();
+    await userEvent.click(section("Work"));
+    await vi.waitFor(() =>
+      expect(saved.mock.calls.map(([patch]) => patch.sidebarProjectSections[1].collapsed)).toEqual([
+        true,
+      ]),
+    );
+  });
+
+  it("creates a section from a folder menu, then deletes one from its own menu", async () => {
+    using stack = new DisposableStack();
+    await using _viewport = await useDesktopViewport();
+    const { screen, saved } = await renderSidebar(stack, {
+      boringSidebarEnabled: true,
+      boringSidebarSectionsEnabled: true,
+    });
+    await using _screen = screen;
+    const show = vi.fn().mockResolvedValue("section:new");
+    vi.mocked(readLocalApi).mockReturnValue({ contextMenu: { show } } as unknown as ReturnType<
+      typeof readLocalApi
+    >);
+    stack.defer(() => vi.mocked(readLocalApi).mockReset());
+    const header = (name: string) => screen.getByRole("button", { name: new RegExp(name) }).first();
+
+    await userEvent.click(header("delta"), { button: "right" });
+    await userEvent.fill(page.getByRole("textbox", { name: "Section name" }), " Later ");
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.element(header("Later")).toBeVisible();
+    expect(saved.mock.lastCall?.[0].sidebarProjectSections.at(-1)).toMatchObject({
+      name: "Later",
+      projectIds: [delta.id],
+    });
+
+    show.mockResolvedValue("delete");
+    await userEvent.click(header("Later"), { button: "right" });
+    await expect.element(header("Later")).not.toBeInTheDocument();
+    expect(
+      saved.mock.lastCall?.[0].sidebarProjectSections.map((entry: { id: string }) => entry.id),
+    ).toEqual(["work", "play"]);
   });
 });

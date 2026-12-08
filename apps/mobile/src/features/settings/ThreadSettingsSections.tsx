@@ -41,6 +41,8 @@ export function SettingsLabsRouteScreen() {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const boringSidebarEnabled =
     AsyncResult.isSuccess(preferences) && preferences.value.boringSidebarEnabled === true;
+  const boringSidebarSectionsEnabled =
+    AsyncResult.isSuccess(preferences) && preferences.value.boringSidebarSectionsEnabled === true;
 
   return (
     <SettingsScreen title={gt`Labs`}>
@@ -61,10 +63,25 @@ export function SettingsLabsRouteScreen() {
                 void savePreferences({ boringSidebarEnabled: value });
               }}
             />
+            {boringSidebarEnabled ? (
+              <SettingsSwitchRow
+                icon="folder"
+                label={gt`Project sections`}
+                value={boringSidebarSectionsEnabled}
+                onValueChange={(value) => {
+                  void savePreferences({ boringSidebarSectionsEnabled: value });
+                }}
+              />
+            ) : null}
           </SettingsSection>
           <Text className="px-2 text-sm text-foreground-muted">
             {gt`Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.`}
           </Text>
+          {boringSidebarEnabled ? (
+            <Text className="px-2 text-sm text-foreground-muted">
+              {gt`Project sections shows the sections you create in the desktop or web app.`}
+            </Text>
+          ) : null}
         </View>
         <MachineBetaSection
           title={gt`Linked environments`}
