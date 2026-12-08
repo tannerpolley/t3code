@@ -138,15 +138,19 @@ describe("add surface launcher", () => {
   it("opens project issues from the add menu when available", async () => {
     const addIssues = vi.fn();
     const props = panel(DIFF_SURFACE).props as RightPanelTabsProps;
-    await using screen = await render(<RightPanelTabs {...props} onAddProjectIssues={addIssues} />);
+    await using screen = await render(
+      <RightPanelTabs {...props} onAddProjectIssues={addIssues} onAddSideChat={vi.fn()} />,
+    );
     await screen.getByRole("button", { name: "Add panel surface" }).click();
-    await page.getByRole("menuitem", { name: /Project issues/ }).click();
+    await expect.element(page.getByRole("menuitem", { name: /Issues/ })).toBeVisible();
+    const items = page.getByRole("menuitem").elements();
+    expect(items.at(-2)?.textContent).toContain("Side chat");
+    expect(items.at(-1)?.textContent).toContain("Issues");
+    await page.getByRole("menuitem", { name: /Issues/ }).click();
     expect(addIssues).toHaveBeenCalledOnce();
     await screen.rerender(<RightPanelTabs {...props} />);
     await screen.getByRole("button", { name: "Add panel surface" }).click();
-    await expect
-      .element(page.getByRole("menuitem", { name: /Project issues/ }))
-      .not.toBeInTheDocument();
+    await expect.element(page.getByRole("menuitem", { name: /Issues/ })).not.toBeInTheDocument();
   });
 
   it("keeps menu focus and surface shortcuts working when Mod+T is pressed again while the Add menu is open", async () => {
