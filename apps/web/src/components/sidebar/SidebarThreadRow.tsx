@@ -2,8 +2,8 @@ import type { SidebarFamilyRow } from "@t3tools/client-runtime/dispatch/sidebar-
 import {
   SidebarLineageAgentIcon,
   SidebarLineageBranches,
+  SidebarLineageCaret,
   SidebarLineageTime,
-  SidebarLineageToggle,
   sidebarLineageInset,
 } from "~/dispatch/components/SidebarLineage";
 import { deriveCanInterruptRunningThread } from "~/session-logic";
@@ -1275,7 +1275,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <span
       ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
       className={cn(
-        "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
+        "min-w-0 text-start transition-opacity motion-reduce:transition-none",
+        isLineageChild ? "text-xs" : "text-sm",
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
         shouldRecede ? "font-normal" : "font-medium",
         isRegeneratingTitle
@@ -1523,16 +1524,27 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       other: part`${n} subagents running`,
     },
   )}`;
-  const lineageToggle =
+  // A top-level parent's caret sits in the row's left inset, level with its first line. A nested
+  // parent's stays inline, clear of its own incoming connector.
+  const lineageCaret =
     familyRow && familyRow.childCount > 0 && onLineageExpansion && !sortable?.isDragging ? (
-      <SidebarLineageToggle
-        runningCount={runningSubagents}
-        runningLabel={subagentsLabel}
+      <SidebarLineageCaret
         expanded={familyRow.expanded}
         onToggle={() => onLineageExpansion(familyRow.key, !familyRow.expanded)}
+        className={
+          isLineageChild
+            ? "shrink-0"
+            : cn(
+                "absolute start-0 z-20 w-2.5",
+                variant === "card"
+                  ? "top-(--sidebar-content-inset) h-5"
+                  : variant === "folder-multiline"
+                    ? "top-1.5 h-6"
+                    : "inset-y-0",
+              )
+        }
       />
     ) : null;
-
   const subagentsBadge =
     runningSubagents > 0 ? (
       <SharedTooltipTrigger
@@ -1664,7 +1676,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "terminals":
         return runningTerminalIds.length > 0 ? terminalStatusIcon : null;
       case "subagents":
-        return lineageToggle ?? subagentsBadge;
+        return subagentsBadge;
       case "pullRequest":
         return prBadge;
       case "issues":
@@ -1795,6 +1807,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
+  // A child keeps the layout's branch and provider order.
+  const placedIds = [...props.layout.top, ...props.layout.middle, ...props.layout.bottom].map(
+    (token) => token.id,
+  );
+  const branchAfterAgents =
+    placedIds.includes("agents") && placedIds.indexOf("branch") > placedIds.indexOf("agents");
+  const childBranch = shows("branch") ? compactBranch : null;
+
   if (variant !== "card") {
     const multiline = variant === "folder-multiline";
     const inFolder = variant === "folder" || multiline;
@@ -1807,6 +1827,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         className={cn(
           "list-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
           metaLine !== null && multiline && "[contain-intrinsic-size:auto_--spacing(13.5)]",
+          isLineageChild && "[contain-intrinsic-size:auto_--spacing(7)]",
           // A lineage child pads inline for its branches, so its section indent is a margin.
           props.inSection && (isLineageChild ? "ms-3" : "ps-3"),
           sortable?.isDragging && "relative z-20",
@@ -1840,7 +1861,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 rowSurfaceClassName,
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
-                  : "flex h-9 items-center gap-2.5 px-2.5",
+                  : isLineageChild
+                    ? "flex h-7 items-center gap-1.5 px-2.5"
+                    : "flex h-9 items-center gap-2.5 px-2.5",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -1852,6 +1875,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             />
           }
         >
+          {isLineageChild ? null : lineageCaret}
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
             {inFolder ? null : (
@@ -1871,6 +1895,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
               </span>
             )}
+            {isLineageChild && !branchAfterAgents ? childBranch : null}
             {isLineageChild ? (
               <SidebarLineageAgentIcon
                 provider={providerEntry}
@@ -1889,6 +1914,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 }
               />
             ) : null}
+            {isLineageChild && branchAfterAgents ? childBranch : null}
             {draftIndicator}
             {title}
             {multiline ? titleLineItems : null}
@@ -1901,7 +1927,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 <T>Regenerating title</T>
               </span>
             ) : null}
-            {!multiline || !shows("subagents") ? lineageToggle : null}
+            {isLineageChild ? lineageCaret : null}
             {isLineageChild ? (
               jumpHintLabel ? (
                 <JumpHintBadge label={jumpHintLabel} />
@@ -2132,6 +2158,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           />
         }
       >
+        {lineageCaret}
         {/* Set through a class, not an inline height: without app CSS (browser tests), the
             unstyled contents would overflow a fixed height onto the next card. */}
         <div
@@ -2163,7 +2190,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               {hostPressureIcon}
               {renderLine("top", topTokens.slice(leadingTopTokens))}
             </div>
-            {!shows("subagents") ? lineageToggle : null}
             {sortable?.isDragging ? (
               dragDestination
             ) : (

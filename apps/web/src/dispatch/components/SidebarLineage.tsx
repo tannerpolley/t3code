@@ -64,50 +64,52 @@ export function useSidebarLineage(
 }
 
 const BRANCH_WIDTH = 12;
+// Depth 1 adds no padding, so a child's icon lines up with its parent's.
 export function sidebarLineageInset(branches: readonly SidebarFamilyBranch[] | undefined) {
-  return branches?.length ? branches.length * BRANCH_WIDTH : undefined;
+  return branches && branches.length > 1 ? (branches.length - 1) * BRANCH_WIDTH : undefined;
 }
 
 export function SidebarLineageBranches({ branches }: { branches: readonly SidebarFamilyBranch[] }) {
-  return branches.map(({ continues, parentKey }, index) => {
-    const deepest = index === branches.length - 1;
-    const insetInlineStart = index * BRANCH_WIDTH + 3;
-    return (
-      <Fragment key={parentKey}>
-        {continues || deepest ? (
-          <span
-            aria-hidden
-            className={cn(
-              "pointer-events-none absolute -top-px border-s border-sidebar-border",
-              continues ? "-bottom-px" : "bottom-1/2",
-            )}
-            style={{ insetInlineStart }}
-          />
-        ) : null}
-        {deepest ? (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 w-2 border-t border-sidebar-border"
-            style={{ insetInlineStart }}
-          />
-        ) : null}
-      </Fragment>
-    );
-  });
+  return (
+    // One opacity group: rails and elbows share pixels, and two translucent lines add up there.
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-0 text-sidebar-foreground opacity-20"
+    >
+      {branches.map(({ continues, parentKey }, index) => {
+        const insetInlineStart = index * BRANCH_WIDTH + 5;
+        return (
+          <Fragment key={parentKey}>
+            {continues ? (
+              <span
+                className="absolute -top-px -bottom-px w-px bg-current"
+                style={{ insetInlineStart }}
+              />
+            ) : null}
+            {index === branches.length - 1 ? (
+              // Meets the middle of the h-7 child row at any interface font size.
+              <span
+                className="absolute -top-px h-[calc(--spacing(3.5)+1px)] w-1 rounded-es border-s border-b border-current"
+                style={{ insetInlineStart }}
+              />
+            ) : null}
+          </Fragment>
+        );
+      })}
+    </span>
+  );
 }
 
-export function SidebarLineageToggle(props: {
-  runningCount: number;
-  runningLabel: string;
+export function SidebarLineageCaret(props: {
   expanded: boolean;
   onToggle: () => void;
+  className: string;
 }) {
   const gt = useGT();
   return (
     <button
       type="button"
       aria-label={props.expanded ? gt`Collapse child threads` : gt`Expand child threads`}
-      aria-description={props.runningCount > 0 ? props.runningLabel : undefined}
       aria-expanded={props.expanded}
       onDoubleClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
@@ -115,13 +117,14 @@ export function SidebarLineageToggle(props: {
         event.stopPropagation();
         props.onToggle();
       }}
-      className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 text-xs text-secondary-label tabular-nums hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className={cn(
+        "inline-flex cursor-pointer items-center justify-center text-muted-foreground/60 hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        props.className,
+      )}
     >
-      <BotIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
-      {props.runningCount > 0 ? props.runningCount : null}
       <ChevronRightIcon
         aria-hidden
-        className={cn("size-3 rtl:rotate-180", props.expanded && "rotate-90 rtl:rotate-90")}
+        className={cn("size-2.5 rtl:rotate-180", props.expanded && "rotate-90 rtl:rotate-90")}
       />
     </button>
   );
@@ -137,7 +140,7 @@ export function SidebarLineageAgentIcon(props: {
 }) {
   const gt = useGT();
   return (
-    <span className="relative inline-flex size-4 shrink-0 items-center justify-center">
+    <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
       {props.provider ? (
         <ProviderInstanceIcon
           driverKind={props.provider.driverKind}
@@ -147,18 +150,18 @@ export function SidebarLineageAgentIcon(props: {
           acpRegistryIconUrl={props.provider.acpRegistryIconUrl}
           showBadge={props.hasInstanceBadge}
           size="compact"
-          iconClassName="size-4 text-muted-foreground"
+          iconClassName="text-muted-foreground"
           className="z-auto"
         />
       ) : (
-        <BotIcon aria-hidden className="size-4 text-muted-foreground" />
+        <BotIcon aria-hidden className="size-3.5 text-muted-foreground" />
       )}
       <span
         role="img"
         aria-label={props.status?.label ?? gt({ context: "thread status" })`Idle`}
         className={cn(
-          "absolute -right-1 size-2 rounded-full border-2 border-card bg-current",
-          props.hasInstanceBadge ? "-top-1" : "-bottom-1",
+          "absolute -right-0.5 size-1.5 rounded-full border border-card bg-current",
+          props.hasInstanceBadge ? "-top-0.5" : "-bottom-0.5",
           props.status?.className ?? "text-muted-foreground/45",
         )}
       />
