@@ -1,3 +1,4 @@
+import { SharedTooltipProvider } from "./ui/shared-tooltip";
 import appCss from "../index.css?inline";
 import {
   createMemoryHistory,
@@ -714,7 +715,7 @@ describe("sidebar thread card layout", () => {
     {
       name: "compact forms",
       layout: {
-        top: ["projectIcon", "projectName", "branch:compact", "spacer", "time"],
+        top: ["projectIcon", "projectName", "branch:compact", "spacer", "time:compact"],
         middle: ["title", "environment:compact"],
         bottom: ["terminals", "pullRequest", "issues", "spacer", "agents"],
       },
@@ -882,10 +883,12 @@ describe("sidebar thread card layout", () => {
     });
     await using screen = await render(
       <SidebarProvider>
-        {/* The app sidebar's width, so crowded lines have to fit it. */}
-        <div className="flex w-64 min-w-0 flex-col overflow-hidden">
-          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-        </div>
+        <SharedTooltipProvider>
+          {/* The app sidebar's width, so crowded lines have to fit it. */}
+          <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+            <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          </div>
+        </SharedTooltipProvider>
       </SidebarProvider>,
     );
     const working = screen.getByRole("button", { name: "Working 1" });
@@ -923,6 +926,17 @@ describe("sidebar thread card layout", () => {
         let working: Node | null = null;
         while (working === null && walker.nextNode()) {
           if (walker.currentNode.textContent === "Working") working = walker.currentNode;
+        }
+        if (row.name === "compact forms") {
+          const icon = card.querySelector<HTMLElement>('[role="img"][aria-label="Working"]')!;
+          expect(icon.querySelector("svg")).not.toBeNull();
+          expect(icon.textContent).toBe("");
+          await userEvent.hover(card);
+          await userEvent.hover(icon);
+          await expect
+            .poll(() => document.querySelector('[data-slot="tooltip-popup"]')?.textContent)
+            .toBe("Working");
+          working = icon;
         }
         const lines = [...card.children];
         const statusLine = lines.findIndex((line) => line.contains(working));

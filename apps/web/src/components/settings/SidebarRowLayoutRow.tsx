@@ -545,13 +545,15 @@ function DraggableChip(props: {
 }
 
 /** What each form is called, for the chip and its menu. */
-function useFormLabel() {
+function useFormLabel(id: SidebarRowItemId) {
   const gt = useGT();
   return (form: SidebarRowItemForm) =>
     form === "compact"
       ? gt`Icon only`
       : form === "wide"
-        ? gt`Icon and name`
+        ? id === "time"
+          ? gt`Icon and label`
+          : gt`Icon and name`
         : form === "truncate"
           ? gt({ context: "thread title stays on one line" })`One line`
           : gt({ context: "thread title may wrap" })`Wrap to two lines`;
@@ -560,7 +562,7 @@ function useFormLabel() {
 /** Icon only keeps a name, such as a computer's, off the sidebar; hover still shows it. */
 function ItemFormMenu(props: { layout: SidebarRowLayout; token: SidebarRowToken; name: string }) {
   const gt = useGT();
-  const formLabel = useFormLabel();
+  const formLabel = useFormLabel(props.token.id);
   return (
     <Menu>
       <MenuTrigger
@@ -859,7 +861,7 @@ const ITEM_ICONS: Record<Exclude<SidebarRowItemId, "spacer">, typeof TypeIcon> =
 
 function ItemFace(props: { token: SidebarRowToken }) {
   const label = useItemLabel();
-  const formLabel = useFormLabel();
+  const formLabel = useFormLabel(props.token.id);
   if (props.token.id === "spacer") return null;
   const Icon = ITEM_ICONS[props.token.id];
   return (
