@@ -115,7 +115,7 @@ export function SidebarLineageToggle(props: {
         event.stopPropagation();
         props.onToggle();
       }}
-      className="inline-flex h-5 shrink-0 cursor-pointer items-center gap-0.5 rounded-md px-1 text-xs text-secondary-label tabular-nums hover:bg-sidebar-border hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 text-xs text-secondary-label tabular-nums hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <BotIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
       {props.runningCount > 0 ? props.runningCount : null}
