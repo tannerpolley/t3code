@@ -58,6 +58,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
+import * as RoleModelsContext from "../fork/RoleModelsContext.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as ThreadOrientation from "../fork/ThreadOrientation.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
@@ -872,6 +873,10 @@ const startWithAppContext = (
                   },
                 ]),
             }),
+            Layer.mock(RoleModelsContext.RoleModelsContext)({
+              forTurn: ({ providerThreadId }) =>
+                Effect.succeed([{ key: "t3_role_models", text: providerThreadId }]),
+            }),
             Layer.mock(CheckpointService.CheckpointServiceV2)({
               captureBaseline: () => Effect.void,
             }),
@@ -895,10 +900,14 @@ const mcpAppNote = {
   text: "2 overdue",
   updatedAt: "2026-11-23T14:02:17.000Z",
 };
+const roleModelsNote = {
+  key: "t3_role_models",
+  text: "provider-thread:run-execution-app-context",
+};
 
 it.effect("passes the thread's MCP app context to the provider under a safe key", () =>
   Effect.gen(function* () {
-    assert.deepEqual(yield* startWithAppContext(), [mcpAppNote]);
+    assert.deepEqual(yield* startWithAppContext(), [mcpAppNote, roleModelsNote]);
   }),
 );
 
@@ -929,7 +938,7 @@ it.effect.each([
   Effect.gen(function* () {
     assert.deepEqual(
       yield* startWithAppContext({ ...options, orientation: layerOrientationTest }),
-      oriented ? [orientationNote, mcpAppNote] : [mcpAppNote],
+      oriented ? [orientationNote, mcpAppNote, roleModelsNote] : [mcpAppNote, roleModelsNote],
     );
   }),
 );

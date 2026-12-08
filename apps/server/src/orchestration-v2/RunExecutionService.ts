@@ -42,6 +42,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import * as RoleModelsContext from "../fork/RoleModelsContext.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
@@ -734,6 +735,7 @@ export const layer: Layer.Layer<
     const serverSettings = yield* ServerSettings.ServerSettingsService;
     const mcpAppModelContext = yield* McpAppModelContext.McpAppModelContext;
     const threadOrientation = yield* Effect.serviceOption(ThreadOrientation.ThreadOrientation);
+    const roleModelsContext = yield* Effect.serviceOption(RoleModelsContext.RoleModelsContext);
     const previewAgentActivity = yield* PreviewAgentActivity.PreviewAgentActivity;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const finalizationObserver = yield* RunFinalizationService.RunFinalizationObserver;
@@ -2308,7 +2310,13 @@ export const layer: Layer.Layer<
           )
             ? yield* threadOrientation.value.forThread(input.appThread)
             : [];
-        const appContext = [...orientation, ...notes];
+        const roleModels = Option.isSome(roleModelsContext)
+          ? yield* roleModelsContext.value.forTurn({
+              thread: input.appThread,
+              providerThreadId: input.providerThread.id,
+            })
+          : [];
+        const appContext = [...orientation, ...notes, ...roleModels];
         const turnInput = {
           appThread: input.appThread,
           threadId: input.run.threadId,
