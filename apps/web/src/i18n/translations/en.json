@@ -22742,5 +22742,10 @@
   "b04d07a7e53f477b": "The OpenRouter model that transcribes your dictation.",
   "e7099a2abf7a2773": "tts text to speech speak read aloud Grok OpenRouter ElevenLabs voice playback",
   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
-  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment."
+  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
+  "2339dc7cd587308f": "Collapse child threads",
+  "2184c647b18465b5": "Expand child threads",
+  "89f3fb98b35f8a8d": "Delegated",
+  "6a77d9517e0a9989": "Idle",
+  "0207d7f6621423e4": "Stop child thread"
 }

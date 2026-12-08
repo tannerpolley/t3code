@@ -484,6 +484,10 @@
       "types": "./src/state/workspace.ts",
       "default": "./src/state/workspace.ts"
     },
+    "./dispatch/sidebar-families": {
+      "types": "./src/dispatch/state/sidebarFamilies.ts",
+      "default": "./src/dispatch/state/sidebarFamilies.ts"
+    },
     "./state/thread-list": {
       "types": "./src/state/threadList.ts",
       "default": "./src/state/threadList.ts"
