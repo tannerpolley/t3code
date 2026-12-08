@@ -1137,6 +1137,13 @@ export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
 export interface DesktopBridge {
+  isCustomFrontend?: () => boolean;
+  restoreBundledFrontend?: () => Promise<void>;
+  readonly connectConfig?: {
+    readonly clerkPublishableKey: string;
+    readonly clerkJwtTemplate: string;
+    readonly relayUrl: string;
+  } | null;
   getAppBranding: () => DesktopAppBranding | null;
   getDatabaseMigrationProgress?: () => Promise<DatabaseMigrationProgress | null>;
   /** `null` until the desktop host has read the login shell's environment; ask again later. */
@@ -1232,6 +1239,8 @@ export interface DesktopBridge {
     position?: { x: number; y: number },
     source?: ContextMenuSource,
   ) => Promise<T | null>;
+  /** Opens the native application menu, for windows whose hidden title bar has no menu bar. */
+  showApplicationMenu?: (position: { x: number; y: number }) => Promise<void>;
   receiveProviderAuthCallback: (authorizationUrl: string) => Promise<string>;
   cancelProviderAuthCallback: (authorizationUrl: string) => Promise<void>;
   startFileDrag: (input: { environmentId: EnvironmentId; path: string }) => Promise<boolean>;

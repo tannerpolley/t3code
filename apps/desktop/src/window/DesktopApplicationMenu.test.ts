@@ -17,6 +17,10 @@ vi.mock("electron", () => ({
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronMenu from "../electron/ElectronMenu.ts";
+import * as DesktopCustomFrontend from "../app/DesktopCustomFrontend.ts";
+import * as ElectronShell from "../electron/ElectronShell.ts";
+import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
+import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopApplicationMenu from "./DesktopApplicationMenu.ts";
 import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
@@ -63,6 +67,7 @@ const layerElectronApp = Layer.succeed(ElectronApp.ElectronApp, {
 interface MenuServices {
   readonly checkResult?: DesktopUpdateCheckResult;
   readonly shownMessageBox?: Deferred.Deferred<Electron.MessageBoxOptions>;
+  readonly customFrontend?: DesktopAppSettings.DesktopSettings["customFrontend"];
 }
 
 const layerElectronDialog = ({ shownMessageBox }: MenuServices) =>
@@ -148,7 +153,26 @@ const configureMenu = (
             environment.platform ?? environmentInput.platform,
           ),
         ),
+        Layer.provideMerge(DesktopCustomFrontend.layer),
         Layer.provideMerge(layerDesktopWindow(selectedAction)),
+        Layer.provideMerge(
+          DesktopAppSettings.layerTest({
+            ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
+            customFrontend: services.customFrontend ?? null,
+          }),
+        ),
+        Layer.provideMerge(ElectronShell.layer),
+        Layer.provideMerge(NodeServices.layer),
+        Layer.provideMerge(
+          ElectronWindow.layer.pipe(
+            Layer.provide(
+              Layer.succeed(
+                HostProcess.Platform,
+                environment.platform ?? environmentInput.platform,
+              ),
+            ),
+          ),
+        ),
         Layer.provideMerge(layerDesktopUpdates(services)),
         Layer.provideMerge(layerElectronDialog(services)),
         Layer.provideMerge(layerElectronApp),
@@ -373,6 +397,33 @@ describe("DesktopApplicationMenu", () => {
       }
     }),
   );
+  // Restore shows only with a custom frontend. On Windows and Linux it needs the page's ☰ button;
+  // without one, use the error or crash page's "Use bundled frontend", or restart after stopping
+  // the dev server or moving the build folder.
+  it.effect.each([
+    { customFrontend: null, restore: false },
+    { customFrontend: { server: "http://localhost:5733", publicKey: "key" }, restore: true },
+  ])("offers Restore Bundled Frontend: $restore", ({ customFrontend, restore }) =>
+    Effect.gen(function* () {
+      const applicationMenuTemplate =
+        yield* Deferred.make<readonly Electron.MenuItemConstructorOptions[]>();
+      yield* configureMenu(
+        yield* Deferred.make<string>(),
+        applicationMenuTemplate,
+        { isPackaged: true },
+        { customFrontend },
+      );
+
+      const view = (yield* Deferred.await(applicationMenuTemplate)).find(
+        (item) => item.label === "View",
+      );
+      const submenu = (view?.submenu ?? []) as Electron.MenuItemConstructorOptions[];
+      const labels = submenu.map((item) => item.label);
+      assert.include(labels, "Use Custom Frontend…");
+      assert.equal(labels.includes("Restore Bundled Frontend"), restore);
+    }),
+  );
+
   it.effect("tells the user which update the menu check found", () =>
     Effect.gen(function* () {
       const dialog = yield* checkForUpdatesFromMacMenu({

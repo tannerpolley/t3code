@@ -38,15 +38,15 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 
 ### Upstream-bound (`upstream-fix/*`, `upstream-feat/*`)
 
-| Feature / fix                                    | Branch                                           | Upstream PR                                              |
-| ------------------------------------------------ | ------------------------------------------------ | -------------------------------------------------------- |
-| Grouped sidebar respects Created thread sort     | `upstream-fix/grouped-sidebar-created-sort`      | [#50868](https://github.com/pingdotgg/t3code/pull/50868) |
-| Sidebar row editor Boring preview fix            | `upstream-fix/sidebar-row-editor-boring-preview` | [#50869](https://github.com/pingdotgg/t3code/pull/50869) |
-| Sidebar row preview sample environment name      | `upstream-fix/sidebar-row-preview-sample-env`    | [#50870](https://github.com/pingdotgg/t3code/pull/50870) |
-| Inline math baseline alignment                   | `upstream-fix/inline-math-baseline`              | queued                                                   |
-| Queue automatic wakes while awaiting human input | `upstream-fix/queue-wakes-during-human-input`    | queued                                                   |
-| Right-panel project issues browser               | `upstream-feat/right-panel-project-issues`       | queued                                                   |
-| Boring sidebar project sections & folder reorder | `upstream-feat/boring-sidebar-sections`          | queued                                                   |
+| Feature / fix                                    | Branch                                           | Upstream PR                                                                          |
+| ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Grouped sidebar respects Created thread sort     | `upstream-fix/grouped-sidebar-created-sort`      | [#50868](https://github.com/pingdotgg/t3code/pull/50868)                             |
+| Sidebar row editor Boring preview fix            | `upstream-fix/sidebar-row-editor-boring-preview` | [#50869](https://github.com/pingdotgg/t3code/pull/50869), closed unmerged 2026-12-08 |
+| Sidebar row preview sample environment name      | `upstream-fix/sidebar-row-preview-sample-env`    | [#50870](https://github.com/pingdotgg/t3code/pull/50870)                             |
+| Inline math baseline alignment                   | `upstream-fix/inline-math-baseline`              | queued                                                                               |
+| Queue automatic wakes while awaiting human input | `upstream-fix/queue-wakes-during-human-input`    | queued                                                                               |
+| Right-panel project issues browser               | `upstream-feat/right-panel-project-issues`       | queued                                                                               |
+| Boring sidebar project sections & folder reorder | `upstream-feat/boring-sidebar-sections`          | queued                                                                               |
 
 ### Fork UI (`fork/ui/*`)
 
@@ -73,11 +73,60 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 
 ### Fork Workflow & Infra (`fork/workflow/*`, `fork/infra/*`)
 
-| Feature                                      | Branch                              | Base / notes            |
-| -------------------------------------------- | ----------------------------------- | ----------------------- |
-| GitHub Issues board side pane                | `fork/workflow/github-issues-board` | standalone              |
-| Master `forkVisualsEnabled` toggle & CSS     | `fork/infra/fork-visuals-toggle`    | standalone; defaults on |
-| Fork guide, AGENTS pointer & feature catalog | `fork/infra/fork-docs-and-catalog`  | standalone              |
+| Feature                                      | Branch                                | Base / notes            |
+| -------------------------------------------- | ------------------------------------- | ----------------------- |
+| GitHub Issues board side pane                | `fork/workflow/github-issues-board`   | standalone              |
+| Master `forkVisualsEnabled` toggle & CSS     | `fork/infra/fork-visuals-toggle`      | standalone; defaults on |
+| Fork guide, AGENTS pointer & feature catalog | `fork/infra/fork-docs-and-catalog`    | standalone              |
+| Upstream sync with custom frontends          | `fork/infra/custom-frontend-sync`     | merges upstream #51214  |
+| Custom frontend follow-up, tests & docs      | `fork/infra/custom-frontend-followup` | off the sync branch     |
+
+### Temporary upstream cherry-picks
+
+Open upstream PRs carried on `main` until upstream merges them. At the next sync, **drop** each one that has landed and take upstream's version.
+
+| Upstream PR                                              | Why the fork carries it                                       | Status                        |
+| -------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------- |
+| [#51351](https://github.com/pingdotgg/t3code/pull/51351) | The ☰ Application menu button; Linux has no visible menu bar | **drop when upstream merges** |
+| [#51326](https://github.com/pingdotgg/t3code/pull/51326) | `http://localhost` frontends whose Vite server is on `[::1]`  | **drop when upstream merges** |
+
+The fork makes one change on top of #51351: `showApplicationMenu` is optional on `DesktopBridge`.
+
+[#51426](https://github.com/pingdotgg/t3code/pull/51426) (a **Custom frontend** row in Settings → Appearance) is still open upstream. Take it once it merges; don't reimplement it.
+
+## Custom frontends on this fork
+
+Upstream's [custom frontends guide](../user/custom-frontends.md) applies. A swapped frontend replaces only the UI; the installed app still supplies the desktop bridge and the local server.
+
+### Compatibility matrix
+
+What each fork feature needs when the frontend is built from this fork:
+
+| Needs                       | Features                                                                                                                                                                                                                                                                                                   |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **UI only** (stock or fork) | `forkVisualsEnabled` toggle, inline math baseline, Boring sidebar custom row layout, Boring sidebar dynamic folder icons, sidebar lineage tree, icon-only thread status, cross-thread question popup, Files pinning, PDF bookmarks, right-panel project issues browser                                     |
+| **Fork server**             | Boring sidebar project sections and drag-reorder, GitHub Projects board (`projectBoard.*`), desktop-idle phone alerts (`mobileNotifyAfterDesktopIdleMinutes`), auto-redeem expiring reset credits, queued wakes during human input, merged-worktree cleanup, turn-1 thread orientation, `role-models.json` |
+| **Fork desktop and server** | Staged Linux AppImage updates and server drain (`drainAndInstallUpdate`, `cancelUpdateDrain`)                                                                                                                                                                                                              |
+
+- On a stock desktop, `forkVisualsEnabled`, `boringSidebarCustomRowLayout`, `boringSidebarSectionsEnabled` and `boringSidebarDynamicFolderIcons` don't persist: its `ClientSettingsSchema` drops them on save, so they return to their default (on) after a restart.
+- On a stock server, project sections offer no edits. Nothing else checks for the fork server: the Project pane, the phone alerts row and the reset credit switch can still appear and then fail or not save, and the other server features don't happen.
+- A new `DesktopBridge` method must be optional and checked before use, because the desktop may be older than the frontend.
+
+### Run a worktree UI on Linux
+
+1. In a worktree based on `main`, run `vp run dev:web`.
+2. In the installed app, open the **☰ Application menu** button at the top left, then **View → Use Custom Frontend…**.
+3. Paste the Vite **Local** URL and click **Trust and Use**.
+4. To go back, use **☰ → View → Restore Bundled Frontend**.
+
+The installed app must include the cherry-picks above, and so must the frontend you serve: the ☰ button is part of the page. A topic branch cut from the upstream merge-base has no button until upstream merges #51351. If you are stuck there, quit T3 Code, stop the dev server and start T3 Code again.
+
+### Match the installed fork build
+
+Fork AppImages are versioned `<upstream>-v<fork>`, such as `0.1.14-v2.13.46.16`, and tagged `release/v2.13.46.16`. No upstream tag has that name, so the upstream guide's `git rebase v<installed version>` doesn't work here.
+
+- To match the installed build, base the worktree on `release/<fork version>`.
+- To bring a topic branch up to date, rebase it onto `git merge-base main pingdotgg/main`, never onto a release tag, which carries the whole fork.
 
 ## Branch and build workflow
 
@@ -107,7 +156,7 @@ systemd-run --user --unit="t3-build-${release//./-}" --working-directory="$PWD" 
   ' _ "$build"
 ```
 
-- The build script runs `vp run build:desktop` itself; don't build first.
+- The build script runs `vp run build:desktop` itself; don't build first. It builds from this checkout, so the UI, server and desktop app come from the same commit.
 - Follow it with `journalctl --user -u "t3-build-${release//./-}" -f`.
 - Keep only one image in `pending/`: the launcher would install a leftover older one on a later start.
 - After it succeeds, tag the built commit and push the tag: `git tag "release/$release" <commit> && git push origin "release/$release"`.
