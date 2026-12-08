@@ -155,3 +155,9 @@ Read the matching doc before changing code in that area; code review enforces th
 - No continuously repainting animations; they peg the GPU on high-refresh displays.
 - Security matters, but do not over-index on dev-mode or maintainer-only features. Read [SECURITY.md](SECURITY.md) before auditing or triaging reports.
 - If a rule here fights the task in front of you, say so loudly and get a human sign-off before breaking it.
+
+## This fork
+
+This checkout is the tannerpolley/t3code fork: upstream `pingdotgg/main` plus a minimal keep list (previous fork tagged `archive/fork-main-2026-12-07`). Read [the fork guide](docs/operations/fork.md) before you work here.
+
+Where the two differ, the fork guide wins over this file: the live database and `migrate-dev-db`, process lifecycle and `systemd-run --user` builds, checks before push, active providers, and evals. Add fork rules there, not here.
