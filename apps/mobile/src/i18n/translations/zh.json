@@ -12744,8 +12744,8 @@
   "3b4425712658dc07": "请在“设置”中允许 T3 Code 添加照片。",
   "9cbfb8fc9be6b579": ["正在监视拉取请求 ", ["references"]],
   "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。",
-  "54bfbcf4981c1455": "Dynamic folder icons",
-  "aedf73e887cd64b5": "Projects using the folder icon show an open folder while expanded and a closed folder while collapsed. Custom colors and other icons stay unchanged.",
-  "3231419cc604e0af": "dynamic folder icons",
-  "124b32c94198fd3d": "open folder"
+  "54bfbcf4981c1455": "动态文件夹图标",
+  "aedf73e887cd64b5": "使用文件夹图标的项目在展开时显示打开的文件夹，折叠时显示关闭的文件夹。自定义颜色和其他图标保持不变。",
+  "3231419cc604e0af": "动态文件夹图标",
+  "124b32c94198fd3d": "打开的文件夹"
 }

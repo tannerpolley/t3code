@@ -13904,8 +13904,8 @@
   "3b4425712658dc07": "Permite que T3 Code añada fotos en Ajustes.",
   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
   "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
-  "54bfbcf4981c1455": "Dynamic folder icons",
-  "aedf73e887cd64b5": "Projects using the folder icon show an open folder while expanded and a closed folder while collapsed. Custom colors and other icons stay unchanged.",
-  "3231419cc604e0af": "dynamic folder icons",
-  "124b32c94198fd3d": "open folder"
+  "54bfbcf4981c1455": "Iconos de carpeta dinámicos",
+  "aedf73e887cd64b5": "Los proyectos que usan el icono de carpeta muestran una carpeta abierta cuando están expandidos y cerrada cuando están contraídos. Los colores personalizados y otros iconos no cambian.",
+  "3231419cc604e0af": "iconos de carpeta dinámicos",
+  "124b32c94198fd3d": "carpeta abierta"
 }

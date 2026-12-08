@@ -821,6 +821,7 @@ export function HomeScreen(props: HomeScreenProps) {
     folderScopeByKey,
     threadSearchMatchByKey,
     rowLayout,
+    boringSidebarDynamicFolderIcons,
   };
 
   // A hidden list gets no layout, so it never reports its rows as laid out.
