@@ -55,7 +55,7 @@ export class ProjectMemoryError extends Schema.TaggedError<ProjectMemoryError>()
   override get message() {
     switch (this.reason) {
       case "dispatch-disabled":
-        return "Dispatch is disabled on this environment.";
+        return "Fork features are disabled on this environment.";
       case "storage":
         return "Could not access project memory.";
       case "missing-project":

@@ -2,6 +2,7 @@ import { PullRequestProviderError } from "@t3tools/source-control-core/server/Pu
 import { PullRequestUnavailableError, SourceControlProviderKind } from "@t3tools/contracts";
 import { limitRecoveryCommand } from "./UsageLimitRecoveryWorker.ts";
 import { createOrchestrationV2TurnItemVisibility } from "@t3tools/shared/orchestrationV2Timeline";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
@@ -425,6 +426,7 @@ const layerTestRuntime = Layer.mergeAll(
   Layer.provideMerge(ServerSettings.layerTest()),
   Layer.provide(layerGitWorkflowTest),
   Layer.provide(layerProjectServiceTest),
+  Layer.provideMerge(Layer.succeed(HostProcess.HomeDirectory, "/nonexistent-test-home")),
   Layer.provide(layerPlatformTest),
 );
 const layerTest = layerTestRuntime.pipe(Layer.provide(layerTestProviderInstanceRegistry));
@@ -520,6 +522,7 @@ const layerLegacyImportTest = Layer.merge(RuntimeLayer.layer, layerProjectionRep
   Layer.provide(layerTestProviderInstanceRegistry),
   Layer.provide(layerGitWorkflowTest),
   Layer.provide(layerProjectServiceTest),
+  Layer.provideMerge(Layer.succeed(HostProcess.HomeDirectory, "/nonexistent-test-home")),
   Layer.provide(layerPlatformTest),
 );
 
@@ -10319,7 +10322,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         },
         null,
       );
-      const antigravity = makeStartFreshProvider(antigravityProviderInstance, null);
+      const startFreshAntigravityId = ProviderInstanceId.make("antigravity");
+      const antigravity = makeStartFreshProvider(
+        { ...antigravityProviderInstance, instanceId: startFreshAntigravityId },
+        null,
+      );
       const codex = makeStartFreshProvider(
         providerInstance,
         state === "broken" ? "0.144.3" : "0.159.0",
@@ -10333,13 +10340,14 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         state === "Codex" || state === "broken"
           ? { ...modelSelection, effort: { id: "reasoningEffort", value: "high" } }
           : {
-              instanceId:
-                state === "unavailable"
-                  ? ProviderInstanceId.make("missing-provider")
-                  : antigravityInstanceId,
+              instanceId: startFreshAntigravityId,
               model: "gemini-4-neon",
               effort: { id: "thought_level", value: "high" },
             };
+      const coordinatorRoleFile =
+        state === "Codex" || state === "broken"
+          ? { provider: "codex", model: modelSelection.model, effort: "high" }
+          : { provider: "antigravity", model: "gemini-4-neon", effort: "high" };
       const destination =
         state === "Antigravity" ? antigravity : state === "Codex" ? codex : claude;
       const expected =
@@ -10357,10 +10365,18 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         const management = yield* ThreadManagementService.ThreadManagementService;
         const settings = yield* ServerSettings.ServerSettingsService;
         const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
         const threadId = ThreadId.make(`start-fresh-coordinator-${state}`);
         const workspaceRoot = yield* fileSystem.makeTempDirectoryScoped();
+        if (state !== "unset") {
+          const agentsDir = path.join(workspaceRoot, ".agents");
+          yield* fileSystem.makeDirectory(agentsDir, { recursive: true });
+          yield* fileSystem.writeFileString(
+            path.join(agentsDir, "role-models.json"),
+            JSON.stringify({ schemaVersion: 1, roles: { coordinator: coordinatorRoleFile } }),
+          );
+        }
         yield* settings.updateSettings({
-          ...(state === "unset" ? {} : { roleModels: { coordinator } }),
           projectSettingsOverrides: {
             [ProjectId.make(`${threadId}:project`)]: {
               providerInstances: {
@@ -10472,11 +10488,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           Layer.fresh(
             layerTestRuntime.pipe(
               Layer.provide(
-                makeLayerTestProviderInstanceRegistry([
-                  claude.instance,
-                  antigravity.instance,
-                  codex.instance,
-                ]),
+                makeLayerTestProviderInstanceRegistry(
+                  state === "unavailable"
+                    ? [claude.instance, codex.instance]
+                    : [claude.instance, antigravity.instance, codex.instance],
+                ),
               ),
               Layer.provideMerge(NodeServices.layer),
             ),
@@ -17259,6 +17275,7 @@ const layerQueueResumeDisabledInstanceTest = Layer.mergeAll(
   Layer.provide(layerTestProviderInstanceRegistry),
   Layer.provide(layerGitWorkflowTest),
   Layer.provide(layerProjectServiceTest),
+  Layer.provideMerge(Layer.succeed(HostProcess.HomeDirectory, "/nonexistent-test-home")),
   Layer.provide(layerPlatformTest),
 );
 

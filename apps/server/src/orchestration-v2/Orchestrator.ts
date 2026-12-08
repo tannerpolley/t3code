@@ -193,6 +193,7 @@ import { withCommandMetrics } from "../observability/Metrics.ts";
 import type { OrchestrationEffectRequestV2, PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
+import { readRoleModelsTable } from "../dispatch/orchestration-v2/RoleModelsFile.ts";
 import {
   DispatchModeLimit,
   exceededDispatchModeLimit,
@@ -17294,7 +17295,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const settings = yield* serverSettings.getSettings.pipe(mapDispatchError(command));
         const enabled = (instanceId: ProviderInstanceId) =>
           resolveProjectProviderInstanceEnabled(settings, thread.projectId, instanceId);
-        const coordinator = settings.roleModels.coordinator;
+        const project = yield* projects.get(thread.projectId).pipe(mapDispatchError(command));
+        const roleTable = yield* readRoleModelsTable(Option.getOrUndefined(project)?.workspaceRoot);
+        const coordinator = roleTable.coordinator ?? undefined;
         let modelSelection = thread.modelSelection;
         let usedCoordinatorPick = false;
         if (coordinator !== undefined && enabled(coordinator.instanceId)) {
