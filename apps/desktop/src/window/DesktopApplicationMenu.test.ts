@@ -398,7 +398,8 @@ describe("DesktopApplicationMenu", () => {
     }),
   );
   // Restore shows only with a custom frontend. On Windows and Linux it needs the page's ☰ button;
-  // without one, recover by restarting or with the error page's "Use bundled frontend".
+  // without one, use the error or crash page's "Use bundled frontend", or restart after stopping
+  // the dev server or moving the build folder.
   it.effect.each([
     { customFrontend: null, restore: false },
     { customFrontend: { server: "http://localhost:5733", publicKey: "key" }, restore: true },
