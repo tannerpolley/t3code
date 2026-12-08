@@ -1,6 +1,6 @@
 # Working on the tannerpolley/t3code fork
 
-The fork is upstream `pingdotgg/main` plus the minimal keep list below. It was rebuilt from upstream on 2026-12-07; the previous fork is tagged `archive/fork-main-2026-12-07` (and the earlier rebuild is tagged `archive/fork-main-2026-11-25`). Prefer upstream behavior everywhere else.
+The fork is upstream `pingdotgg/main` plus the minimal keep list below. It was rebuilt from upstream on 2026-12-07; previous forks are tagged `archive/fork-main-2026-12-07` and `archive/fork-main-2026-12-08` (and the earlier rebuild is tagged `archive/fork-main-2026-11-25`). Prefer upstream behavior everywhere else.
 
 This page owns the fork's rules for every agent and provider. Where it differs from [AGENTS.md](../../AGENTS.md), this page wins. Put new fork rules here, not in AGENTS.md or an agent's own memory.
 
@@ -9,7 +9,7 @@ This page owns the fork's rules for every agent and provider. Where it differs f
 - **Live database.** Never run `vp run migrate-dev-db`, `sqlite3 .backup`, `dbstat` or another long read against `~/.t3/userdata/statev2.sqlite`. It is over 10 GB, and a long reader blocks WAL checkpoints, which stalls every write in the running T3.
   - To look something up, open `file:$HOME/.t3/userdata/statev2.sqlite?mode=ro&immutable=1`, which takes no locks. It ignores the live WAL, so results can be stale and `COUNT(*)` can report "malformed". That is not corruption.
   - Test with unit tests, an empty schema or a database the worktree already has.
-- **Process lifecycle.** Dev servers still start from your own shell. Run `t3-build` in its own `systemd-run --user` unit, because a build in a plain shell dies with the agent's session. If the owner asks you to launch the live app, also use `systemd-run --user`, never your shell directly.
+- **Process lifecycle.** Dev servers still start from your own shell. [Build desktop artifacts](#build-and-stage-the-linux-appimage) in a `systemd-run --user` unit, because a build in a plain shell dies with the agent's session. If the owner asks you to launch the live app, also use `systemd-run --user`, never your shell directly.
 - **Checks before push.** Run only the test files you changed or that sit beside changed files (`vp test run <files>`), never `vp run check:changed`. GitHub CI runs the fast checks and full suites. Commit with the pre-commit hook on; never `--no-verify`.
 - **Providers.** Codex, Claude and Antigravity (Gemini) are in use. For a fork-only change, record Cursor, Grok, OpenCode, Pi, Kiro, Muse Code and fx as "not handled".
 - **Evals.** The owner uses subscriptions and has no Anthropic API key. Never ask for one with `request_secret` or wait on a paid eval.
@@ -28,9 +28,13 @@ Keep fork code in fork-owned files with small hooks in upstream files. When upst
 
 7. **GitHub Issues board** side-pane surface (`packages/contracts/src/dispatch/projectBoard.ts`, `packages/source-control-github/src/server/dispatch/` with its `projects.graphql`, `apps/web/src/dispatch/components/issue/`, `apps/web/src/dispatch/state/projectBoard.ts`, `apps/web/src/dispatch/issueBoardScope.ts`). Shows the repository's linked GitHub Project and moves cards between Status options. Hooks: the optional `projectBoard` port in `IssueTracker.ts`, two `IssueService` methods and `projectBoard.*` RPCs, and the `issues` right-panel surface. No server persistence; board view choices live in browser storage.
 
+8. **Turn-1 thread orientation and inline project brief** (`fork/server/thread-orientation`: `apps/server/src/fork/ThreadOrientation.ts`, and hooks in `RunExecutionService.ts` and `server.ts`). Injects a `t3_thread_orientation` block with the thread's role and scope and its linked issues; coordinators also get the optional `.agents/overview.md` / `.t3/overview.md` brief inline and the project's active threads. No network calls and no migration.
+
+9. **Unified `role-models.json` context** (`fork/server/role-models-file`: `RoleModelsFile.ts` and `RoleModelsContext.ts`). The repository's `.agents/role-models.json` (searched up to the git root), else `~/.agents/role-models.json`, is the sole source of truth. Injects `t3_role_models` on turn 1 for coordinators and again when the file changes. No migration.
+
 ## Fork Feature Registry
 
-Every isolated feature or upstream fix lives on its own branch off the upstream merge-base, organized into five branch groups (`upstream-fix/*`, `upstream-feat/*`, `fork/ui/*`, `fork/server/*`, `fork/workflow/*`, `fork/infra/*`) and pushed to `origin`. Update this table and [fork-features.html](fork-features.html) whenever a feature is added, dropped, or upstreamed.
+Every isolated feature or upstream fix has its own [topic branch](#branch-and-build-workflow), grouped as `upstream-fix/*`, `upstream-feat/*`, `fork/ui/*`, `fork/server/*`, `fork/workflow/*` and `fork/infra/*` and pushed to `origin`. Update this table and [fork-features.html](fork-features.html) whenever a feature is added, dropped, or upstreamed.
 
 ### Upstream-bound (`upstream-fix/*`, `upstream-feat/*`)
 
@@ -63,6 +67,8 @@ Every isolated feature or upstream fix lives on its own branch off the upstream 
 | Auto-redeem expiring reset credits           | `fork/server/expiring-reset-credits`   | standalone; defaults on       |
 | Staged Linux AppImage updates & server drain | `fork/server/staged-updates-and-drain` | standalone                    |
 | Safe stale worktree cleanup                  | `fork/server/worktree-cleanup`         | standalone                    |
+| Turn-1 thread orientation & project brief    | `fork/server/thread-orientation`       | standalone; always on         |
+| Unified `role-models.json` context           | `fork/server/role-models-file`         | standalone; always on         |
 
 ### Fork Workflow & Infra (`fork/workflow/*`, `fork/infra/*`)
 
@@ -71,6 +77,40 @@ Every isolated feature or upstream fix lives on its own branch off the upstream 
 | GitHub Issues board side pane                | `fork/workflow/github-issues-board` | standalone              |
 | Master `forkVisualsEnabled` toggle & CSS     | `fork/infra/fork-visuals-toggle`    | standalone; defaults on |
 | Fork guide, AGENTS pointer & feature catalog | `fork/infra/fork-docs-and-catalog`  | standalone              |
+
+## Branch and build workflow
+
+- `main` is the single live integration branch. New agent threads and desktop builds always target it.
+- Every feature or upstream fix lives on its own topic branch (`upstream-fix/*`, `upstream-feat/*`, `fork/*`), cut from the upstream merge-base (`git merge-base main pingdotgg/main`), never from `main`. The exception is a branch the registry lists as stacked on another topic branch.
+- Commit every feature edit on its topic branch first, then merge that branch into `main`. Never edit a feature directly on `main`. Upstream PRs stay clean and features never drift. Keep the topic branch after the merge.
+
+### Build and stage the Linux AppImage
+
+The old `~/.local/bin/t3-build` script is retired. From a clean checkout of `main` with dependencies installed (`vp i`), pick a release version higher than the newest `release/v*` tag and run:
+
+```bash
+release=vX.Y.Z # e.g. v2.13.47 or v2.13.46.16; the launcher expects v2.*
+build="$(node -p 'require("./apps/desktop/package.json").version')-$release"
+systemd-run --user --unit="t3-build-${release//./-}" --working-directory="$PWD" \
+  --expand-environment=no bash -c '
+    set -euo pipefail
+    export PATH="$HOME/.local/share/vite-plus/fallback-bin:$PATH"
+    node scripts/build-desktop-artifact.ts --platform linux --target AppImage --arch x64 --build-version "$1"
+    image="T3-Code-$1-x86_64.AppImage"
+    pending="$HOME/.local/opt/t3-code/pending"
+    mkdir -p "$pending"
+    cp "release/$image" "$pending/$image.part"
+    chmod +x "$pending/$image.part"
+    rm -f "$pending"/T3-Code-*.AppImage
+    mv "$pending/$image.part" "$pending/$image"
+  ' _ "$build"
+```
+
+- The build script runs `vp run build:desktop` itself; don't build first.
+- Follow it with `journalctl --user -u "t3-build-${release//./-}" -f`.
+- Keep only one image in `pending/`: the launcher would install a leftover older one on a later start.
+- After it succeeds, tag the built commit and push the tag: `git tag "release/$release" <commit> && git push origin "release/$release"`.
+- Never restart or quit T3. The owner installs the staged build from the app or on the next launch.
 
 ## Syncing with upstream
 

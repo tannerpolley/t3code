@@ -1,5 +1,9 @@
 # T3 Code
 
+> **This checkout is the `tannerpolley/t3code` minimal fork, not plain upstream T3 Code.**
+> Read [the fork guide](docs/operations/fork.md) first: it overrides the upstream defaults below
+> on the live database, testing, the topic-branch workflow and builds.
+
 T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx) and serves web, desktop, and mobile clients.
 
 You can think of T3 Code as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor.
@@ -158,6 +162,6 @@ Read the matching doc before changing code in that area; code review enforces th
 
 ## This fork
 
-This checkout is the tannerpolley/t3code fork: upstream `pingdotgg/main` plus a minimal keep list (previous fork tagged `archive/fork-main-2026-12-07`). Read [the fork guide](docs/operations/fork.md) before you work here.
+This checkout is the tannerpolley/t3code fork: upstream `pingdotgg/main` plus a minimal keep list (previous forks tagged `archive/fork-main-2026-12-07` and `archive/fork-main-2026-12-08`). Read [the fork guide](docs/operations/fork.md) before you work here.
 
 Where the two differ, the fork guide wins over this file: the live database and `migrate-dev-db`, process lifecycle and `systemd-run --user` builds, checks before push, active providers, and evals. Add fork rules there, not here.

@@ -465,17 +465,17 @@
         <div class="title-row">
           <h1>Fork Feature Catalog</h1>
           <div class="stats">
-            <span><strong>17</strong> features (16 Auto-ON)</span>
+            <span><strong>19</strong> features (18 Auto-ON)</span>
             <span><strong>3</strong> open upstream PRs</span>
             <span><strong>0</strong> custom DB tables</span>
           </div>
         </div>
         <div class="controls">
           <div class="filters" role="toolbar" aria-label="Filter features">
-            <button type="button" class="fbtn active" data-filter="all">All (17)</button>
+            <button type="button" class="fbtn active" data-filter="all">All (19)</button>
             <button type="button" class="fbtn" data-filter="settings">Has Setting (9)</button>
             <button type="button" class="fbtn" data-filter="upstream">Upstream PRs (6)</button>
-            <button type="button" class="fbtn" data-filter="fork">Fork Plugins (7)</button>
+            <button type="button" class="fbtn" data-filter="fork">Fork Plugins (9)</button>
             <button type="button" class="fbtn" data-filter="ops">Fork Ops (3)</button>
             <button type="button" class="fbtn" data-filter="optional">Optional (1)</button>
           </div>
@@ -1253,7 +1253,7 @@
       <section class="group" data-group>
         <div class="group-head">
           <h2>Agents, Alerts &amp; Credits</h2>
-          <span class="group-count">4</span>
+          <span class="group-count">6</span>
         </div>
         <div class="grid">
           <article class="card" data-kind="upstream" data-has-setting="false">
@@ -1519,6 +1519,76 @@
                   <div class="fitem">
                     <span class="fpath">apps/server/src/storageCleanup.ts</span
                     ><span class="fstat">+55/-27</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="fork" data-has-setting="false">
+            <div class="card-top">
+              <h3 class="card-title">Turn-1 Thread Orientation</h3>
+              <div class="pills">
+                <span class="pill s-on">Always On</span>
+                <span class="pill t-blue">Fork Plugin</span>
+              </div>
+            </div>
+            <p class="card-desc">
+              Tells a new thread its role, scope and linked issues on the first turn; coordinators
+              also get the project brief and active threads.
+            </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Automatic on the first turn; optional brief in
+              .agents/overview.md or .t3/overview.md
+            </div>
+            <div class="card-foot">
+              <span class="surface">Server</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> fork/server/thread-orientation</span>
+                <span><strong>Seams:</strong> RunExecutionService.ts, server.ts</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (1)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/fork/ThreadOrientation.ts</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="fork" data-has-setting="false">
+            <div class="card-top">
+              <h3 class="card-title">Unified Role Models File</h3>
+              <div class="pills">
+                <span class="pill s-on">Always On</span>
+                <span class="pill t-blue">Fork Plugin</span>
+              </div>
+            </div>
+            <p class="card-desc">
+              Reads one role-models.json as the sole source of truth and gives it to coordinators on
+              the first turn and after it changes.
+            </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> The repo's .agents/role-models.json, else
+              ~/.agents/role-models.json
+            </div>
+            <div class="card-foot">
+              <span class="surface">Server</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> fork/server/role-models-file</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (2)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">RoleModelsFile.ts</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">RoleModelsContext.ts</span>
                   </div>
                 </div>
               </details>
