@@ -24,7 +24,10 @@ export function useSidebarLineage(
 ) {
   const [expansion, setExpansion] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const index = enabled ? indexSidebarChildren(threads) : null;
-  const orphans = index === null ? null : sidebarOrphanAgents(threads, index.parentByChild);
+  const orphans =
+    index === null
+      ? null
+      : sidebarOrphanAgents(threads, index.parentByChild, index.childrenByParent);
   const orphanKeys =
     orphans === null
       ? undefined

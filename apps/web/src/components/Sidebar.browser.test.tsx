@@ -1034,12 +1034,32 @@ describe("sidebar thread card layout", () => {
         relationshipToParent: "subagent",
       },
     });
+    const runningChild = makeThreadFixture({
+      environmentId: proj.environmentId,
+      projectId: proj.id,
+      id: ThreadId.make("running-child"),
+      title: "Running child",
+      lineage: {
+        parentThreadId: workingWithSubagents.id,
+        rootThreadId: workingWithSubagents.id,
+        relationshipToParent: "subagent",
+      },
+      runtime: {
+        status: "running",
+        activeRunId: RunId.make("run-child"),
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        providerName: "codex",
+        lastError: null,
+        updatedAt: "2026-06-20T00:05:00.000Z",
+      },
+    });
 
     vi.mocked(useProjects).mockReturnValue([proj]);
     vi.mocked(useQuietThreadShells).mockReturnValue([
       workingWithSubagents,
       workingWithoutSubagents,
       completedChild,
+      runningChild,
     ]);
     vi.mocked(useThreadRouteTarget).mockReturnValue(null);
     vi.mocked(useHandleNewThread).mockReturnValue({
@@ -1075,17 +1095,21 @@ describe("sidebar thread card layout", () => {
       '[data-thread-item$="thread-working-solo"]',
     )!;
 
-    const badge = withBadgeRow.querySelector('[role="img"][aria-label="4 subagents running"]');
-    expect(badge).not.toBeNull();
-    expect(badge?.textContent).toBe("4");
+    const collapseToggle = withBadgeRow.querySelector<HTMLButtonElement>(
+      'button[aria-label="Collapse child threads"]',
+    );
+    expect(collapseToggle).not.toBeNull();
+    expect(collapseToggle?.getAttribute("aria-description")).toBe("4 subagents running");
+    expect(collapseToggle?.textContent).toBe("4");
     expect(withoutBadgeRow.querySelector('[role="img"][aria-label*="subagent"]')).toBeNull();
-    const toggle = screen.getByRole("button", { name: "Expand child threads" });
-    expect(toggle.element().textContent).toBe("");
-    const navigate = vi.spyOn(screen.router!, "navigate").mockResolvedValue(undefined);
-    await userEvent.click(toggle);
-    await expect.element(screen.getByText(completedChild.title)).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Collapse child threads" }));
+    expect(withoutBadgeRow.querySelector('button[aria-label*="child threads"]')).toBeNull();
     expect(screen.getByText(completedChild.title).query()).toBeNull();
+    await expect.element(screen.getByText(runningChild.title)).toBeVisible();
+    const navigate = vi.spyOn(screen.router!, "navigate").mockResolvedValue(undefined);
+    await userEvent.click(collapseToggle!);
+    expect(screen.getByText(runningChild.title).query()).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Expand child threads" }));
+    await expect.element(screen.getByText(runningChild.title)).toBeVisible();
     expect(navigate).not.toHaveBeenCalled();
   });
 });
@@ -1128,6 +1152,14 @@ describe("boring sidebar project sections", () => {
         parentThreadId: threads[0]!.id,
         relationshipToParent: "subagent",
         rootThreadId: threads[0]!.id,
+      },
+      runtime: {
+        status: "running",
+        activeRunId: RunId.make("run-child"),
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        providerName: "codex",
+        lastError: null,
+        updatedAt: "2026-06-20T00:05:00.000Z",
       },
     });
     vi.mocked(useQuietThreadShells).mockReturnValue(openChild ? [...threads, child] : threads);
