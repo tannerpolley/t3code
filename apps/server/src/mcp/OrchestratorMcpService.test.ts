@@ -2352,6 +2352,17 @@ describe("OrchestratorMcpService provider resolution", () => {
             baseRef: "feature/parent",
             repositories: [{ path: `${workspaceRoot}/a` }],
           });
+          yield* service.delegateTask(scope, {
+            task: "Add a line to a/README.md.",
+            isolation: "worktree",
+            baseRef: "feature/other",
+            mode: "async",
+            clientRequestId: "worktree-several-repos-base-ref",
+          });
+          assert.deepInclude((commands[1] as { workspaceStrategy?: object }).workspaceStrategy, {
+            baseRef: "feature/other",
+            repositories: [{ path: `${workspaceRoot}/a` }],
+          });
         }).pipe(Effect.provide(layerService));
       }),
   );
@@ -2378,6 +2389,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           yield* git.execute({ operation: "delegate-base-test", cwd: workspaceRoot, args });
         }
         const commands: Array<unknown> = [];
+        let parentWorktreePath: string | null = null;
         const task = {
           id: taskId,
           threadId: parentThreadId,
@@ -2398,7 +2410,11 @@ describe("OrchestratorMcpService provider resolution", () => {
                       const parent = parentProjection(commands.length > 0 ? [task] : []);
                       return {
                         ...parent,
-                        thread: { ...parent.thread, worktreePath: null, branch: "release" },
+                        thread: {
+                          ...parent.thread,
+                          worktreePath: parentWorktreePath,
+                          branch: "release",
+                        },
                       } as OrchestrationV2ThreadProjection;
                     })()
                   : childProjection,
@@ -2448,6 +2464,38 @@ describe("OrchestratorMcpService provider resolution", () => {
             "release",
             "the child's workspace names only the parent's commit, so other repositories fall back to their default branch",
           );
+
+          // A named base resolves in the project repository, not the parent's checkout.
+          parentWorktreePath = "/work/not-a-repository";
+          const delegateFrom = (
+            baseRef: string,
+            isolation: "shared" | "worktree",
+            clientRequestId: string,
+          ) =>
+            service
+              .delegateTask(scope, {
+                task: "Build on that branch.",
+                isolation,
+                baseRef,
+                mode: "async",
+                clientRequestId,
+              })
+              .pipe(Effect.result);
+          assert.isTrue(Result.isSuccess(yield* delegateFrom("main", "worktree", "base-ref")));
+          assert.deepEqual((commands[1] as { workspaceStrategy?: unknown }).workspaceStrategy, {
+            type: "worktree",
+            baseRef: "main",
+            startFromOrigin: false,
+          });
+          for (const refused of [
+            yield* delegateFrom("no-such-branch", "worktree", "base-ref-unknown"),
+            yield* delegateFrom("main", "shared", "base-ref-shared"),
+          ]) {
+            assert.isTrue(Result.isFailure(refused));
+            if (Result.isFailure(refused))
+              assert.equal(refused.failure.code, "invalid_request", refused.failure.message);
+          }
+          assert.equal(commands.length, 2);
         }).pipe(Effect.provide(OrchestratorMcpService.layer.pipe(Layer.provide(dependencies))));
       }).pipe(
         Effect.provide(

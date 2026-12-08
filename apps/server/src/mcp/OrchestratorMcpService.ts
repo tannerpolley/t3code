@@ -3104,6 +3104,12 @@ const make = Effect.gen(function* () {
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
       const title = firstLineTitle(input.title);
+      if (input.baseRef !== undefined && input.isolation !== "worktree") {
+        return yield* failure(
+          "invalid_request",
+          'baseRef requires isolation "worktree". Set that isolation or omit baseRef.',
+        );
+      }
       const environmentId =
         input.target === undefined
           ? undefined
@@ -3192,9 +3198,23 @@ const make = Effect.gen(function* () {
         // parent's branch where it has it, and `HEAD` leaves it on its default branch.
         workspaceStrategy = {
           type: "worktree",
-          baseRef: parent.thread.branch ?? "HEAD",
+          baseRef: input.baseRef ?? parent.thread.branch ?? "HEAD",
           ...(repositories === undefined ? {} : { repositories }),
         };
+      } else if (input.baseRef !== undefined && !isRetryOfAcceptedDelegation) {
+        const project = yield* requireProject(parent.thread.projectId);
+        yield* gitDriver
+          .resolveCommit({ cwd: project.workspaceRoot, revision: input.baseRef })
+          .pipe(
+            Effect.mapError(() =>
+              failure(
+                "invalid_request",
+                `baseRef "${input.baseRef}" does not resolve to a commit in project "${project.title}" (${project.workspaceRoot}).`,
+              ),
+            ),
+          );
+        // The name, not its commit, so other repositories in the project can match it.
+        workspaceStrategy = { type: "worktree", baseRef: input.baseRef, startFromOrigin: false };
       } else if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
         const project = yield* requireProject(parent.thread.projectId);
         const base = yield* gitDriver
