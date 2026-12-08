@@ -53,6 +53,7 @@ import {
 import { useConnectedEnvironmentIds, useEnvironmentIdentities } from "../state/environments";
 import { serverEnvironment } from "../state/server";
 import { useEnvironmentsWithScope } from "../state/session";
+import { readLocalApi } from "../localApi";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -1254,5 +1255,37 @@ describe("boring sidebar project sections", () => {
         true,
       ]),
     );
+  });
+
+  it("creates a section from a folder menu, then deletes one from its own menu", async () => {
+    using stack = new DisposableStack();
+    await using _viewport = await useDesktopViewport();
+    const { screen, saved } = await renderSidebar(stack, {
+      boringSidebarEnabled: true,
+      boringSidebarSectionsEnabled: true,
+    });
+    await using _screen = screen;
+    const show = vi.fn().mockResolvedValue("section:new");
+    vi.mocked(readLocalApi).mockReturnValue({ contextMenu: { show } } as unknown as ReturnType<
+      typeof readLocalApi
+    >);
+    stack.defer(() => vi.mocked(readLocalApi).mockReset());
+    const header = (name: string) => screen.getByRole("button", { name: new RegExp(name) }).first();
+
+    await userEvent.click(header("delta"), { button: "right" });
+    await userEvent.fill(page.getByRole("textbox", { name: "Section name" }), " Later ");
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.element(header("Later")).toBeVisible();
+    expect(saved.mock.lastCall?.[0].sidebarProjectSections.at(-1)).toMatchObject({
+      name: "Later",
+      projectIds: [delta.id],
+    });
+
+    show.mockResolvedValue("delete");
+    await userEvent.click(header("Later"), { button: "right" });
+    await expect.element(header("Later")).not.toBeInTheDocument();
+    expect(
+      saved.mock.lastCall?.[0].sidebarProjectSections.map((entry: { id: string }) => entry.id),
+    ).toEqual(["work", "play"]);
   });
 });
