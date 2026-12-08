@@ -320,6 +320,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,
+    boringSidebarDynamicFolderIcons,
     collapsedProjectFolderKeys,
     toggleSettledShelf,
     toggleSnoozedShelf,
@@ -678,6 +679,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           onNewThreadInProject,
           onToggle: toggleProjectFolder,
           onToggleShowAll: toggleProjectFolderShowAll,
+          dynamicFolderIcons: boringSidebarDynamicFolderIcons,
           pane: "sidebar",
         });
       case "v2-working-shelf":

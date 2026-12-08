@@ -560,6 +560,13 @@ const SETTINGS_SEARCH_ITEMS = [
     targetId: "boring-sidebar",
     searchTerms: [msg("beta boring sidebar folder rows multiline branch pull request details")],
   },
+  {
+    id: "boring-sidebar-dynamic-folder-icons",
+    title: msg("Dynamic folder icons"),
+    to: "/settings/labs",
+    targetId: "boring-sidebar",
+    searchTerms: [msg("beta boring sidebar project folder open closed icon")],
+  },
 
   {
     id: "tool-call-visibility",

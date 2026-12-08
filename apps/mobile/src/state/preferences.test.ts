@@ -120,6 +120,12 @@ describe("mobile preferences state", () => {
       yield* Effect.promise(() => savePreferences({ streamingHapticsEnabled: false }));
       expect(persisted.streamingHapticsEnabled).toBe(false);
 
+      expect(persisted.boringSidebarDynamicFolderIcons).toBeUndefined();
+      yield* Effect.promise(() => savePreferences({ boringSidebarDynamicFolderIcons: false }));
+      expect(persisted.boringSidebarDynamicFolderIcons).toBe(false);
+      yield* Effect.promise(() => savePreferences({ boringSidebarDynamicFolderIcons: true }));
+      expect(persisted.boringSidebarDynamicFolderIcons).toBe(true);
+
       unmountPreferences();
       registry.dispose();
     }),

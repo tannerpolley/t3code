@@ -75,6 +75,7 @@ function BoringSidebarRow() {
       {settings.boringSidebarEnabled ? (
         <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
           <BoringSidebarMultilineRow />
+          <BoringSidebarDynamicFolderIconsRow />
         </div>
       ) : null}
     </SettingsRow>
@@ -99,6 +100,30 @@ function BoringSidebarMultilineRow() {
             updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
           }
           aria-label={gt`Two-line folder rows`}
+        />
+      }
+    />
+  );
+}
+
+function BoringSidebarDynamicFolderIconsRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      {...searchableSetting("boring-sidebar-dynamic-folder-icons")}
+      devicePreference
+      className="px-0 py-2 sm:px-0"
+      description={gt`Projects using the folder icon show an open folder while expanded and a closed folder while collapsed. Custom colors and other icons stay unchanged.`}
+      control={
+        <Switch
+          checked={settings.boringSidebarDynamicFolderIcons}
+          onCheckedChange={(checked) =>
+            updateSettings({ boringSidebarDynamicFolderIcons: Boolean(checked) })
+          }
+          aria-label={gt`Dynamic folder icons`}
         />
       }
     />

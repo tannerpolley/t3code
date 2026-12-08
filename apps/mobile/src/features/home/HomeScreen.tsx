@@ -450,6 +450,7 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,
+    boringSidebarDynamicFolderIcons,
     collapsedProjectFolderKeys,
     toggleSettledShelf,
     toggleSnoozedShelf,
@@ -669,6 +670,7 @@ export function HomeScreen(props: HomeScreenProps) {
         onNewThreadInProject,
         onToggle: toggleProjectFolder,
         onToggleShowAll: toggleProjectFolderShowAll,
+        dynamicFolderIcons: boringSidebarDynamicFolderIcons,
         pane: sidebarSurface ? "sidebar" : "screen",
       });
     }

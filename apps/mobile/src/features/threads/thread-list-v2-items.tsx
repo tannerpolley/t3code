@@ -527,6 +527,7 @@ const FOLDER_DOT_CLASS_NAME: Record<ProjectFolderDot, string> = {
 const ThreadListV2ProjectFolderHeader = memo(function ThreadListV2ProjectFolderHeader(props: {
   readonly scope: HomeProjectScope;
   readonly collapsed: boolean;
+  readonly dynamicFolderIcons?: boolean | undefined;
   readonly hiddenCount: number;
   readonly dot: ProjectFolderDot | null;
   readonly disabled?: boolean;
@@ -565,6 +566,7 @@ const ThreadListV2ProjectFolderHeader = memo(function ThreadListV2ProjectFolderH
         <ProjectFavicon
           environmentId={project.environmentId}
           faviconPath={project.faviconPath}
+          open={Boolean(props.dynamicFolderIcons && !props.collapsed)}
           projectIcon={project.projectIcon}
           size={20}
           projectTitle={project.title}
@@ -672,6 +674,7 @@ export function renderThreadListV2ProjectFolderRow(input: {
   readonly onNewThreadInProject: (project: EnvironmentProject) => void;
   readonly onToggle: (folderKey: string) => void;
   readonly onToggleShowAll: (folderKey: string) => void;
+  readonly dynamicFolderIcons?: boolean | undefined;
   readonly pane: "screen" | "sidebar";
 }) {
   if (input.item.type === "v2-project-folder-more") {
@@ -691,6 +694,7 @@ export function renderThreadListV2ProjectFolderRow(input: {
     <ThreadListV2ProjectFolderHeader
       scope={scope}
       collapsed={input.item.collapsed}
+      dynamicFolderIcons={input.dynamicFolderIcons}
       hiddenCount={input.item.hiddenCount}
       dot={input.item.dot}
       disabled={input.item.disabled}
