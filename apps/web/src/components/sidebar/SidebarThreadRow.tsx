@@ -1523,21 +1523,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const folderIndented =
     (variant === "folder" || variant === "folder-multiline") &&
     (!isLineageChild || props.lineageInFolder);
-  // A top-level parent's caret sits in the row's left inset, level with its first line. A nested
-  // parent's stays inline, clear of its own incoming connector.
+  // A top-level parent's caret sits in the left gutter outside the row highlight pill, level with
+  // its first line. A nested parent's stays inline, clear of its own incoming connector.
   const lineageCaret =
     familyRow && familyRow.childCount > 0 && onLineageExpansion && !sortable?.isDragging ? (
       <SidebarLineageCaret
         expanded={familyRow.expanded}
         onToggle={() => onLineageExpansion(familyRow.key, !familyRow.expanded)}
+        actionFor={isLineageChild ? undefined : threadKey}
         className={
           isLineageChild
             ? "h-6 w-5 shrink-0"
             : cn(
-                "absolute z-20 w-2.5",
-                folderIndented ? "start-6.5" : "start-0",
+                "absolute z-20 w-2",
+                folderIndented ? "start-4.5" : "-start-2",
                 variant === "card"
-                  ? "top-(--sidebar-content-inset) h-5"
+                  ? "top-[calc(var(--sidebar-content-inset)+--spacing(0.5))] h-5"
                   : variant === "folder-multiline"
                     ? "top-1.5 h-6"
                     : "inset-y-0",
@@ -1545,6 +1546,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         }
       />
     ) : null;
+  const hasOuterLineageCaret = lineageCaret !== null && !isLineageChild;
   const subagentsBadge =
     runningSubagents > 0 ? (
       <SharedTooltipTrigger
@@ -1811,11 +1813,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {...(fileDropHandlers ?? {})}
         className={cn(
           "list-none",
-          // Lineage children skip content-visibility so their 1px connector overhangs aren't clipped.
-          !isLineageChild && "[content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
-          metaLine !== null && multiline && "[contain-intrinsic-size:auto_--spacing(13.5)]",
+          // Lineage children and rows with an outer caret skip content-visibility so overhanging
+          // connectors and carets aren't clipped by paint containment.
+          !isLineageChild &&
+            !hasOuterLineageCaret &&
+            "[content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
+          !hasOuterLineageCaret &&
+            metaLine !== null &&
+            multiline &&
+            "[contain-intrinsic-size:auto_--spacing(13.5)]",
           sortable?.isDragging && "relative z-20",
-          isLineageChild && "relative",
+          (isLineageChild || hasOuterLineageCaret) && "relative",
         )}
         style={
           isLineageChild
@@ -1833,6 +1841,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             className={folderIndented ? "start-6.5" : undefined}
           />
         ) : null}
+        {hasOuterLineageCaret ? lineageCaret : null}
         <ThreadHoverCardTrigger
           card={detailsTooltip}
           disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
@@ -1867,7 +1876,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             />
           }
         >
-          {isLineageChild ? null : lineageCaret}
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
             {inFolder ? null : (
@@ -2114,11 +2122,18 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // The hints are the rendered heights inside py-0.5. Revealing the open thread measures rows
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
-        "list-none py-0.5 [content-visibility:auto]",
+        "list-none py-0.5",
+        !hasOuterLineageCaret && "[content-visibility:auto]",
+        hasOuterLineageCaret && "relative",
         sortable?.isDragging && "relative z-20",
       )}
-      style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
+      style={
+        hasOuterLineageCaret
+          ? sortableRootProps.style
+          : { ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }
+      }
     >
+      {hasOuterLineageCaret ? lineageCaret : null}
       <ThreadHoverCardTrigger
         card={detailsTooltip}
         disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
@@ -2144,7 +2159,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           />
         }
       >
-        {lineageCaret}
         {/* Set through a class, not an inline height: without app CSS (browser tests), the
             unstyled contents would overflow a fixed height onto the next card. */}
         <div

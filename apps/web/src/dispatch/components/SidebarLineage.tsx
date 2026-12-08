@@ -64,6 +64,8 @@ export function useSidebarLineage(
 }
 
 const BRANCH_WIDTH = 12;
+// Aligns depth-1 vertical rail with the center of the w-2 (8px) outer caret in the left gutter.
+const RAIL_OFFSET = -4;
 // Depth 1 adds no padding, so a child's icon lines up with its parent's.
 export function sidebarLineageInset(branches: readonly SidebarFamilyBranch[] | undefined) {
   return branches && branches.length > 1 ? (branches.length - 1) * BRANCH_WIDTH : undefined;
@@ -86,7 +88,7 @@ export function SidebarLineageBranches({
       )}
     >
       {branches.map(({ continues, parentKey }, index) => {
-        const insetInlineStart = index * BRANCH_WIDTH + 5;
+        const insetInlineStart = index * BRANCH_WIDTH + RAIL_OFFSET;
         return (
           <Fragment key={parentKey}>
             {continues ? (
@@ -98,7 +100,7 @@ export function SidebarLineageBranches({
             {index === branches.length - 1 ? (
               // Meets the middle of the h-7 child row at any interface font size.
               <span
-                className="absolute -top-px h-[calc(--spacing(3.5)+1px)] w-1 rounded-es border-s border-b border-current"
+                className="absolute -top-px h-[calc(--spacing(3.5)+1px)] w-2.5 rounded-es border-s border-b border-current"
                 style={{ insetInlineStart }}
               />
             ) : null}
@@ -113,11 +115,13 @@ export function SidebarLineageCaret(props: {
   expanded: boolean;
   onToggle: () => void;
   className: string;
+  actionFor?: string | undefined;
 }) {
   const gt = useGT();
   return (
     <button
       type="button"
+      data-sidebar-action-for={props.actionFor}
       aria-label={props.expanded ? gt`Collapse child threads` : gt`Expand child threads`}
       aria-expanded={props.expanded}
       onDoubleClick={(event) => event.stopPropagation()}
@@ -133,7 +137,10 @@ export function SidebarLineageCaret(props: {
     >
       <ChevronRightIcon
         aria-hidden
-        className={cn("size-2.5 rtl:rotate-180", props.expanded && "rotate-90 rtl:rotate-90")}
+        className={cn(
+          "size-2.5 shrink-0 rtl:rotate-180",
+          props.expanded && "rotate-90 rtl:rotate-90",
+        )}
       />
     </button>
   );

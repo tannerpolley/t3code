@@ -1212,13 +1212,17 @@ describe("sidebar thread card layout", () => {
     const indent = scenario.variant === "card" ? 0 : 26;
     const childLead = (id: string) =>
       surface(id).querySelector(":scope > .contents > :first-child")!;
-    const caret = surface("lineage-parent").querySelector(
+    const caret = item("lineage-parent").querySelector(
       ':scope > button[aria-label="Collapse child threads"]',
     )!;
     const caretBox = caret.getBoundingClientRect();
     const parentBox = surface("lineage-parent").getBoundingClientRect();
 
-    expect(caretBox.left + caretBox.width / 2 - parentBox.left).toBeCloseTo(indent + 5, 0);
+    expect(getComputedStyle(item("lineage-parent")).contentVisibility).toBe("visible");
+    expect(caret.getAttribute("data-sidebar-action-for")).toBe(
+      surface("lineage-parent").dataset.sidebarRow,
+    );
+    expect(caretBox.left + caretBox.width / 2 - parentBox.left).toBeCloseTo(indent - 4, 0);
     expect(caretBox.right).toBeLessThanOrEqual(left(parentIcon));
     expect(left(childLead("lineage-child"))).toBeCloseTo(left(parentIcon), 0);
     expect(left(childLead("lineage-grandchild")) - left(parentIcon)).toBeCloseTo(12, 0);
@@ -1232,7 +1236,7 @@ describe("sidebar thread card layout", () => {
       expect(fontSize(id)).toBe("12px");
       const elbow = item(id).querySelector(".rounded-es")!.getBoundingClientRect();
       expect(elbow.left - left(item("lineage-parent"))).toBeCloseTo(
-        indent + (depth - 1) * 12 + 5,
+        indent + (depth - 1) * 12 - 4,
         0,
       );
       expect(elbow.right).toBeLessThan(left(childLead(id)));
