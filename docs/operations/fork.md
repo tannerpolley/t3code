@@ -21,11 +21,13 @@ This page owns the fork's rules for every agent and provider. Where it differs f
 
 Keep fork code in fork-owned files with small hooks in upstream files. When upstream ships something that covers an item, drop the fork code. [`forkKeepList.test.ts`](../../apps/server/src/dispatch/forkKeepList.test.ts) fails if a path below disappears.
 
-**Dispatch** lives in `apps/web/src/dispatch/`, `apps/mobile/src/dispatch/`, `apps/server/src/dispatch/`, `packages/client-runtime/src/dispatch/` and `packages/contracts/src/dispatch/`, with workflow helpers in `workflows/dispatch/`. The entry files `workflows/issue-pipeline.ts` and `workflows/merge-cleanup.ts` stay at the root of `workflows/` for the loader. Shared routes, settings, provider and orchestration services hold the integration points. The `dispatchEnabled` server setting defaults on; switching it off hides the controls and pauses the automations but keeps saved layouts, links and workflow records. The app is still named T3 Code (#860). Dispatch covers:
+**Fork features (coordinator, board & project tools)** live in `apps/web/src/dispatch/`, `apps/mobile/src/dispatch/`, `apps/server/src/dispatch/`, `packages/client-runtime/src/dispatch/` and `packages/contracts/src/dispatch/`, with workflow helpers in `workflows/dispatch/`. The entry files `workflows/issue-pipeline.ts` and `workflows/merge-cleanup.ts` stay at the root of `workflows/` for the loader. Shared routes, settings, provider and orchestration services hold the integration points. The `dispatchEnabled` server setting (**Settings → Labs → Fork**) defaults on; switching it off hides the controls and pauses the automations but keeps saved layouts, links and workflow records. The app is still named T3 Code (#860). Fork features cover:
 
 - The GitHub Issues board and pipeline, and issue and PR links on delegated work.
 - Ready pickup by an idle coordinator, delegated-task verification, and their global switches (`coordinatorReadyPickup`, `verifyDelegatedTasks`).
-- The Role models popover and its complexity tiers (`roleModels`).
+- Role models and their complexity tiers. The single source of truth is the repository's `.agents/role-models.json`, falling back to `~/.agents/role-models.json`, the same files `role-start` reads. Coordinators get it injected on turn 1, and T3's Role models popover shows it read-only.
+- The turn-1 thread orientation block (`t3_thread_orientation`), built without network calls.
+- The reserved `"overview"` project memory entry, included inline.
 - The life ring, Start fresh and coordinator auto-retirement (`apps/server/src/orchestration-v2/ThreadAutoRetirement.ts`).
 - Project overview, coordinator project memory and project Artifacts.
 - Project icons, named sidebar sections, sidebar text-size settings and drag-to-reorder.

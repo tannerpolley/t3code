@@ -572,8 +572,8 @@ function Board({
       count: `${numberFormat.format(count)} / ${numberFormat.format(limit)}`,
       title:
         count > limit
-          ? gt("Over the Dispatch WIP limit for the whole column")
-          : gt("Dispatch WIP limit for the whole column"),
+          ? gt("Over the WIP limit for the whole column")
+          : gt("WIP limit for the whole column"),
       overLimit: count > limit,
     };
   }

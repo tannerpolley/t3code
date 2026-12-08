@@ -135,7 +135,7 @@ it("shows Boring sidebar device preferences read-only while a project is selecte
     .not.toBeInTheDocument();
 });
 
-describe("Dispatch section", () => {
+describe("Fork section", () => {
   async function renderLabs(dispatchEnabled: boolean, search: { project?: string } = {}) {
     const settings = { ...config.settings, dispatchEnabled };
     environments[0] = { ...environments[0]!, serverConfig: { ...config, settings } };
@@ -155,13 +155,13 @@ describe("Dispatch section", () => {
       [...section.querySelectorAll('[role="switch"]')].map((item) =>
         item.getAttribute("aria-label"),
       ),
-    ).toEqual(["Dispatch", "Coordinator Ready pickup", "Verify delegated tasks"]);
-    expect(screen.container.querySelector('#beta [aria-label="Dispatch"]')).toBeNull();
+    ).toEqual(["Fork", "Coordinator Ready pickup", "Verify delegated tasks"]);
+    expect(screen.container.querySelector('#beta [aria-label="Fork"]')).toBeNull();
 
     for (const [name, patch] of [
       ["Coordinator Ready pickup", { coordinatorReadyPickup: true }],
       ["Verify delegated tasks", { verifyDelegatedTasks: true }],
-      ["Dispatch", { dispatchEnabled: false }],
+      ["Fork", { dispatchEnabled: false }],
     ] as const) {
       await userEvent.click(screen.getByRole("switch", { name, exact: true }));
       await vi.waitFor(() =>
@@ -170,12 +170,12 @@ describe("Dispatch section", () => {
     }
   });
 
-  it("keeps only the Dispatch switch while Dispatch is off", async () => {
+  it("keeps only the Fork switch while fork features are off", async () => {
     await using screen = await renderLabs(false);
     const section = screen.container.querySelector("section#dispatch")!;
     expect(section.querySelectorAll('[role="switch"]')).toHaveLength(1);
     await expect
-      .element(screen.getByRole("switch", { name: "Dispatch", exact: true }))
+      .element(screen.getByRole("switch", { name: "Fork", exact: true }))
       .not.toBeChecked();
   });
 

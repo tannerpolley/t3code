@@ -238,7 +238,7 @@ describe("SettingsServerControlsRouteScreen", () => {
     expect(autoSettle.disabled).toBe(true);
   });
 
-  it("sets Dispatch's coordinator switches globally or for one project", async () => {
+  it("sets the fork's coordinator switches globally or for one project", async () => {
     const switches = () =>
       [...container.querySelectorAll<HTMLButtonElement>('[role="switch"]')].map(
         (button) => button.textContent,
@@ -251,7 +251,7 @@ describe("SettingsServerControlsRouteScreen", () => {
       );
     const children = ["Coordinator Ready pickup", "Verify delegated tasks"];
     act(() => root.render(<SettingsThreadsRouteScreen />));
-    expect(switches()).toEqual(expect.arrayContaining(["Dispatch", ...children]));
+    expect(switches()).toEqual(expect.arrayContaining(["Fork", ...children]));
     await click("Coordinator Ready pickup");
     expect(mocks.updateSettings).toHaveBeenLastCalledWith({
       environmentId: "local",
@@ -265,7 +265,7 @@ describe("SettingsServerControlsRouteScreen", () => {
 
     mocks.projectSelected = true;
     act(() => root.render(<SettingsThreadsRouteScreen key="project" />));
-    expect(switches()).not.toContain("Dispatch");
+    expect(switches()).not.toContain("Fork");
     await click("Verify delegated tasks");
     expect(mocks.updateSettings).toHaveBeenLastCalledWith({
       environmentId: "local",
@@ -275,7 +275,7 @@ describe("SettingsServerControlsRouteScreen", () => {
     mocks.projectSelected = false;
     mocks.targets[0]!.serverConfig.settings.dispatchEnabled = false;
     act(() => root.render(<SettingsThreadsRouteScreen key="off" />));
-    expect(switches()).toContain("Dispatch");
+    expect(switches()).toContain("Fork");
     for (const label of children) expect(switches()).not.toContain(label);
   });
 });

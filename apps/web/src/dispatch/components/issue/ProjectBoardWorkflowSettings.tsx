@@ -38,7 +38,7 @@ export function WorkflowTemplatePicker({
 }) {
   const gt = useGT();
   const names = {
-    dispatch: gt("Dispatch default"),
+    dispatch: gt("Default"),
     simple: gt("Simple", { $context: "Project workflow template" }),
     linear: gt("Linear-style"),
     bugs: gt("Bug tracker"),
@@ -146,11 +146,11 @@ function WorkflowSettingsForm({
   const resolved = resolveDispatchWorkflow(board, settings);
   const roleNames = {
     intake: gt("Intake"),
-    ready: gt("Ready", { $context: "Dispatch workflow role" }),
-    active: gt("Active", { $context: "Dispatch workflow role" }),
-    waiting: gt("Needs you", { $context: "Dispatch workflow role" }),
-    review: gt("Review", { $context: "Dispatch workflow role" }),
-    done: gt("Done", { $context: "Dispatch workflow role" }),
+    ready: gt("Ready", { $context: "Board workflow role" }),
+    active: gt("Active", { $context: "Board workflow role" }),
+    waiting: gt("Needs you", { $context: "Board workflow role" }),
+    review: gt("Review", { $context: "Board workflow role" }),
+    done: gt("Done", { $context: "Board workflow role" }),
   };
   const canEdit = canConfigure && !pending;
   const missing = status?.options && missingDispatchStatuses(status.options);
@@ -238,7 +238,7 @@ function WorkflowSettingsForm({
       {field && field.options.length > 0 && (
         <fieldset className="grid gap-2">
           <legend className="text-sm font-medium">
-            <T>Dispatch WIP limits</T>
+            <T>Column WIP limits</T>
           </legend>
           <p className="text-xs text-muted-foreground">
             <T>Limits apply to the whole column across views. Leave a limit blank to clear it.</T>
