@@ -686,6 +686,8 @@ type SidebarThreadRowProps = {
   onLineageExpansion?: ((key: string, expanded: boolean) => void) | undefined;
   /** A folder row under a project section, indented with its folder. */
   inSection?: boolean | undefined;
+  /** A full card row rendered inside a boring sidebar project folder. */
+  inFolderCard?: boolean | undefined;
   variantAction: SidebarSweepAction;
   settlementSupported: boolean;
   snoozeSupported: boolean;
@@ -2102,6 +2104,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
         "list-none py-0.5 [content-visibility:auto]",
+        props.inSection && "ps-3",
         sortable?.isDragging && "relative z-20",
       )}
       style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
@@ -2118,7 +2121,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             data-sidebar-parent={props.navigationParent}
             aria-label={accessibility.label}
             aria-current={accessibility.current}
-            data-testid="sidebar-row-card"
+            data-testid={props.inFolderCard ? "sidebar-row-folder" : "sidebar-row-card"}
             aria-busy={isRegeneratingTitle || undefined}
             className={rowSurfaceClassName}
             onClick={handleClick}
@@ -2136,6 +2139,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         <div
           className={cn(
             "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
+            props.inFolderCard && "ps-9",
             titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
           )}
           style={{ "--sidebar-card-height": cardHeight } as CSSProperties}

@@ -204,7 +204,7 @@ import {
   resolveThreadRouteTarget,
 } from "../threadRoutes";
 import type { SidebarThreadSummary } from "../types";
-import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
+import { folderCardSidebarRowLayout, resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { cn } from "~/lib/utils";
 import { ProjectEnvironmentBadge } from "./ProjectEnvironmentBadge";
 import { ProjectRowActions } from "./ProjectComboboxRow";
@@ -1097,6 +1097,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const forkVisualsEnabled = useClientSettings((settings) => settings.forkVisualsEnabled);
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
+  const folderRowsCustomLayout = useClientSettings(
+    (settings) => settings.boringSidebarCustomRowLayout,
+  );
   const sectionsEnabled = useClientSettings((settings) => settings.boringSidebarSectionsEnabled);
   const sidebarProjectSortOrder = useClientSettings((settings) => settings.sidebarProjectSortOrder);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
@@ -1318,6 +1321,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
+  const folderCardLayout = folderRowsCustomLayout
+    ? folderCardSidebarRowLayout(rowLayout)
+    : rowLayout;
   // Pinning from a row keeps rows in place while the menu is open.
   const projectScopeItems = useOrderWhileOpen(
     lookupProjectScopeItems,
@@ -3910,15 +3916,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const isCard =
                         section === "active" || section === "pinned" || section === "working";
                       const isChild = familyRow?.parentKey !== undefined;
+                      const useFolderCard =
+                        !isChild && folderRow !== undefined && folderRowsCustomLayout;
                       const rowVariant = isChild
                         ? "folder"
-                        : folderRow
-                          ? folderRowsMultiline
-                            ? "folder-multiline"
-                            : "folder"
-                          : isCard
-                            ? "card"
-                            : "slim";
+                        : useFolderCard
+                          ? "card"
+                          : folderRow
+                            ? folderRowsMultiline
+                              ? "folder-multiline"
+                              : "folder"
+                            : isCard
+                              ? "card"
+                              : "slim";
                       return (
                         <SortableThreadRow
                           key={threadKey}
@@ -3932,7 +3942,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           thread={thread}
                           variant={rowVariant}
                           inSection={inSection}
-                          layout={rowLayout}
+                          inFolderCard={useFolderCard}
+                          layout={useFolderCard ? folderCardLayout : rowLayout}
                           familyRow={familyRow}
                           lineageInFolder={folderRow !== undefined}
                           onLineageExpansion={
