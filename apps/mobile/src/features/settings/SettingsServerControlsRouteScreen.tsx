@@ -330,7 +330,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
               <>
                 {!projectSelected || (targets.length === 1 && dispatchEnabled) ? (
                   <SettingsSection
-                    title={gt("Dispatch")}
+                    title={gt("Fork")}
                     footer={managed(
                       ...(projectSelected ? [] : ["dispatchEnabled"]),
                       ...(dispatchEnabled
@@ -340,9 +340,9 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   >
                     {!projectSelected ? (
                       <SettingsSwitchRow
-                        label={gt("Dispatch")}
+                        label={gt("Fork")}
                         subtitle={gt(
-                          "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
+                          "Show fork features and run coordinator automations. Saved layouts and links are kept when disabled.",
                         )}
                         value={uniform("dispatchEnabled")}
                         disabled={disabledFor("dispatchEnabled")}

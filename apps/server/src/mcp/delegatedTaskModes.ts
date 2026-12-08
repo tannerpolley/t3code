@@ -1,6 +1,4 @@
 import {
-  DelegationComplexity,
-  DelegationModelRole,
   type ModelSelection,
   OrchestratorMcpFailure,
   type OrchestratorMcpDelegateTaskInput,
@@ -12,60 +10,9 @@ import {
   type ProviderOptionSelection,
   type RoleModel,
   type RuntimeMode,
-  type ServerProvider,
-  type ServerSettings,
 } from "@t3tools/contracts";
 import { ACP_SESSION_MODE_OPTION_ID } from "@t3tools/provider-acp/server/sessionConfig";
-import { readCustomModelEntries } from "@t3tools/shared/model";
-import { isModelHidden } from "@t3tools/shared/serverSettings";
 import * as Effect from "effect/Effect";
-
-export function availableRoleModels(
-  settings: ServerSettings,
-  providers: ReadonlyArray<ServerProvider>,
-) {
-  const { coordinator: _coordinator, ...roleModels } = settings.roleModels;
-  for (const role of DelegationModelRole.literals) {
-    if (roleModels[role] === undefined) continue;
-    const levels = { ...roleModels[role] };
-    for (const level of DelegationComplexity.literals) {
-      const pick = levels[level];
-      if (!pick) continue;
-      const provider = providers.find((entry) => entry.instanceId === pick.instanceId);
-      const builtIn = provider?.models.some(
-        (model) => model.slug === pick.model && !model.isCustom,
-      );
-      const config = settings.providerInstances[pick.instanceId]?.config as
-        | { customModels?: unknown }
-        | undefined;
-      const isCustom =
-        !builtIn &&
-        provider?.driver !== "antigravity" &&
-        readCustomModelEntries(config?.customModels).some((model) => model.slug === pick.model);
-      if (
-        isModelHidden(
-          { slug: pick.model, isCustom },
-          settings.providerModelPreferences?.[pick.instanceId]?.hiddenModels,
-        )
-      ) {
-        delete levels[level];
-      }
-    }
-    if (levels.light || levels.routine || levels.complex) {
-      roleModels[role] = levels;
-    } else {
-      delete roleModels[role];
-    }
-  }
-  return roleModels;
-}
-
-export function resolveRoleModelPick(
-  levels: ServerSettings["roleModels"][DelegationModelRole],
-  complexity: DelegationComplexity = "routine",
-) {
-  return complexity === "light" ? (levels?.light ?? levels?.routine) : levels?.[complexity];
-}
 
 export function roleModelTarget(
   pick: RoleModel,

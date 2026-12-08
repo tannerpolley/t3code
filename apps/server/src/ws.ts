@@ -261,6 +261,7 @@ import * as ReviewService from "./review/ReviewService.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
 import * as ProjectArtifacts from "./dispatch/project/ProjectArtifacts.ts";
 import * as ProjectMemory from "./dispatch/project/ProjectMemory.ts";
+import { readRoleModelsTable } from "./dispatch/orchestration-v2/RoleModelsFile.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
@@ -2684,6 +2685,16 @@ export const layerWsRpc = (
             workspaceSnapshotsOnDemand: false,
             deferOpenDiscovery: false,
           }),
+        [WS_METHODS.serverGetRoleModels]: ({ projectId }) =>
+          (projectId === undefined
+            ? Effect.undefined
+            : projectStore.get(projectId).pipe(
+                Effect.map((project) =>
+                  Option.getOrUndefined(Option.map(project, ({ workspaceRoot }) => workspaceRoot)),
+                ),
+                Effect.orElseSucceed(() => undefined),
+              )
+          ).pipe(Effect.flatMap(readRoleModelsTable)),
         [WS_METHODS.serverSearchAcpRegistry]: (input) =>
           acpRegistryCatalog
             .search(input)

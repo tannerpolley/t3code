@@ -157,7 +157,7 @@ export class SidebarLayoutError extends Schema.TaggedError<SidebarLayoutError>()
   override get message() {
     switch (this.reason) {
       case "dispatch-disabled":
-        return "Dispatch is disabled on this environment.";
+        return "Fork features are disabled on this environment.";
       case "stale":
         return "The sidebar layout changed. Try again.";
       case "missing-section":

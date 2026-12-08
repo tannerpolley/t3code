@@ -42,7 +42,7 @@ export const issues = {
     forge(
       (all) =>
         all.issues.setProjectRole?.(issue, move) ??
-        Effect.fail(new WorkflowForgeError({ reason: "Dispatch workflow roles are unavailable." })),
+        Effect.fail(new WorkflowForgeError({ reason: "Board workflow roles are unavailable." })),
     ),
   completeProjectCard: (issue: IssueAddress) =>
     forge(

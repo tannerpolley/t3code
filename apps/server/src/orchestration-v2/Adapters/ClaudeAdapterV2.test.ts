@@ -8519,7 +8519,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     "sends project memory in the first Claude prompt for coordinators and delegated children",
     () =>
       Effect.gen(function* () {
-        for (const mode of ["coordinator", "delegated child", "empty"] as const) {
+        for (const mode of [
+          "coordinator",
+          "delegated child",
+          "empty coordinator",
+          "empty child",
+        ] as const) {
+          const isChild = mode === "delegated child" || mode === "empty child";
+          const isEmpty = mode === "empty coordinator" || mode === "empty child";
           const harness = yield* makeWakeHarness;
           const input = makeClaudeTestTurnInput({
             threadId: harness.threadId,
@@ -8529,25 +8536,28 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             text: "Read the workspace.",
             attachments: [],
           });
-          const appThread =
-            mode === "delegated child"
-              ? { ...input.appThread, delegatedRole: "research" as const }
-              : input.appThread;
+          const appThread = isChild
+            ? { ...input.appThread, delegatedRole: "research" as const }
+            : input.appThread;
           const appContext = ProjectMemory.memoryAppContext(
             {
-              entries:
-                mode === "empty"
-                  ? []
-                  : [{ key: "storage", title: "Persistence", summary: "Use SQLite." }],
+              entries: isEmpty
+                ? []
+                : [{ key: "storage", title: "Persistence", summary: "Use SQLite." }],
               nextOffset: null,
             },
             appThread,
           );
           yield* harness.runtime.startTurn({ ...input, appThread, appContext });
           const content = harness.offeredMessages.at(-1)?.message.content;
-          if (mode === "empty") {
+          if (mode === "empty child") {
             assert.deepEqual(appContext, []);
             assert.equal(content, "Ultrathink:\nRead the workspace.");
+          } else if (mode === "empty coordinator") {
+            const prompt = JSON.stringify(content);
+            assert.include(prompt, "<external_t3_project_memory>");
+            assert.include(prompt, "t3_project_memory_save");
+            assert.include(prompt, "overview");
           } else {
             const prompt = JSON.stringify(content);
             assert.include(prompt, "<external_t3_project_memory>");

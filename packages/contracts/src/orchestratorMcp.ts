@@ -4,7 +4,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import {
   DelegationComplexity,
   OrchestratorMcpTaskRole,
-  RoleModels,
+  WorkerRoleModels,
 } from "./dispatch/delegatedRole.ts";
 
 import { AuthMcpClientAccess } from "./auth.ts";
@@ -150,6 +150,12 @@ export {
   DelegationModelRole,
   OrchestratorMcpTaskRole,
   RoleModel,
+  RoleModelsTable,
+  RoleModelsTableInput,
+  WorkerComplexity,
+  WorkerRole,
+  WorkerRoleModels,
+  workerRoleModel,
 } from "./dispatch/delegatedRole.ts";
 
 export const OrchestratorMcpDelegatedTaskStatus = Schema.Literals([
@@ -817,7 +823,7 @@ export const OrchestratorMcpCapabilitiesResult = Schema.Struct({
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
   providers: Schema.Array(OrchestratorMcpProviderCapability),
-  roleModels: Schema.optionalKey(RoleModels),
+  roleModels: Schema.optionalKey(WorkerRoleModels),
   features: Schema.Struct({
     appOwnedSubagents: Schema.Boolean,
     asyncPolling: Schema.Boolean,

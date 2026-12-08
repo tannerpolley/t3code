@@ -12,7 +12,7 @@ import {
 import { Button } from "../../../components/ui/button";
 import { stackedThreadToast, toastManager } from "../../../components/ui/toast";
 
-/** Dispatch's machine-wide switches; a project's overrides live in `CoordinatorReadySetting`. */
+/** The fork's machine-wide switches; a project's overrides live in `CoordinatorReadySetting`. */
 export function DispatchSettings() {
   const gt = useGT();
   const { scope } = useSettingsScope();
@@ -20,20 +20,20 @@ export function DispatchSettings() {
   const updateSettings = useUpdateScopedSettings();
   if (scope.kind === "project" || scope.kind === "checkout") return null;
   return (
-    <SettingsSection id="dispatch" title={gt("Dispatch")}>
+    <SettingsSection id="dispatch" title={gt("Fork")}>
       <SettingsRow
-        title={gt("Dispatch")}
+        title={gt("Fork")}
         serverScoped
         settingKeys={["dispatchEnabled"]}
         description={gt(
-          "Show Dispatch features and run its automations. Saved layouts and links are kept when disabled.",
+          "Show fork features and run coordinator automations. Saved layouts and links are kept when disabled.",
         )}
         control={
           <ScopedSwitch
             settingKeys={["dispatchEnabled"]}
             checked={settings.dispatchEnabled}
             onCheckedChange={(dispatchEnabled) => updateSettings({ dispatchEnabled })}
-            aria-label={gt("Dispatch")}
+            aria-label={gt("Fork")}
           />
         }
       />
@@ -104,7 +104,7 @@ export function CoordinatorReadySetting() {
   )
     return null;
   return (
-    <SettingsSection title={gt("Dispatch")}>
+    <SettingsSection title={gt("Fork")}>
       <CoordinatorRows />
     </SettingsSection>
   );

@@ -468,7 +468,7 @@ export const layer = Layer.effect(
           const ref = yield* issueRef(issue);
           if (!issues.setProjectRole)
             return yield* new WorkflowForgeError({
-              reason: "Dispatch workflow roles are unavailable.",
+              reason: "Board workflow roles are unavailable.",
             });
           return yield* issues.setProjectRole(ref, move).pipe(
             Effect.mapError(failed("Could not move the Project card")),

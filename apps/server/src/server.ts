@@ -151,6 +151,7 @@ import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolve
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as ProjectArtifacts from "./dispatch/project/ProjectArtifacts.ts";
 import * as ProjectMemory from "./dispatch/project/ProjectMemory.ts";
+import * as ThreadOrientation from "./dispatch/project/ThreadOrientation.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
 import * as LayoutCommandApprovals from "./workspace/LayoutCommandApprovals.ts";
 import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
@@ -688,6 +689,12 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
           Layer.provide(ProjectionStoreV2.layer),
         ),
       ),
+      Layer.provide(RuntimeLayer.layerProjectService),
+    ),
+  ),
+  Layer.provide(
+    ThreadOrientation.layer.pipe(
+      Layer.provide(Layer.merge(layerIssueService, ProjectionStoreV2.layer)),
       Layer.provide(RuntimeLayer.layerProjectService),
     ),
   ),

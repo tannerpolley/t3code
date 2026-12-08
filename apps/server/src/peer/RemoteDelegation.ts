@@ -1,6 +1,7 @@
 import {
   CommandId,
   isDelegationModelRole,
+  workerRoleModel,
   type EnvironmentId,
   NodeId,
   OrchestratorMcpCapabilitiesInput,
@@ -41,7 +42,6 @@ import {
   providerOptionDescriptors,
   resolveInteractionMode,
   resolveRuntimeMode,
-  resolveRoleModelPick,
   roleModelTarget,
   taskPrompt,
   delegatedTaskRole,
@@ -330,7 +330,7 @@ const make = Effect.gen(function* () {
       const roleModel =
         role === undefined
           ? undefined
-          : resolveRoleModelPick(capabilities?.roleModels?.[role], input.complexity);
+          : workerRoleModel(capabilities?.roleModels, role, input.complexity);
       const requested = roleModel ? roleModelTarget(roleModel, target.options) : target;
       const instanceId =
         requested.driverKind === undefined

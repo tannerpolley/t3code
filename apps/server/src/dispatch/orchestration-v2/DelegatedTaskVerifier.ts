@@ -21,19 +21,23 @@ import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as FiberMap from "effect/FiberMap";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TxRef from "effect/TxRef";
 
-import { availableRoleModels, roleModelTarget } from "../../mcp/delegatedTaskModes.ts";
+import { roleModelTarget } from "../../mcp/delegatedTaskModes.ts";
 import * as EventSink from "../../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
+import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import { runOutcome } from "../../orchestration-v2/RestartBackgroundNote.ts";
 import * as ServerDrain from "../../orchestration-v2/ServerDrain.ts";
@@ -44,6 +48,7 @@ import { ServerActivation, withoutParentSpan } from "../../serverActivation.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import { isOpenTaskStatus } from "./delegatedStall.ts";
+import { readRoleModelsTable } from "./RoleModelsFile.ts";
 
 const MAX_CONCURRENT_REVIEWS = 2;
 const MAX_VERIFIER_ROUNDS = 2;
@@ -92,7 +97,7 @@ function buildVerifierPrompt(input: {
 
 function buildAuthorFixPrompt(round: number, findings: string): string {
   return [
-    `Dispatch verifier (fix round ${round} of ${MAX_VERIFIER_ROUNDS}): resolve the review findings below in this worktree, commit the fix locally, and end with a complete final report for the task that replaces your earlier report.`,
+    `Task verifier (fix round ${round} of ${MAX_VERIFIER_ROUNDS}): resolve the review findings below in this worktree, commit the fix locally, and end with a complete final report for the task that replaces your earlier report.`,
     "",
     findings.trim(),
   ].join("\n");
@@ -112,12 +117,15 @@ const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const eventSink = Option.getOrUndefined(yield* Effect.serviceOption(EventSink.EventSinkV2));
   const projections = yield* ProjectionStore.ProjectionStoreV2;
+  const projects = yield* ProjectStore.ProjectStoreV2;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const launches = yield* ThreadLaunch.ThreadLaunchService;
   const providers = yield* ProviderRegistry.ProviderRegistry;
   const settings = yield* ServerSettings.ServerSettingsService;
   const serverDrain = yield* ServerDrain.ServerDrain;
   const git = yield* GitVcsDriver.GitVcsDriver;
+  const home = yield* HostProcess.HomeDirectory;
+  const files = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
   const digest = yield* Digest.Digest;
   const activation = yield* ServerActivation;
   const serviceScope = yield* Effect.scope;
@@ -541,32 +549,31 @@ const make = Effect.gen(function* () {
 
         const currentSettings = yield* settings.getSettings;
         const currentProviders = yield* providers.getProviders;
-        const roleModels = availableRoleModels(currentSettings, currentProviders);
-        const reviewLevels =
-          childControls.thread.delegatedRole === "scientific" ||
-          childControls.thread.delegatedRole === "scientific_research"
-            ? [roleModels.scientific_review, roleModels.review]
-            : [roleModels.review];
-        const pick = reviewLevels
-          .flatMap((levels) => [levels?.complex, levels?.routine])
-          .find(
-            (candidate) =>
-              candidate !== undefined &&
-              resolveProjectProviderInstanceEnabled(
-                currentSettings,
-                childControls.thread.projectId,
-                candidate.instanceId,
-              ) &&
-              currentProviders.some(
-                (provider) =>
-                  provider.instanceId === candidate.instanceId &&
-                  provider.enabled &&
-                  provider.installed &&
-                  provider.status !== "error" &&
-                  provider.status !== "disabled" &&
-                  provider.auth.status !== "unauthenticated",
-              ),
-          );
+        const project = yield* projects
+          .get(childControls.thread.projectId)
+          .pipe(Effect.orElseSucceed(() => Option.none()));
+        const reviewer = (yield* readRoleModelsTable(
+          Option.getOrUndefined(project)?.workspaceRoot,
+        ).pipe(Effect.provide(files), Effect.provideService(HostProcess.HomeDirectory, home))).roles
+          .reviewer;
+        const pick = [reviewer?.complex, reviewer?.routine].find(
+          (candidate) =>
+            candidate !== undefined &&
+            resolveProjectProviderInstanceEnabled(
+              currentSettings,
+              childControls.thread.projectId,
+              candidate.instanceId,
+            ) &&
+            currentProviders.some(
+              (provider) =>
+                provider.instanceId === candidate.instanceId &&
+                provider.enabled &&
+                provider.installed &&
+                provider.status !== "error" &&
+                provider.status !== "disabled" &&
+                provider.auth.status !== "unauthenticated",
+            ),
+        );
         if (pick === undefined) {
           return yield* settle("escalated", "Verifier: skipped, no Review role model.", head);
         }

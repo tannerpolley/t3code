@@ -14,7 +14,7 @@ const targetProject = Effect.fn("ProjectMemory.targetProject")(function* (write 
   if (caller === undefined || scope.dispatchEnabled === false) {
     return yield* new OrchestratorMcpFailure({
       code: "capability_denied",
-      message: "Project memory is available to threads with Dispatch enabled.",
+      message: "Project memory is available to threads with fork features enabled.",
     });
   }
   yield* assertNotLinked(context, "access this environment's project memory");

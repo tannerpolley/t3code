@@ -129,7 +129,7 @@ describe("delegatedStall", () => {
     expect(outcome.tasks[0]?.subTaskCount).toBe(0);
 
     const text = formatStalledTasksWake(outcome.tasks);
-    expect(text).toContain("Dispatch monitor: no delegated task under this thread is running");
+    expect(text).toContain("Task monitor: no delegated task under this thread is running");
     expect(text).toContain('task:1 "Widget implementation": thread thread:child');
     expect(text).toContain("holding 1 background task");
   });

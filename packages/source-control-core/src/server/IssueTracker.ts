@@ -172,6 +172,11 @@ export interface IssueTrackerApi {
       scope: string,
       workflows?: DispatchWorkflows,
     ) => Effect.Effect<ProjectBoardResult>;
+    /** The board already cached for `scope`, if any; never calls the tracker. */
+    readonly peek?: (
+      scope: string,
+      workflows?: DispatchWorkflows,
+    ) => Effect.Effect<ProjectBoardResult | undefined>;
     readonly subscribe: <E>(
       scope: string,
       workflows?: Stream.Stream<DispatchWorkflows, E>,

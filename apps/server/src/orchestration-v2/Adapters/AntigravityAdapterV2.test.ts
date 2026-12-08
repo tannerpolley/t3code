@@ -2092,18 +2092,24 @@ it.effect(
   "sends project memory in the first Antigravity prompt for coordinators and delegated children",
   () =>
     Effect.gen(function* () {
-      for (const mode of ["coordinator", "delegated child", "empty"] as const) {
+      for (const mode of [
+        "coordinator",
+        "delegated child",
+        "empty coordinator",
+        "empty child",
+      ] as const) {
         yield* Effect.scoped(
           Effect.gen(function* () {
             const { prompts, threadId, startTurn, throughPromptSettled } =
               yield* openSessionWithRunningCommand({ IsDaemon: true });
-            const role = mode === "delegated child" ? { delegatedRole: "research" as const } : {};
+            const isChild = mode === "delegated child" || mode === "empty child";
+            const isEmpty = mode === "empty coordinator" || mode === "empty child";
+            const role = isChild ? { delegatedRole: "research" as const } : {};
             const appContext = ProjectMemory.memoryAppContext(
               {
-                entries:
-                  mode === "empty"
-                    ? []
-                    : [{ key: "storage", title: "Persistence", summary: "Use SQLite." }],
+                entries: isEmpty
+                  ? []
+                  : [{ key: "storage", title: "Persistence", summary: "Use SQLite." }],
                 nextOffset: null,
               },
               {
@@ -2118,8 +2124,12 @@ it.effect(
             yield* startTurn(1, false, { ...role, appContext });
             yield* throughPromptSettled;
             const prompt = JSON.stringify(prompts[0]?.prompt);
-            if (mode === "empty") {
+            if (mode === "empty child") {
               assert.notInclude(prompt, "<external_t3_project_memory>");
+            } else if (mode === "empty coordinator") {
+              assert.include(prompt, "<external_t3_project_memory>");
+              assert.include(prompt, "t3_project_memory_save");
+              assert.include(prompt, "overview");
             } else {
               assert.include(prompt, "<external_t3_project_memory>");
               assert.include(prompt, "storage | Persistence: Use SQLite.");

@@ -229,6 +229,10 @@ export class IssueService extends Context.Service<
     readonly comment: (input: IssueCommentInput) => Effect.Effect<void, IssueError>;
     readonly update: (input: IssueUpdateInput) => Effect.Effect<void, IssueError>;
     readonly projectBoard?: (projectId: ProjectId) => Effect.Effect<ProjectBoardResult, IssueError>;
+    /** The cached board, or undefined when it is cold; never calls the tracker. */
+    readonly peekProjectBoard?: (
+      projectId: ProjectId,
+    ) => Effect.Effect<ProjectBoardResult | undefined, IssueError>;
     readonly watchProjectBoard?: (
       projectId: ProjectId,
     ) => Stream.Stream<ProjectBoardResult, IssueError>;
@@ -798,7 +802,7 @@ const make = Effect.gen(function* () {
   const settingsReadError = (cause: unknown) =>
     new IssueOperationError({
       operation: "projectBoard",
-      detail: "The server could not read the Dispatch setting.",
+      detail: "The server could not read the fork settings.",
       cause,
     });
   const dispatchEnabled = Option.isSome(settings)
@@ -825,7 +829,7 @@ const make = Effect.gen(function* () {
     workflow: DispatchWorkflowSettings,
   ) {
     if (Option.isNone(settings) || !settings.value.updateDispatchWorkflow)
-      return yield* unsupported("projectBoard", "Dispatch settings");
+      return yield* unsupported("projectBoard", "board workflow settings");
     yield* settings.value
       .updateDispatchWorkflow(projectId, dispatchWorkflowKey(host, boardId), workflow)
       .pipe(
@@ -833,7 +837,7 @@ const make = Effect.gen(function* () {
           (cause) =>
             new IssueOperationError({
               operation: "projectBoard",
-              detail: "The server could not save the Dispatch workflow.",
+              detail: "The server could not save the board workflow.",
               cause,
             }),
         ),
@@ -1009,7 +1013,7 @@ const make = Effect.gen(function* () {
   ) {
     const project = yield* requireWritable(input, "setProjectRole");
     if (project.host !== "github.com" || !project.api.projectBoard || !(yield* dispatchEnabled))
-      return yield* unsupported("setProjectRole", "Dispatch workflow roles");
+      return yield* unsupported("setProjectRole", "board workflow roles");
     return yield* project.api.projectBoard
       .setRole({
         cwd: project.project.workspaceRoot,
@@ -1062,7 +1066,7 @@ const make = Effect.gen(function* () {
     if (!move)
       return yield* new IssueOperationError({
         operation: "setProjectRole",
-        detail: "Set an active status in Dispatch Workflow settings before moving the card.",
+        detail: "Set an active status in Board Workflow settings before moving the card.",
       });
     yield* setProjectRole(input, move);
   });
@@ -1308,6 +1312,11 @@ const make = Effect.gen(function* () {
       const target = yield* projectBoardTarget(projectId);
       if (!target) return { status: "missing", canCreate: false } as const;
       return yield* target.api.get(target.scope, yield* workflowsFor(projectId));
+    }),
+    peekProjectBoard: Effect.fn("IssueService.peekProjectBoard")(function* (projectId: ProjectId) {
+      const target = yield* projectBoardTarget(projectId);
+      if (!target?.api.peek) return undefined;
+      return yield* target.api.peek(target.scope, yield* workflowsFor(projectId));
     }),
     watchProjectBoard: (projectId) =>
       Stream.unwrap(

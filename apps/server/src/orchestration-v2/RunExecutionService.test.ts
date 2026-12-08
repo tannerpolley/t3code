@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as ProjectMemory from "../dispatch/project/ProjectMemory.ts";
+import * as ThreadOrientation from "../dispatch/project/ThreadOrientation.ts";
 import * as RoleModelsContext from "../dispatch/orchestration-v2/RoleModelsContext.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { assert, it } from "@effect/vitest";
@@ -44,6 +45,8 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
@@ -923,8 +926,8 @@ it.effect("rechecks run ownership immediately before calling the provider", () =
   }).pipe(Effect.provide(layerRunExecutionTest)),
 );
 
-it.effect.each(["coordinator", "delegated child", "empty", "Dispatch off"] as const)(
-  "passes app notes and the appropriate project memory context to a new %s thread",
+it.effect.each(["coordinator", "delegated child", "empty", "Dispatch off", "later turn"] as const)(
+  "passes app notes, orientation and the appropriate project memory context to a new %s thread",
   (mode) =>
     Effect.gen(function* () {
       if (mode === "Dispatch off") {
@@ -962,7 +965,7 @@ it.effect.each(["coordinator", "delegated child", "empty", "Dispatch off"] as co
         run: {
           id: RunId.make("run:run-execution-app-context"),
           threadId,
-          ordinal: 1,
+          ordinal: mode === "later turn" ? 2 : 1,
           providerInstanceId,
         } as OrchestrationV2Run,
         rootNode: {
@@ -978,6 +981,7 @@ it.effect.each(["coordinator", "delegated child", "empty", "Dispatch off"] as co
         attempt: { id: attemptId, providerTurnId: null } as OrchestrationV2RunAttempt,
         attemptId,
         providerTurnOrdinal: 1,
+        ...(mode === "later turn" ? { nativeThreadHasTurns: true } : {}),
         message: {
           messageId: MessageId.make("message:run-execution-app-context"),
           text: "What is on my list?",
@@ -994,18 +998,33 @@ it.effect.each(["coordinator", "delegated child", "empty", "Dispatch off"] as co
       });
 
       const input = yield* Deferred.await(started);
+      const keys = input.appContext?.map((entry) => entry.key);
       const index = input.appContext?.find((entry) => entry.key === "t3_project_memory");
-      if (mode === "empty" || mode === "Dispatch off") {
-        assert.isUndefined(index);
+      const notes = "mcp_app_turn-item_provider_codex_native-item_call-1";
+      if (mode === "Dispatch off" || mode === "later turn") {
+        assert.deepEqual(keys, [notes]);
+      } else if (mode === "empty") {
+        assert.deepEqual(keys, ["t3_thread_orientation", "t3_project_memory", notes]);
+        assert.include(index?.text, "Project memory is empty.");
       } else {
+        assert.deepEqual(keys, ["t3_thread_orientation", "t3_project_memory", notes]);
+        assert.include(index?.text, "Project overview (key overview): Purpose\nShip it.");
         assert.include(index?.text, "storage | Persistence: Use SQLite.");
         assert.equal(index?.text.includes("record owner corrections"), mode === "coordinator");
       }
+      assert.equal(
+        input.appContext?.find((entry) => entry.key === "t3_thread_orientation")?.text,
+        mode === "delegated child"
+          ? "worker orientation"
+          : mode === "coordinator" || mode === "empty"
+            ? "coordinator orientation"
+            : undefined,
+      );
       assert.deepEqual(
-        input.appContext?.filter((entry) => entry.key !== "t3_project_memory"),
+        input.appContext?.filter((entry) => entry.key === notes),
         [
           {
-            key: "mcp_app_turn-item_provider_codex_native-item_call-1",
+            key: notes,
             text: "2 overdue",
             updatedAt: "2026-11-23T14:02:17.000Z",
           },
@@ -1026,6 +1045,24 @@ it.effect.each(["coordinator", "delegated child", "empty", "Dispatch off"] as co
                         : [{ key: "storage", title: "Persistence", summary: "Use SQLite." }],
                     nextOffset: null,
                   }),
+                read: ({ projectId, key }) =>
+                  Effect.succeed(
+                    projectId === "with-memory" && key === "overview"
+                      ? { key, title: "Purpose", body: "Ship it." }
+                      : null,
+                  ),
+              }),
+              Layer.mock(ThreadOrientation.ThreadOrientation)({
+                forThread: (thread) =>
+                  Effect.succeed([
+                    {
+                      key: ThreadOrientation.THREAD_ORIENTATION_APP_CONTEXT_KEY,
+                      text:
+                        thread.lineage.relationshipToParent === "subagent"
+                          ? "worker orientation"
+                          : "coordinator orientation",
+                    },
+                  ]),
               }),
               Layer.mock(McpAppModelContext.McpAppModelContext)({
                 forThread: () =>
@@ -1058,14 +1095,33 @@ it.effect.each(["coordinator", "delegated child", "empty", "Dispatch off"] as co
 );
 
 it.effect(
-  "passes t3_role_models appContext only after Role models settings change and skips leaf child threads",
+  "passes t3_role_models appContext on turn 1 and after role-models.json changes, and skips leaf child threads",
   () =>
     Effect.gen(function* () {
-      const settings = yield* ServerSettings.ServerSettingsService;
       const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
+      const fs = yield* FileSystem.FileSystem;
+      const sql = yield* SqlClient.SqlClient;
+      const projectId = ProjectId.make("project:role-models");
+      const repo = yield* fs.makeTempDirectoryScoped();
+      yield* fs.makeDirectory(`${repo}/.git`);
+      yield* fs.makeDirectory(`${repo}/.agents`);
+      const writeTable = (builderComplex: string) =>
+        fs.writeFileString(
+          `${repo}/.agents/role-models.json`,
+          JSON.stringify({
+            schemaVersion: 1,
+            roles: {
+              builder: { complex: { provider: "claude", model: builderComplex, effort: "high" } },
+            },
+          }),
+        );
+      yield* writeTable("claude-sonnet-5-5");
+      yield* sql`
+        INSERT INTO projection_projects (project_id, title, workspace_root, scripts_json, created_at, updated_at)
+        VALUES (${projectId}, 'Roles', ${repo}, '[]', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')
+      `;
       const captured: Array<ProviderAdapter.ProviderAdapterV2TurnInput> = [];
       const providerInstanceId = ProviderInstanceId.make("codex");
-      const claudeInstanceId = ProviderInstanceId.make("claudeAgent");
       const session = {
         events: Stream.never,
         startTurn: (input: ProviderAdapter.ProviderAdapterV2TurnInput) =>
@@ -1119,7 +1175,10 @@ it.effect(
           },
         });
 
-      const coordinatorThread = rootAppThread(ThreadId.make("thread:role-models-coord"));
+      const coordinatorThread = {
+        ...rootAppThread(ThreadId.make("thread:role-models-coord")),
+        projectId,
+      };
       const coordinatorProviderThreadId = ProviderThreadId.make(
         "provider-thread:role-models-coord",
       );
@@ -1134,50 +1193,32 @@ it.effect(
       };
       const leafProviderThreadId = ProviderThreadId.make("provider-thread:role-models-leaf");
 
-      // Turn 1: initial baseline recorded; zero appContext overhead on both threads.
+      const roleEntry = (index: number) =>
+        captured[index]?.appContext?.find(
+          (entry) => entry.key === RoleModelsContext.ROLE_MODELS_APP_CONTEXT_KEY,
+        );
+
+      // Turn 1: the coordinator gets the table; a leaf child never does.
       yield* start(1, coordinatorThread, coordinatorProviderThreadId);
       yield* start(1, leafThread, leafProviderThreadId);
-      assert.isUndefined(captured[0]?.appContext);
-      assert.isUndefined(captured[1]?.appContext);
+      assert.include(roleEntry(0)?.text, "- builder: complex claudeAgent claude-sonnet-5-5");
+      assert.isUndefined(roleEntry(1));
 
-      // Turn 2 (unchanged): still zero appContext overhead.
+      // Turn 2 (unchanged): nothing to send.
       yield* start(2, coordinatorThread, coordinatorProviderThreadId);
-      assert.isUndefined(captured[2]?.appContext);
+      assert.isUndefined(roleEntry(2));
 
-      // Settings change mid-thread: add scientific and move implementation.complex to claude-opus-5-5.
-      yield* settings.updateSettings({
-        roleModels: {
-          implementation: {
-            complex: {
-              instanceId: claudeInstanceId,
-              model: "claude-opus-5-5",
-              effort: { id: "effort", value: "high" },
-            },
-          },
-          scientific: {
-            complex: {
-              instanceId: providerInstanceId,
-              model: "gpt-6.2-sol",
-              effort: { id: "reasoningEffort", value: "xhigh" },
-            },
-          },
-        },
-      });
-
-      // Turn 3 on coordinator gets t3_role_models; leaf child thread still gets nothing.
+      // The owner edits role-models.json mid-thread; the next coordinator turn carries it.
+      yield* writeTable("claude-opus-5-5");
       yield* start(3, coordinatorThread, coordinatorProviderThreadId);
       yield* start(2, leafThread, leafProviderThreadId);
-      const roleEntry = captured[3]?.appContext?.find(
-        (entry) => entry.key === RoleModelsContext.ROLE_MODELS_APP_CONTEXT_KEY,
-      );
-      assert.isDefined(roleEntry);
-      assert.include(roleEntry?.text, "scientific: complex: provider=codex model=gpt-6.2-sol");
       assert.include(
-        roleEntry?.text,
-        "implementation: complex: provider=claudeAgent model=claude-opus-5-5",
+        roleEntry(3)?.text,
+        "- builder: complex claudeAgent claude-opus-5-5 effort=high",
       );
-      assert.isUndefined(captured[4]?.appContext);
+      assert.isUndefined(roleEntry(4));
     }).pipe(
+      Effect.scoped,
       Effect.provide(
         RunExecutionService.layer.pipe(
           Layer.provide(
@@ -1202,16 +1243,7 @@ it.effect(
               Sqlite.layerMemory.pipe(
                 Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
               ),
-              ServerSettings.layerTest({
-                roleModels: {
-                  implementation: {
-                    complex: {
-                      instanceId: ProviderInstanceId.make("codex"),
-                      model: "gpt-6.2-sol",
-                    },
-                  },
-                },
-              }),
+              ServerSettings.layerTest(),
             ),
           ),
         ),

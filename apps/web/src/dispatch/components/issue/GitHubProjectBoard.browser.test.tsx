@@ -289,7 +289,7 @@ it("always offers Count and explains why Field sum has no other options", async 
   }
 });
 
-it("drags to a mapped field and shows its whole-column Dispatch WIP limit under a filter", async () => {
+it("drags to a mapped field and shows its whole-column WIP limit under a filter", async () => {
   boardOverride.mockReset();
   runMove.mockReset();
   localStorage.removeItem(storageKey);
@@ -335,7 +335,7 @@ it("drags to a mapped field and shows its whole-column Dispatch WIP limit under 
     await expect.element(working.getByText("Old draft")).not.toBeInTheDocument();
     await expect
       .element(working.getByText("3 / 2"))
-      .toHaveAttribute("aria-label", "3 / 2 · Over the Dispatch WIP limit for the whole column");
+      .toHaveAttribute("aria-label", "3 / 2 · Over the WIP limit for the whole column");
     const card = screen
       .getByRole("region", { name: "New" })
       .getByRole("button", { name: /^(?:Open #42 )?Fix persistence/ });

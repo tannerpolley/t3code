@@ -552,11 +552,12 @@ export const SETTINGS_SEARCH_ITEMS = [
   })),
   {
     id: "dispatch",
-    title: msg("Dispatch"),
+    title: msg("Fork"),
     to: "/settings/labs",
+    searchTerms: [msg("fork coordinator automations board project tools")],
     scope: "environment-defaults",
   },
-  // Shown only while Dispatch is on, so search lands on its section.
+  // Shown only while fork features are on, so search lands on its section.
   {
     id: "coordinator-ready-pickup",
     title: msg("Coordinator Ready pickup"),

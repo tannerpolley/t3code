@@ -328,8 +328,8 @@ describe("searchSettings", () => {
     });
   });
 
-  it("lands every Dispatch switch on its Labs section, outside project scopes", () => {
-    for (const title of ["Dispatch", "Coordinator Ready pickup", "Verify delegated tasks"]) {
+  it("lands every Fork switch on its Labs section, outside project scopes", () => {
+    for (const title of ["Fork", "Coordinator Ready pickup", "Verify delegated tasks"]) {
       const result = searchSettings(title)[0]!;
       expect(result, title).toMatchObject({ title, to: "/settings/labs" });
       expect(result.targetId ?? result.id, title).toBe("dispatch");

@@ -91,7 +91,7 @@ Open **Open workflows** from the command palette (web/desktop) to filter **Needs
 
 ## Let delegated work move Project cards
 
-With Dispatch enabled and a GitHub Project linked to the repository, T3 moves the card of an
+With fork features enabled and a GitHub Project linked to the repository, T3 moves the card of an
 issue you delegate:
 
 - **In progress** while a delegated agent works on it.
@@ -110,12 +110,12 @@ The fork ships [an issue pipeline](../../workflows/issue-pipeline.ts) for GitHub
 When a GitHub Project is linked to the repository, the pipeline uses the workflow roles in
 the board’s **Workflow settings**. The standard Status names work automatically. For other
 layouts, choose the single-select field and map its statuses to the roles. You can also pick
-a workflow template when creating a board in T3. The Dispatch default files new issues in
+a workflow template when creating a board in T3. The **Default** template files new issues in
 Backlog. For an existing board, **Add missing statuses** adds Needs you and any other missing
-Dispatch statuses while retaining the existing options and card values.
+default statuses while retaining the existing options and card values.
 Repositories without a Project use GitHub’s repository-level issue statuses. If you sign
 in with the GitHub App, you can provide a classic GitHub token with the `project` scope in
-Source control settings for user-owned Projects. Enable Dispatch and Workflows
+Source control settings for user-owned Projects. Enable fork features and Workflows
 and register each repository as a T3 project. On the server, set `T3CODE_WORKFLOWS` to the
 absolute path to the fork's `workflows` directory, and set `T3_ISSUE_PIPELINE_PROJECTS` to a
 JSON array of the registered projects' absolute checkout paths. Leave the list empty to
@@ -123,10 +123,10 @@ disable intake. Each checkout needs a GitHub `origin`, authenticated `gh` and Gi
 and a `vp run check:changed` script. The server needs Codex with Sol and Astra available.
 
 To have a coordinator pick up Ready issues, turn on **Coordinator Ready pickup** for every project
-in **Settings → Labs → Dispatch**, or for one checkout in its project settings. On mobile, use
+in **Settings → Labs → Fork**, or for one checkout in its project settings. On mobile, use
 Threads settings, and select a project and environment to change only that project.
 The project's main active thread (pinned first, otherwise oldest) receives a batch when it is
-idle and the mapped active column is below its Dispatch WIP limit, if one is configured.
+idle and the mapped active column is below its WIP limit, if one is configured.
 Set or clear this limit in **Workflow settings**. The issue pipeline skips projects with pickup
 enabled and an eligible active coordinator thread.
 
@@ -154,7 +154,7 @@ are kept for you to resolve. To retry a stopped issue, return it to the mapped R
 
 ## Clean up after a delegated pull request merges
 
-Enable Dispatch and Workflows, point `T3CODE_WORKFLOWS` at the fork's `workflows` directory,
+Enable fork features and Workflows, point `T3CODE_WORKFLOWS` at the fork's `workflows` directory,
 and enable merged-worktree cleanup in Settings. The workflow watches registered projects
 that have this rule enabled. To limit it to specific projects, set
 `T3_MERGE_CLEANUP_PROJECTS` to a JSON array of their absolute repository roots. When a project

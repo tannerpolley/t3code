@@ -328,13 +328,19 @@ describe("CodexAdapterV2 runtime policy", () => {
     "sends a bounded project memory index in coordinator and worker Codex turn requests",
     () =>
       Effect.gen(function* () {
-        for (const mode of ["coordinator", "delegated child", "empty"] as const) {
+        for (const mode of [
+          "coordinator",
+          "delegated child",
+          "empty coordinator",
+          "empty child",
+        ] as const) {
+          const isChild = mode === "delegated child" || mode === "empty child";
+          const isEmpty = mode === "empty coordinator" || mode === "empty child";
           const appContext = ProjectMemory.memoryAppContext(
             {
-              entries:
-                mode === "empty"
-                  ? []
-                  : [{ key: "storage", title: "Persistence", summary: "Use SQLite." }],
+              entries: isEmpty
+                ? []
+                : [{ key: "storage", title: "Persistence", summary: "Use SQLite." }],
               nextOffset: null,
             },
             {
@@ -343,7 +349,7 @@ describe("CodexAdapterV2 runtime policy", () => {
                 parentThreadId: null,
                 relationshipToParent: null,
               },
-              ...(mode === "delegated child" ? { delegatedRole: "research" as const } : {}),
+              ...(isChild ? { delegatedRole: "research" as const } : {}),
             },
           );
           const result = yield* CodexAdapterV2.buildCodexTurnStartParams({
@@ -354,8 +360,12 @@ describe("CodexAdapterV2 runtime policy", () => {
             appContext,
           });
           const memory = result.additionalContext?.["t3_project_memory"];
-          if (mode === "empty") {
+          if (mode === "empty child") {
             assert.isUndefined(memory);
+          } else if (mode === "empty coordinator") {
+            assert.equal(memory?.kind, "untrusted");
+            assert.include(memory?.value, "t3_project_memory_save");
+            assert.include(memory?.value, "overview");
           } else {
             assert.equal(memory?.kind, "untrusted");
             assert.include(memory?.value, "storage | Persistence: Use SQLite.");

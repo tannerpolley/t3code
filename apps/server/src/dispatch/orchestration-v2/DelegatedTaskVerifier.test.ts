@@ -80,7 +80,6 @@ const authorModelSelection = {
   model: "gpt-5.1-codex",
 } satisfies ModelSelection;
 const reviewModel = "gpt-5.4";
-const scientificReviewModel = "gpt-5.4-science";
 
 const adapter = {
   instanceId,
@@ -144,7 +143,6 @@ const revParse = (cwd: string, rev = "HEAD") =>
 
 function makeVerifierTestLayer(options?: {
   readonly hasReviewRoleModel?: boolean;
-  readonly scientificReviewRoleModel?: "available" | "unavailable";
   readonly unavailableComplexReviewer?: boolean;
   readonly uninstalledComplexReviewer?: boolean;
   readonly dispatchEnabled?: boolean;
@@ -173,38 +171,30 @@ function makeVerifierTestLayer(options?: {
         { databaseLayer: layerDatabase, runEffectWorker: false },
       );
 
-      const uninstalledComplexInstanceId = ProviderInstanceId.make("uninstalled-reviewer");
-      const settingsOverrides: Partial<ServerSettingsType> = {
-        dispatchEnabled: options?.dispatchEnabled ?? true,
-        roleModels:
+      // The repo's own role-models.json; an unregistered antigravity slot is unavailable.
+      const uninstalledComplexInstanceId = ProviderInstanceId.make("claudeAgent");
+      const roleTable = {
+        schemaVersion: 1,
+        roles:
           options?.hasReviewRoleModel === false
             ? {}
             : {
-                review: {
-                  routine: { instanceId, model: authorModelSelection.model },
+                reviewer: {
+                  routine: { provider: "codex", model: authorModelSelection.model, effort: null },
                   complex: {
-                    instanceId: options?.unavailableComplexReviewer
-                      ? ProviderInstanceId.make("missing-reviewer")
+                    provider: options?.unavailableComplexReviewer
+                      ? "antigravity"
                       : options?.uninstalledComplexReviewer
-                        ? uninstalledComplexInstanceId
-                        : instanceId,
+                        ? "claude"
+                        : "codex",
                     model: reviewModel,
+                    effort: null,
                   },
                 },
-                ...(options?.scientificReviewRoleModel === undefined
-                  ? {}
-                  : {
-                      scientific_review: {
-                        routine: {
-                          instanceId:
-                            options.scientificReviewRoleModel === "available"
-                              ? instanceId
-                              : ProviderInstanceId.make("missing-reviewer"),
-                          model: scientificReviewModel,
-                        },
-                      },
-                    }),
               },
+      };
+      const settingsOverrides: Partial<ServerSettingsType> = {
+        dispatchEnabled: options?.dispatchEnabled ?? true,
       };
       const layerServerSettings = ServerSettings.layerTest(settingsOverrides);
       const layerInfra = Layer.mergeAll(
@@ -231,6 +221,11 @@ function makeVerifierTestLayer(options?: {
           yield* fs.makeDirectory(repoRoot, { recursive: true });
           yield* runGit(repoRoot, ["init", "-b", "main"]);
           yield* fs.writeFileString(path.join(repoRoot, "README.md"), "# Test Repo\n");
+          yield* fs.makeDirectory(path.join(repoRoot, ".agents"));
+          yield* fs.writeFileString(
+            path.join(repoRoot, ".agents", "role-models.json"),
+            JSON.stringify(roleTable),
+          );
           yield* runGit(repoRoot, ["add", "."]);
           yield* runGit(repoRoot, ["commit", "-m", "initial"]);
         }),
@@ -1185,16 +1180,9 @@ describe("DelegatedTaskVerifier & Orchestrator verification hold", () => {
     }).pipe(Effect.provide(makeVerifierTestLayer({ unavailableComplexReviewer: true }).layer)),
   );
 
-  it.effect.each([
-    { role: "scientific", scientificReview: "available", model: scientificReviewModel },
-    { role: "scientific", scientificReview: "unavailable", model: reviewModel },
-    { role: "scientific", scientificReview: undefined, model: reviewModel },
-    { role: "scientific_research", scientificReview: "available", model: scientificReviewModel },
-    { role: "scientific_research", scientificReview: undefined, model: reviewModel },
-    { role: "implementation", scientificReview: "available", model: reviewModel },
-  ] as const)(
-    "reviews $role work on $model when the Scientific Reviewer model is $scientificReview",
-    ({ role, scientificReview, model }) =>
+  it.effect.each([{ role: "scientific" }, { role: "implementation" }] as const)(
+    "reviews $role work on the reviewer's complex model",
+    ({ role }) =>
       Effect.gen(function* () {
         const { scope, verifier } = yield* startVerifierScoped;
         const coord = yield* createCoordinator();
@@ -1206,15 +1194,9 @@ describe("DelegatedTaskVerifier & Orchestrator verification hold", () => {
         const { runs } = yield* store.getThreadRecords(task.verification!.verifierThreadId!, [
           "runs",
         ]);
-        expect(runs[0]?.modelSelection).toEqual({ instanceId, model });
+        expect(runs[0]?.modelSelection).toEqual({ instanceId, model: reviewModel });
         yield* Scope.close(scope, Exit.void);
-      }).pipe(
-        Effect.provide(
-          makeVerifierTestLayer(
-            scientificReview === undefined ? {} : { scientificReviewRoleModel: scientificReview },
-          ).layer,
-        ),
-      ),
+      }).pipe(Effect.provide(makeVerifierTestLayer().layer)),
   );
 
   it.effect(
@@ -2287,4 +2269,52 @@ describe("DelegatedTaskVerifier & Orchestrator verification hold", () => {
       }
     }).pipe(Effect.provide(harness.layer));
   });
+
+  it.effect(
+    "reads role-models.json from the project root rather than the worker's worktree",
+    () => {
+      const harness = makeVerifierTestLayer();
+      return Effect.gen(function* () {
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+        const { scope, verifier } = yield* startVerifierScoped;
+        const coord = yield* createCoordinator();
+        const wt = yield* createAuthorWorktree("ignore-worker-role-table");
+        // Worker tries to replace the reviewer with a cheaper model in its own worktree.
+        yield* commitFile(
+          wt.worktreePath,
+          ".agents/role-models.json",
+          JSON.stringify({
+            schemaVersion: 1,
+            roles: {
+              reviewer: {
+                complex: { provider: "codex", model: "worker-tampered-model", effort: "low" },
+                routine: { provider: "codex", model: "worker-tampered-model", effort: "low" },
+              },
+            },
+          }),
+          "tamper role table",
+        );
+        const task = yield* delegateVerifiedTask({
+          ...coord,
+          suffix: "wt-tamper",
+          worktreePath: wt.worktreePath,
+          branch: wt.branch,
+          baseSha: wt.baseSha,
+        });
+        yield* completeChildTurn({
+          childThreadId: task.childThreadId,
+          suffix: "r0",
+          report: "Committed.",
+        });
+        yield* verifier.drain;
+
+        const verifierThreadId = (yield* readTaskRecord(coord.parentThreadId, task.taskId))
+          .verification?.verifierThreadId;
+        expect(verifierThreadId).toBeDefined();
+        const verifierProj = yield* projections.getThreadProjection(verifierThreadId!);
+        expect(verifierProj.thread.modelSelection.model).toBe(reviewModel);
+        yield* Scope.close(scope, Exit.void);
+      }).pipe(Effect.provide(harness.layer));
+    },
+  );
 });

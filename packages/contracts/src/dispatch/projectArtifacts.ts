@@ -50,7 +50,7 @@ export class ProjectArtifactError extends Schema.TaggedError<ProjectArtifactErro
   override get message() {
     switch (this.reason) {
       case "dispatch-disabled":
-        return "Dispatch is disabled on this environment.";
+        return "Fork features are disabled on this environment.";
       case "storage":
         return "Could not access project artifacts.";
       case "missing-project":
