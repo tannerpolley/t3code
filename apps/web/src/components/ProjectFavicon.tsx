@@ -34,6 +34,7 @@ export type ProjectFaviconProject = Pick<
 >;
 export function ProjectFavicon(input: {
   project: ProjectFaviconProject;
+  open?: boolean | undefined;
   className?: string | undefined;
   fallbackIcon?: ComponentType<{ className?: string }> | undefined;
   /** Projects whose icon to show, in order, when this project has none. */
@@ -61,6 +62,10 @@ export function ProjectFavicon(input: {
     );
   }
   if (project.projectIcon?.kind === "lucide") {
+    const iconName =
+      input.open && project.projectIcon.name === "folder"
+        ? "folder-open"
+        : project.projectIcon.name;
     const colorClassName = projectIconColorClassName(project.projectIcon.color);
     const iconClassName = cn(
       "inline-flex size-3.5 shrink-0 items-center justify-center",
@@ -70,10 +75,7 @@ export function ProjectFavicon(input: {
     return (
       <span aria-hidden="true" className={iconClassName}>
         <Suspense fallback={<DynamicProjectIconFallback />}>
-          <LucideProjectIcon
-            name={project.projectIcon.name}
-            className={cn("size-full", colorClassName)}
-          />
+          <LucideProjectIcon name={iconName} className={cn("size-full", colorClassName)} />
         </Suspense>
       </span>
     );
@@ -98,6 +100,7 @@ function AutomaticProjectFavicon(input: Parameters<typeof ProjectFavicon>[0]) {
       return (
         <ProjectFavicon
           project={nextProject}
+          open={input.open}
           className={input.className}
           fallbackIcon={input.fallbackIcon}
           fallbackProjects={laterProjects}

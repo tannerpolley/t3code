@@ -15017,5 +15017,9 @@
   "58e50732a57c3e94": "Usuwane po wylogowaniu z T3 Connect lub zmianie konta.",
   "5a6ecd53c23f1ef1": [["address"], " · sparowano bezpośrednio"],
   "d26940b4c84bc412": "Nie udało się sparować bezpośrednio",
-  "cf60d69dc03bf548": "Podczas parowania ta trasa została zmieniona lub usunięta."
+  "cf60d69dc03bf548": "Podczas parowania ta trasa została zmieniona lub usunięta.",
+  "54bfbcf4981c1455": "Dynamiczne ikony folderów",
+  "aedf73e887cd64b5": "Projekty używające ikony folderu wyświetlają otwarty folder po rozwinięciu i zamknięty po zwinięciu. Niestandardowe kolory i inne ikony pozostają bez zmian.",
+  "3231419cc604e0af": "dynamiczne ikony folderów",
+  "124b32c94198fd3d": "otwarty folder"
 }

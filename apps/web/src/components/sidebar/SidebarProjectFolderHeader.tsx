@@ -98,6 +98,7 @@ export function useSidebarHeaderDrag(input: {
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
   collapsed: boolean;
+  dynamicFolderIcons?: boolean | undefined;
   hiddenThreads: readonly EnvironmentThreadShell[];
   /** The section header row this folder sits under. */
   sectionRowId: string | null;
@@ -153,6 +154,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       >
         <ProjectFavicon
           project={group}
+          open={Boolean(props.dynamicFolderIcons && !collapsed)}
           fallbackProjects={groupIconFallbacks(group.memberProjects, group)}
           className="size-4 shrink-0"
         />

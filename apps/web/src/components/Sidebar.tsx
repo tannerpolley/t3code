@@ -1137,6 +1137,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const sectionsEnabled = useClientSettings((settings) => settings.boringSidebarSectionsEnabled);
   const sidebarProjectSortOrder = useClientSettings((settings) => settings.sidebarProjectSortOrder);
+  const dynamicFolderIcons = useClientSettings(
+    (settings) => settings.boringSidebarDynamicFolderIcons,
+  );
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const newThreadContext = useHandleNewThread();
   // Row callbacks capture only the handler; the rest of the context changes with the route.
@@ -4459,6 +4462,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key={`project-folder:${folder.group.projectKey}`}
                               group={folder.group}
                               collapsed={folder.collapsed}
+                              dynamicFolderIcons={dynamicFolderIcons}
                               hiddenThreads={folder.hiddenThreads}
                               sectionRowId={row.sectionRowId}
                               draggable={

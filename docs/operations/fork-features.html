@@ -465,7 +465,7 @@
         <div class="title-row">
           <h1>Fork Feature Catalog</h1>
           <div class="stats">
-            <span><strong>20</strong> features (18 Auto-ON)</span>
+            <span><strong>21</strong> features (19 Auto-ON)</span>
             <span><strong>2</strong> open upstream PRs</span>
             <span><strong>0</strong> custom DB tables</span>
             <span>Updated 2026-12-08</span>
@@ -473,10 +473,10 @@
         </div>
         <div class="controls">
           <div class="filters" role="toolbar" aria-label="Filter features">
-            <button type="button" class="fbtn active" data-filter="all">All (20)</button>
-            <button type="button" class="fbtn" data-filter="settings">Has Setting (9)</button>
+            <button type="button" class="fbtn active" data-filter="all">All (21)</button>
+            <button type="button" class="fbtn" data-filter="settings">Has Setting (10)</button>
             <button type="button" class="fbtn" data-filter="upstream">Upstream PRs (6)</button>
-            <button type="button" class="fbtn" data-filter="fork">Fork Plugins (9)</button>
+            <button type="button" class="fbtn" data-filter="fork">Fork Plugins (10)</button>
             <button type="button" class="fbtn" data-filter="ops">Fork Ops (4)</button>
             <button type="button" class="fbtn" data-filter="optional">Optional (1)</button>
           </div>
@@ -561,7 +561,7 @@
       <section class="group" data-group>
         <div class="group-head">
           <h2>Sidebar &amp; Navigation</h2>
-          <span class="group-count">4</span>
+          <span class="group-count">5</span>
         </div>
         <div class="grid">
           <article class="card" data-kind="upstream" data-has-setting="true">
@@ -750,6 +750,222 @@
                   <div class="fitem">
                     <span class="fpath">apps/web/src/components/settings/LabsSettingsPanel.tsx</span
                     ><span class="fstat">+50/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="fork" data-has-setting="true">
+            <div class="card-top">
+              <h3 class="card-title">Dynamic Open/Closed Folder Icons in Boring Sidebar</h3>
+              <div class="pills">
+                <span class="pill s-on">Auto-ON</span>
+                <span class="pill t-blue">Fork Plugin</span>
+              </div>
+            </div>
+            <p class="card-desc">
+              Project folders in the Boring sidebar show an open or closed folder icon that follows
+              their expanded state.
+            </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Settings → Labs → Boring sidebar → Dynamic
+              folder icons
+            </div>
+            <div class="card-foot">
+              <span class="surface">Desktop · Web · Mobile</span>
+              <span class="weight"><i class="dot dot-light"></i>Light</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> fork/ui/boring-sidebar-dynamic-folder-icons</span>
+                <span><strong>Commit:</strong> 456288019b + c308df198c</span>
+                <span><strong>Footprint:</strong> +338 / -30 (43 files)</span>
+                <span
+                  ><strong>Seams:</strong> ProjectFavicon.tsx, SidebarProjectFolderHeader.tsx,
+                  LabsSettingsPanel.tsx, thread-list-v2-items.tsx, settings.ts</span
+                >
+              </div>
+              <details class="files-box">
+                <summary>Owned files (43)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/state/preferences.test.ts</span
+                    ><span class="fstat">+60/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/ProjectFavicon.browser.test.tsx</span
+                    ><span class="fstat">+44/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/lib/projectIcon.test.ts</span
+                    ><span class="fstat">+38/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/settings/LabsSettingsPanel.tsx</span
+                    ><span class="fstat">+25/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/mobile/src/features/settings/ThreadSettingsSections.tsx</span
+                    ><span class="fstat">+14/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/ProjectFavicon.tsx</span
+                    ><span class="fstat">+7/-4</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/settings/settingsSearch.ts</span
+                    ><span class="fstat">+7/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/persistence/mobile-preferences.ts</span
+                    ><span class="fstat">+6/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/components/ui/AppSymbol.android.tsx</span
+                    ><span class="fstat">+5/-2</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/de.json</span
+                    ><span class="fstat">+5/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/en.json</span
+                    ><span class="fstat">+5/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/es.json</span
+                    ><span class="fstat">+5/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/fr.json</span
+                    ><span class="fstat">+5/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/ja.json</span
+                    ><span class="fstat">+5/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/ko.json</span
+                    ><span class="fstat">+5/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/pl.json</span
+                    ><span class="fstat">+5/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/pt-BR.json</span
+                    ><span class="fstat">+5/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/ru.json</span
+                    ><span class="fstat">+5/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/sv.json</span
+                    ><span class="fstat">+5/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/i18n/translations/zh.json</span
+                    ><span class="fstat">+5/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/mobile/src/features/threads/thread-list-v2-items.tsx</span
+                    ><span class="fstat">+4/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/lib/projectIcon.ts</span
+                    ><span class="fstat">+4/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/components/Sidebar.tsx</span
+                    ><span class="fstat">+4/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/de.json</span
+                    ><span class="fstat">+4/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/en.json</span
+                    ><span class="fstat">+4/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/es.json</span
+                    ><span class="fstat">+4/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/fr.json</span
+                    ><span class="fstat">+4/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/ja.json</span
+                    ><span class="fstat">+4/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/ko.json</span
+                    ><span class="fstat">+4/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/pl.json</span
+                    ><span class="fstat">+4/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/pt-BR.json</span
+                    ><span class="fstat">+4/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/ru.json</span
+                    ><span class="fstat">+4/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/sv.json</span
+                    ><span class="fstat">+4/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/i18n/translations/zh.json</span
+                    ><span class="fstat">+4/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">packages/contracts/src/settings.ts</span
+                    ><span class="fstat">+4/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/features/home/HomeScreen.tsx</span
+                    ><span class="fstat">+3/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx</span
+                    ><span class="fstat">+3/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/mobile/src/features/threads/use-thread-list-v2-shelf-preferences.ts</span
+                    ><span class="fstat">+3/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/components/ui/AppSymbol.tsx</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/features/settings/settings-search.ts</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx</span
+                    ><span class="fstat">+2/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/desktop/src/settings/DesktopClientSettings.test.ts</span
+                    ><span class="fstat">+1/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/components/ProjectFavicon.tsx</span
+                    ><span class="fstat">+1/-1</span>
                   </div>
                 </div>
               </details>

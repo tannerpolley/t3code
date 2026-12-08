@@ -177,6 +177,8 @@ export interface Preferences {
   readonly workingShelfEnabled?: boolean;
   readonly boringSidebarEnabled?: boolean;
   readonly boringSidebarSectionsEnabled?: boolean;
+  /** Unset means on: projects using the folder icon open while expanded. */
+  readonly boringSidebarDynamicFolderIcons?: boolean;
   /** The kind of question the Workflows tab's Needs you list was last narrowed to. */
   readonly workflowQuestionKind?: string;
   readonly useLastProjectForNewThreads?: boolean;
@@ -283,6 +285,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     workingShelfEnabled?: boolean;
     boringSidebarEnabled?: boolean;
     boringSidebarSectionsEnabled?: boolean;
+    boringSidebarDynamicFolderIcons?: boolean;
     workflowQuestionKind?: string;
     useLastProjectForNewThreads?: boolean;
     lastThreadProject?: typeof ThreadProject.Type;
@@ -463,6 +466,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (typeof parsed.boringSidebarSectionsEnabled === "boolean") {
     preferences.boringSidebarSectionsEnabled = parsed.boringSidebarSectionsEnabled;
+  }
+  if (typeof parsed.boringSidebarDynamicFolderIcons === "boolean") {
+    preferences.boringSidebarDynamicFolderIcons = parsed.boringSidebarDynamicFolderIcons;
   }
   if (typeof parsed.workflowQuestionKind === "string") {
     preferences.workflowQuestionKind = parsed.workflowQuestionKind;

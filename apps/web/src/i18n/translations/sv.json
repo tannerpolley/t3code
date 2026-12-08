@@ -23065,5 +23065,8 @@
   "013e2a7431ceaf1f": "Återställ vyn",
   "e72e6b0096408a49": "Utkast till ärende",
   "59072ba8c5956a15": "Stängt som inte planerat",
-  "84850b32da0ef056": "Stängt som slutfört"
+  "84850b32da0ef056": "Stängt som slutfört",
+  "aedf73e887cd64b5": "Projekt som använder mappikonen visar en öppen mapp när de är utfällda och en stängd mapp när de är hopfällda. Anpassade färger och andra ikoner förblir oförändrade.",
+  "54bfbcf4981c1455": "Dynamiska mappikoner",
+  "92f28b9d366cbef7": "beta enkelt sidofält projekt mapp öppen stängd ikon"
 }

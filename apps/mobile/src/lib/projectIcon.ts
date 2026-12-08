@@ -54,8 +54,12 @@ const SYMBOL_BY_LUCIDE_NAME: Partial<Record<string, AppSymbolName>> = {
 
 export function resolveProjectIconSymbol(
   projectIcon: ProjectIconOverride | null | undefined,
+  open?: boolean,
 ): { readonly name: AppSymbolName; readonly color: ProjectIconColor } | null {
   if (projectIcon?.kind !== "lucide") return null;
+  if (projectIcon.name === "folder") {
+    return { name: open ? "folder.open" : "folder", color: projectIcon.color };
+  }
   const name = SYMBOL_BY_LUCIDE_NAME[projectIcon.name];
   return name ? { name, color: projectIcon.color } : null;
 }

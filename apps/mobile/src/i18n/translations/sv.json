@@ -13780,5 +13780,9 @@
   "58e50732a57c3e94": "Tas bort när du loggar ut från T3 Connect eller byter konto.",
   "5a6ecd53c23f1ef1": [["address"], " · parkopplad direkt"],
   "d26940b4c84bc412": "Det gick inte att parkoppla direkt",
-  "cf60d69dc03bf548": "Den här rutten ändrades eller togs bort under parkopplingen."
+  "cf60d69dc03bf548": "Den här rutten ändrades eller togs bort under parkopplingen.",
+  "54bfbcf4981c1455": "Dynamiska mappikoner",
+  "aedf73e887cd64b5": "Projekt som använder mappikonen visar en öppen mapp när de är utfällda och en stängd mapp när de är hopfällda. Anpassade färger och andra ikoner förblir oförändrade.",
+  "3231419cc604e0af": "dynamiska mappikoner",
+  "124b32c94198fd3d": "öppen mapp"
 }

@@ -13968,5 +13968,9 @@
   "58e50732a57c3e94": "Wird entfernt, wenn du dich von T3 Connect abmeldest oder das Konto wechselst.",
   "5a6ecd53c23f1ef1": [["address"], " · direkt gekoppelt"],
   "d26940b4c84bc412": "Direkte Kopplung fehlgeschlagen",
-  "cf60d69dc03bf548": "Diese Route wurde während der Kopplung geändert oder entfernt."
+  "cf60d69dc03bf548": "Diese Route wurde während der Kopplung geändert oder entfernt.",
+  "54bfbcf4981c1455": "Dynamische Ordnersymbole",
+  "aedf73e887cd64b5": "Projekte mit dem Ordnersymbol zeigen im aufgeklappten Zustand einen offenen Ordner und im eingeklappten Zustand einen geschlossenen Ordner. Eigene Farben und andere Symbole bleiben unverändert.",
+  "3231419cc604e0af": "dynamische ordnersymbole",
+  "124b32c94198fd3d": "offener ordner"
 }

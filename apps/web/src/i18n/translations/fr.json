@@ -23327,5 +23327,8 @@
   "013e2a7431ceaf1f": "Rétablir la vue",
   "e72e6b0096408a49": "Brouillon de ticket",
   "59072ba8c5956a15": "Fermé comme non planifié",
-  "84850b32da0ef056": "Fermé comme terminé"
+  "84850b32da0ef056": "Fermé comme terminé",
+  "aedf73e887cd64b5": "Les projets utilisant l’icône de dossier affichent un dossier ouvert lorsqu’ils sont dépliés et un dossier fermé lorsqu’ils sont repliés. Les couleurs personnalisées et les autres icônes restent inchangées.",
+  "54bfbcf4981c1455": "Icônes de dossier dynamiques",
+  "92f28b9d366cbef7": "bêta barre latérale classique projet dossier ouvert fermé icône"
 }

@@ -24857,5 +24857,8 @@
   "013e2a7431ceaf1f": "Przywróć ustawienia widoku",
   "e72e6b0096408a49": "Szkic zgłoszenia",
   "59072ba8c5956a15": "Zamknięte jako nieplanowane",
-  "84850b32da0ef056": "Zamknięte jako ukończone"
+  "84850b32da0ef056": "Zamknięte jako ukończone",
+  "aedf73e887cd64b5": "Projekty używające ikony folderu wyświetlają otwarty folder po rozwinięciu i zamknięty po zwinięciu. Niestandardowe kolory i inne ikony pozostają bez zmian.",
+  "54bfbcf4981c1455": "Dynamiczne ikony folderów",
+  "92f28b9d366cbef7": "beta nieciekawy nudny panel boczny projekt folder otwarty zamknięty ikona"
 }
