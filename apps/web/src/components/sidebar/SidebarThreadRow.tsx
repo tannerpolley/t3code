@@ -1533,7 +1533,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         onToggle={() => onLineageExpansion(familyRow.key, !familyRow.expanded)}
         className={
           isLineageChild
-            ? "shrink-0"
+            ? "h-6 w-5 shrink-0"
             : cn(
                 "absolute start-0 z-20 w-2.5",
                 variant === "card"
@@ -1825,9 +1825,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {...sortableRootProps}
         {...(fileDropHandlers ?? {})}
         className={cn(
-          "list-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
+          "list-none",
+          // Lineage children skip content-visibility so their 1px connector overhangs aren't clipped.
+          !isLineageChild && "[content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
           metaLine !== null && multiline && "[contain-intrinsic-size:auto_--spacing(13.5)]",
-          isLineageChild && "[contain-intrinsic-size:auto_--spacing(7)]",
           // A lineage child pads inline for its branches, so its section indent is a margin.
           props.inSection && (isLineageChild ? "ms-3" : "ps-3"),
           sortable?.isDragging && "relative z-20",
@@ -1922,6 +1923,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {hostPressureIcon}
             {multiline || isLineageChild || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || isLineageChild || !shows("issues") ? null : issueBadge}
+            {multiline || !shows("subagents") ? null : subagentsBadge}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>

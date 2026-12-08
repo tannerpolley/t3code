@@ -1119,18 +1119,28 @@ describe("sidebar thread card layout", () => {
     {
       name: "branch before provider",
       boring: false,
+      customFolderCard: true,
       bottom: ["branch:compact", "agents", "spacer", "subagents"],
       hidden: [],
     },
     {
       name: "folder card, branch after provider",
       boring: true,
+      customFolderCard: true,
       bottom: ["agents", "branch:compact", "spacer", "subagents"],
+      hidden: [],
+    },
+    {
+      name: "single-line folder parent",
+      boring: true,
+      customFolderCard: false,
+      bottom: ["branch:compact", "agents", "spacer", "subagents"],
       hidden: [],
     },
     {
       name: "branch and running subagents hidden",
       boring: false,
+      customFolderCard: true,
       bottom: ["agents"],
       hidden: ["branch", "subagents"],
     },
@@ -1146,6 +1156,8 @@ describe("sidebar thread card layout", () => {
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
       boringSidebarEnabled: scenario.boring,
+      boringSidebarCustomRowLayout: scenario.customFolderCard,
+      boringSidebarMultilineRows: false,
       sidebarRowLayout: {
         top: ["projectIcon", "projectName", "spacer", "time"],
         middle: ["title"],
@@ -1162,7 +1174,7 @@ describe("sidebar thread card layout", () => {
         title: `Title of ${id}`,
         branch: `branch-of-${id}`,
         worktreePath,
-        runningSubagentCount: parent === null ? 1 : 0,
+        runningSubagentCount: id === "lineage-grandchild" ? 0 : 1,
         ...(parent !== null && {
           lineage: {
             parentThreadId: ThreadId.make(parent),
@@ -1213,9 +1225,11 @@ describe("sidebar thread card layout", () => {
     const left = (node: Element) => node.getBoundingClientRect().left;
     const fontSize = (id: string) =>
       getComputedStyle(screen.getByText(`Title of ${id}`).element()).fontSize;
-    const parentIcon = surface("lineage-parent").querySelector(
-      ":scope > div > div:first-child > div:first-child > :first-child",
-    )!;
+    const parentIcon = scenario.customFolderCard
+      ? surface("lineage-parent").querySelector(
+          ":scope > div > div:first-child > div:first-child > :first-child",
+        )!
+      : surface("lineage-parent").querySelector(":scope > .contents > :first-child")!;
     const childLead = (id: string) =>
       surface(id).querySelector(":scope > .contents > :first-child")!;
     const caret = surface("lineage-parent").querySelector(
@@ -1234,7 +1248,7 @@ describe("sidebar thread card layout", () => {
     ] as const) {
       const row = surface(id).getBoundingClientRect();
       expect(row.height).toBe(28);
-      expect(getComputedStyle(item(id)).containIntrinsicSize).toBe("auto 28px");
+      expect(getComputedStyle(item(id)).contentVisibility).toBe("visible");
       expect(fontSize(id)).toBe("12px");
       const elbow = item(id).querySelector(".rounded-es")!.getBoundingClientRect();
       expect(elbow.left - left(item("lineage-parent"))).toBeCloseTo((depth - 1) * 12 + 5, 0);
@@ -1242,10 +1256,13 @@ describe("sidebar thread card layout", () => {
       expect(elbow.bottom - row.top).toBeCloseTo(14, 0);
     }
     expect(fontSize("lineage-parent")).toBe("14px");
-    // A nested parent keeps its caret inline, after its own connector.
-    expect(
-      surface("lineage-child").querySelector(':scope > .contents > button[aria-expanded="true"]'),
-    ).not.toBeNull();
+    // A nested parent keeps its caret inline, after its own connector, with a usable hit target.
+    const nestedCaret = surface("lineage-child").querySelector(
+      ':scope > .contents > button[aria-expanded="true"]',
+    );
+    expect(nestedCaret).not.toBeNull();
+    expect(nestedCaret!.getBoundingClientRect().width).toBeGreaterThanOrEqual(20);
+    expect(nestedCaret!.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
 
     const worktree = item("lineage-child").querySelector(
       '[data-testid="thread-worktree-lineage-child"]',
@@ -1256,11 +1273,15 @@ describe("sidebar thread card layout", () => {
     const badge = item("lineage-parent").querySelector(
       '[role="img"][aria-label="1 subagent running"]',
     );
+    const childBadge = item("lineage-child").querySelector(
+      '[role="img"][aria-label="1 subagent running"]',
+    );
     if (scenario.hidden.length > 0) {
-      expect([worktree, localBranch, badge]).toEqual([null, null, null]);
+      expect([worktree, localBranch, badge, childBadge]).toEqual([null, null, null, null]);
     } else {
       expect(localBranch).not.toBeNull();
       expect(badge?.textContent).toBe("1");
+      expect(childBadge?.textContent).toBe("1");
       const status = surface("lineage-child").querySelector(
         ':scope > .contents > span > [role="img"][aria-label="Working"]',
       )!;
