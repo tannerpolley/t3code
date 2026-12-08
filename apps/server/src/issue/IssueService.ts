@@ -743,43 +743,29 @@ const make = Effect.gen(function* () {
     unsupported,
     setState: (input) => setState(input),
   });
-  const { dispatchEnabled, workflowsFor } = board;
 
   const create: IssueService["Service"]["create"] = (input) =>
     requireWritable(input, "create").pipe(
-      Effect.flatMap((project) => {
-        if (project.api.create === undefined || !project.api.capabilities.create)
-          return Effect.fail(unsupported("create", "filing issues"));
-        const file = project.api.create;
-        const fields = {
-          cwd: project.project.workspaceRoot,
-          host: project.host,
-          scope: project.scope,
-          title: input.title,
-          body: input.body,
-          labels: input.labels,
-          assignees: input.assignees,
-          ...(input.type === undefined ? {} : { type: input.type }),
-          ...(input.milestone === undefined ? {} : { milestone: input.milestone }),
-          ...(input.parent === undefined ? {} : { parent: input.parent }),
-        };
-        if (project.api.projectBoard)
-          return dispatchEnabled.pipe(
-            Effect.flatMap((enabled) =>
-              enabled
-                ? workflowsFor(input.projectId).pipe(
-                    Effect.map((dispatchWorkflows) => ({
-                      ...fields,
-                      useProject: true,
-                      dispatchWorkflows,
-                    })),
-                  )
-                : Effect.succeed(fields),
-            ),
-            Effect.flatMap((input) => file(input).pipe(Effect.mapError(toIssueError("create")))),
-          );
-        return file(fields).pipe(Effect.mapError(toIssueError("create")));
-      }),
+      Effect.flatMap((project) =>
+        project.api.create === undefined || !project.api.capabilities.create
+          ? Effect.fail(unsupported("create", "filing issues"))
+          : project.api
+              .create({
+                cwd: project.project.workspaceRoot,
+                host: project.host,
+                scope: project.scope,
+                title: input.title,
+                body: input.body,
+                labels: input.labels,
+                assignees: input.assignees,
+                ...(input.type === undefined ? {} : { type: input.type }),
+                ...(input.milestone === undefined ? {} : { milestone: input.milestone }),
+              })
+              .pipe(
+                Effect.mapError(toIssueError("create")),
+                Effect.flatMap((created) => board.afterCreate(input, created)),
+              ),
+      ),
     );
 
   const comment: IssueService["Service"]["comment"] = (input) =>
@@ -848,31 +834,22 @@ const make = Effect.gen(function* () {
 
   const setState: IssueService["Service"]["setState"] = (input) =>
     requireWritable(input, "setState").pipe(
-      Effect.flatMap((project) =>
-        Effect.gen(function* () {
-          if (project.api.setState === undefined)
-            return yield* unsupported("setState", "changing an issue's state");
-          const useProject =
-            input.projectStatus === true &&
-            (yield* dispatchEnabled) &&
-            project.api.projectBoard !== undefined;
-          return yield* project.api
-            .setState({
-              cwd: project.project.workspaceRoot,
-              host: project.host,
-              scope: project.scope,
-              key: input.key,
-              state: input.state,
-              ...(useProject
-                ? { useProject, dispatchWorkflows: yield* workflowsFor(input.projectId) }
-                : {}),
-            })
-            .pipe(
-              Effect.mapError(toIssueError("setState")),
-              Effect.ensuring(invalidateDetail(project, input.key)),
-            );
-        }),
-      ),
+      Effect.flatMap((project) => {
+        if (project.api.setState === undefined)
+          return Effect.fail(unsupported("setState", "changing an issue's state"));
+        return project.api
+          .setState({
+            cwd: project.project.workspaceRoot,
+            host: project.host,
+            scope: project.scope,
+            key: input.key,
+            state: input.state,
+          })
+          .pipe(
+            Effect.mapError(toIssueError("setState")),
+            Effect.ensuring(invalidateDetail(project, input.key)),
+          );
+      }),
     );
 
   const react: IssueService["Service"]["react"] = (input) =>
@@ -1093,7 +1070,7 @@ const make = Effect.gen(function* () {
     comment: interactive(traced("comment", comment)),
     update: interactive(traced("update", update)),
     ...board.methods,
-    setState: interactive(traced("setState", setState)),
+    setState: interactive(traced("setState", board.withProjectStatus(setState))),
     react: interactive(traced("react", react)),
     projectScope,
     resolveUrl,

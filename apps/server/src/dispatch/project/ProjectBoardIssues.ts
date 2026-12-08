@@ -7,24 +7,25 @@ import {
   projectStatusValue,
   projectWorkflow,
   resolveDispatchWorkflow,
+  uniqueStatusOption,
   type DispatchRoleMove,
   type DispatchWorkflowSettings,
   type DispatchWorkflows,
+  type IssueCreateInput,
+  type IssueCreateResult,
   type IssueError,
   type IssueRef,
   type IssueScopeRef,
   type IssueSetStateInput,
   type ProjectBoardAddStatusesInput,
   type ProjectBoardCreateInput,
-  type ProjectBoardCreateResult,
   type ProjectBoardMoveInput,
-  type ProjectBoardMoveResult,
-  type ProjectBoardResult,
   type ProjectBoardWorkflowInput,
   type ProjectId,
 } from "@t3tools/contracts";
 import {
   IssueTrackerError,
+  type IssueTarget,
   type IssueTrackerApi,
   type ProjectIssueMove,
 } from "@t3tools/source-control-core/server/IssueTracker";
@@ -34,55 +35,6 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import { ServerSettingsService } from "../../serverSettings.ts";
-
-/** The Dispatch GitHub Project methods IssueService exposes. */
-export interface ProjectBoardIssueMethods {
-  readonly projectBoard?: (projectId: ProjectId) => Effect.Effect<ProjectBoardResult, IssueError>;
-  readonly watchProjectBoard?: (
-    projectId: ProjectId,
-  ) => Stream.Stream<ProjectBoardResult, IssueError>;
-  readonly createProjectBoard?: (
-    input: ProjectBoardCreateInput,
-  ) => Effect.Effect<ProjectBoardCreateResult, IssueError>;
-  readonly addProjectBoardStatuses?: (
-    input: ProjectBoardAddStatusesInput,
-  ) => Effect.Effect<ProjectBoardCreateResult, IssueError>;
-  readonly configureProjectBoard?: (
-    input: ProjectBoardWorkflowInput,
-  ) => Effect.Effect<void, IssueError>;
-  readonly setProjectRole?: (
-    input: IssueRef,
-    move: DispatchRoleMove,
-  ) => Effect.Effect<boolean, IssueError>;
-  readonly moveProjectIssue?: (
-    input: IssueRef,
-    move: ProjectIssueMove,
-  ) => Effect.Effect<boolean, IssueError>;
-  readonly completeProjectCard?: (input: IssueRef) => Effect.Effect<boolean, IssueError>;
-  readonly startIssue?: (input: IssueRef) => Effect.Effect<void, IssueError>;
-  readonly issueProjectStatuses?: (
-    input: IssueRef,
-    url: string,
-  ) => Effect.Effect<
-    | {
-        readonly current: string | null;
-        readonly options: readonly string[];
-        readonly activeCapacity?: {
-          readonly name: string;
-          readonly count: number;
-          readonly limit: number;
-        };
-      }
-    | undefined,
-    IssueError
-  >;
-  readonly scopeProjectStatuses?: (
-    input: IssueScopeRef,
-  ) => Effect.Effect<ReadonlyMap<string, string>, IssueError>;
-  readonly moveProjectBoardItem?: (
-    input: ProjectBoardMoveInput,
-  ) => Effect.Effect<ProjectBoardMoveResult, IssueError>;
-}
 
 interface BoardProject {
   readonly host: string;
@@ -97,7 +49,10 @@ const interactive =
   (...args: Args) =>
     call(...args).pipe(Effect.provideService(SourceControlRateLimit.Interactive, true));
 
-/** Builds the board methods from IssueService's own project resolution. */
+const failure = (operation: string, detail: string) =>
+  new IssueOperationError({ operation, detail });
+
+/** Builds the Dispatch GitHub Project methods from IssueService's own project resolution. */
 export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIssues")(function* <
   P extends BoardProject,
 >(deps: {
@@ -111,15 +66,7 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
   readonly unsupported: (operation: string, what: string) => IssueOperationError;
   readonly setState: (input: IssueSetStateInput) => Effect.Effect<void, IssueError>;
 }) {
-  const {
-    listProjects,
-    requireProject,
-    requireWritable,
-    invalidateDetail,
-    toIssueError,
-    unsupported,
-    setState,
-  } = deps;
+  const { requireProject, requireWritable, invalidateDetail, toIssueError, unsupported } = deps;
   const settings = yield* Effect.serviceOption(ServerSettingsService);
   const settingsReadError = (cause: unknown) =>
     new IssueOperationError({
@@ -166,133 +113,141 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
       );
   });
 
+  /** The project's board RPC target: its first github.com scope. */
   const projectBoardTarget = Effect.fn("IssueService.projectBoardTarget")(function* (
     projectId: ProjectId,
   ) {
-    if (!(yield* dispatchEnabled)) return null;
-    const { supported } = yield* listProjects({ projectId });
-    const project = supported.find(
-      (project) => project.host === "github.com" && project.api.projectBoard !== undefined,
-    );
-    return project?.api.projectBoard
-      ? { scope: project.scope, host: project.host, api: project.api.projectBoard }
-      : null;
+    if (!(yield* dispatchEnabled)) return undefined;
+    const { supported } = yield* deps.listProjects({ projectId });
+    const project = supported.find(({ host, api }) => host === "github.com" && api.projectBoard);
+    const api = project?.api.projectBoard;
+    return project && api && { scope: project.scope, host: project.host, api };
   });
-
-  const requireProjectBoardTarget = (projectId: ProjectId) =>
+  const requireTarget = (projectId: ProjectId) =>
     projectBoardTarget(projectId).pipe(
-      Effect.filterOrFail(
-        (target) => target !== null,
-        () => unsupported("projectBoard", "GitHub Projects"),
+      Effect.flatMap((target) =>
+        target
+          ? Effect.succeed(target)
+          : Effect.fail(unsupported("projectBoard", "GitHub Projects")),
       ),
     );
 
-  const issueBoard = Effect.fn("IssueService.issueBoard")(function* (input: IssueScopeRef) {
-    const project = yield* requireProject(input);
-    if (
-      project.host !== "github.com" ||
-      !project.writable ||
-      !project.api.projectBoard ||
-      !(yield* dispatchEnabled)
-    )
-      return { status: "missing", canCreate: false } as const;
-    return yield* project.api.projectBoard.get(project.scope, yield* workflowsFor(input.projectId));
-  });
-
-  const setProjectRole = Effect.fn("IssueService.setProjectRole")(function* (
-    input: IssueRef,
-    move: DispatchRoleMove,
+  /** The board an issue scope's cards live on, or undefined when Dispatch has none there. */
+  const boardOf = Effect.fn("IssueService.boardOf")(function* (
+    ref: IssueScopeRef,
+    operation?: string,
   ) {
-    const project = yield* requireWritable(input, "setProjectRole");
-    if (project.host !== "github.com" || !project.api.projectBoard || !(yield* dispatchEnabled))
-      return yield* unsupported("setProjectRole", "Dispatch workflow roles");
-    return yield* project.api.projectBoard
-      .setRole({
-        cwd: project.project.workspaceRoot,
-        host: project.host,
-        scope: project.scope,
-        key: input.key,
-        move,
-        dispatchWorkflows: yield* workflowsFor(input.projectId),
-      })
-      .pipe(
-        Effect.mapError(toIssueError("setProjectRole")),
-        Effect.ensuring(invalidateDetail(project, input.key)),
-      );
+    const project = yield* operation ? requireWritable(ref, operation) : requireProject(ref);
+    const api = project.host === "github.com" ? project.api.projectBoard : undefined;
+    if (!api || !project.writable || !(yield* dispatchEnabled)) return undefined;
+    return {
+      project,
+      api,
+      result: yield* api.get(project.scope, yield* workflowsFor(ref.projectId)),
+    };
   });
 
-  const moveProjectIssue = Effect.fn("IssueService.moveProjectIssue")(function* (
+  type Found = NonNullable<Effect.Success<ReturnType<typeof boardOf>>>;
+  const moveCard = (
+    { project, api }: Found,
     input: IssueRef,
     move: ProjectIssueMove,
-  ) {
-    const project = yield* requireWritable(input, "moveProjectIssue");
-    if (project.host !== "github.com" || !project.api.projectBoard || !(yield* dispatchEnabled))
-      return yield* unsupported("moveProjectIssue", "GitHub Projects");
-    return yield* project.api.projectBoard
+    operation: string,
+  ) =>
+    api
       .moveIssue({
         cwd: project.project.workspaceRoot,
         host: project.host,
         scope: project.scope,
         key: input.key,
         move,
-        dispatchWorkflows: yield* workflowsFor(input.projectId),
       })
       .pipe(
-        Effect.mapError(toIssueError("moveProjectIssue")),
+        Effect.mapError(toIssueError(operation)),
         Effect.ensuring(invalidateDetail(project, input.key)),
       );
-  });
+
+  /** Role and Done moves read the board live, so they act on the issue whatever the cache says. */
+  const liveMove =
+    <A>(
+      operation: string,
+      run: (
+        api: NonNullable<IssueTrackerApi["projectBoard"]>,
+        input: IssueTarget & { readonly dispatchWorkflows: DispatchWorkflows },
+      ) => Effect.Effect<A, IssueTrackerError>,
+      otherwise: Effect.Effect<A, IssueError>,
+    ) =>
+    (input: IssueRef) =>
+      Effect.gen(function* () {
+        const project = yield* requireWritable(input, operation);
+        const api = project.host === "github.com" ? project.api.projectBoard : undefined;
+        if (!api || !(yield* dispatchEnabled)) return yield* otherwise;
+        return yield* run(api, {
+          cwd: project.project.workspaceRoot,
+          host: project.host,
+          scope: project.scope,
+          key: input.key,
+          dispatchWorkflows: yield* workflowsFor(input.projectId),
+        }).pipe(
+          Effect.mapError(toIssueError(operation)),
+          Effect.ensuring(invalidateDetail(project, input.key)),
+        );
+      });
+
+  const setProjectRole = (input: IssueRef, move: DispatchRoleMove) =>
+    liveMove(
+      "setProjectRole",
+      (api, target) => api.setRole({ ...target, move }),
+      Effect.fail(unsupported("setProjectRole", "Dispatch workflow roles")),
+    )(input);
+
+  const completeProjectCard = liveMove(
+    "completeProjectCard",
+    (api, target) => api.completeCard(target),
+    Effect.succeed(false),
+  );
 
   const startIssue = Effect.fn("IssueService.startDispatchIssue")(function* (input: IssueRef) {
-    const result = yield* issueBoard(input);
-    if (result.status === "missing") return yield* setState({ ...input, state: "In progress" });
+    const found = yield* boardOf(input, "setProjectRole");
+    if (!found || found.result.status === "missing")
+      return yield* deps.setState({ ...input, state: "In progress" });
+    const { result } = found;
     if (result.status !== "ready")
-      return yield* new IssueOperationError({
-        operation: "setProjectRole",
-        detail:
-          result.status === "grant-access"
-            ? "Grant GitHub Projects access before starting the issue."
-            : result.detail,
-      });
+      return yield* failure(
+        "setProjectRole",
+        result.status === "grant-access"
+          ? "Grant GitHub Projects access before starting the issue."
+          : result.detail,
+      );
     const move = dispatchRoleMove(result.board, "active");
     if (!move)
-      return yield* new IssueOperationError({
-        operation: "setProjectRole",
-        detail: "Set an active status in Dispatch Workflow settings before moving the card.",
-      });
+      return yield* failure(
+        "setProjectRole",
+        "Set an active status in Dispatch Workflow settings before moving the card.",
+      );
     yield* setProjectRole(input, move);
   });
 
-  const completeProjectCard = Effect.fn("IssueService.completeProjectCard")(function* (
-    input: IssueRef,
-  ) {
-    const project = yield* requireWritable(input, "completeProjectCard");
-    if (project.host !== "github.com" || !project.api.projectBoard || !(yield* dispatchEnabled))
-      return false;
-    return yield* project.api.projectBoard
-      .completeCard({
-        cwd: project.project.workspaceRoot,
-        host: project.host,
-        scope: project.scope,
-        key: input.key,
-        dispatchWorkflows: yield* workflowsFor(input.projectId),
-      })
-      .pipe(
-        Effect.mapError(toIssueError("completeProjectCard")),
-        Effect.ensuring(invalidateDetail(project, input.key)),
-      );
-  });
+  const statusesOf = (ref: IssueScopeRef) =>
+    boardOf(ref).pipe(
+      Effect.map((found) => {
+        if (found?.result.status !== "ready") return undefined;
+        const { board } = found.result;
+        const field = projectBoardStatusField(board);
+        return field && { board, field };
+      }),
+    );
 
-  const methods: ProjectBoardIssueMethods = {
+  const methods = {
     projectBoard: Effect.fn("IssueService.projectBoard")(function* (projectId: ProjectId) {
       const target = yield* projectBoardTarget(projectId);
       if (!target) return { status: "missing", canCreate: false } as const;
       return yield* target.api.get(target.scope, yield* workflowsFor(projectId));
     }),
-    watchProjectBoard: (projectId) =>
+    watchProjectBoard: (projectId: ProjectId) =>
       Stream.unwrap(
         Effect.gen(function* () {
-          const { api, scope } = yield* requireProjectBoardTarget(projectId);
+          const { api, scope } = yield* requireTarget(projectId);
           const changes = Option.isSome(settings)
             ? yield* settings.value.subscribeChanges
             : Stream.empty;
@@ -310,7 +265,7 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
         projectId,
         template,
       }: ProjectBoardCreateInput) {
-        const { api, scope, host } = yield* requireProjectBoardTarget(projectId);
+        const { api, scope, host } = yield* requireTarget(projectId);
         return yield* api
           .create(scope, template, (boardId, workflow) =>
             saveWorkflow(projectId, host, boardId, workflow).pipe(
@@ -334,7 +289,7 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
         projectId,
         boardId,
       }: ProjectBoardAddStatusesInput) {
-        const { api, scope } = yield* requireProjectBoardTarget(projectId);
+        const { api, scope } = yield* requireTarget(projectId);
         return yield* api
           .addStatuses(scope, boardId)
           .pipe(Effect.mapError(toIssueError("addProjectBoardStatuses")));
@@ -346,55 +301,78 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
         boardId,
         settings: workflow,
       }: ProjectBoardWorkflowInput) {
-        const { api, scope, host } = yield* requireProjectBoardTarget(projectId);
+        const { api, scope, host } = yield* requireTarget(projectId);
         const result = yield* api.get(scope);
         if (result.status !== "ready" || result.board.id !== boardId)
-          return yield* new IssueOperationError({
-            operation: "projectBoard",
-            detail: "The linked GitHub Project changed.",
-          });
+          return yield* failure("projectBoard", "The linked GitHub Project changed.");
         const resolved = resolveDispatchWorkflow(result.board, workflow);
         if (
           !resolved.fieldId ||
           Object.values(resolved.roles).some(({ problem }) => problem === "conflict")
         )
-          return yield* new IssueOperationError({
-            operation: "projectBoard",
-            detail: "Choose an available field and distinct statuses for the workflow roles.",
-          });
+          return yield* failure(
+            "projectBoard",
+            "Choose an available field and distinct statuses for the workflow roles.",
+          );
         yield* saveWorkflow(projectId, host, boardId, workflow);
       }),
     ),
+    /** Checked against the board this project shows, so a client moves only its own cards. */
     moveProjectBoardItem: interactive(
       Effect.fn("IssueService.moveProjectBoardItem")(function* ({
         projectId,
         ...move
       }: ProjectBoardMoveInput) {
-        const { api, scope } = yield* requireProjectBoardTarget(projectId);
+        const { api, scope } = yield* requireTarget(projectId);
+        const result = yield* api.get(scope, yield* workflowsFor(projectId));
+        const board = result.status === "ready" ? result.board : undefined;
+        const field = board && projectBoardStatusField(board);
+        if (
+          board?.id !== move.boardId ||
+          !field ||
+          (move.fieldId !== undefined && move.fieldId !== field.id) ||
+          !field.options.some(({ id }) => id === move.optionId)
+        )
+          return yield* failure(
+            "moveProjectBoardItem",
+            "This Status option is no longer on the linked GitHub Project.",
+          );
+        if (!board.items.some(({ id }) => id === move.itemId))
+          return yield* failure(
+            "moveProjectBoardItem",
+            "This card is no longer on the linked GitHub Project.",
+          );
         return yield* api
-          .move(scope, move, yield* workflowsFor(projectId))
+          .move(scope, { ...move, fieldId: field.id })
           .pipe(Effect.mapError(toIssueError("moveProjectBoardItem")));
       }),
     ),
     startIssue: interactive(startIssue),
     setProjectRole: interactive(setProjectRole),
-    moveProjectIssue: interactive(moveProjectIssue),
+    moveProjectIssue: interactive(
+      Effect.fn("IssueService.moveProjectIssue")(function* (
+        input: IssueRef,
+        move: ProjectIssueMove,
+      ) {
+        const found = yield* boardOf(input, "moveProjectIssue");
+        if (!found) return yield* unsupported("moveProjectIssue", "GitHub Projects");
+        return yield* moveCard(found, input, move, "moveProjectIssue");
+      }),
+    ),
     completeProjectCard: interactive(completeProjectCard),
     issueProjectStatuses: Effect.fn("IssueService.issueProjectStatuses")(function* (
       input: IssueRef,
       url: string,
     ) {
-      const result = yield* issueBoard(input);
-      if (result.status !== "ready") return undefined;
-      const field = projectBoardStatusField(result.board);
-      if (!field) return undefined;
+      const found = yield* statusesOf(input);
+      if (!found) return undefined;
+      const { board, field } = found;
       const value = projectStatusValue(
-        result.board.items.find((item) => item.url.toLowerCase() === url.toLowerCase()),
+        board.items.find((item) => item.url.toLowerCase() === url.toLowerCase()),
         field.id,
       );
-      const workflow = projectWorkflow(result.board);
-      const active = workflow.roles.active.optionId;
-      const option = field.options.find(({ id }) => id === active);
+      const workflow = projectWorkflow(board);
+      const option = field.options.find(({ id }) => id === workflow.roles.active.optionId);
       const limit = option && workflow.settings?.limits[option.id];
       return {
         current: field.options.find(({ id }) => id === value)?.name ?? null,
@@ -414,19 +392,96 @@ export const makeProjectBoardIssues = Effect.fn("IssueService.makeProjectBoardIs
       input: IssueScopeRef,
     ) {
       const statuses = new Map<string, string>();
-      const result = yield* issueBoard(input);
-      if (result.status !== "ready") return statuses;
-      const field = projectBoardStatusField(result.board);
-      if (!field) return statuses;
-      const optionNames = new Map(field.options.map((option) => [option.id, option.name]));
-      for (const item of result.board.items) {
-        if (item.kind !== "issue") continue;
-        const value = projectStatusValue(item, field.id);
-        const name = typeof value === "string" ? optionNames.get(value) : undefined;
-        if (name !== undefined) statuses.set(item.url.toLowerCase(), name);
+      const found = yield* statusesOf(input);
+      if (!found) return statuses;
+      const names = new Map(found.field.options.map((option) => [option.id, option.name]));
+      for (const item of found.board.items) {
+        const name = names.get(projectStatusValue(item, found.field.id) ?? "");
+        if (item.kind === "issue" && name !== undefined) statuses.set(item.url.toLowerCase(), name);
       }
       return statuses;
     }),
   };
-  return { methods, dispatchEnabled, workflowsFor };
+
+  /** Moves the issue's card to a Project status named `state`; false when the board has none. */
+  const setStatus = Effect.fn("IssueService.setProjectStatus")(function* (
+    input: IssueSetStateInput,
+  ) {
+    const found = yield* boardOf(input, "setState");
+    if (found?.result.status !== "ready") return false;
+    const { board } = found.result;
+    const field = projectBoardStatusField(board);
+    const option = uniqueStatusOption(field?.options, input.state);
+    if (!field || !option) return false;
+    yield* moveCard(
+      found,
+      input,
+      { boardId: board.id, fieldId: field.id, optionId: option.id },
+      "setState",
+    );
+    return true;
+  });
+
+  /** Files a new issue under its parent and on the board at its intake status. */
+  const afterCreate = Effect.fn("IssueService.afterCreate")(function* (
+    input: IssueCreateInput,
+    created: IssueCreateResult,
+  ) {
+    const warnings: string[] = [];
+    if (input.parent !== undefined) {
+      const project = yield* requireWritable(input, "create");
+      const api = project.host === "github.com" ? project.api.projectBoard : undefined;
+      const linked = api
+        ? yield* api
+            .addSubIssue({
+              cwd: project.project.workspaceRoot,
+              host: project.host,
+              scope: project.scope,
+              key: String(input.parent),
+              url: created.url,
+            })
+            .pipe(
+              Effect.as(undefined),
+              Effect.catch((error) => Effect.succeed(error.detail)),
+            )
+        : "parent issues need a github.com repository.";
+      if (linked) warnings.push(`The issue was filed without its parent: ${linked}`);
+    }
+    const found = yield* boardOf(input, "create");
+    const result = found?.result;
+    if (found && result?.status === "ready") {
+      const { fieldId, roles } = projectWorkflow(result.board);
+      const optionId = fieldId && roles.intake.optionId;
+      const added = yield* moveCard(
+        found,
+        { ...input, key: created.key },
+        { boardId: result.board.id, fieldId, optionId: optionId ?? null, add: true },
+        "create",
+      ).pipe(Effect.result);
+      if (added._tag === "Failure") warnings.push(added.failure.message);
+      else if (!optionId)
+        warnings.push(
+          "The issue was linked. Set an intake status in Dispatch Workflow settings to move new cards.",
+        );
+    } else if (result && result.status !== "missing")
+      warnings.push(
+        result.status === "grant-access"
+          ? "Grant GitHub Projects access to add new issues to the linked Project."
+          : result.detail,
+      );
+    return warnings.length > 0 ? { ...created, projectWarning: warnings.join(" ") } : created;
+  });
+
+  const withProjectStatus =
+    (setState: (input: IssueSetStateInput) => Effect.Effect<void, IssueError>) =>
+    (input: IssueSetStateInput & { readonly projectStatus?: boolean }) =>
+      input.projectStatus
+        ? setStatus(input).pipe(Effect.flatMap((moved) => (moved ? Effect.void : setState(input))))
+        : setState(input);
+
+  return { methods, withProjectStatus, afterCreate };
 });
+
+export type ProjectBoardIssueMethods = Partial<
+  Effect.Success<ReturnType<typeof makeProjectBoardIssues>>["methods"]
+>;

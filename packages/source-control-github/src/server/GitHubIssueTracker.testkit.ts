@@ -56,13 +56,12 @@ export function dispatchFixture(
   const http = HttpClient.make((request) => {
     if (request.body._tag !== "Uint8Array") return Effect.die("Expected a GraphQL request.");
     const body = new TextDecoder().decode(request.body.body);
-    const { operation, variables } =
-      request.method === "PATCH"
-        ? { operation: "PATCH", variables: JSON.parse(body) as Record<string, unknown> }
-        : (() => {
-            const { query, variables } = decodeVariables(body);
-            return { operation: /(?:query|mutation)\s+(\w+)/.exec(query)?.[1] ?? "", variables };
-          })();
+    const { operation, variables } = new URL(request.url).pathname.endsWith("/graphql")
+      ? (() => {
+          const { query, variables } = decodeVariables(body);
+          return { operation: /(?:query|mutation)\s+(\w+)/.exec(query)?.[1] ?? "", variables };
+        })()
+      : { operation: request.method, variables: JSON.parse(body) as Record<string, unknown> };
     requests.push([operation, variables]);
     return Effect.succeed(
       HttpClientResponse.fromWeb(
@@ -87,8 +86,6 @@ export function dispatchBoardReply(
 ) {
   return {
     data: {
-      viewer: { login: "octocat" },
-      rateLimit: null,
       repository: {
         viewerPermission: "ADMIN",
         projectsV2: {
@@ -112,7 +109,6 @@ export function dispatchIssueCard(url: string, fieldId: string, optionId: string
   const date = "2026-11-26T00:00:00Z";
   return {
     id: `CARD_${number}`,
-    createdAt: date,
     updatedAt: date,
     fieldValues: {
       nodes: [
@@ -122,27 +118,17 @@ export function dispatchIssueCard(url: string, fieldId: string, optionId: string
           optionId,
         },
       ],
-      pageInfo: { hasNextPage: false },
     },
     content: {
       __typename: "Issue",
       number,
       state: "OPEN",
       stateReason: null,
-      issueDependenciesSummary: { blockedBy: 0 },
       title: `Issue ${number}`,
-      createdAt: date,
       updatedAt: date,
-      closedAt: null,
-      parent: null,
       url,
       repository: { nameWithOwner: new URL(url).pathname.split("/").slice(1, 3).join("/") },
-      author: null,
-      assignees: { nodes: [] },
-      milestone: null,
       labels: null,
-      issueType: null,
-      subIssuesSummary: { total: 0, completed: 0 },
       closedByPullRequestsReferences: { nodes: [] },
     },
   };

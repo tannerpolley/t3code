@@ -16,15 +16,7 @@ fragment DispatchStatus on ProjectV2 {
   title
   url
   field(name: "Status") {
-    ... on ProjectV2SingleSelectField {
-      id
-      options {
-        id
-        name
-        color
-        description
-      }
-    }
+    ...DispatchField
   }
 }
 
@@ -40,6 +32,21 @@ fragment DispatchLabels on Labelable {
     nodes {
       name
       color
+    }
+  }
+}
+
+fragment DispatchStatusValues on ProjectV2Item {
+  fieldValues(first: 100) {
+    nodes {
+      ... on ProjectV2ItemFieldSingleSelectValue {
+        field {
+          ... on ProjectV2FieldCommon {
+            id
+          }
+        }
+        optionId
+      }
     }
   }
 }
@@ -65,18 +72,7 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
           nodes {
             id
             updatedAt
-            fieldValues(first: 100) {
-              nodes {
-                ... on ProjectV2ItemFieldSingleSelectValue {
-                  field {
-                    ... on ProjectV2FieldCommon {
-                      id
-                    }
-                  }
-                  optionId
-                }
-              }
-            }
+            ...DispatchStatusValues
             content {
               __typename
               ... on DraftIssue {
@@ -120,14 +116,14 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
   }
 }
 
-query DispatchProjectTarget($owner: String!, $name: String!, $workflow: Boolean!) {
+query DispatchProjectTarget($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     id
     viewerPermission
     projectsV2(first: 1) {
       nodes {
         ...DispatchStatus
-        fields(first: 100) @include(if: $workflow) {
+        fields(first: 100) {
           nodes {
             ...DispatchField
           }
@@ -140,7 +136,7 @@ query DispatchProjectTarget($owner: String!, $name: String!, $workflow: Boolean!
   }
 }
 
-query DispatchIssueProjectItems($nodeId: ID!, $cursor: String, $withStatus: Boolean!) {
+query DispatchIssueProjectItems($nodeId: ID!, $cursor: String) {
   node(id: $nodeId) {
     ... on Issue {
       projectItems(first: 100, after: $cursor, includeArchived: false) {
@@ -153,38 +149,7 @@ query DispatchIssueProjectItems($nodeId: ID!, $cursor: String, $withStatus: Bool
           project {
             id
           }
-          fieldValues(first: 100) @include(if: $withStatus) {
-            nodes {
-              ... on ProjectV2ItemFieldSingleSelectValue {
-                field {
-                  ... on ProjectV2FieldCommon {
-                    id
-                  }
-                }
-                optionId
-              }
-            }
-          }
-        }
-      }
-    }
-    ... on ProjectV2Item {
-      id
-      isArchived
-      project {
-        id
-      }
-      content {
-        __typename
-        ... on Issue {
-          repository {
-            nameWithOwner
-          }
-        }
-        ... on PullRequest {
-          repository {
-            nameWithOwner
-          }
+          ...DispatchStatusValues
         }
       }
     }
@@ -216,15 +181,7 @@ mutation DispatchCreateProject($input: CreateProjectV2Input!) {
 mutation DispatchConfigureStatus($input: UpdateProjectV2FieldInput!) {
   updateProjectV2Field(input: $input) {
     projectV2Field {
-      ... on ProjectV2SingleSelectField {
-        id
-        options {
-          id
-          name
-          color
-          description
-        }
-      }
+      ...DispatchField
     }
   }
 }
@@ -245,37 +202,10 @@ mutation DispatchMoveIssue($input: UpdateProjectV2ItemFieldValueInput!) {
   }
 }
 
-query DispatchIssueOptions(
-  $owner: String!
-  $name: String!
-  $type: String!
-  $milestone: Int!
-  $parent: Int!
-  $withType: Boolean!
-  $withMilestone: Boolean!
-  $withParent: Boolean!
-) {
-  repository(owner: $owner, name: $name) {
-    id
-    issueType(name: $type) @include(if: $withType) {
-      id
-    }
-    milestone(number: $milestone) @include(if: $withMilestone) {
-      id
-      state
-    }
-    issue(number: $parent) @include(if: $withParent) {
-      id
-    }
-  }
-}
-
-mutation DispatchCreateIssue($input: CreateIssueInput!) {
-  createIssue(input: $input) {
+mutation DispatchAddSubIssue($input: AddSubIssueInput!) {
+  addSubIssue(input: $input) {
     issue {
       id
-      number
-      url
     }
   }
 }

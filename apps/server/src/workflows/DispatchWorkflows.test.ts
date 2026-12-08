@@ -259,7 +259,7 @@ it.effect.each([
             { id: "A", name: "In progress", color: "YELLOW", description: "" },
           ],
         };
-        const { tracker, requests } = dispatchFixture((operation, variables) => {
+        const { tracker, requests } = dispatchFixture((operation) => {
           switch (operation) {
             case "DispatchBoard":
               return dispatchBoardReply(board, [field], [dispatchIssueCard(url, field.id, "R")]);
@@ -275,7 +275,15 @@ it.effect.each([
                     id: "R_1",
                     viewerPermission: "ADMIN",
                     projectsV2: {
-                      nodes: [{ id: board.id, title: board.title, url: board.url, field }],
+                      nodes: [
+                        {
+                          id: board.id,
+                          title: board.title,
+                          url: board.url,
+                          field,
+                          fields: { nodes: [field] },
+                        },
+                      ],
                     },
                   },
                 },
@@ -291,12 +299,7 @@ it.effect.each([
                             {
                               id: "CARD_42",
                               project: { id: board.id },
-                              ...(variables.withStatus === true
-                                ? {
-                                    fieldValues: dispatchIssueCard(url, field.id, liveStatus)
-                                      .fieldValues,
-                                  }
-                                : {}),
+                              fieldValues: dispatchIssueCard(url, field.id, liveStatus).fieldValues,
                             },
                           ]
                         : [],
@@ -462,7 +465,15 @@ it.effect.each([
                     nodes:
                       completing && cache === "unlinked"
                         ? []
-                        : [{ id: board.id, title: board.title, url: board.url, field }],
+                        : [
+                            {
+                              id: board.id,
+                              title: board.title,
+                              url: board.url,
+                              field,
+                              fields: { nodes: [field] },
+                            },
+                          ],
                   },
                 },
               },
@@ -477,7 +488,9 @@ it.effect.each([
                 node: {
                   __typename: "Issue",
                   projectItems: {
-                    nodes: hasCard ? [{ id: "CARD_42", project: { id: board.id } }] : [],
+                    nodes: hasCard
+                      ? [{ id: "CARD_42", project: { id: board.id }, fieldValues: { nodes: [] } }]
+                      : [],
                     pageInfo: { hasNextPage: false, endCursor: null },
                   },
                 },

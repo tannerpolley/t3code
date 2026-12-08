@@ -236,25 +236,7 @@ export const make = Effect.gen(function* () {
 
   return {
     kind: KIND,
-    projectBoard: {
-      get: projects.get,
-      subscribe: projects.subscribe,
-      create: projects.create,
-      move: projects.move,
-      setRole: Effect.fn("GitHubIssueTracker.setProjectRole")(function* (input) {
-        const { id } = yield* verifiedIssue(input, "setProjectRole");
-        return yield* projects.setRole(input.scope, id, input.move, input.dispatchWorkflows);
-      }),
-      moveIssue: Effect.fn("GitHubIssueTracker.moveProjectIssue")(function* (input) {
-        const { id } = yield* verifiedIssue(input, "moveProjectIssue");
-        return yield* projects.moveIssue(input.scope, id, input.move, input.dispatchWorkflows);
-      }),
-      completeCard: Effect.fn("GitHubIssueTracker.completeProjectCard")(function* (input) {
-        const { id } = yield* verifiedIssue(input, "completeProjectCard");
-        return yield* projects.completeCard(input.scope, id, input.dispatchWorkflows);
-      }),
-      addStatuses: projects.addStatuses,
-    },
+    projectBoard: projects.board(verifiedIssue),
     capabilities: CAPABILITIES,
 
     getViewer: (input) =>
@@ -432,8 +414,8 @@ export const make = Effect.gen(function* () {
         ),
       ),
 
-    create: Effect.fn("GitHubIssueTracker.create")(function* (input) {
-      const fileInRepository = repository(input.scope, "create").pipe(
+    create: (input) =>
+      repository(input.scope, "create").pipe(
         Effect.flatMap(({ owner, name }) =>
           api
             .rest({
@@ -446,6 +428,8 @@ export const make = Effect.gen(function* () {
                 body: input.body,
                 labels: input.labels,
                 assignees: input.assignees,
+                ...(input.type === undefined ? {} : { type: input.type }),
+                ...(input.milestone === undefined ? {} : { milestone: input.milestone }),
               },
             })
             .pipe(Effect.mapError(fail("create"))),
@@ -468,32 +452,7 @@ export const make = Effect.gen(function* () {
                 }),
               );
         }),
-      );
-      const hasMetadata =
-        input.type !== undefined || input.milestone !== undefined || input.parent !== undefined;
-      if (!asksStatuses(input.host) && hasMetadata)
-        return yield* invalid("create", "Issue type, milestone and parent require github.com.");
-      if (asksStatuses(input.host) && (input.useProject || hasMetadata)) {
-        const repo = yield* repository(input.scope, "create");
-        const project = input.useProject
-          ? yield* projects
-              .target(input.scope, {
-                strict: true,
-                fields: Object.keys(input.dispatchWorkflows ?? {}).length > 0,
-              })
-              .pipe(Effect.result)
-          : Result.succeed(undefined);
-        if (Result.isFailure(project)) {
-          const filed = hasMetadata
-            ? yield* projects.fileIssue(input, repo, undefined)
-            : yield* fileInRepository;
-          return { ...filed, projectWarning: project.failure.detail };
-        }
-        if (project.success || hasMetadata)
-          return yield* projects.fileIssue(input, repo, project.success);
-      }
-      return yield* fileInRepository;
-    }),
+      ),
 
     comment: (input) =>
       verifiedIssue(input, "comment").pipe(
@@ -540,83 +499,59 @@ export const make = Effect.gen(function* () {
       }
     }),
 
-    setState: Effect.fn("GitHubIssueTracker.setState")(function* (input) {
-      const { path, id, state, stateReason, owner, name, number } = yield* verifiedIssue(
-        input,
-        "setState",
-      );
-      let lifecycle: "open" | "closed" | undefined;
-      if (input.useProject && asksStatuses(input.host)) {
-        const workflows = input.dispatchWorkflows ?? {};
-        const project = yield* projects.target(input.scope, {
-          fields: Object.keys(workflows).length > 0,
-        });
-        if (project) {
-          const option = projects.namedOption(project, input.state, workflows);
-          if (option) {
-            yield* projects.moveIssueCard(
-              input.scope,
-              id,
-              project.id,
-              option.fieldId,
-              option.optionId,
-            );
-            return;
-          }
-          const state = input.state.toLowerCase();
-          if (state === "open" || state === "closed") lifecycle = state;
+    setState: Effect.fn("GitHubIssueTracker.setState")(
+      function* (input) {
+        const { path, id, state, stateReason, owner, name, number } = yield* verifiedIssue(
+          input,
+          "setState",
+        );
+        const statuses = planningStatusesOf(
+          (yield* issueStatuses(input, owner, name, number, "setState"))?.planningStatuses,
+        );
+        const status = statuses.find((candidate) => candidate.name === input.state);
+        // Closing as a duplicate through a status needs the original issue, which nothing here
+        // names; closing it over REST leaves GitHub to pick the duplicate status.
+        if (status !== undefined && status.category.key !== "duplicate") {
+          return yield* client
+            .SetIssueStatus({ issueId: id, statusId: status.id })
+            .pipe(graphql(input.host, "setState"), Effect.asVoid);
         }
-      }
-      const statuses = lifecycle
-        ? []
-        : planningStatusesOf(
-            (yield* issueStatuses(input, owner, name, number, "setState"))?.planningStatuses,
+        if (status === undefined && statuses.length > 0) {
+          return yield* invalid(
+            "setState",
+            `This repository has no "${input.state}" issue status.`,
           );
-      const status = statuses.find((candidate) => candidate.name === input.state);
-      // Closing as a duplicate through a status needs the original issue, which nothing here
-      // names; closing it over REST leaves GitHub to pick the duplicate status.
-      if (status !== undefined && status.category.key !== "duplicate") {
-        return yield* client
-          .SetIssueStatus({ issueId: id, statusId: status.id })
-          .pipe(
-            graphql(input.host, "setState"),
-            Effect.asVoid,
-            Effect.ensuring(projects.invalidate(input.scope)),
-          );
-      }
-      if (status === undefined && statuses.length > 0) {
-        return yield* invalid("setState", `This repository has no "${input.state}" issue status.`);
-      }
-      const wanted =
-        lifecycle !== undefined
-          ? { category: lifecycle, closeReason: undefined }
-          : status === undefined
+        }
+        const wanted =
+          status === undefined
             ? ISSUE_STATES.find((candidate) => candidate.name === input.state)
             : toPlanningState(status);
-      if (wanted === undefined) {
-        return yield* invalid("setState", `A GitHub issue has no "${input.state}" state.`);
-      }
-      const reason = wanted.closeReason?.replace("-", "_");
-      // GitHub ignores `state_reason` unless the state changes, and would answer with success.
-      if (reason !== undefined && state === "CLOSED" && stateReason?.toLowerCase() !== reason) {
-        return yield* invalid(
-          "setState",
-          "GitHub cannot change why a closed issue was closed. Reopen it, then close it again.",
-        );
-      }
-      yield* api
-        .rest({
-          host: input.host,
-          operation: "setState",
-          method: "PATCH",
-          path,
-          body: {
-            state: wanted.category,
-            ...(reason === undefined ? {} : { state_reason: reason }),
-          },
-        })
-        .pipe(Effect.mapError(fail("setState")), Effect.ensuring(projects.invalidate(input.scope)));
-    }),
+        if (wanted === undefined) {
+          return yield* invalid("setState", `A GitHub issue has no "${input.state}" state.`);
+        }
+        const reason = wanted.closeReason?.replace("-", "_");
+        // GitHub ignores `state_reason` unless the state changes, and would answer with success.
+        if (reason !== undefined && state === "CLOSED" && stateReason?.toLowerCase() !== reason) {
+          return yield* invalid(
+            "setState",
+            "GitHub cannot change why a closed issue was closed. Reopen it, then close it again.",
+          );
+        }
+        yield* api
+          .rest({
+            host: input.host,
+            operation: "setState",
+            method: "PATCH",
+            path,
+            body: {
+              state: wanted.category,
+              ...(reason === undefined ? {} : { state_reason: reason }),
+            },
+          })
+          .pipe(Effect.mapError(fail("setState")));
+      },
+      (effect, input) => effect.pipe(Effect.ensuring(projects.invalidate(input.scope))),
+    ),
 
     setReaction: Effect.fn("GitHubIssueTracker.setReaction")(function* (input) {
       let subjectId: string;
