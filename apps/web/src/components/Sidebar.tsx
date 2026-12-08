@@ -131,6 +131,7 @@ import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
 import {
   buildProjectGroups,
+  getProjectOrderKey,
   groupIconFallbacks,
   memberIconFallbacks,
   pickableProjectGroups,
@@ -161,7 +162,7 @@ import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
 import { registerSettleAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
-import { useClientSettings } from "../hooks/useSettings";
+import { updateClientSettings, useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -1097,6 +1098,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const forkVisualsEnabled = useClientSettings((settings) => settings.forkVisualsEnabled);
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const sectionsEnabled = useClientSettings((settings) => settings.boringSidebarSectionsEnabled);
+  const sidebarProjectSortOrder = useClientSettings((settings) => settings.sidebarProjectSortOrder);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const newThreadContext = useHandleNewThread();
   // Row callbacks capture only the handler; the rest of the context changes with the route.
@@ -2189,10 +2191,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           scoped: scopedProjectGroups.length > 0,
           folderRowId: (folder) => sidebarFolderRowId(folder.group.projectKey),
         });
+  const manualFolders =
+    projectFolders !== null && !sectionsEnabled && scopedProjectGroups.length === 0
+      ? projectFolders.filter((folder) => !folder.group.archived)
+      : null;
+  const manualFolderIds =
+    manualFolders !== null && manualFolders.length > 1
+      ? manualFolders.map((folder) => sidebarFolderRowId(folder.group.projectKey))
+      : null;
+  const manualFolderDrop = (activeId: string, overId: string) => {
+    if (manualFolderIds === null || activeId === overId) return null;
+    const from = manualFolderIds.indexOf(activeId);
+    const to = manualFolderIds.indexOf(overId);
+    if (from < 0 || to < 0) return null;
+    return { from, to, edge: from < to ? ("after" as const) : ("before" as const) };
+  };
   const folderDrop =
     folderDrag?.overId == null
       ? null
-      : (sectionDrag?.drop(folderDrag.activeId, folderDrag.overId) ?? null);
+      : (sectionDrag?.drop(folderDrag.activeId, folderDrag.overId) ??
+        manualFolderDrop(folderDrag.activeId, folderDrag.overId));
 
   const handleThreadDragStart = (event: DragStartEvent) => {
     const activeKey = String(event.active.id);
@@ -2319,7 +2337,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Update the local list too; threadByKey already omits rows moved into collapsed shelves.
     sidebarListItems = sidebarListItemsFresh;
   }
-  const draggedHeaderGone = folderDrag !== null && sectionDrag?.has(folderDrag.activeId) !== true;
+  const draggedHeaderGone =
+    folderDrag !== null &&
+    sectionDrag?.has(folderDrag.activeId) !== true &&
+    manualFolderIds?.includes(folderDrag.activeId) !== true;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels the dnd-kit drag sensor when the dragged row leaves the list
   useEffect(() => {
     if (
@@ -2408,7 +2429,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const dndCollisionDetection = (() => {
     if (folderDrag !== null) {
       return createSidebarLayoutCollisionDetection(
-        (id) => sectionDrag?.drop(folderDrag.activeId, id) != null,
+        (id) =>
+          sectionDrag?.drop(folderDrag.activeId, id) != null ||
+          manualFolderDrop(folderDrag.activeId, id) !== null,
       );
     }
     if (draggedThreadKey === undefined || draggedFromSection === undefined)
@@ -2448,7 +2471,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (projectFolders !== null) {
       // Only folder and section headers drop here; thread rows have no sorted place.
       const headerDrop = overId === undefined ? null : sectionDrag?.drop(activeKey, String(overId));
-      if (headerDrop) void projectSections.change(headerDrop.environmentId, headerDrop.edit);
+      if (headerDrop) {
+        void projectSections.change(headerDrop.environmentId, headerDrop.edit);
+        return;
+      }
+      const manualDrop = overId === undefined ? null : manualFolderDrop(activeKey, String(overId));
+      if (manualDrop && manualFolders !== null) {
+        const currentOrder = manualFolders.flatMap((folder) =>
+          folder.group.memberProjects.map(getProjectOrderKey),
+        );
+        const draggedIds =
+          manualFolders[manualDrop.from]!.group.memberProjects.map(getProjectOrderKey);
+        const targetIds =
+          manualFolders[manualDrop.to]!.group.memberProjects.map(getProjectOrderKey);
+        useUiStateStore.getState().reorderProjects(currentOrder, draggedIds, targetIds);
+        if (sidebarProjectSortOrder !== "manual") {
+          void updateClientSettings({ sidebarProjectSortOrder: "manual" });
+        }
+      }
       return;
     }
     const activeSection = sectionByThreadKey.get(activeKey);
@@ -4057,8 +4097,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               collapsed={folder.collapsed}
                               hiddenThreads={folder.hiddenThreads}
                               sectionRowId={row.sectionRowId}
-                              draggable={sectionDrag?.canDragFolder(folderRow) === true}
-                              droppable={sectionDrag?.has(folderRow) === true}
+                              draggable={
+                                sectionDrag?.canDragFolder(folderRow) === true ||
+                                manualFolderIds?.includes(folderRow) === true
+                              }
+                              droppable={
+                                sectionDrag?.has(folderRow) === true ||
+                                manualFolderIds?.includes(folderRow) === true
+                              }
                               dropEdge={
                                 folderDrag?.overId === folderRow && folderDrop?.edge !== "into"
                                   ? folderDrop?.edge
