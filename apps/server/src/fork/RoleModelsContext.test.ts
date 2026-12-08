@@ -78,45 +78,46 @@ const setup = Effect.gen(function* () {
   };
 });
 
-it.effect("emits the table on turn 1, then only when the file changes", () =>
-  Effect.gen(function* () {
-    const { context, tablePath, write, remove } = yield* setup;
-    const providerThreadId = ProviderThreadId.make("provider-thread:coordinator");
-    const thread = rootThread();
+it.effect(
+  "returns current role-models.json state on turns and steers so adapters handle dedup and compaction",
+  () =>
+    Effect.gen(function* () {
+      const { context, tablePath, write, remove } = yield* setup;
+      const providerThreadId = ProviderThreadId.make("provider-thread:coordinator");
+      const thread = rootThread();
 
-    // No table yet: nothing to say, but the empty baseline is recorded.
-    expect(yield* context.forTurn({ thread, providerThreadId })).toEqual([]);
+      // No table yet: nothing to emit.
+      expect(yield* context.forTurn({ thread, providerThreadId })).toEqual([]);
 
-    yield* write(tableJson("claude-sonnet-5-5"));
-    const first = yield* context.forTurn({ thread, providerThreadId });
-    expect(first).toHaveLength(1);
-    expect(first[0]?.key).toBe("t3_role_models");
-    expect(first[0]?.text).toContain(`Role models table (repo: ${tablePath})`);
-    expect(first[0]?.text).toContain(
-      "- coordinator (advisory): claudeAgent claude-opus-5-5 effort=orchestrator",
-    );
-    expect(first[0]?.text).toContain(
-      "- builder: routine claudeAgent claude-sonnet-5-5 effort=high; complex codex gpt-6.2-sol reasoningEffort=medium",
-    );
-    expect(yield* context.forTurn({ thread, providerThreadId })).toEqual([]);
-    expect(yield* context.forSteer(providerThreadId)).toEqual([]);
+      yield* write(tableJson("claude-sonnet-5-5"));
+      const first = yield* context.forTurn({ thread, providerThreadId });
+      expect(first).toHaveLength(1);
+      expect(first[0]?.key).toBe("t3_role_models");
+      expect(first[0]?.text).toContain(`Role models table (repo: ${tablePath})`);
+      expect(first[0]?.text).toContain(
+        "- coordinator (advisory): claudeAgent claude-opus-5-5 effort=orchestrator",
+      );
+      expect(first[0]?.text).toContain(
+        "- builder: routine claudeAgent claude-sonnet-5-5 effort=high; complex codex gpt-6.2-sol reasoningEffort=medium",
+      );
+      // Repeated turns and steers return the same entry so adapters can dedup, defer past slash
+      // commands, and restore after compaction.
+      expect(yield* context.forTurn({ thread, providerThreadId })).toEqual(first);
+      expect(yield* context.forSteer(providerThreadId)).toEqual(first);
 
-    yield* write(tableJson("claude-opus-5-5"));
-    const steered = yield* context.forSteer(providerThreadId);
-    expect(steered[0]?.text).toContain("- builder: routine claudeAgent claude-opus-5-5");
-    expect(yield* context.forTurn({ thread, providerThreadId })).toEqual([]);
+      yield* write(tableJson("claude-opus-5-5"));
+      const steered = yield* context.forSteer(providerThreadId);
+      expect(steered[0]?.text).toContain("- builder: routine claudeAgent claude-opus-5-5");
 
-    yield* write(tableJson("<b>&"));
-    expect((yield* context.forTurn({ thread, providerThreadId }))[0]?.text).toContain(
-      "routine claudeAgent &lt;b&gt;&amp; effort=high",
-    );
+      yield* write(tableJson("<b>&"));
+      expect((yield* context.forTurn({ thread, providerThreadId }))[0]?.text).toContain(
+        "routine claudeAgent &lt;b&gt;&amp; effort=high",
+      );
 
-    yield* remove;
-    expect((yield* context.forTurn({ thread, providerThreadId }))[0]?.text).toContain(
-      "No role-models.json is active now",
-    );
-    expect(yield* context.forTurn({ thread, providerThreadId })).toEqual([]);
-  }).pipe(Effect.provide(database)),
+      yield* remove;
+      expect(yield* context.forTurn({ thread, providerThreadId })).toEqual([]);
+      expect(yield* context.forSteer(providerThreadId)).toEqual([]);
+    }).pipe(Effect.provide(database)),
 );
 
 it.effect("stays quiet for delegated, fenced and unseen threads", () =>
