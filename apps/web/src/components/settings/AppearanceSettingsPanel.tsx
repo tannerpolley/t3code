@@ -409,6 +409,8 @@ export function AppearanceSettingsPanel() {
             // Environment identification's search result lands on this section.
             "appearance-interface",
             searchableSetting("composer-context").id,
+            // Also where the nested child agent auto-expand search result lands.
+            searchableSetting("fork-visuals").id,
           ]}
         >
           <SettingsRow
@@ -555,7 +557,41 @@ export function AppearanceSettingsPanel() {
                 aria-label={gt`Enable fork visuals`}
               />
             }
-          />
+          >
+            {settings.forkVisualsEnabled ? (
+              <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
+                <SettingsRow
+                  {...searchableSetting("sidebar-lineage-auto-expand")}
+                  devicePreference
+                  className="px-0 py-2 sm:px-0"
+                  description={gt`Automatically expand parent threads in the sidebar when subagents or child agents are running.`}
+                  resetAction={
+                    settings.sidebarLineageAutoExpand !==
+                    DEFAULT_UNIFIED_SETTINGS.sidebarLineageAutoExpand ? (
+                      <SettingResetButton
+                        ariaLabel={gt`Reset child agent auto-expand to default`}
+                        onClick={() =>
+                          updateSettings({
+                            sidebarLineageAutoExpand:
+                              DEFAULT_UNIFIED_SETTINGS.sidebarLineageAutoExpand,
+                          })
+                        }
+                      />
+                    ) : null
+                  }
+                  control={
+                    <Switch
+                      checked={settings.sidebarLineageAutoExpand}
+                      onCheckedChange={(checked) =>
+                        updateSettings({ sidebarLineageAutoExpand: Boolean(checked) })
+                      }
+                      aria-label={gt`Auto-expand child agents in sidebar`}
+                    />
+                  }
+                />
+              </div>
+            ) : null}
+          </SettingsRow>
         </AdvancedSettings>
       </SettingsSection>
 

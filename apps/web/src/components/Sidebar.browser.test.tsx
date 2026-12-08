@@ -996,152 +996,157 @@ describe("sidebar thread card layout", () => {
     }
   });
 
-  it("shows the running subagents badge on a Working thread with no pending background tasks", async () => {
-    await using _viewport = await useDesktopViewport();
-    using stack = new DisposableStack();
-    const previousSettings = getClientSettings();
-    stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
-    const proj = project("t3code");
-    const workingWithSubagents = makeThreadFixture({
-      environmentId: proj.environmentId,
-      id: ThreadId.make("thread-working-subagents"),
-      projectId: proj.id,
-      title: "J: Three-Tier Telemetry Privacy Audit",
-      runtime: {
-        status: "running",
-        activeRunId: RunId.make("run-active"),
-        providerInstanceId: ProviderInstanceId.make("codex"),
-        providerName: "codex",
-        lastError: null,
-        updatedAt: "2026-06-20T00:05:00.000Z",
-      },
-      latestRun: {
-        runId: RunId.make("run-active"),
-        status: "running",
-        requestedAt: "2026-06-20T00:00:00.000Z",
-        startedAt: "2026-06-20T00:00:00.000Z",
-        completedAt: null,
-        assistantMessageId: null,
-      },
-      pendingBackgroundTasks: [],
-      runningSubagentCount: 4,
-    });
-    const workingWithoutSubagents = makeThreadFixture({
-      environmentId: proj.environmentId,
-      id: ThreadId.make("thread-working-solo"),
-      projectId: proj.id,
-      title: "Solo working thread",
-      runtime: {
-        status: "running",
-        activeRunId: RunId.make("run-solo"),
-        providerInstanceId: ProviderInstanceId.make("codex"),
-        providerName: "codex",
-        lastError: null,
-        updatedAt: "2026-06-20T00:05:00.000Z",
-      },
-      latestRun: {
-        runId: RunId.make("run-solo"),
-        status: "running",
-        requestedAt: "2026-06-20T00:00:00.000Z",
-        startedAt: "2026-06-20T00:00:00.000Z",
-        completedAt: null,
-        assistantMessageId: null,
-      },
-      pendingBackgroundTasks: [],
-    });
+  it.each([{ sidebarLineageAutoExpand: false }, { sidebarLineageAutoExpand: true }])(
+    "shows the subagents badge and child tree with auto-expand $sidebarLineageAutoExpand",
+    async ({ sidebarLineageAutoExpand }) => {
+      await using _viewport = await useDesktopViewport();
+      using stack = new DisposableStack();
+      const previousSettings = getClientSettings();
+      stack.defer(() => __setClientSettingsForTests(previousSettings));
+      __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarLineageAutoExpand });
+      const proj = project("t3code");
+      const workingWithSubagents = makeThreadFixture({
+        environmentId: proj.environmentId,
+        id: ThreadId.make("thread-working-subagents"),
+        projectId: proj.id,
+        title: "J: Three-Tier Telemetry Privacy Audit",
+        runtime: {
+          status: "running",
+          activeRunId: RunId.make("run-active"),
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          providerName: "codex",
+          lastError: null,
+          updatedAt: "2026-06-20T00:05:00.000Z",
+        },
+        latestRun: {
+          runId: RunId.make("run-active"),
+          status: "running",
+          requestedAt: "2026-06-20T00:00:00.000Z",
+          startedAt: "2026-06-20T00:00:00.000Z",
+          completedAt: null,
+          assistantMessageId: null,
+        },
+        pendingBackgroundTasks: [],
+        runningSubagentCount: 4,
+      });
+      const workingWithoutSubagents = makeThreadFixture({
+        environmentId: proj.environmentId,
+        id: ThreadId.make("thread-working-solo"),
+        projectId: proj.id,
+        title: "Solo working thread",
+        runtime: {
+          status: "running",
+          activeRunId: RunId.make("run-solo"),
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          providerName: "codex",
+          lastError: null,
+          updatedAt: "2026-06-20T00:05:00.000Z",
+        },
+        latestRun: {
+          runId: RunId.make("run-solo"),
+          status: "running",
+          requestedAt: "2026-06-20T00:00:00.000Z",
+          startedAt: "2026-06-20T00:00:00.000Z",
+          completedAt: null,
+          assistantMessageId: null,
+        },
+        pendingBackgroundTasks: [],
+      });
 
-    const completedChild = makeThreadFixture({
-      environmentId: proj.environmentId,
-      projectId: proj.id,
-      id: ThreadId.make("completed-child"),
-      title: "Completed child",
-      lineage: {
-        parentThreadId: workingWithoutSubagents.id,
-        rootThreadId: workingWithoutSubagents.id,
-        relationshipToParent: "subagent",
-      },
-    });
-    const runningChild = makeThreadFixture({
-      environmentId: proj.environmentId,
-      projectId: proj.id,
-      id: ThreadId.make("running-child"),
-      title: "Running child",
-      lineage: {
-        parentThreadId: workingWithSubagents.id,
-        rootThreadId: workingWithSubagents.id,
-        relationshipToParent: "subagent",
-      },
-      runtime: {
-        status: "running",
-        activeRunId: RunId.make("run-child"),
-        providerInstanceId: ProviderInstanceId.make("codex"),
-        providerName: "codex",
-        lastError: null,
-        updatedAt: "2026-06-20T00:05:00.000Z",
-      },
-    });
+      const completedChild = makeThreadFixture({
+        environmentId: proj.environmentId,
+        projectId: proj.id,
+        id: ThreadId.make("completed-child"),
+        title: "Completed child",
+        lineage: {
+          parentThreadId: workingWithoutSubagents.id,
+          rootThreadId: workingWithoutSubagents.id,
+          relationshipToParent: "subagent",
+        },
+      });
+      const runningChild = makeThreadFixture({
+        environmentId: proj.environmentId,
+        projectId: proj.id,
+        id: ThreadId.make("running-child"),
+        title: "Running child",
+        lineage: {
+          parentThreadId: workingWithSubagents.id,
+          rootThreadId: workingWithSubagents.id,
+          relationshipToParent: "subagent",
+        },
+        runtime: {
+          status: "running",
+          activeRunId: RunId.make("run-child"),
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          providerName: "codex",
+          lastError: null,
+          updatedAt: "2026-06-20T00:05:00.000Z",
+        },
+      });
 
-    vi.mocked(useProjects).mockReturnValue([proj]);
-    vi.mocked(useQuietThreadShells).mockReturnValue([
-      workingWithSubagents,
-      workingWithoutSubagents,
-      completedChild,
-      runningChild,
-    ]);
-    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
-    vi.mocked(useHandleNewThread).mockReturnValue({
-      activeDraftThread: null,
-      activeThread: null,
-      defaultProjectRef: { environmentId: proj.environmentId, projectId: proj.id },
-      defaultProjectFallbackReady: true,
-      handleNewThread: vi.fn().mockResolvedValue(null),
-      routeDraftId: null,
-      routeThreadRef: null,
-    });
+      vi.mocked(useProjects).mockReturnValue([proj]);
+      vi.mocked(useQuietThreadShells).mockReturnValue([
+        workingWithSubagents,
+        workingWithoutSubagents,
+        completedChild,
+        runningChild,
+      ]);
+      vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+      vi.mocked(useHandleNewThread).mockReturnValue({
+        activeDraftThread: null,
+        activeThread: null,
+        defaultProjectRef: { environmentId: proj.environmentId, projectId: proj.id },
+        defaultProjectFallbackReady: true,
+        handleNewThread: vi.fn().mockResolvedValue(null),
+        routeDraftId: null,
+        routeThreadRef: null,
+      });
 
-    await using screen = await render(
-      <SidebarProvider>
-        <div className="flex w-64 min-w-0 flex-col overflow-hidden">
-          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-        </div>
-      </SidebarProvider>,
-    );
+      await using screen = await render(
+        <SidebarProvider>
+          <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+            <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          </div>
+        </SidebarProvider>,
+      );
 
-    const workingToggle = screen.getByRole("button", { name: /^Working\s*2$/ });
-    if (workingToggle.element().getAttribute("aria-expanded") !== "true") {
-      await userEvent.click(workingToggle);
-    }
+      const workingToggle = screen.getByRole("button", { name: /^Working\s*2$/ });
+      if (workingToggle.element().getAttribute("aria-expanded") !== "true") {
+        await userEvent.click(workingToggle);
+      }
 
-    await expect.element(screen.getByText(workingWithSubagents.title)).toBeVisible();
-    await expect.element(screen.getByText(workingWithoutSubagents.title)).toBeVisible();
+      await expect.element(screen.getByText(workingWithSubagents.title)).toBeVisible();
+      await expect.element(screen.getByText(workingWithoutSubagents.title)).toBeVisible();
 
-    const withBadgeRow = screen.container.querySelector<HTMLElement>(
-      '[data-thread-item$="thread-working-subagents"]',
-    )!;
-    const withoutBadgeRow = screen.container.querySelector<HTMLElement>(
-      '[data-thread-item$="thread-working-solo"]',
-    )!;
+      const withBadgeRow = screen.container.querySelector<HTMLElement>(
+        '[data-thread-item$="thread-working-subagents"]',
+      )!;
+      const withoutBadgeRow = screen.container.querySelector<HTMLElement>(
+        '[data-thread-item$="thread-working-solo"]',
+      )!;
 
-    const collapseToggle = withBadgeRow.querySelector<HTMLButtonElement>(
-      'button[aria-label="Collapse child threads"]',
-    );
-    expect(collapseToggle?.getAttribute("aria-expanded")).toBe("true");
-    expect(collapseToggle?.textContent).toBe("");
-    const badge = withBadgeRow.querySelector('[role="img"][aria-label="4 subagents running"]');
-    expect(badge?.textContent).toBe("4");
-    expect(collapseToggle?.contains(badge)).toBe(false);
-    expect(withoutBadgeRow.querySelector('[role="img"][aria-label*="subagent"]')).toBeNull();
-    expect(withoutBadgeRow.querySelector('button[aria-label*="child threads"]')).toBeNull();
-    expect(screen.getByText(completedChild.title).query()).toBeNull();
-    await expect.element(screen.getByText(runningChild.title)).toBeVisible();
-    const navigate = vi.spyOn(screen.router!, "navigate").mockResolvedValue(undefined);
-    await userEvent.click(collapseToggle!);
-    expect(screen.getByText(runningChild.title).query()).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Expand child threads" }));
-    await expect.element(screen.getByText(runningChild.title)).toBeVisible();
-    expect(navigate).not.toHaveBeenCalled();
-  });
+      const caret = withBadgeRow.querySelector<HTMLButtonElement>(
+        'button[aria-label$="child threads"]',
+      )!;
+      expect(caret.getAttribute("aria-expanded")).toBe(String(sidebarLineageAutoExpand));
+      expect(caret.textContent).toBe("");
+      const badge = withBadgeRow.querySelector('[role="img"][aria-label="4 subagents running"]');
+      expect(badge?.textContent).toBe("4");
+      expect(caret.contains(badge)).toBe(false);
+      expect(withoutBadgeRow.querySelector('[role="img"][aria-label*="subagent"]')).toBeNull();
+      expect(withoutBadgeRow.querySelector('button[aria-label*="child threads"]')).toBeNull();
+      expect(screen.getByText(completedChild.title).query()).toBeNull();
+      const navigate = vi.spyOn(screen.router!, "navigate").mockResolvedValue(undefined);
+      if (sidebarLineageAutoExpand) {
+        await expect.element(screen.getByText(runningChild.title)).toBeVisible();
+        await userEvent.click(caret);
+      }
+      expect(screen.getByText(runningChild.title).query()).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Expand child threads" }));
+      await expect.element(screen.getByText(runningChild.title)).toBeVisible();
+      expect(navigate).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     {
@@ -1186,6 +1191,7 @@ describe("sidebar thread card layout", () => {
       boringSidebarEnabled: scenario.boring,
       boringSidebarCustomRowLayout: scenario.customFolderCard,
       boringSidebarMultilineRows: false,
+      sidebarLineageAutoExpand: true,
       sidebarRowLayout: {
         top: ["projectIcon", "projectName", "spacer", "time"],
         middle: ["title"],

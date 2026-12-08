@@ -129,7 +129,7 @@ describe("sidebar families", () => {
     const grandchild = childOf(child, "grandchild", state);
     const doneSibling = childOf(root, "done-sibling", { runtime: completedRuntime });
     const { childrenByParent } = indexSidebarChildren([root, child, grandchild, doneSibling]);
-    const rows = sidebarFamilyRows([root], childrenByParent, new Map(), null).get(key(root));
+    const rows = sidebarFamilyRows([root], childrenByParent, new Map(), null, true).get(key(root));
     expect(
       rows?.map(({ thread, parentKey, expanded, branches }) => [
         thread.id,
@@ -144,11 +144,11 @@ describe("sidebar families", () => {
     ]);
   });
 
-  it("opens live children by default and respects an explicit collapse", () => {
+  it("auto-expands live children when enabled and respects an explicit collapse", () => {
     const grandchild = childOf(child, "grandchild", { runtime: runningRuntime });
     const { childrenByParent } = indexSidebarChildren([root, child, grandchild]);
     const rows = (selection: string | null, override = new Map<string, boolean>()) =>
-      sidebarFamilyRows([root], childrenByParent, override, selection)
+      sidebarFamilyRows([root], childrenByParent, override, selection, true)
         .get(key(root))
         ?.map(({ key }) => key);
 
@@ -160,6 +160,28 @@ describe("sidebar families", () => {
       key(child),
       key(grandchild),
     ]);
+  });
+
+  it("keeps live children collapsed by default until expanded or opened", () => {
+    const grandchild = childOf(child, "grandchild", { runtime: runningRuntime });
+    const { childrenByParent } = indexSidebarChildren([root, child, grandchild]);
+    const rows = (selection: string | null, override = new Map<string, boolean>()) =>
+      sidebarFamilyRows([root], childrenByParent, override, selection)
+        .get(key(root))
+        ?.map(({ key, childCount, expanded }) => [key, childCount, expanded]);
+
+    // The parent keeps its child count, so the caret still renders.
+    expect(rows(null)).toEqual([[key(root), 1, false]]);
+    expect(rows(null, new Map([[key(root), true]]))).toEqual([
+      [key(root), 1, true],
+      [key(child), 1, false],
+    ]);
+    expect(rows(key(grandchild))).toEqual([
+      [key(root), 1, true],
+      [key(child), 1, true],
+      [key(grandchild), 0, false],
+    ]);
+    expect(rows(key(grandchild), new Map([[key(root), false]]))).toEqual([[key(root), 1, false]]);
   });
 
   it("keeps live orphans listed while omitting finished orphans", () => {
@@ -183,7 +205,7 @@ describe("sidebar families", () => {
     });
     expect(visible).toEqual([root, orphan, liveOrphan]);
     expect(
-      sidebarFamilyRows(visible, childrenByParent, new Map(), null)
+      sidebarFamilyRows(visible, childrenByParent, new Map(), null, true)
         .get(key(orphan))
         ?.map((row) => row.thread),
     ).toEqual([orphan, grandchild]);
@@ -196,7 +218,7 @@ describe("sidebar families", () => {
     const orphans = sidebarOrphanAgents(threads, parentByChild, childrenByParent);
     expect(orphans).toEqual([child]);
     expect(
-      sidebarFamilyRows(orphans, childrenByParent, new Map(), null)
+      sidebarFamilyRows(orphans, childrenByParent, new Map(), null, true)
         .get(key(child))
         ?.map((row) => row.thread),
     ).toEqual([child, loop]);

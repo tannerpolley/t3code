@@ -153,6 +153,7 @@ export function sidebarFamilyRows<T extends FamilyThread>(
   childrenByParent: ReadonlyMap<string, readonly T[]>,
   expansion: ReadonlyMap<string, boolean>,
   routeKey: string | null,
+  autoExpandLiveChildren = false,
 ) {
   const families = new Map<string, readonly SidebarFamilyRow<T>[]>();
   for (const root of roots) {
@@ -184,7 +185,7 @@ export function sidebarFamilyRows<T extends FamilyThread>(
       const expanded = children.length > 0 && (expansion.get(key) ?? openForChild);
       rows[index] = { thread, key, parentKey, branches, childCount: children.length, expanded };
       if (!expanded) rows.length = index + 1;
-      return openForChild || key === routeKey || isLiveAgent(thread);
+      return openForChild || key === routeKey || (autoExpandLiveChildren && isLiveAgent(thread));
     }
 
     add(root, undefined, []);

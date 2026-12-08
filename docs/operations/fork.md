@@ -18,7 +18,7 @@ This page owns the fork's rules for every agent and provider. Where it differs f
 
 Keep fork code in fork-owned files with small hooks in upstream files. When upstream ships something that covers an item, drop the fork code.
 
-1. **Single live visual toggle (`forkVisualsEnabled`)** in **Settings → Appearance** (`packages/contracts/src/settings.ts`, `apps/web/src/components/settings/AppearanceSettingsPanel.tsx`, `apps/web/src/components/settings/settingsSearch.ts`, `apps/web/src/appInit.tsx`). Defaults to `true`; toggling `false` immediately turns off the sidebar child-agent tree, the question pop-up and inline math alignment with zero restart.
+1. **Single live visual toggle (`forkVisualsEnabled`)** in **Settings → Appearance** (`packages/contracts/src/settings.ts`, `apps/web/src/components/settings/AppearanceSettingsPanel.tsx`, `apps/web/src/components/settings/settingsSearch.ts`, `apps/web/src/appInit.tsx`). Defaults to `true`; toggling `false` immediately turns off the sidebar child-agent tree, the question pop-up and inline math alignment with zero restart. Its nested `sidebarLineageAutoExpand` toggle (defaults to `false`) opens parents of live child agents on their own; otherwise the tree stays collapsed until the user expands it or opens a child thread.
 2. **Boring sidebar project sections and drag-to-reorder**, the upstream-ready `upstream-feat/boring-sidebar-sections` implementation. Stored in server settings, on web, desktop and mobile. Controlled by the boring sidebar and its sections setting in **Settings → Labs** (defaults **on** in this fork; opt-in `false` on the standalone upstream PR branch), not by `forkVisualsEnabled`. The old fork's `sidebar_layout` database table is no longer read, and its sections are not migrated.
 3. **Inline math baseline alignment** (`apps/web/src/markdown/wordsHast.ts` `--math-ascent` variable + `[data-fork-visuals="true"] .chat-markdown [data-markdown-math="inline"]` rules in `apps/web/src/index.css`). Gated on `forkVisualsEnabled`.
 4. **Merged-worktree cleanup** (`apps/server/src/vcs/worktreeCleanup.ts` and its minimal hook in `apps/server/src/storageCleanup.ts`): detects branches merged directly into the default branch via reflog + ancestry, upgrades `tracked-changes` to `uncommitted-changes` on merged worktrees, and cleans up integrated local/origin worktree branches after removal.
@@ -50,14 +50,15 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 
 ### Fork UI (`fork/ui/*`)
 
-| Feature                                         | Branch                               | Base / notes                                                   |
-| ----------------------------------------------- | ------------------------------------ | -------------------------------------------------------------- |
-| Custom thread row layout in Boring sidebar      | `fork/ui/boring-sidebar-custom-rows` | standalone; defaults on (`boringSidebarCustomRowLayout: true`) |
-| Live child-agent lineage tree in sidebar        | `fork/ui/sidebar-lineage-tree`       | off `fork/infra/fork-visuals-toggle`; omits finished agents    |
-| Icon-only thread status option                  | `fork/ui/icon-only-thread-status`    | standalone; optional form in Sidebar thread rows editor        |
-| Bottom-right cross-thread question popup        | `fork/ui/question-popup`             | off `fork/infra/fork-visuals-toggle`                           |
-| Files panel pinning (workspace, worktree, host) | `fork/ui/files-pinning`              | standalone                                                     |
-| PDF bookmarks popover                           | `fork/ui/pdf-bookmarks`              | standalone                                                     |
+| Feature                                         | Branch                                | Base / notes                                                   |
+| ----------------------------------------------- | ------------------------------------- | -------------------------------------------------------------- |
+| Custom thread row layout in Boring sidebar      | `fork/ui/boring-sidebar-custom-rows`  | standalone; defaults on (`boringSidebarCustomRowLayout: true`) |
+| Live child-agent lineage tree in sidebar        | `fork/ui/sidebar-lineage-tree`        | off `fork/infra/fork-visuals-toggle`; omits finished agents    |
+| Icon-only thread status option                  | `fork/ui/icon-only-thread-status`     | standalone; optional form in Sidebar thread rows editor        |
+| Auto-expand setting for the lineage tree        | `fork/ui/sidebar-lineage-auto-expand` | off `main`; defaults off (`sidebarLineageAutoExpand: false`)   |
+| Bottom-right cross-thread question popup        | `fork/ui/question-popup`              | off `fork/infra/fork-visuals-toggle`                           |
+| Files panel pinning (workspace, worktree, host) | `fork/ui/files-pinning`               | standalone                                                     |
+| PDF bookmarks popover                           | `fork/ui/pdf-bookmarks`               | standalone                                                     |
 
 ### Fork Server & Desktop (`fork/server/*`)
 
@@ -107,7 +108,7 @@ What each fork feature needs when the frontend is built from this fork:
 | **Fork server**             | Boring sidebar project sections and drag-reorder, GitHub Projects board (`projectBoard.*`), desktop-idle phone alerts (`mobileNotifyAfterDesktopIdleMinutes`), auto-redeem expiring reset credits, queued wakes during human input, merged-worktree cleanup, turn-1 thread orientation, `role-models.json` |
 | **Fork desktop and server** | Staged Linux AppImage updates and server drain (`drainAndInstallUpdate`, `cancelUpdateDrain`)                                                                                                                                                                                                              |
 
-- On a stock desktop, `forkVisualsEnabled`, `boringSidebarCustomRowLayout` and `boringSidebarSectionsEnabled` don't persist: its `ClientSettingsSchema` drops them on save, so they return to their default (on) after a restart.
+- On a stock desktop, `forkVisualsEnabled`, `sidebarLineageAutoExpand`, `boringSidebarCustomRowLayout` and `boringSidebarSectionsEnabled` don't persist: its `ClientSettingsSchema` drops them on save, so they return to their default after a restart (`sidebarLineageAutoExpand` off, the other three on).
 - On a stock server, project sections offer no edits. Nothing else checks for the fork server: the Project pane, the phone alerts row and the reset credit switch can still appear and then fail or not save, and the other server features don't happen.
 - A new `DesktopBridge` method must be optional and checked before use, because the desktop may be older than the frontend.
 
