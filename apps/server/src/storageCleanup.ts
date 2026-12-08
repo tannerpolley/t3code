@@ -64,6 +64,12 @@ import { isFilesystemRoot, managedWorktreesDirectories } from "./worktreesDirect
 import * as CheckpointCaptureIndex from "./vcs/checkpointCaptureIndex.ts";
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
 import { isNonRepositoryGitStderr } from "./vcs/GitVcsDriverCore.ts";
+import {
+  branchAdvancedSinceCreation,
+  deleteIntegratedWorktreeBranch,
+  mergedWorktreeKeepWhen,
+  readRemoteDefaultBranch,
+} from "./vcs/worktreeCleanup.ts";
 import { isLinkedWorktree, removeLinkedWorktree } from "./vcs/worktreeRemoval.ts";
 import * as TaskFolders from "./workspace/TaskFolders.ts";
 import { withWorkspaceLease } from "./workspace/workspaceLease.ts";
@@ -1889,6 +1895,8 @@ const make = Effect.gen(function* () {
           return keep("repository or branch changed");
         }
         const head = yield* git.resolveCommit({ cwd: worktreePath, revision: "HEAD" });
+        let merged = false;
+        let integration: { branch: string; remote: string; defaultBranch: string } | undefined;
         if (!eligible) {
           const repositoryCwd = path.resolve(project.workspaceRoot);
           const remotes = yield* git.execute({
@@ -1919,28 +1927,15 @@ const make = Effect.gen(function* () {
             defaultRef = trimAsciiWhitespace(projectHead.stdout);
             branch = defaultRef.slice("refs/heads/".length);
           } else {
-            const defaultBranchKey = `${repositoryCwd}\0${remote}`;
+            const defaultBranchKey = `${repositoryCwd}\0${remote}\0${settings.worktreeOnMerge}`;
             branch = defaultBranches.get(defaultBranchKey);
             if (branch === undefined) {
-              branch = yield* git.resolveDefaultBranchName(repositoryCwd, remote);
+              branch = settings.worktreeOnMerge
+                ? null
+                : yield* git.resolveDefaultBranchName(repositoryCwd, remote);
               // Without a local HEAD ref, only the remote can identify its default;
               // a conventional name may be a feature branch.
-              if (branch === null) {
-                branch = yield* git
-                  .execute({
-                    operation: "StorageCleanup.resolveDefaultBranch",
-                    cwd: repositoryCwd,
-                    args: ["ls-remote", "--symref", "--", remote, "HEAD"],
-                    timeoutMs: 20_000,
-                  })
-                  .pipe(
-                    Effect.map(
-                      (result) =>
-                        /^ref: refs\/heads\/(.+)\tHEAD\r?$/m.exec(result.stdout)?.[1] ?? null,
-                    ),
-                    Effect.orElseSucceed(() => null),
-                  );
-              }
+              branch ??= yield* readRemoteDefaultBranch(git.execute, repositoryCwd, remote);
               defaultBranches.set(defaultBranchKey, branch);
             }
             if (branch === null) return keep("default branch is unavailable");
@@ -1973,12 +1968,29 @@ const make = Effect.gen(function* () {
             allowNonZeroExit: true,
           });
           const integrated = ancestor.exitCode === 0;
-          eligible = integrated && unchangedApplies;
-          if (eligible)
+          if (
+            integrated &&
+            remote !== null &&
+            settings.worktreeOnMerge &&
+            thread.branch !== null &&
+            thread.branch !== branch &&
+            (yield* branchAdvancedSinceCreation(
+              git.execute,
+              worktreePath,
+              thread.branch,
+              head.commitSha,
+            ))
+          ) {
+            eligible = merged = true;
+            integration = { branch: thread.branch, remote, defaultBranch: branch };
+            removalReason = "work is on the default branch";
+          } else if (integrated && unchangedApplies) {
+            eligible = true;
             removalReason =
               remote === null
                 ? "no commits beyond the project branch"
                 : "no commits beyond the default branch";
+          }
           // A subagent's isolated branch ships through its parent's pull request or a direct
           // merge, never a pull request of its own, so a finished one counts once on the default.
           const subagentFinished =
@@ -2000,7 +2012,10 @@ const make = Effect.gen(function* () {
               headSha: head.commitSha,
               integrated,
             });
-            if (eligible) removalReason = "pull request was merged";
+            if (eligible) {
+              merged = true;
+              removalReason = "pull request was merged";
+            }
           }
           // Squash and rebase merges leave a subagent's commits off the default branch, so
           // its work counts as shipped when a parent's merged pull request head contains it.
@@ -2032,7 +2047,10 @@ const make = Effect.gen(function* () {
                 allowNonZeroExit: true,
               });
               eligible = shipped.exitCode === 0;
-              if (eligible) removalReason = "parent's pull request was merged";
+              if (eligible) {
+                merged = true;
+                removalReason = "parent's pull request was merged";
+              }
             }
           }
           if (!eligible && remote === null)
@@ -2040,8 +2058,11 @@ const make = Effect.gen(function* () {
         }
         if (!eligible) return keep(notDueReason);
         if (taskFolder !== null) return yield* removeTaskFolder(taskFolder, head.commitSha);
+        const effectiveSettings = merged
+          ? { ...settings, worktreeKeepWhen: mergedWorktreeKeepWhen(settings.worktreeKeepWhen) }
+          : settings;
         // A full status walks the whole checkout, so only a removable worktree pays for it.
-        const changes = yield* localChangesReason(worktreePath, settings);
+        const changes = yield* localChangesReason(worktreePath, effectiveSettings);
         if (changes !== null) return keep(changes);
         const blocked = yield* blockedSinceCheck();
         if (blocked !== null) return keep(blocked);
@@ -2063,18 +2084,18 @@ const make = Effect.gen(function* () {
               head.commitSha
             )
               return keep("commit changed since check");
-            const finalChanges = yield* localChangesReason(worktreePath, settings);
+            const finalChanges = yield* localChangesReason(worktreePath, effectiveSettings);
             if (finalChanges !== null) return keep(finalChanges);
             if (yield* settingsChangedSinceCheck) return keep("settings changed since check");
-            const submodules = yield* submoduleRemoval(worktreePath, settings);
+            const submodules = yield* submoduleRemoval(worktreePath, effectiveSettings);
             if (submodules.reason !== null) return keep(submodules.reason);
             if (submodules.force) {
-              const changes = yield* localChangesReason(worktreePath, settings);
+              const changes = yield* localChangesReason(worktreePath, effectiveSettings);
               if (changes !== null) return keep(changes);
             }
             const repository = yield* worktreeRepository(worktreePath);
             // Forced removal already discards local files; do not widen its final-check window.
-            if (settings.worktreeKeepWhen === "tracked-changes" && !submodules.force)
+            if (effectiveSettings.worktreeKeepWhen === "tracked-changes" && !submodules.force)
               yield* cleanupGit(worktreePath, ["clean", "-ffdx"], "git clean");
             const adminDir = yield* worktreeAdminDir(worktreePath);
             yield* removeLinkedWorktree({
@@ -2087,6 +2108,13 @@ const make = Effect.gen(function* () {
               run: (args, cwd) => cleanupGit(cwd, [...args], "git worktree remove"),
             }).pipe(Effect.tapError(() => noteLeftover(adminDir, entry)));
             entries.push({ ...entry, outcome: "removed", reason: sentence(removalReason), bytes });
+            if (integration !== undefined)
+              yield* deleteIntegratedWorktreeBranch(git, {
+                ...integration,
+                cwd: repository,
+                headSha: head.commitSha,
+                deleteRemote: true,
+              });
             yield* gitManager.invalidateStatus(project.workspaceRoot);
             // Preserve branch/path so ProviderTurnStartService can recreate the checkout on resume.
             yield* Effect.logInfo("storage cleanup removed worktree", { threadId: thread.id });
