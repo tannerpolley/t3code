@@ -1,9 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import {
-  threadRuntimeIsActive,
-  type EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/models";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   IssueTrackerKind,
   isDispatchEnabled,
@@ -25,15 +22,13 @@ import {
   ArrowRightLeftIcon,
   BotIcon,
   ChevronDownIcon,
-  CircleXIcon,
-  ClockIcon,
   ExternalLinkIcon,
-  LoaderCircleIcon,
   XIcon,
 } from "lucide-react";
 import { Schema } from "effect";
 import { type ComponentProps, type DragEvent, useState, useSyncExternalStore } from "react";
 
+import { resolveThreadStatusPill } from "~/components/Sidebar.logic";
 import { readableFailure } from "~/components/pullRequest/pullRequestDetail.logic";
 import { PullRequestListGhost } from "~/components/pullRequest/PullRequestGhosts";
 import {
@@ -757,22 +752,11 @@ function ProjectItem({
 
 function AgentChip({ thread }: { thread: EnvironmentThreadShell }) {
   const gt = useGT();
-  const waiting =
-    thread.hasPendingUserInput ||
-    thread.hasPendingApprovals ||
-    thread.blockedOnThreadWait ||
-    thread.pendingSubagentRequest != null;
-  const failed = thread.runtime?.status === "failed" || thread.latestRun?.status === "failed";
-  const working = !waiting && !failed && threadRuntimeIsActive(thread.runtime);
-  const caption = waiting
-    ? gt("Waiting")
-    : failed
-      ? gt("Failed")
-      : working
-        ? gt("Working")
-        : gt("Idle");
-  const title = gt("{field}: {value}", { field: thread.title, value: caption });
-  const Icon = waiting ? ClockIcon : failed ? CircleXIcon : working ? LoaderCircleIcon : BotIcon;
+  const m = useMessages();
+  const status = resolveThreadStatusPill({ thread });
+  const title = status
+    ? gt("{field}: {value}", { field: thread.title, value: m(status.label) })
+    : thread.title;
   return (
     <SharedTooltipTrigger
       label={title}
@@ -790,7 +774,7 @@ function AgentChip({ thread }: { thread: EnvironmentThreadShell }) {
         />
       }
     >
-      <Icon aria-hidden />
+      <BotIcon className={status?.colorClass} aria-hidden />
     </SharedTooltipTrigger>
   );
 }

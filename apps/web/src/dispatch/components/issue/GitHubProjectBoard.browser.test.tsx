@@ -170,7 +170,7 @@ it("opens an issue card, links its live threads, and collapses a status group", 
   await using screen = await mount(onOpenIssue);
   const backlog = screen.getByRole("region", { name: "Backlog" });
   await expect
-    .element(backlog.getByRole("link", { name: "Board agent: Waiting" }))
+    .element(backlog.getByRole("link", { name: "Board agent: Awaiting Input" }))
     .toHaveAttribute("href", "/env/waiting-thread");
   await backlog.getByRole("button", cardName).click();
   expect(onOpenIssue).toHaveBeenCalledExactlyOnceWith(
