@@ -21,6 +21,8 @@ import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as FiberMap from "effect/FiberMap";
@@ -31,7 +33,7 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TxRef from "effect/TxRef";
 
-import { availableRoleModels, roleModelTarget } from "../../mcp/delegatedTaskModes.ts";
+import { roleModelTarget } from "../../mcp/delegatedTaskModes.ts";
 import * as EventSink from "../../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
@@ -44,6 +46,7 @@ import { ServerActivation, withoutParentSpan } from "../../serverActivation.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import { isOpenTaskStatus } from "./delegatedStall.ts";
+import { readRoleModelsTable } from "./RoleModelsFile.ts";
 
 const MAX_CONCURRENT_REVIEWS = 2;
 const MAX_VERIFIER_ROUNDS = 2;
@@ -118,6 +121,7 @@ const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
   const serverDrain = yield* ServerDrain.ServerDrain;
   const git = yield* GitVcsDriver.GitVcsDriver;
+  const home = yield* HostProcess.HomeDirectory;
   const digest = yield* Digest.Digest;
   const activation = yield* ServerActivation;
   const serviceScope = yield* Effect.scope;
@@ -541,32 +545,28 @@ const make = Effect.gen(function* () {
 
         const currentSettings = yield* settings.getSettings;
         const currentProviders = yield* providers.getProviders;
-        const roleModels = availableRoleModels(currentSettings, currentProviders);
-        const reviewLevels =
-          childControls.thread.delegatedRole === "scientific" ||
-          childControls.thread.delegatedRole === "scientific_research"
-            ? [roleModels.scientific_review, roleModels.review]
-            : [roleModels.review];
-        const pick = reviewLevels
-          .flatMap((levels) => [levels?.complex, levels?.routine])
-          .find(
-            (candidate) =>
-              candidate !== undefined &&
-              resolveProjectProviderInstanceEnabled(
-                currentSettings,
-                childControls.thread.projectId,
-                candidate.instanceId,
-              ) &&
-              currentProviders.some(
-                (provider) =>
-                  provider.instanceId === candidate.instanceId &&
-                  provider.enabled &&
-                  provider.installed &&
-                  provider.status !== "error" &&
-                  provider.status !== "disabled" &&
-                  provider.auth.status !== "unauthenticated",
-              ),
-          );
+        const reviewer = (yield* readRoleModelsTable(worktreePath).pipe(
+          Effect.provide(NodeServices.layer),
+          Effect.provideService(HostProcess.HomeDirectory, home),
+        )).roles.reviewer;
+        const pick = [reviewer?.complex, reviewer?.routine].find(
+          (candidate) =>
+            candidate !== undefined &&
+            resolveProjectProviderInstanceEnabled(
+              currentSettings,
+              childControls.thread.projectId,
+              candidate.instanceId,
+            ) &&
+            currentProviders.some(
+              (provider) =>
+                provider.instanceId === candidate.instanceId &&
+                provider.enabled &&
+                provider.installed &&
+                provider.status !== "error" &&
+                provider.status !== "disabled" &&
+                provider.auth.status !== "unauthenticated",
+            ),
+        );
         if (pick === undefined) {
           return yield* settle("escalated", "Verifier: skipped, no Review role model.", head);
         }

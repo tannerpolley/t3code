@@ -1,45 +1,35 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
-  ProviderInstanceId,
+  ProjectId,
   ProviderThreadId,
   ThreadId,
   type OrchestrationV2AppThread,
-  type RoleModel,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Sqlite from "../../persistence/Sqlite.ts";
-import * as ProviderRegistryMock from "../../provider/testUtils/providerRegistryMock.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as RoleModelsContext from "./RoleModelsContext.ts";
+import { readRoleModelsTable } from "./RoleModelsFile.ts";
 
 const database = Sqlite.layerMemory.pipe(
   Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
 );
+const makeLayer = () =>
+  RoleModelsContext.layer.pipe(
+    Layer.provideMerge(Layer.mergeAll(database, ServerSettings.layerTest())),
+  );
 
-const codexId = ProviderInstanceId.make("codex");
-const claudeId = ProviderInstanceId.make("claudeAgent");
-
-const gptSol: RoleModel = {
-  instanceId: codexId,
-  model: "gpt-6.2-sol",
-  effort: { id: "reasoningEffort", value: "high" },
-};
-
-const claudeOpus: RoleModel = {
-  instanceId: claudeId,
-  model: "claude-opus-5-5",
-  effort: { id: "effort", value: "high" },
-};
-
-const claudeOpusOrchestratorEffort: RoleModel = {
-  instanceId: claudeId,
-  model: "claude-opus-5-5",
-  effort: "orchestrator",
-};
+const projectId = ProjectId.make("project:roles");
 
 const rootThread = (
   overrides: Partial<
@@ -49,6 +39,7 @@ const rootThread = (
     >
   > = {},
 ) => ({
+  projectId,
   lineage: {
     rootThreadId: ThreadId.make("thread:root"),
     parentThreadId: null,
@@ -68,297 +59,194 @@ const delegatedThread = (delegatedRole?: OrchestrationV2AppThread["delegatedRole
     ...(delegatedRole === undefined ? {} : { delegatedRole }),
   });
 
-const makeLayer = (initial?: Parameters<typeof ServerSettings.layerTest>[0]) =>
-  RoleModelsContext.layer.pipe(
-    Layer.provideMerge(Layer.mergeAll(database, ServerSettings.layerTest(initial))),
+const tableJson = (builderModel: string) =>
+  JSON.stringify({
+    schemaVersion: 1,
+    roles: {
+      coordinator: { provider: "claude", model: "claude-opus-5-5", effort: "coordinator" },
+      builder: {
+        routine: { provider: "claude", model: builderModel, effort: "high" },
+        complex: { provider: "codex", model: "gpt-6.2-sol", effort: "medium" },
+      },
+    },
+  });
+
+/** A git repo registered as the project, whose `.agents/role-models.json` the test rewrites. */
+const projectRepo = Effect.gen(function* () {
+  const root = yield* Effect.acquireRelease(
+    Effect.sync(() => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "role-models-ctx-"))),
+    (dir) => Effect.sync(() => NodeFS.rmSync(dir, { recursive: true })),
   );
+  NodeFS.mkdirSync(NodePath.join(root, ".git"));
+  NodeFS.mkdirSync(NodePath.join(root, ".agents"));
+  const tablePath = NodePath.join(root, ".agents", "role-models.json");
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    INSERT INTO projection_projects (project_id, title, workspace_root, scripts_json, created_at, updated_at)
+    VALUES (${projectId}, 'Roles', ${root}, '[]', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')
+  `;
+  return {
+    root,
+    tablePath,
+    write: (text: string) => Effect.sync(() => NodeFS.writeFileSync(tablePath, text)),
+    remove: Effect.sync(() => NodeFS.rmSync(tablePath)),
+  };
+});
 
-it.effect(
-  "emits nothing on initial or unchanged turns, and notifies when role slots are added, edited, reverted, or cleared",
-  () =>
-    Effect.gen(function* () {
-      const settings = yield* ServerSettings.ServerSettingsService;
-      const roleModelsContext = yield* RoleModelsContext.RoleModelsContext;
-      const providerThreadId = ProviderThreadId.make("provider-thread:coordinator");
-      const thread = rootThread();
+const registerProviderThread = (providerThreadId: ProviderThreadId) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const threadId = `thread:${providerThreadId}`;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_threads (
+        thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+        created_at, updated_at, payload_json
+      ) VALUES (
+        ${threadId}, ${projectId}, 'Coordinator', 'claudeAgent', 'full-access', 'default',
+        '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', '{}'
+      )
+    `;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_provider_threads (
+        provider_thread_id, thread_id, provider, status, updated_at, payload_json
+      ) VALUES (
+        ${providerThreadId}, ${threadId}, 'claudeAgent', 'active', '2026-12-01T00:00:00.000Z', '{}'
+      )
+    `;
+  });
 
-      // Turn 1: establishes baseline with zero overhead.
-      expect(yield* roleModelsContext.forTurn({ thread, providerThreadId })).toEqual([]);
-      // Turn 2: unchanged roleModels still costs zero tokens.
-      expect(yield* roleModelsContext.forTurn({ thread, providerThreadId })).toEqual([]);
-      // Changing coordinator or unrelated settings does not notify delegation roles.
-      yield* settings.updateSettings({
-        roleModels: { coordinator: claudeOpus },
-      });
-      expect(yield* roleModelsContext.forTurn({ thread, providerThreadId })).toEqual([]);
+it.effect("emits the table on turn 1, then only when the file changes", () =>
+  Effect.gen(function* () {
+    const repo = yield* projectRepo;
+    yield* repo.write(tableJson("claude-sonnet-5-5"));
+    const context = yield* RoleModelsContext.RoleModelsContext;
+    const providerThreadId = ProviderThreadId.make("provider-thread:coordinator");
+    const thread = rootThread();
 
-      // Adding scientific and changing implementation.complex notifies on the next turn.
-      yield* settings.updateSettings({
-        roleModels: {
-          implementation: { complex: claudeOpus },
-          scientific: { routine: gptSol, complex: { ...gptSol, effort: "orchestrator" } },
-        },
-      });
-      const added = yield* roleModelsContext.forTurn({ thread, providerThreadId });
-      expect(added).toHaveLength(1);
-      expect(added[0]?.key).toBe(RoleModelsContext.ROLE_MODELS_APP_CONTEXT_KEY);
-      expect(added[0]?.text).toContain(
-        "supersedes any earlier `orchestrator_capabilities.roleModels`",
-      );
-      expect(added[0]?.text).toContain(
-        "- implementation: complex: provider=claudeAgent model=claude-opus-5-5 (effort=high)",
-      );
-      expect(added[0]?.text).toContain(
-        "- scientific: routine: provider=codex model=gpt-6.2-sol (reasoningEffort=high); complex: provider=codex model=gpt-6.2-sol (effort=orchestrator)",
-      );
+    const first = yield* context.forTurn({ thread, providerThreadId });
+    expect(first).toHaveLength(1);
+    expect(first[0]?.key).toBe(RoleModelsContext.ROLE_MODELS_APP_CONTEXT_KEY);
+    expect(first[0]?.text).toContain(`Role models table (repo: ${repo.tablePath})`);
+    expect(first[0]?.text).toContain(
+      "- coordinator (advisory): claudeAgent claude-opus-5-5 effort=orchestrator",
+    );
+    expect(first[0]?.text).toContain(
+      "- builder: routine claudeAgent claude-sonnet-5-5 effort=high; complex codex gpt-6.2-sol reasoningEffort=medium",
+    );
+    expect(yield* context.forTurn({ thread, providerThreadId })).toEqual([]);
 
-      // Next unchanged turn returns the exact same text so adapters deduplicate it to 0 tokens.
-      expect(yield* roleModelsContext.forTurn({ thread, providerThreadId })).toEqual(added);
+    yield* repo.write(tableJson("claude-opus-5-5"));
+    const changed = yield* context.forTurn({ thread, providerThreadId });
+    expect(changed).toHaveLength(1);
+    expect(changed[0]?.text).toContain("- builder: routine claudeAgent claude-opus-5-5");
+    expect(yield* context.forTurn({ thread, providerThreadId })).toEqual([]);
 
-      // Updating effort changes the emitted text.
-      yield* settings.updateSettings({
-        roleModels: { implementation: { complex: claudeOpusOrchestratorEffort } },
-      });
-      const effortChanged = yield* roleModelsContext.forTurn({ thread, providerThreadId });
-      expect(effortChanged).toHaveLength(1);
-      expect(effortChanged[0]?.text).not.toBe(added[0]?.text);
-      expect(effortChanged[0]?.text).toContain(
-        "- implementation: complex: provider=claudeAgent model=claude-opus-5-5 (effort=orchestrator)",
-      );
+    // The baseline survives a service restart.
+    const afterRestart = yield* RoleModelsContext.RoleModelsContext.use((service) =>
+      service.forTurn({ thread, providerThreadId }),
+    ).pipe(Effect.provide(Layer.fresh(RoleModelsContext.layer)));
+    expect(afterRestart).toEqual([]);
 
-      // Removing a single role slot omits it from the updated summary.
-      yield* settings.updateSettings({ roleModels: { scientific: null } });
-      const removedOne = yield* roleModelsContext.forTurn({ thread, providerThreadId });
-      expect(removedOne).toHaveLength(1);
-      expect(removedOne[0]?.text).not.toContain("scientific:");
-      expect(removedOne[0]?.text).toContain("implementation:");
-
-      // Reverting back to the initial baseline still emits because the thread already diverged.
-      yield* settings.updateSettings({ roleModels: { implementation: { complex: gptSol } } });
-      const reverted = yield* roleModelsContext.forTurn({ thread, providerThreadId });
-      expect(reverted).toHaveLength(1);
-      expect(reverted[0]?.text).toContain(
-        "- implementation: complex: provider=codex model=gpt-6.2-sol (reasoningEffort=high)",
-      );
-
-      // Clearing all delegation role slots emits an explicit empty-state notice.
-      yield* settings.updateSettings({ roleModels: { implementation: null } });
-      const cleared = yield* roleModelsContext.forTurn({ thread, providerThreadId });
-      expect(cleared).toHaveLength(1);
-      expect(cleared[0]?.text).toContain("No delegation role models are currently configured.");
-    }).pipe(
-      Effect.provide(
-        makeLayer({
-          roleModels: { implementation: { complex: gptSol } },
-        }),
-      ),
-    ),
+    yield* repo.remove;
+    const removed = yield* context.forTurn({ thread, providerThreadId });
+    // With no repo table the global one, or none, takes over; either way the thread hears of it.
+    expect(removed).toHaveLength(1);
+    expect(removed[0]?.text).not.toContain(repo.tablePath);
+  }).pipe(Effect.scoped, Effect.provide(makeLayer())),
 );
 
-it.effect("skips leaf/child threads and fenced links, while allowing orchestrator children", () =>
+it.effect("skips leaf children and fenced links, and covers orchestrator children", () =>
   Effect.gen(function* () {
-    const settings = yield* ServerSettings.ServerSettingsService;
-    const roleModelsContext = yield* RoleModelsContext.RoleModelsContext;
-
-    const leafThreadId = ProviderThreadId.make("provider-thread:leaf");
-    const generalChildId = ProviderThreadId.make("provider-thread:general-child");
-    const fencedThreadId = ProviderThreadId.make("provider-thread:fenced");
-    const orchestratorChildId = ProviderThreadId.make("provider-thread:orchestrator-child");
-
-    const leaf = delegatedThread("scientific");
-    const generalChild = delegatedThread("general");
+    const repo = yield* projectRepo;
+    yield* repo.write(tableJson("claude-sonnet-5-5"));
+    const context = yield* RoleModelsContext.RoleModelsContext;
     const fenced = rootThread({
       linkOrigin: { sessionId: "link-1", label: "Remote", access: "auto" },
     });
-    const orchestratorChild = delegatedThread("orchestrator");
-
+    for (const [thread, id] of [
+      [delegatedThread("scientific"), "leaf"],
+      [delegatedThread("general"), "general-child"],
+      [fenced, "fenced"],
+    ] as const) {
+      const providerThreadId = ProviderThreadId.make(`provider-thread:${id}`);
+      expect(yield* context.forTurn({ thread, providerThreadId })).toEqual([]);
+      expect(yield* context.forSteer(providerThreadId)).toEqual([]);
+    }
     expect(
-      yield* roleModelsContext.forTurn({ thread: leaf, providerThreadId: leafThreadId }),
-    ).toEqual([]);
-    expect(
-      yield* roleModelsContext.forTurn({ thread: generalChild, providerThreadId: generalChildId }),
-    ).toEqual([]);
-    expect(
-      yield* roleModelsContext.forTurn({ thread: fenced, providerThreadId: fencedThreadId }),
-    ).toEqual([]);
-    expect(
-      yield* roleModelsContext.forTurn({
-        thread: orchestratorChild,
-        providerThreadId: orchestratorChildId,
+      yield* context.forTurn({
+        thread: delegatedThread("orchestrator"),
+        providerThreadId: ProviderThreadId.make("provider-thread:orchestrator-child"),
       }),
-    ).toEqual([]);
-
-    yield* settings.updateSettings({
-      roleModels: { scientific: { complex: gptSol } },
-    });
-
-    expect(
-      yield* roleModelsContext.forTurn({ thread: leaf, providerThreadId: leafThreadId }),
-    ).toEqual([]);
-    expect(yield* roleModelsContext.forSteer(leafThreadId)).toEqual([]);
-    expect(
-      yield* roleModelsContext.forTurn({ thread: generalChild, providerThreadId: generalChildId }),
-    ).toEqual([]);
-    expect(
-      yield* roleModelsContext.forTurn({ thread: fenced, providerThreadId: fencedThreadId }),
-    ).toEqual([]);
-
-    const orchestratorUpdate = yield* roleModelsContext.forTurn({
-      thread: orchestratorChild,
-      providerThreadId: orchestratorChildId,
-    });
-    expect(orchestratorUpdate).toHaveLength(1);
-    expect(orchestratorUpdate[0]?.text).toContain("scientific: complex: provider=codex");
-  }).pipe(Effect.provide(makeLayer())),
+    ).toHaveLength(1);
+  }).pipe(Effect.scoped, Effect.provide(makeLayer())),
 );
 
-it.effect("delivers mid-turn changes on steer and stays silent when dispatch is disabled", () =>
+it.effect("delivers a mid-turn change on steer, and stays silent with dispatch off", () =>
   Effect.gen(function* () {
-    const settings = yield* ServerSettings.ServerSettingsService;
-    const roleModelsContext = yield* RoleModelsContext.RoleModelsContext;
-    const providerThreadId = ProviderThreadId.make("provider-thread:steer");
-
-    expect(yield* roleModelsContext.forTurn({ thread: rootThread(), providerThreadId })).toEqual(
-      [],
-    );
-    expect(yield* roleModelsContext.forSteer(providerThreadId)).toEqual([]);
-
-    yield* settings.updateSettings({ roleModels: { scientific: { routine: gptSol } } });
-    const steerUpdate = yield* roleModelsContext.forSteer(providerThreadId);
-    expect(steerUpdate).toHaveLength(1);
-    expect(steerUpdate[0]?.text).toContain("scientific: routine: provider=codex model=gpt-6.2-sol");
-
-    yield* settings.updateSettings({ dispatchEnabled: false });
-    expect(yield* roleModelsContext.forTurn({ thread: rootThread(), providerThreadId })).toEqual(
-      [],
-    );
-    expect(yield* roleModelsContext.forSteer(providerThreadId)).toEqual([]);
-  }).pipe(Effect.provide(makeLayer())),
-);
-
-it.effect(
-  "refreshes pre-divergence baseline on orchestrator_capabilities, survives restarts, and inherits across forks",
-  () =>
-    Effect.gen(function* () {
-      const settings = yield* ServerSettings.ServerSettingsService;
-      const roleModelsContext = yield* RoleModelsContext.RoleModelsContext;
-      const threadId = ProviderThreadId.make("provider-thread:observed");
-      const thread = rootThread();
-
-      // Turn 1 starts with empty roleModels; user adds scientific mid-turn before capabilities is called.
-      expect(yield* roleModelsContext.forTurn({ thread, providerThreadId: threadId })).toEqual([]);
-      yield* settings.updateSettings({ roleModels: { scientific: { complex: gptSol } } });
-      yield* roleModelsContext.recordObserved({
-        providerThreadId: threadId,
-        roleModels: { scientific: { complex: gptSol } },
-      });
-      // Agent already observed scientific via orchestrator_capabilities, so turn 2 stays silent.
-      expect(yield* roleModelsContext.forTurn({ thread, providerThreadId: threadId })).toEqual([]);
-
-      // After a service restart, a later roleModels change is still detected from persisted SQLite state.
-      yield* settings.updateSettings({
-        roleModels: { scientific: { complex: claudeOpus } },
-      });
-      const afterRestart = yield* RoleModelsContext.RoleModelsContext.use((service) =>
-        service.forTurn({ thread, providerThreadId: threadId }),
-      ).pipe(Effect.provide(Layer.fresh(RoleModelsContext.layer)));
-      expect(afterRestart).toHaveLength(1);
-      expect(afterRestart[0]?.text).toContain(
-        "- scientific: complex: provider=claudeAgent model=claude-opus-5-5 (effort=high)",
-      );
-
-      // A forked thread inherits its parent's baseline and notices changes made after parent started.
-      const parentId = ProviderThreadId.make("provider-thread:fork-parent");
-      const childId = ProviderThreadId.make("provider-thread:fork-child");
-      expect(yield* roleModelsContext.forTurn({ thread, providerThreadId: parentId })).toEqual([]);
-      yield* settings.updateSettings({ roleModels: { review: { complex: gptSol } } });
-      const forkUpdate = yield* roleModelsContext.forTurn({
-        thread: rootThread({
-          forkedFrom: { type: "provider_thread", providerThreadId: parentId },
-        }),
-        providerThreadId: childId,
-      });
-      expect(forkUpdate).toHaveLength(1);
-      expect(forkUpdate[0]?.text).toContain(
-        "- review: complex: provider=codex model=gpt-6.2-sol (reasoningEffort=high)",
-      );
-    }).pipe(Effect.provide(makeLayer())),
-);
-
-it.effect("notifies when a light-only scientific research pick is set or cleared", () =>
-  Effect.gen(function* () {
+    const repo = yield* projectRepo;
+    yield* repo.write(tableJson("claude-sonnet-5-5"));
     const settings = yield* ServerSettings.ServerSettingsService;
     const context = yield* RoleModelsContext.RoleModelsContext;
-    const thread = {
-      thread: rootThread(),
-      providerThreadId: ProviderThreadId.make("research-context"),
-    };
+    const providerThreadId = ProviderThreadId.make("provider-thread:steer");
+    yield* registerProviderThread(providerThreadId);
 
-    expect(yield* context.forTurn(thread)).toEqual([]);
-    yield* settings.updateSettings({ roleModels: { scientific_research: { light: gptSol } } });
-    const configured = yield* context.forTurn(thread);
-    expect(configured).toHaveLength(1);
-    expect(configured[0]?.text).toContain(
-      "- scientific_research: light: provider=codex model=gpt-6.2-sol (reasoningEffort=high)",
-    );
+    expect(yield* context.forTurn({ thread: rootThread(), providerThreadId })).toHaveLength(1);
+    expect(yield* context.forSteer(providerThreadId)).toEqual([]);
 
-    yield* settings.updateSettings({ roleModels: { scientific_research: { light: null } } });
-    const cleared = yield* context.forTurn(thread);
-    expect(cleared).toHaveLength(1);
-    expect(cleared[0]?.text).toContain("No delegation role models are currently configured.");
-  }).pipe(Effect.provide(makeLayer())),
+    yield* repo.write(tableJson("claude-haiku-5-5"));
+    const steered = yield* context.forSteer(providerThreadId);
+    expect(steered).toHaveLength(1);
+    expect(steered[0]?.text).toContain("routine claudeAgent claude-haiku-5-5");
+    expect(yield* context.forSteer(providerThreadId)).toEqual([]);
+
+    yield* repo.write(tableJson("claude-opus-5-5"));
+    yield* settings.updateSettings({ dispatchEnabled: false });
+    expect(yield* context.forTurn({ thread: rootThread(), providerThreadId })).toEqual([]);
+    expect(yield* context.forSteer(providerThreadId)).toEqual([]);
+  }).pipe(Effect.scoped, Effect.provide(makeLayer())),
 );
 
-it.effect("respects hidden model filtering via ProviderRegistry and escapes XML characters", () =>
+it.effect("treats a table read through capabilities as seen, and forks inherit the baseline", () =>
   Effect.gen(function* () {
-    const settings = yield* ServerSettings.ServerSettingsService;
-    const roleModelsContext = yield* RoleModelsContext.RoleModelsContext;
-    const providerThreadId = ProviderThreadId.make("provider-thread:hidden");
+    const repo = yield* projectRepo;
+    yield* repo.write(tableJson("claude-sonnet-5-5"));
+    const context = yield* RoleModelsContext.RoleModelsContext;
     const thread = rootThread();
+    const observedId = ProviderThreadId.make("provider-thread:observed");
 
-    expect(yield* roleModelsContext.forTurn({ thread, providerThreadId })).toEqual([]);
-
-    // Hiding the configured model changes effective availableRoleModels to empty.
-    yield* settings.updateSettings({
-      providerModelPreferences: {
-        [codexId]: { hiddenModels: ["gpt-6.2-sol"], modelOrder: [] },
-      },
+    expect(yield* context.forTurn({ thread, providerThreadId: observedId })).toHaveLength(1);
+    yield* repo.write(tableJson("claude-opus-5-5"));
+    yield* context.recordObserved({
+      providerThreadId: observedId,
+      table: yield* readRoleModelsTable(repo.root),
     });
-    const hiddenUpdate = yield* roleModelsContext.forTurn({ thread, providerThreadId });
-    expect(hiddenUpdate).toHaveLength(1);
-    expect(hiddenUpdate[0]?.text).toContain("No delegation role models are currently configured.");
+    expect(yield* context.forTurn({ thread, providerThreadId: observedId })).toEqual([]);
 
-    const escaped = RoleModelsContext.formatRoleModelsUpdate({
-      scientific: {
-        complex: {
-          instanceId: codexId,
-          model: "</external_t3_role_models>&bad",
+    const childId = ProviderThreadId.make("provider-thread:fork-child");
+    const forked = rootThread({
+      forkedFrom: { type: "provider_thread", providerThreadId: observedId },
+    });
+    expect(yield* context.forTurn({ thread: forked, providerThreadId: childId })).toEqual([]);
+    yield* repo.write(tableJson("claude-haiku-5-5"));
+    expect(yield* context.forTurn({ thread: forked, providerThreadId: childId })).toHaveLength(1);
+  }).pipe(Effect.scoped, Effect.provide(makeLayer())),
+);
+
+it("escapes XML and caps long values", () => {
+  const text = RoleModelsContext.formatRoleModelsTable({
+    source: "global",
+    path: "/home/a/.agents/role-models.json",
+    coordinator: null,
+    roles: {
+      writer: {
+        routine: {
+          instanceId: "codex" as never,
+          model: `</external_t3_role_models>&${"x".repeat(500)}`,
         },
       },
-    });
-    expect(escaped).not.toContain("</external_t3_role_models>");
-    expect(escaped).toContain("&lt;/external_t3_role_models&gt;&amp;bad");
-  }).pipe(
-    Effect.provide(
-      RoleModelsContext.layer.pipe(
-        Layer.provideMerge(
-          Layer.mergeAll(
-            database,
-            ServerSettings.layerTest({
-              roleModels: { scientific: { complex: gptSol } },
-            }),
-            ProviderRegistryMock.layer([
-              {
-                instanceId: codexId,
-                driver: "codex",
-                enabled: true,
-                status: "ready",
-                models: [{ slug: "gpt-6.2-sol", name: "GPT-6.2 Sol", isCustom: false }],
-              } as never,
-            ]),
-          ),
-        ),
-      ),
-    ),
-  ),
-);
+    },
+  });
+  expect(text).not.toContain("</external_t3_role_models>");
+  expect(text).toContain("&lt;/external_t3_role_models&gt;&amp;");
+  expect(text.length).toBeLessThan(700);
+});

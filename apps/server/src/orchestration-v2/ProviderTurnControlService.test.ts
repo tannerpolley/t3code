@@ -21,10 +21,12 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as RoleModelsContext from "../dispatch/orchestration-v2/RoleModelsContext.ts";
@@ -554,17 +556,50 @@ it.effect(
 
       yield* Effect.gen(function* () {
         const roleModelsContext = yield* RoleModelsContext.RoleModelsContext;
-        const settings = yield* ServerSettings.ServerSettingsService;
         const control = yield* ProviderTurnControlService.ProviderTurnControlServiceV2;
+        const fs = yield* FileSystem.FileSystem;
+        const sql = yield* SqlClient.SqlClient;
+        const projectId = ProjectId.make("project:steer-role-models");
+        const repo = yield* fs.makeTempDirectoryScoped();
+        yield* fs.makeDirectory(`${repo}/.git`);
+        yield* fs.makeDirectory(`${repo}/.agents`);
+        const writeTable = (model: string) =>
+          fs.writeFileString(
+            `${repo}/.agents/role-models.json`,
+            `{"schemaVersion":1,"roles":{"builder":{"complex":{"provider":"codex","model":"${model}","effort":null}}}}`,
+          );
+        yield* writeTable("gpt-6.1-terra");
+        yield* sql`
+          INSERT INTO projection_projects (project_id, title, workspace_root, scripts_json, created_at, updated_at)
+          VALUES (${projectId}, 'Steer', ${repo}, '[]', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_threads (
+            thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+            created_at, updated_at, payload_json
+          ) VALUES (
+            ${threadId}, ${projectId}, 'Steer', 'codex', 'full-access', 'default',
+            '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', '{}'
+          )
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_provider_threads (
+            provider_thread_id, thread_id, provider, status, updated_at, payload_json
+          ) VALUES (
+            ${providerThread.id}, ${threadId}, 'codex', 'active', '2026-12-01T00:00:00.000Z', '{}'
+          )
+        `;
 
-        // Initialize the orchestrator thread baseline on turn 1.
-        yield* roleModelsContext.forTurn({
+        // Turn 1 sends the table and records it as the baseline.
+        const firstTurn = yield* roleModelsContext.forTurn({
           thread: {
+            projectId,
             lineage: { rootThreadId: threadId, parentThreadId: null, relationshipToParent: null },
             forkedFrom: null,
           },
           providerThreadId: providerThread.id,
         });
+        assert.lengthOf(firstTurn, 1);
 
         // Unchanged steer carries no roleModels appContext.
         yield* control.steer({
@@ -575,14 +610,8 @@ it.effect(
           messageId: MessageId.make("message:steer-role-models"),
         });
 
-        // Mid-turn Role models edit delivers t3_role_models on steer.
-        yield* settings.updateSettings({
-          roleModels: {
-            scientific: {
-              complex: { instanceId: providerInstanceId, model: "gpt-6.2-sol" },
-            },
-          },
-        });
+        // A mid-turn edit of role-models.json delivers t3_role_models on steer.
+        yield* writeTable("gpt-6.2-sol");
         yield* control.steer({
           threadId,
           providerSessionId: sessionId,
@@ -590,15 +619,12 @@ it.effect(
           providerTurnId,
           messageId: MessageId.make("message:steer-role-models"),
         });
-      }).pipe(Effect.provide(layerControl));
+      }).pipe(Effect.scoped, Effect.provide(layerControl));
 
       assert.equal(steered.length, 2);
       assert.isUndefined(steered[0]?.appContext);
       assert.lengthOf(steered[1]?.appContext ?? [], 1);
       assert.equal(steered[1]?.appContext?.[0]?.key, RoleModelsContext.ROLE_MODELS_APP_CONTEXT_KEY);
-      assert.include(
-        steered[1]?.appContext?.[0]?.text,
-        "scientific: complex: provider=codex model=gpt-6.2-sol",
-      );
+      assert.include(steered[1]?.appContext?.[0]?.text, "- builder: complex codex gpt-6.2-sol");
     }),
 );

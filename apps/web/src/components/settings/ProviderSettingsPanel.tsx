@@ -1156,15 +1156,14 @@ export function EnvironmentProviderSettings({
       <SettingsRow
         {...searchableSetting("role-models")}
         description={gt(
-          "Choose the provider, model, and effort used for delegated roles on this environment.",
+          "See the provider, model, and effort each delegated role uses, from role-models.json.",
         )}
         control={
           <RoleModelsPopover
             environmentId={environmentId}
-            readOnly={readOnly}
             trigger={
               <Button size="sm" variant="outline">
-                {gt("Configure")}
+                {gt("View", { $context: "button, opens a read-only list" })}
               </Button>
             }
           />

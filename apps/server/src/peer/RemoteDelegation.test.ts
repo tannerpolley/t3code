@@ -18,15 +18,16 @@ import {
   type RepositoryIdentity,
   RunId,
   type ServerProvider,
-  type ServerSettings as ServerSettingsShape,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as HandoffTestkit from "./handoff/ThreadHandoff.testkit.ts";
@@ -244,19 +245,16 @@ const boxProjects: ReadonlyArray<Project> = [
   },
 ];
 
-type BoxModelSettings = Partial<
-  Pick<ServerSettingsShape, "roleModels" | "providerModelPreferences">
->;
-
-const serveBox = (thread: BoxThread, modelSettings?: BoxModelSettings) =>
-  servePeer(box, boxToolkitLayer(thread, modelSettings));
+/** The box reads its role-models.json from this home; the default has none. */
+const serveBox = (thread: BoxThread, home = "/nonexistent/box-home") =>
+  servePeer(box, boxToolkitLayer(thread, home));
 
 const boxRunId = RunId.make("run:box");
 const boxLaterRunId = RunId.make("run:box-later");
 const boxQueuedRunId = RunId.make("run:box-queued");
 const continuationOf = (runId: RunId) => RunId.make(`${runId}:restarted`);
 
-const boxToolkitLayer = (thread: BoxThread, modelSettings: BoxModelSettings = {}) => {
+const boxToolkitLayer = (thread: BoxThread, home: string) => {
   const runId = boxRunId;
   const interrupts = new Set<string>();
   const shellOf = (threadId: ThreadId) =>
@@ -712,7 +710,9 @@ const boxToolkitLayer = (thread: BoxThread, modelSettings: BoxModelSettings = {}
     ),
     Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
     Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
-    Layer.provide(ServerSettings.layerTest(modelSettings)),
+    Layer.provide(
+      Layer.mergeAll(ServerSettings.layerTest(), Layer.succeed(HostProcess.HomeDirectory, home)),
+    ),
     Layer.provide(NodeServices.layer),
   );
 };
@@ -732,7 +732,7 @@ const mcpClient = McpSchema.McpServerClient.of({
 
 /** The box's only provider: a Claude instance, under its own id. */
 const boxClaude: ServerProvider = {
-  instanceId: ProviderInstanceId.make("claude-box"),
+  instanceId: ProviderInstanceId.make("claudeAgent"),
   driver: ProviderDriverKind.make("claudeAgent"),
   enabled: true,
   installed: true,
@@ -1552,26 +1552,31 @@ it.effect("a linked task uses the role model saved on the execution environment"
       const thread = yield* makeBoxThread;
       const effort = { id: "effort", value: "high" };
       const model = { instanceId: boxClaude.instanceId, model: "claude-sonnet-4-6" };
-      const complex = { ...model, model: "claude-opus-4-6", effort: "orchestrator" } as const;
-      const b = yield* serveBox(thread, {
-        roleModels: {
-          implementation: { routine: { ...model, effort }, complex },
-          research: { light: { ...model, model: "hidden-model" }, routine: { ...model, effort } },
-          scientific_research: { light: { ...model, effort } },
-        },
-        providerModelPreferences: {
-          [model.instanceId]: { hiddenModels: ["hidden-model"], modelOrder: [] },
-        },
-      });
+      const complex = { ...model, model: "claude-opus-4-6" };
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped();
+      yield* fs.makeDirectory(`${home}/.agents`);
+      const routine = { provider: "claude", model: model.model, effort: "high" };
+      yield* fs.writeFileString(
+        `${home}/.agents/role-models.json`,
+        JSON.stringify({
+          schemaVersion: 1,
+          roles: {
+            builder: {
+              routine,
+              complex: { provider: "claude", model: complex.model, effort: "coordinator" },
+            },
+            researcher: { routine },
+          },
+        }),
+      );
+      const b = yield* serveBox(thread, home);
       const offers = yield* SubscriptionRef.make<
         ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
       >([]);
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
       yield* linkTo(a.links, b, "full-access");
-      yield* a.settings.updateSettings({
-        roleModels: { implementation: { routine: modelSelection, complex: modelSelection } },
-      });
       yield* seedParent(a);
 
       const result = yield* a.call("delegate_task", {
