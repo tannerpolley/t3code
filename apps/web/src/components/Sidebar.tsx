@@ -4063,7 +4063,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             items.push(
                               <li
                                 key={`project-folder-more:${folder.group.projectKey}`}
-                                className={cn("list-none", row.sectionRowId !== null && "ps-3")}
+                                className={cn("list-none", row.sectionRowId !== null && "ps-2")}
                               >
                                 <button
                                   type="button"

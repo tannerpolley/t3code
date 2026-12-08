@@ -1748,7 +1748,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         className={cn(
           "list-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
           metaLine !== null && multiline && "[contain-intrinsic-size:auto_--spacing(13.5)]",
-          props.inSection && "ps-3",
+          props.inSection && "ps-2",
           sortable?.isDragging && "relative z-20",
         )}
       >

@@ -127,7 +127,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       data-testid="sidebar-project-folder"
       ref={setNode}
       style={drag.style}
-      className={cn("group/project-folder", drag.className, props.sectionRowId !== null && "ps-3")}
+      className={cn("group/project-folder", drag.className, props.sectionRowId !== null && "ps-2")}
     >
       <button
         type="button"
