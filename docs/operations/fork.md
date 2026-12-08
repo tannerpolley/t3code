@@ -50,14 +50,15 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 
 ### Fork UI (`fork/ui/*`)
 
-| Feature                                         | Branch                               | Base / notes                                                   |
-| ----------------------------------------------- | ------------------------------------ | -------------------------------------------------------------- |
-| Custom thread row layout in Boring sidebar      | `fork/ui/boring-sidebar-custom-rows` | standalone; defaults on (`boringSidebarCustomRowLayout: true`) |
-| Live child-agent lineage tree in sidebar        | `fork/ui/sidebar-lineage-tree`       | off `fork/infra/fork-visuals-toggle`; omits finished agents    |
-| Icon-only thread status option                  | `fork/ui/icon-only-thread-status`    | standalone; optional form in Sidebar thread rows editor        |
-| Bottom-right cross-thread question popup        | `fork/ui/question-popup`             | off `fork/infra/fork-visuals-toggle`                           |
-| Files panel pinning (workspace, worktree, host) | `fork/ui/files-pinning`              | standalone                                                     |
-| PDF bookmarks popover                           | `fork/ui/pdf-bookmarks`              | standalone                                                     |
+| Feature                                            | Branch                                        | Base / notes                                                                            |
+| -------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Custom thread row layout in Boring sidebar         | `fork/ui/boring-sidebar-custom-rows`          | standalone; defaults on (`boringSidebarCustomRowLayout: true`)                          |
+| Dynamic open/closed folder icons in Boring sidebar | `fork/ui/boring-sidebar-dynamic-folder-icons` | standalone; defaults on (`boringSidebarDynamicFolderIcons: true`), web/desktop & mobile |
+| Live child-agent lineage tree in sidebar           | `fork/ui/sidebar-lineage-tree`                | off `fork/infra/fork-visuals-toggle`; omits finished agents                             |
+| Icon-only thread status option                     | `fork/ui/icon-only-thread-status`             | standalone; optional form in Sidebar thread rows editor                                 |
+| Bottom-right cross-thread question popup           | `fork/ui/question-popup`                      | off `fork/infra/fork-visuals-toggle`                                                    |
+| Files panel pinning (workspace, worktree, host)    | `fork/ui/files-pinning`                       | standalone                                                                              |
+| PDF bookmarks popover                              | `fork/ui/pdf-bookmarks`                       | standalone                                                                              |
 
 ### Fork Server & Desktop (`fork/server/*`)
 
