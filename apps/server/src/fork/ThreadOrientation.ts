@@ -14,7 +14,7 @@ import * as Path from "effect/Path";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 
-export const THREAD_ORIENTATION_APP_CONTEXT_KEY = "t3_thread_orientation";
+const THREAD_ORIENTATION_APP_CONTEXT_KEY = "t3_thread_orientation";
 
 const MAX_BYTES = 2_000;
 const BRIEF_MAX_BYTES = 1_000;
@@ -41,7 +41,7 @@ const escape = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 /** Escapes `text` and cuts it so the escaped result fits `maxBytes`, never mid-entity. */
-export const clip = (text: string, maxBytes: number) => {
+const clip = (text: string, maxBytes: number) => {
   const escaped = escape(text);
   if (Buffer.byteLength(escaped) <= maxBytes) return escaped;
   let result = "";
