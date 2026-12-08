@@ -572,6 +572,7 @@ export const ClientSettingsSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(true)),
   ),
   forkVisualsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  sidebarLineageAutoExpand: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   boringSidebarSectionsEnabled: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
   ),
@@ -2544,6 +2545,7 @@ export const ClientSettingsPatch = Schema.Struct({
   boringSidebarMultilineRows: Schema.optionalKey(Schema.Boolean),
   boringSidebarCustomRowLayout: Schema.optionalKey(Schema.Boolean),
   forkVisualsEnabled: Schema.optionalKey(Schema.Boolean),
+  sidebarLineageAutoExpand: Schema.optionalKey(Schema.Boolean),
   boringSidebarSectionsEnabled: Schema.optionalKey(Schema.Boolean),
   boringSidebarDynamicFolderIcons: Schema.optionalKey(Schema.Boolean),
   toolCallVisibility: Schema.optionalKey(ToolCallVisibility),

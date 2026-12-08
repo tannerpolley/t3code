@@ -492,6 +492,7 @@ function useSidebarThreads(input: {
   readonly threads: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly lineage: ReturnType<typeof useSidebarLineage>;
+  readonly autoExpandLiveChildren: boolean;
   readonly departingThreadKey: string | null;
   // Set in boring mode: the project groups to fold active threads into, in order.
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
@@ -511,6 +512,7 @@ function useSidebarThreads(input: {
     threads,
     delegatedUnderParent,
     lineage,
+    autoExpandLiveChildren,
     departingThreadKey,
     folderGroups,
     keepEmptyFolders: keepEmpty,
@@ -662,6 +664,7 @@ function useSidebarThreads(input: {
         lineage.childrenByParent,
         lineage.expansion,
         lineage.routeRowKey,
+        autoExpandLiveChildren,
       )
     : undefined;
   const orderedThreads = families
@@ -1125,6 +1128,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const forkVisualsEnabled = useClientSettings((settings) => settings.forkVisualsEnabled);
+  const sidebarLineageAutoExpand = useClientSettings(
+    (settings) => settings.sidebarLineageAutoExpand,
+  );
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const folderRowsCustomLayout = useClientSettings(
     (settings) => settings.boringSidebarCustomRowLayout,
@@ -1547,6 +1553,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threads: listedThreads,
     delegatedUnderParent,
     lineage,
+    autoExpandLiveChildren: sidebarLineageAutoExpand,
     departingThreadKey,
     folderGroups: boringSidebarEnabled
       ? scopedProjectGroups.length === 0

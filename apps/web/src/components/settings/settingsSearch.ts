@@ -509,6 +509,14 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("child agents lineage question popup inline math upstream stock")],
   },
   {
+    id: "sidebar-lineage-auto-expand",
+    title: msg("Auto-expand child agents in sidebar"),
+    to: "/settings/appearance",
+    // Shown inside the fork visuals row only while it is on, so search lands on the parent.
+    targetId: "fork-visuals",
+    searchTerms: [msg("lineage child agents subagents auto-expand sidebar tree collapse")],
+  },
+  {
     id: "project-grouping",
     title: msg("Project grouping"),
     to: "/settings/general",
