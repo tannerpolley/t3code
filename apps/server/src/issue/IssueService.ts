@@ -10,6 +10,7 @@ import * as Exit from "effect/Exit";
 import * as Hash from "effect/Hash";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 import {
   IssueOperationError,
   IssueTrackerKind,
@@ -34,6 +35,9 @@ import {
   type IssueRef,
   type IssueScopeRef,
   type IssueSetStateInput,
+  type ProjectBoardMoveInput,
+  type ProjectBoardMoveResult,
+  type ProjectBoardResult,
   type IssueTemplateList,
   type IssueTrackerSummary,
   type IssueTrackerProjectBinding,
@@ -211,6 +215,13 @@ export class IssueService extends Context.Service<
     readonly update: (input: IssueUpdateInput) => Effect.Effect<void, IssueError>;
     readonly setState: (input: IssueSetStateInput) => Effect.Effect<void, IssueError>;
     readonly react: (input: IssueReactionInput) => Effect.Effect<void, IssueError>;
+    /** The project's linked GitHub Projects board (fork Issues board). */
+    readonly watchProjectBoard: (
+      projectId: ProjectId,
+    ) => Stream.Stream<ProjectBoardResult, IssueError>;
+    readonly moveProjectBoardItem: (
+      input: ProjectBoardMoveInput,
+    ) => Effect.Effect<ProjectBoardMoveResult, IssueError>;
     /**
      * The tracker and container a project's own issues live in: the bound `scope` when named, else
      * the one `key`'s prefix names, else the project's default.
@@ -1045,6 +1056,30 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const projectBoardTarget = Effect.fn("IssueService.projectBoardTarget")(function* (
+    projectId: ProjectId,
+  ) {
+    const { supported } = yield* listProjects({ projectId });
+    const project = supported.find(
+      (project) => project.host === "github.com" && project.api.projectBoard !== undefined,
+    );
+    if (!project?.api.projectBoard) return yield* unsupported("projectBoard", "GitHub Projects");
+    return { scope: project.scope, board: project.api.projectBoard };
+  });
+
+  const watchProjectBoard = (projectId: ProjectId) =>
+    Stream.unwrap(
+      projectBoardTarget(projectId).pipe(Effect.map(({ scope, board }) => board.subscribe(scope))),
+    );
+
+  const moveProjectBoardItem = Effect.fn("IssueService.moveProjectBoardItem")(function* ({
+    projectId,
+    ...move
+  }: ProjectBoardMoveInput) {
+    const { scope, board } = yield* projectBoardTarget(projectId);
+    return yield* board.move(scope, move).pipe(Effect.mapError(toIssueError("projectBoardMove")));
+  });
+
   return IssueService.of({
     list,
     detail: traced("detail", detail),
@@ -1057,6 +1092,8 @@ const make = Effect.gen(function* () {
     update: interactive(traced("update", update)),
     setState: interactive(traced("setState", setState)),
     react: interactive(traced("react", react)),
+    watchProjectBoard,
+    moveProjectBoardItem: interactive(moveProjectBoardItem),
     projectScope,
     resolveUrl,
   });

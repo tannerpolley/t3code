@@ -5,6 +5,12 @@ import {
   OrchestrationV2SearchThreadsInput,
   OrchestrationV2SearchThreadsResult,
 } from "./orchestrationV2.ts";
+import {
+  ProjectBoardInput,
+  ProjectBoardMoveInput,
+  ProjectBoardMoveResult,
+  ProjectBoardResult,
+} from "./dispatch/projectBoard.ts";
 import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
 import {
   AgentMcpServers,
@@ -787,6 +793,8 @@ export const WS_METHODS = {
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
   subscribeResourceTelemetry: "subscribeResourceTelemetry",
+  projectBoardSubscribe: "projectBoard.subscribe",
+  projectBoardMove: "projectBoard.move",
 } as const;
 
 const WsServerUpsertKeybindingRpc = Rpc.make(WS_METHODS.serverUpsertKeybinding, {
@@ -2682,12 +2690,27 @@ const WsSubscribeResourceTelemetryRpc = Rpc.make(WS_METHODS.subscribeResourceTel
   stream: true,
 });
 
+const WsProjectBoardSubscribeRpc = Rpc.make(WS_METHODS.projectBoardSubscribe, {
+  payload: ProjectBoardInput,
+  success: ProjectBoardResult,
+  error: IssueRpcError,
+  stream: true,
+});
+
+const WsProjectBoardMoveRpc = Rpc.make(WS_METHODS.projectBoardMove, {
+  payload: ProjectBoardMoveInput,
+  success: ProjectBoardMoveResult,
+  error: IssueRpcError,
+});
+
 export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthorization>()(
   "t3/contracts/RpcScopeAuthorization",
   { error: EnvironmentAuthorizationError },
 ) {}
 
 export const WsRpcGroup = RpcGroup.make(
+  WsProjectBoardSubscribeRpc,
+  WsProjectBoardMoveRpc,
   WsIssuesListRpc,
   WsIssuesDetailRpc,
   WsIssuesCommentsRpc,
