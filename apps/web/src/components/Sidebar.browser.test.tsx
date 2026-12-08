@@ -1078,9 +1078,11 @@ describe("sidebar thread card layout", () => {
     const collapseToggle = withBadgeRow.querySelector<HTMLButtonElement>(
       'button[aria-label="Collapse child threads"]',
     );
-    expect(collapseToggle).not.toBeNull();
-    expect(collapseToggle?.getAttribute("aria-description")).toBe("4 subagents running");
-    expect(collapseToggle?.textContent).toBe("4");
+    expect(collapseToggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(collapseToggle?.textContent).toBe("");
+    const badge = withBadgeRow.querySelector('[role="img"][aria-label="4 subagents running"]');
+    expect(badge?.textContent).toBe("4");
+    expect(collapseToggle?.contains(badge)).toBe(false);
     expect(withoutBadgeRow.querySelector('[role="img"][aria-label*="subagent"]')).toBeNull();
     expect(withoutBadgeRow.querySelector('button[aria-label*="child threads"]')).toBeNull();
     expect(screen.getByText(completedChild.title).query()).toBeNull();
@@ -1091,5 +1093,188 @@ describe("sidebar thread card layout", () => {
     await userEvent.click(screen.getByRole("button", { name: "Expand child threads" }));
     await expect.element(screen.getByText(runningChild.title)).toBeVisible();
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      name: "card parent",
+      variant: "card",
+      bottom: ["branch:compact", "agents", "spacer", "subagents"],
+      hidden: [],
+    },
+    {
+      name: "multiline folder parent, branch after provider",
+      variant: "folder-multiline",
+      bottom: ["agents", "branch:compact", "spacer", "subagents"],
+      hidden: [],
+    },
+    {
+      name: "single-line folder parent",
+      variant: "folder",
+      bottom: ["branch:compact", "agents", "spacer", "subagents"],
+      hidden: [],
+    },
+    {
+      name: "branch and running subagents hidden",
+      variant: "card",
+      bottom: ["agents"],
+      hidden: ["branch", "subagents"],
+    },
+  ])("lineage rows align, shrink and follow the row layout: $name", async (scenario) => {
+    await using _viewport = await useDesktopViewport();
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: scenario.variant !== "card",
+      boringSidebarMultilineRows: scenario.variant === "folder-multiline",
+      sidebarRowLayout: {
+        top: ["projectIcon", "projectName", "spacer", "time"],
+        middle: ["title"],
+        bottom: scenario.bottom,
+        hidden: scenario.hidden,
+      },
+    });
+    const proj = project("t3code");
+    const running = (id: string, parent: string | null, worktreePath: string | null) =>
+      makeThreadFixture({
+        environmentId: proj.environmentId,
+        projectId: proj.id,
+        id: ThreadId.make(id),
+        title: `Title of ${id}`,
+        branch: `branch-of-${id}`,
+        worktreePath,
+        runningSubagentCount: id === "lineage-grandchild" ? 0 : 1,
+        ...(parent !== null && {
+          lineage: {
+            parentThreadId: ThreadId.make(parent),
+            rootThreadId: ThreadId.make("lineage-parent"),
+            relationshipToParent: "subagent" as const,
+          },
+        }),
+        runtime: {
+          status: "running",
+          activeRunId: RunId.make(`run-${id}`),
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          providerName: "codex",
+          lastError: null,
+          updatedAt: "2026-06-20T00:05:00.000Z",
+        },
+      });
+    vi.mocked(useProjects).mockReturnValue([proj]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      running("lineage-parent", null, null),
+      running("lineage-child", "lineage-parent", "/worktrees/child"),
+      running("lineage-grandchild", "lineage-child", null),
+    ]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useServerConfigs).mockReturnValue(new Map());
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: { environmentId: proj.environmentId, projectId: proj.id },
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+    await using screen = await render(
+      <SidebarProvider>
+        <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </div>
+      </SidebarProvider>,
+    );
+    const shelf = screen.getByRole("button", { name: /^Working\s*\d+$/ }).query();
+    if (shelf && shelf.getAttribute("aria-expanded") !== "true") await userEvent.click(shelf);
+    await expect.element(screen.getByText("Title of lineage-grandchild")).toBeVisible();
+
+    const item = (id: string) =>
+      screen.container.querySelector<HTMLElement>(`[data-thread-item$="${id}"]`)!;
+    const surface = (id: string) => item(id).querySelector<HTMLElement>("[data-sidebar-row]")!;
+    const left = (node: Element) => node.getBoundingClientRect().left;
+    const fontSize = (id: string) =>
+      getComputedStyle(screen.getByText(`Title of ${id}`).element()).fontSize;
+    // A folder parent has no project icon, so its title leads the row.
+    const parentIcon = surface("lineage-parent").querySelector(
+      {
+        card: ":scope > div > div:first-child > div:first-child > :first-child",
+        "folder-multiline": ":scope > div:first-of-type > :first-child",
+        folder: ":scope > .contents > :first-child",
+      }[scenario.variant]!,
+    )!;
+    // Folder rows indent past the folder's chevron and icon; the gutter moves with them.
+    const indent = scenario.variant === "card" ? 0 : 26;
+    const childLead = (id: string) =>
+      surface(id).querySelector(":scope > .contents > :first-child")!;
+    const caret = surface("lineage-parent").querySelector(
+      ':scope > button[aria-label="Collapse child threads"]',
+    )!;
+    const caretBox = caret.getBoundingClientRect();
+    const parentBox = surface("lineage-parent").getBoundingClientRect();
+
+    expect(caretBox.left + caretBox.width / 2 - parentBox.left).toBeCloseTo(indent + 5, 0);
+    expect(caretBox.right).toBeLessThanOrEqual(left(parentIcon));
+    expect(left(childLead("lineage-child"))).toBeCloseTo(left(parentIcon), 0);
+    expect(left(childLead("lineage-grandchild")) - left(parentIcon)).toBeCloseTo(12, 0);
+    for (const [id, depth] of [
+      ["lineage-child", 1],
+      ["lineage-grandchild", 2],
+    ] as const) {
+      const row = surface(id).getBoundingClientRect();
+      expect(row.height).toBe(28);
+      expect(getComputedStyle(item(id)).contentVisibility).toBe("visible");
+      expect(fontSize(id)).toBe("12px");
+      const elbow = item(id).querySelector(".rounded-es")!.getBoundingClientRect();
+      expect(elbow.left - left(item("lineage-parent"))).toBeCloseTo(
+        indent + (depth - 1) * 12 + 5,
+        0,
+      );
+      expect(elbow.right).toBeLessThan(left(childLead(id)));
+      expect(elbow.bottom - row.top).toBeCloseTo(14, 0);
+    }
+    expect(fontSize("lineage-parent")).toBe("14px");
+    // A nested parent keeps its caret inline, after its own connector, with a usable hit target.
+    const nestedCaret = surface("lineage-child").querySelector(
+      ':scope > .contents > button[aria-expanded="true"]',
+    );
+    expect(nestedCaret).not.toBeNull();
+    expect(nestedCaret!.getBoundingClientRect().width).toBeGreaterThanOrEqual(20);
+    expect(nestedCaret!.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
+
+    const worktree = item("lineage-child").querySelector(
+      '[data-testid="thread-worktree-lineage-child"]',
+    );
+    const localBranch = item("lineage-grandchild").querySelector(
+      '[role="img"][aria-label="branch-of-lineage-grandchild"]',
+    );
+    const badge = item("lineage-parent").querySelector(
+      '[role="img"][aria-label="1 subagent running"]',
+    );
+    const childBadge = item("lineage-child").querySelector(
+      '[role="img"][aria-label="1 subagent running"]',
+    );
+    if (scenario.hidden.length > 0) {
+      expect([worktree, localBranch, badge, childBadge]).toEqual([null, null, null, null]);
+    } else {
+      expect(localBranch).not.toBeNull();
+      expect(badge?.textContent).toBe("1");
+      expect(childBadge?.textContent).toBe("1");
+      const status = surface("lineage-child").querySelector(
+        ':scope > .contents > span > [role="img"][aria-label="Working"]',
+      )!;
+      expect(left(worktree!) < left(status.parentElement!)).toBe(
+        scenario.bottom.indexOf("agents") > 0,
+      );
+    }
+
+    await userEvent.click(caret);
+    expect(screen.getByText("Title of lineage-child").query()).toBeNull();
+    expect(caret.getAttribute("aria-expanded")).toBe("false");
   });
 });
