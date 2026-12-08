@@ -41,6 +41,7 @@ const SIDEBAR_ROW_ITEM_FORMS: Partial<Record<SidebarRowItemId, ReadonlyArray<Sid
   {
     environment: ["wide", "compact"],
     branch: ["wide", "compact"],
+    time: ["wide", "compact"],
     title: ["truncate", "wrap"],
   };
 
@@ -93,10 +94,16 @@ const DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
 
 const ITEM_IDS = new Set<string>(SIDEBAR_ROW_ITEMS.map((item) => item.id));
 
-function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
+function parseToken(
+  stored: string,
+  defaults: DefaultStoredLayout,
+): Omit<SidebarRowToken, "key"> | null {
   const [id, form] = stored.split(":");
   if (id === undefined || !ITEM_IDS.has(id)) return null;
-  const forms = SIDEBAR_ROW_ITEM_FORMS[id as SidebarRowItemId];
+  const forms =
+    id === "time" && defaults === MOBILE_DEFAULT_STORED_LAYOUT
+      ? undefined
+      : SIDEBAR_ROW_ITEM_FORMS[id as SidebarRowItemId];
   return {
     id: id as SidebarRowItemId,
     form: forms ? (forms.find((candidate) => candidate === form) ?? forms[0] ?? null) : null,
@@ -147,14 +154,14 @@ export function resolveSidebarRowLayout(
     : [];
   for (const line of SIDEBAR_ROW_LINES) {
     for (const value of (hasStored ? stored[line] : defaults[line]) ?? []) {
-      const token = parseToken(value);
+      const token = parseToken(value, defaults);
       if (token) place(line, token);
     }
   }
   // Items a saved layout never mentions, such as ones added later, take their default line.
   for (const line of SIDEBAR_ROW_LINES) {
     for (const value of defaults[line]) {
-      const token = parseToken(value);
+      const token = parseToken(value, defaults);
       if (token && token.id !== "spacer") place(line, token);
     }
   }
@@ -247,7 +254,7 @@ export function setSidebarRowTokenForm(
 ): SidebarRowLayout {
   return mapLines(layout, (tokens) =>
     tokens.map((token) =>
-      token.key === key && sidebarRowItemForms(token.id).includes(form)
+      token.key === key && token.form !== null && sidebarRowItemForms(token.id).includes(form)
         ? { ...token, form }
         : token,
     ),
@@ -287,6 +294,46 @@ export function withoutSidebarRowItem(
   id: SidebarRowItemId,
 ): SidebarRowLayout {
   return moveSidebarRowToken(layout, id, "hidden", Number.POSITIVE_INFINITY);
+}
+
+/** Adapts the card layout for a Boring sidebar folder: omits project icon/name and avoids an empty top line. */
+export function folderCardSidebarRowLayout(layout: SidebarRowLayout): SidebarRowLayout {
+  const clean = withoutSidebarRowItem(withoutSidebarRowItem(layout, "projectIcon"), "projectName");
+  const trimSpacers = (tokens: ReadonlyArray<SidebarRowToken>) => {
+    const out: SidebarRowToken[] = [];
+    for (const token of tokens) {
+      if (token.id === "spacer" && (out.length === 0 || out.at(-1)?.id === "spacer")) continue;
+      out.push(token);
+    }
+    if (out.at(-1)?.id === "spacer") out.pop();
+    return out;
+  };
+  const top = trimSpacers(clean.top);
+  const middle = trimSpacers(clean.middle);
+  const bottom = trimSpacers(clean.bottom);
+  if (top.some((token) => token.id !== "time" && token.id !== "spacer")) {
+    return { ...clean, top, middle, bottom };
+  }
+  const slotTime = top.find((token) => token.id === "time");
+  if (middle.length > 0) {
+    return {
+      ...clean,
+      top: slotTime ? [...middle, slotTime] : middle,
+      middle: [],
+      bottom,
+      keepLines: clean.keepLines.filter((line) => line !== "middle"),
+    };
+  }
+  if (bottom.length > 0) {
+    return {
+      ...clean,
+      top: slotTime ? [...bottom, slotTime] : bottom,
+      middle: [],
+      bottom: [],
+      keepLines: [],
+    };
+  }
+  return { ...clean, top, middle, bottom };
 }
 
 export type SidebarRowVisibleLine = Exclude<SidebarRowLine, "hidden">;

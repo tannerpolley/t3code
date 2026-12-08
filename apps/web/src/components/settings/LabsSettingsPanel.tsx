@@ -75,6 +75,7 @@ function BoringSidebarRow() {
       {settings.boringSidebarEnabled ? (
         <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
           <BoringSidebarMultilineRow />
+          <BoringSidebarCustomRowLayoutRow />
         </div>
       ) : null}
     </SettingsRow>
@@ -99,6 +100,29 @@ function BoringSidebarMultilineRow() {
             updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
           }
           aria-label={gt`Two-line folder rows`}
+        />
+      }
+    />
+  );
+}
+
+function BoringSidebarCustomRowLayoutRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      {...searchableSetting("boring-sidebar-custom-row-layout")}
+      devicePreference
+      description={gt`Render folder threads with your full Sidebar thread rows layout from Appearance (omitting project icon and name).`}
+      control={
+        <Switch
+          checked={settings.boringSidebarCustomRowLayout}
+          onCheckedChange={(checked) =>
+            updateSettings({ boringSidebarCustomRowLayout: Boolean(checked) })
+          }
+          aria-label={gt`Use custom thread row layout`}
         />
       }
     />

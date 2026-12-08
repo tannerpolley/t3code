@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  folderCardSidebarRowLayout,
   insertSidebarRowSpacer,
   MOBILE_DEFAULT_STORED_LAYOUT,
   moveSidebarRowToken,
@@ -90,5 +91,29 @@ describe.each([
         );
       }
     }
+  });
+});
+
+describe("folderCardSidebarRowLayout", () => {
+  it("adapts custom card layouts for boring sidebar folders without an empty top line", () => {
+    const defaultAdapted = folderCardSidebarRowLayout(resolveSidebarRowLayout({}));
+    expect(ids(defaultAdapted.top)).toEqual(["title", "time"]);
+    expect(ids(defaultAdapted.middle)).toEqual([]);
+    expect(ids(defaultAdapted.bottom)).toContain("agents");
+    expect(ids(defaultAdapted.hidden)).toEqual(
+      expect.arrayContaining(["projectIcon", "projectName"]),
+    );
+
+    const customOneLine = folderCardSidebarRowLayout(
+      resolveSidebarRowLayout({
+        top: ["agents", "title", "branch:compact", "time:compact"],
+        middle: [],
+        bottom: [],
+        hidden: ["environment", "terminals", "subagents", "pullRequest", "issues"],
+      }),
+    );
+    expect(ids(customOneLine.top)).toEqual(["agents", "title", "branch", "time"]);
+    expect(ids(customOneLine.middle)).toEqual([]);
+    expect(ids(customOneLine.bottom)).toEqual([]);
   });
 });

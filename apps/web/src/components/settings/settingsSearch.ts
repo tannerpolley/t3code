@@ -560,6 +560,13 @@ const SETTINGS_SEARCH_ITEMS = [
     targetId: "boring-sidebar",
     searchTerms: [msg("beta boring sidebar folder rows multiline branch pull request details")],
   },
+  {
+    id: "boring-sidebar-custom-row-layout",
+    title: msg("Use custom thread row layout"),
+    to: "/settings/labs",
+    targetId: "boring-sidebar",
+    searchTerms: [msg("beta boring sidebar folder rows custom layout card appearance editor")],
+  },
 
   {
     id: "tool-call-visibility",
