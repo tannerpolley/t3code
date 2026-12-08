@@ -24669,5 +24669,9 @@
   "b04d07a7e53f477b": "Model OpenRouter, który transkrybuje Twoje dyktowanie.",
   "e7099a2abf7a2773": "tts text to speech synteza mowy czytanie na głos czytaj mów głos odtwarzanie Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
-  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
+  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
+  "6f811ef27cf382a4": "Odepnij plik",
+  "dbaafabaf2740fc0": "Przypnij plik",
+  "7e42ba5a68cca2de": "Nie znaleziono",
+  "21c84c1271a88375": "Przypięte pliki"
 }
