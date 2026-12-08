@@ -34,7 +34,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { useBarInset } from "../../components/ui/useBarInset";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
-import { useProjects } from "../../state/entities";
+import { useProjects, useServerConfigs } from "../../state/entities";
 import {
   searchThreadShellsAtom,
   steadyNavigationThreadShellsAtom,
@@ -320,17 +320,20 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,
+    boringSidebarSectionsEnabled,
     collapsedProjectFolderKeys,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
     toggleProjectFolder,
   } = useThreadListV2ShelfPreferences();
+  const serverConfigs = useServerConfigs();
   const {
     projectFolders,
     scopeByKey: folderScopeByKey,
     preferredProjectKey: preferredFolderProjectKey,
     toggleShowAll: toggleProjectFolderShowAll,
+    toggleSection: toggleProjectSection,
     resolveNewThreadProject,
   } = useThreadListProjectFolders({
     enabled: boringSidebarEnabled,
@@ -339,6 +342,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     filterScope: selectedProjectScope,
     collapsedKeys: collapsedProjectFolderKeys,
     selectedThreadKey,
+    sectionsEnabled: boringSidebarSectionsEnabled,
+    serverConfigs,
+    environmentId: options.selectedEnvironmentId,
   });
   const now = useThreadListNow(threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
@@ -677,6 +683,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             ),
           onNewThreadInProject,
           onToggle: toggleProjectFolder,
+          onToggleSection: toggleProjectSection,
           onToggleShowAll: toggleProjectFolderShowAll,
           pane: "sidebar",
         });

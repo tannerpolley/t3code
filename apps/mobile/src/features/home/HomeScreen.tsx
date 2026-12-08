@@ -3,6 +3,7 @@ import { useGT, useMessages } from "gt-react-native";
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import { usePaneRole } from "../../components/ui/Pane";
 import { ScreenContent } from "../../components/ui/ScreenContent";
+import { useServerConfigs } from "../../state/entities";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
@@ -450,17 +451,20 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,
+    boringSidebarSectionsEnabled,
     collapsedProjectFolderKeys,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
     toggleProjectFolder,
   } = useThreadListV2ShelfPreferences();
+  const serverConfigs = useServerConfigs();
   const {
     projectFolders,
     scopeByKey: folderScopeByKey,
     preferredProjectKey: preferredFolderProjectKey,
     toggleShowAll: toggleProjectFolderShowAll,
+    toggleSection: toggleProjectSection,
     resolveNewThreadProject,
   } = useThreadListProjectFolders({
     enabled: boringSidebarEnabled,
@@ -469,6 +473,9 @@ export function HomeScreen(props: HomeScreenProps) {
     filterScope: v2ScopedProjectGroup,
     collapsedKeys: collapsedProjectFolderKeys,
     selectedThreadKey,
+    sectionsEnabled: boringSidebarSectionsEnabled,
+    serverConfigs,
+    environmentId: props.selectedEnvironmentId,
   });
   const now = useThreadListNow(props.threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
@@ -668,6 +675,7 @@ export function HomeScreen(props: HomeScreenProps) {
           ),
         onNewThreadInProject,
         onToggle: toggleProjectFolder,
+        onToggleSection: toggleProjectSection,
         onToggleShowAll: toggleProjectFolderShowAll,
         pane: sidebarSurface ? "sidebar" : "screen",
       });

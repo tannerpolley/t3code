@@ -28,7 +28,11 @@ import {
   resolveThreadWorkingStartedAt,
   workingDurationShownMs,
 } from "@t3tools/client-runtime/state/models";
-import { type EnvironmentId, type EnvironmentMachineKind } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  type EnvironmentMachineKind,
+  type ProjectIconColor,
+} from "@t3tools/contracts";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
@@ -54,6 +58,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
+import { projectIconColorClassNames } from "../../lib/projectIcon";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type {
   ProjectFolderDot,
@@ -620,6 +625,70 @@ const ThreadListV2ProjectFolderHeader = memo(function ThreadListV2ProjectFolderH
   );
 });
 
+/** A project section header: the web app's name and colour, closed by tapping. */
+const ThreadListV2ProjectSectionHeader = memo(function ThreadListV2ProjectSectionHeader(props: {
+  readonly rowId: string;
+  readonly name: string;
+  readonly color: ProjectIconColor | undefined;
+  readonly collapsed: boolean;
+  readonly dot: ProjectFolderDot | null;
+  readonly pane?: "screen" | "sidebar";
+  readonly onToggle: (rowId: string, collapsed: boolean) => void;
+}) {
+  const gt = useGT();
+  const sidebarPane = props.pane === "sidebar";
+  const mutedTint = sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted";
+  const label =
+    props.dot === "attention"
+      ? gt`${{ project: props.name }}, needs you`
+      : props.dot === "failed"
+        ? gt`${{ project: props.name }}, failed`
+        : props.dot === "unread"
+          ? gt`${{ project: props.name }}, done`
+          : props.dot === "working"
+            ? gt`${{ project: props.name }}, working`
+            : props.name;
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: !props.collapsed }}
+      className={cn(
+        "mt-2 min-h-10 flex-row items-center gap-2",
+        sidebarPane ? "pl-3 pr-3" : "pl-5 pr-5",
+      )}
+      onPress={() => props.onToggle(props.rowId, props.collapsed)}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+    >
+      <SymbolView
+        name="folder"
+        size={18}
+        tintColorClassName={props.color ? projectIconColorClassNames(props.color).tint : mutedTint}
+        type="monochrome"
+      />
+      <Text
+        className={cn(
+          "min-w-0 flex-1 text-base font-t3-bold",
+          sidebarPane ? "text-drawer-foreground" : "text-foreground",
+        )}
+        numberOfLines={1}
+      >
+        {props.name}
+      </Text>
+      {props.dot ? (
+        <View className={cn("h-1.5 w-1.5 rounded-full", FOLDER_DOT_CLASS_NAME[props.dot])} />
+      ) : null}
+      <SymbolView
+        name="chevron.down"
+        size={12}
+        tintColorClassName={mutedTint}
+        type="monochrome"
+        style={{ transform: [{ rotate: props.collapsed ? "-90deg" : "0deg" }] }}
+      />
+    </Pressable>
+  );
+});
+
 const ThreadListV2ProjectFolderMoreRow = memo(function ThreadListV2ProjectFolderMoreRow(props: {
   readonly folderKey: string;
   readonly hiddenCount: number;
@@ -671,6 +740,7 @@ export function renderThreadListV2ProjectFolderRow(input: {
   readonly resolveNewThreadProject: (scope: HomeProjectScope) => EnvironmentProject | undefined;
   readonly onNewThreadInProject: (project: EnvironmentProject) => void;
   readonly onToggle: (folderKey: string) => void;
+  readonly onToggleSection: (rowId: string, collapsed: boolean) => void;
   readonly onToggleShowAll: (folderKey: string) => void;
   readonly pane: "screen" | "sidebar";
 }) {
@@ -681,6 +751,19 @@ export function renderThreadListV2ProjectFolderRow(input: {
         hiddenCount={input.item.hiddenCount}
         onPress={input.onToggleShowAll}
         pane={input.pane}
+      />
+    );
+  }
+  if (input.item.section) {
+    return (
+      <ThreadListV2ProjectSectionHeader
+        rowId={input.item.folderKey}
+        name={input.item.section.name}
+        color={input.item.section.color}
+        collapsed={input.item.collapsed}
+        dot={input.item.dot}
+        pane={input.pane}
+        onToggle={input.onToggleSection}
       />
     );
   }

@@ -560,6 +560,14 @@ const SETTINGS_SEARCH_ITEMS = [
     targetId: "boring-sidebar",
     searchTerms: [msg("beta boring sidebar folder rows multiline branch pull request details")],
   },
+  {
+    id: "boring-sidebar-sections",
+    title: msg("Project sections"),
+    to: "/settings/labs",
+    // Nested like the row above.
+    targetId: "boring-sidebar",
+    searchTerms: [msg("beta boring sidebar group folders projects sections")],
+  },
 
   {
     id: "tool-call-visibility",

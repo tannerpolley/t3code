@@ -18,6 +18,7 @@ import {
   EnvironmentId,
   ForwardCompatibleNullable,
   CliArgsString,
+  ForwardCompatibleArray,
   ForwardCompatibleOptional,
   OmittedWhenNull,
   ProjectId,
@@ -44,7 +45,7 @@ import {
   ProviderOptionSelections,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import { ProjectScript, type ProjectMutation } from "./project.ts";
+import { ProjectIconColor, ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
 import {
@@ -565,6 +566,9 @@ export const ClientSettingsSchema = Schema.Struct({
   showSkillsInSlashMenu: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   boringSidebarEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   boringSidebarMultilineRows: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(false)),
+  ),
+  boringSidebarSectionsEnabled: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
   toolCallVisibility: ToolCallVisibility.pipe(
@@ -1443,6 +1447,17 @@ export const CloudSpeechCredentials = Schema.Struct({
   elevenlabs: CloudSpeechCredential,
 });
 
+/** A named group of this environment's projects in the boring sidebar. */
+export const SidebarProjectSection = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
+  projectIds: ForwardCompatibleArray(ProjectId),
+  collapsed: Schema.Boolean,
+  // A colour this build does not know drops the colour, not the section.
+  color: ForwardCompatibleOptional(ProjectIconColor),
+});
+export type SidebarProjectSection = typeof SidebarProjectSection.Type;
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1709,6 +1724,13 @@ export const ServerSettings = Schema.Struct({
   mcpServers: McpServers.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** Skill names hidden from every agent on this environment. */
   disabledSkills: DisabledSkills.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  sidebarProjectSections: ForwardCompatibleArray(SidebarProjectSection).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
+  /** Manual boring-sidebar order of the projects outside every section. */
+  sidebarProjectOrder: ForwardCompatibleArray(ProjectId).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
 });
 export type ServerSettings = typeof ServerSettings.Type;
 
@@ -2350,6 +2372,9 @@ export const ServerSettingsPatch = Schema.Struct({
    */
   mcpServers: Schema.optionalKey(Schema.Record(McpServerName, Schema.NullOr(McpServerConfig))),
   disabledSkills: Schema.optionalKey(DisabledSkills),
+  // Each replaces the whole list; clients derive the next one from the settings they hold.
+  sidebarProjectSections: Schema.optionalKey(ForwardCompatibleArray(SidebarProjectSection)),
+  sidebarProjectOrder: Schema.optionalKey(ForwardCompatibleArray(ProjectId)),
 });
 export type ServerSettingsPatch = typeof ServerSettingsPatch.Type;
 
@@ -2490,6 +2515,7 @@ export const ClientSettingsPatch = Schema.Struct({
   showSkillsInSlashMenu: Schema.optionalKey(Schema.Boolean),
   boringSidebarEnabled: Schema.optionalKey(Schema.Boolean),
   boringSidebarMultilineRows: Schema.optionalKey(Schema.Boolean),
+  boringSidebarSectionsEnabled: Schema.optionalKey(Schema.Boolean),
   toolCallVisibility: Schema.optionalKey(ToolCallVisibility),
   screenReaderAnnouncements: Schema.optionalKey(ScreenReaderAnnouncements),
   screenReaderWindowTitle: Schema.optionalKey(Schema.Boolean),

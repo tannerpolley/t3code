@@ -1361,3 +1361,57 @@ describe("thread multi-select state and bulk action planning", () => {
     ]);
   });
 });
+
+describe("boring sidebar project sections", () => {
+  const thread = (id: string, projectId: string) =>
+    makeThread({
+      id: ThreadId.make(id),
+      title: id,
+      projectId: ProjectId.make(projectId),
+    });
+  const folder = (key: string) => ({
+    key,
+    memberProjectRefs: [{ environmentId, projectId: ProjectId.make(key) }],
+  });
+
+  it("lists section headers over their folders and keeps only the open thread when closed", () => {
+    const layout = buildThreadListV2Items({
+      threads: [thread("one", "a"), thread("two", "a"), thread("three", "b")],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      selectedThreadKey: `${environmentId}:two`,
+      projectFolders: {
+        groups: [folder("a"), folder("b")],
+        collapsedKeys: new Set(),
+        showAllKeys: new Set(),
+        sections: {
+          sectionsByEnv: new Map([
+            [
+              environmentId,
+              [
+                { id: "shut", name: "Shut", projectIds: [ProjectId.make("a")], collapsed: true },
+                { id: "open", name: "Open", projectIds: [ProjectId.make("b")], collapsed: false },
+              ],
+            ],
+          ]),
+          projectOrderByEnv: new Map(),
+          collapseOverrides: new Map(),
+          scoped: false,
+        },
+      },
+    });
+    const listed = buildThreadListV2ListItems({
+      items: layout.items,
+      pendingTasks: [],
+      projectFolders: layout.projectFolders,
+    }).map((item) =>
+      item.type === "v2-project-folder"
+        ? (item.section?.name ?? item.folderKey)
+        : item.type === "v2-thread"
+          ? item.item.thread.title
+          : item.type,
+    );
+    expect(listed).toEqual(["Shut", "two", "Open", "b", "three"]);
+  });
+});

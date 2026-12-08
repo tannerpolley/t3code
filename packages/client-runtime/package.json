@@ -508,6 +508,10 @@
       "types": "./src/state/homeProjectScopes.ts",
       "default": "./src/state/homeProjectScopes.ts"
     },
+    "./state/sidebar-project-sections": {
+      "types": "./src/state/sidebarProjectSections.ts",
+      "default": "./src/state/sidebarProjectSections.ts"
+    },
     "./state/thread-order-hold": {
       "types": "./src/state/threadOrderHold.ts",
       "default": "./src/state/threadOrderHold.ts"
