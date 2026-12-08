@@ -1416,6 +1416,19 @@ it.effect("a task named only by environment inherits the parent's model, within 
         interactionMode: "default",
       });
 
+      // A base ref names a commit here, so it is refused rather than dropped.
+      for (const isolation of ["shared", "worktree"]) {
+        const based = yield* a.call("delegate_task", {
+          task: "Run the suite on the box.",
+          target: { environmentId: box.environmentId },
+          isolation,
+          baseRef: "feature/x",
+          clientRequestId: `base-ref-${isolation}`,
+        });
+        expect(based.isError).toBe(true);
+        expect(JSON.stringify(based)).toContain("invalid_request");
+      }
+
       // Asking for more than the link allows is still refused there.
       const broader = yield* a.call("delegate_task", {
         task: "Run the suite on the box.",
