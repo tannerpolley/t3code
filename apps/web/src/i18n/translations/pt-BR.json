@@ -23044,5 +23044,11 @@
   "b04d07a7e53f477b": "O modelo do OpenRouter que transcreve seu ditado.",
   "e7099a2abf7a2773": "tts texto para fala ler em voz alta voz reprodução Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Monitorando os pull requests ", ["references"]],
-  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente."
+  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente.",
+  "8958f7f766a65f7b": "Alertas no celular quando ausente",
+  "9680a2abf141762f": "Retém os alertas do celular até este computador ficar ocioso. Exige o app para desktop executando o servidor; caso contrário, os alertas chegam na hora.",
+  "cb527ba34bc037c6": "Após 1 minuto",
+  "20c3ded4e005642c": ["Após ", ["value"], " minutos"],
+  "cd89282d62b73714": "Redefinir alertas no celular quando ausente",
+  "d77aa467f6fecc46": "notificação celular push telefone desktop ocioso ausente computador"
 }

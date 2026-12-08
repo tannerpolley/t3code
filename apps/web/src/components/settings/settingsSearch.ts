@@ -831,6 +831,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("notification toast popup completion input approval failure")],
   },
   {
+    id: "mobile-notify-desktop-idle",
+    title: msg("Phone alerts when away"),
+    to: "/settings/general",
+    searchTerms: [msg("notification mobile push phone desktop idle away computer")],
+  },
+  {
     id: "language",
     title: msg("Language"),
     to: "/settings/general",
