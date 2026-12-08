@@ -20,7 +20,7 @@ const PROVIDERS: Record<string, { instanceId: string; effortKey: string }> = {
 };
 const EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
 
-export const EMPTY_ROLE_MODELS_TABLE: RoleModelsTable = {
+const EMPTY_ROLE_MODELS_TABLE: RoleModelsTable = {
   source: "none",
   path: null,
   coordinator: null,
