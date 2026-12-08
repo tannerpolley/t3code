@@ -156,43 +156,6 @@ export const MilestoneState = Schema.Literals(["CLOSED", "OPEN"])
 export type MilestoneState = typeof MilestoneState.Type
 
 /**
- * Possible directions in which to order a list of items when provided an `orderBy` argument.
- *
- * - `ASC`: Specifies an ascending order for a given `orderBy` argument.
- * - `DESC`: Specifies a descending order for a given `orderBy` argument.
- */
-export const OrderDirection = Schema.Literals(["ASC", "DESC"])
-export type OrderDirection = typeof OrderDirection.Type
-
-/**
- * The type of a project field.
- *
- * - `ASSIGNEES`: Assignees
- * - `CLOSED`: Closed
- * - `CREATED`: Created
- * - `DATE`: Date
- * - `ISSUE_TYPE`: Issue type
- * - `ITERATION`: Iteration
- * - `LABELS`: Labels
- * - `LINKED_PULL_REQUESTS`: Linked Pull Requests
- * - `MILESTONE`: Milestone
- * - `MULTI_SELECT`: Multi Select
- * - `NUMBER`: Number
- * - `PARENT_ISSUE`: Parent issue
- * - `REPOSITORY`: Repository
- * - `REVIEWERS`: Reviewers
- * - `SINGLE_SELECT`: Single Select
- * - `SUB_ISSUES_PROGRESS`: Sub-issues progress
- * - `TEXT`: Text
- * - `TITLE`: Title
- * - `TRACKED_BY`: Tracked by
- * - `TRACKS`: Tracks
- * - `UPDATED`: Updated
- */
-export const ProjectV2FieldType = Schema.Literals(["ASSIGNEES", "CLOSED", "CREATED", "DATE", "ISSUE_TYPE", "ITERATION", "LABELS", "LINKED_PULL_REQUESTS", "MILESTONE", "MULTI_SELECT", "NUMBER", "PARENT_ISSUE", "REPOSITORY", "REVIEWERS", "SINGLE_SELECT", "SUB_ISSUES_PROGRESS", "TEXT", "TITLE", "TRACKED_BY", "TRACKS", "UPDATED"])
-export type ProjectV2FieldType = typeof ProjectV2FieldType.Type
-
-/**
  * The display color of a single-select field option.
  *
  * - `BLUE`: BLUE
@@ -206,16 +169,6 @@ export type ProjectV2FieldType = typeof ProjectV2FieldType.Type
  */
 export const ProjectV2SingleSelectFieldOptionColor = Schema.Literals(["BLUE", "GRAY", "GREEN", "ORANGE", "PINK", "PURPLE", "RED", "YELLOW"])
 export type ProjectV2SingleSelectFieldOptionColor = typeof ProjectV2SingleSelectFieldOptionColor.Type
-
-/**
- * The layout of a project v2 view.
- *
- * - `BOARD_LAYOUT`: Board layout
- * - `ROADMAP_LAYOUT`: Roadmap layout
- * - `TABLE_LAYOUT`: Table layout
- */
-export const ProjectV2ViewLayout = Schema.Literals(["BOARD_LAYOUT", "ROADMAP_LAYOUT", "TABLE_LAYOUT"])
-export type ProjectV2ViewLayout = typeof ProjectV2ViewLayout.Type
 
 /**
  * The possible methods for updating a pull request's head branch with the base branch.
@@ -643,6 +596,8 @@ export declare namespace Typename {
     | "ReopenedEvent" | "SubIssueAddedEvent" | "SubIssueRemovedEvent" | "SubscribedEvent" | "TransferredEvent"
     | "UnassignedEvent" | "UnlabeledEvent" | "UnlockedEvent" | "UnmarkedAsDuplicateEvent" | "UnpinnedEvent"
     | "UnsubscribedEvent" | "UserBlockedEvent"
+  /** Every possible `__typename` of interface `Labelable`. */
+  export type Labelable = "Discussion" | "Issue" | "PullRequest"
   /** Every possible `__typename` of interface `Node`. */
   export type Node =
     | "AddedToMergeQueueEvent" | "AddedToProjectEvent" | "AddedToProjectV2Event" | "AddedToStackEvent" | "App"

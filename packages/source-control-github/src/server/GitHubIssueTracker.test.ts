@@ -978,7 +978,6 @@ describe("Dispatch Projects", () => {
                       __typename: "ProjectV2SingleSelectField",
                       id,
                       name: "Stage",
-                      dataType: "SINGLE_SELECT",
                       options: currentOptions,
                     },
                   ],
@@ -1109,7 +1108,7 @@ describe("Dispatch Projects", () => {
 
   it.effect("moves a card by issue only while it holds the expected status", () =>
     Effect.gen(function* () {
-      const field = { ...dispatchStatus.field, name: "Status", dataType: "SINGLE_SELECT" };
+      const field = { ...dispatchStatus.field, name: "Status" };
       const { tracker, requests } = dispatchFixture((operation) => {
         switch (operation) {
           case "IssueNodeId":
@@ -1241,7 +1240,7 @@ describe("Dispatch Projects", () => {
           "FIELD_1",
           "backlog",
         );
-        const field = { ...dispatchStatus.field, name: "Status", dataType: "SINGLE_SELECT" };
+        const field = { ...dispatchStatus.field, name: "Status" };
         const { tracker, requests } = dispatchFixture((operation, variables) => {
           switch (operation) {
             case "DispatchBoard":
@@ -1492,7 +1491,6 @@ describe("Dispatch Projects", () => {
             case "DispatchBoard": {
               const issue = {
                 id: "CARD_42",
-                createdAt: "2026-11-26T00:00:00Z",
                 updatedAt: "2026-11-26T00:00:00Z",
                 fieldValues: {
                   nodes: [
@@ -1508,29 +1506,18 @@ describe("Dispatch Projects", () => {
                   number: 42,
                   state: "OPEN",
                   stateReason: null,
-                  issueDependenciesSummary: { blockedBy: 1 },
-                  createdAt: "2026-11-24T00:00:00Z",
                   updatedAt: "2026-11-25T00:00:00Z",
-                  closedAt: null,
-                  parent: { number: 40, url: "https://github.com/acme/web/issues/40" },
                   title: "Move this card",
                   url: "https://github.com/acme/web/issues/42",
                   repository: { nameWithOwner: "acme/web" },
-                  author: { __typename: "User", login: "octocat" },
-                  assignees: { nodes: [{ login: "octocat" }] },
-                  milestone: { title: "Next milestone" },
-                  issueType: { name: "Task" },
                   labels: { nodes: [{ name: "bug", color: "d73a4a" }] },
-                  subIssuesSummary: { total: 4, completed: 1 },
                   closedByPullRequestsReferences: {
                     nodes: [
                       {
-                        title: "Fix",
                         number: 5,
                         pullRequestState: "OPEN",
                         isDraft: true,
                         url: "https://github.com/acme/web/pull/5",
-                        statusCheckRollup: { state: "SUCCESS" },
                       },
                     ],
                   },
@@ -1538,8 +1525,6 @@ describe("Dispatch Projects", () => {
               };
               return {
                 data: {
-                  viewer: { login: "octocat" },
-                  rateLimit: { cost: 2 },
                   repository: {
                     viewerPermission: "ADMIN",
                     projectsV2: {
@@ -1555,54 +1540,8 @@ describe("Dispatch Projects", () => {
                                     {
                                       ...dispatchStatus.field,
                                       name: "Status",
-                                      dataType: "SINGLE_SELECT",
                                     },
-                                  ],
-                                },
-                                views: {
-                                  nodes: [
-                                    {
-                                      id: "view",
-                                      name: "Priority board",
-                                      filter: "assignee:@me",
-                                      layout: "BOARD_LAYOUT",
-                                      fields: { nodes: [null, dispatchStatus.field] },
-                                      groupByFields: {
-                                        nodes: [
-                                          {
-                                            __typename: "ProjectV2SingleSelectField",
-                                            id: "PRIORITY",
-                                          },
-                                        ],
-                                      },
-                                      verticalGroupByFields: { nodes: [dispatchStatus.field] },
-                                      sortByFields: {
-                                        nodes: [
-                                          {
-                                            direction: "DESC",
-                                            field: { __typename: "ProjectV2Field", id: "PRIORITY" },
-                                          },
-                                          { direction: "ASC", field: dispatchStatus.field },
-                                        ],
-                                      },
-                                    },
-                                    {
-                                      id: "table",
-                                      name: "Priority table",
-                                      filter: null,
-                                      layout: "TABLE_LAYOUT",
-                                      fields: null,
-                                      groupByFields: {
-                                        nodes: [
-                                          {
-                                            __typename: "ProjectV2SingleSelectField",
-                                            id: "PRIORITY",
-                                          },
-                                        ],
-                                      },
-                                      verticalGroupByFields: null,
-                                      sortByFields: null,
-                                    },
+                                    { __typename: "ProjectV2Field" },
                                   ],
                                 },
                               }
@@ -1652,49 +1591,27 @@ describe("Dispatch Projects", () => {
         expect(first).toMatchObject({
           status: "ready",
           board: {
-            cost: 4,
-            viewer: "octocat",
             workflow: { counts: { backlog: 3 } },
             fields: [
               {
                 id: "FIELD_1",
+                type: "SINGLE_SELECT",
                 options: [{ color: "GREEN", description: "Waiting to start" }, { color: "ORANGE" }],
-              },
-            ],
-            views: [
-              {
-                name: "Priority board",
-                filter: "assignee:@me",
-                settings: {
-                  fields: ["FIELD_1"],
-                  columnBy: "FIELD_1",
-                  swimlanes: "PRIORITY",
-                  sortBy: [
-                    { field: "PRIORITY", descending: true },
-                    { field: "FIELD_1", descending: false },
-                  ],
-                },
-              },
-              {
-                name: "Priority table",
-                settings: { columnBy: "PRIORITY", swimlanes: null },
               },
             ],
             items: [
               {
                 id: "CARD_42",
-                blocked: true,
-                issueType: "Task",
-                createdAt: "2026-11-24T00:00:00Z",
-                parentIssue: { number: 40 },
-                subIssues: { total: 4, completed: 1 },
-                pullRequest: { checks: "SUCCESS", isDraft: true },
+                updatedAt: "2026-11-25T00:00:00Z",
+                labels: [{ name: "bug", color: "d73a4a" }],
+                pullRequests: [{ number: 5, state: "OPEN", isDraft: true }],
                 fields: [{ fieldId: "FIELD_1", values: ["backlog"] }],
               },
               { id: "CARD_43", state: "closed", closeReason: "not-planned" },
             ],
           },
         });
+        if (first.status === "ready") expect(first.board.fields).toHaveLength(1);
         expect(yield* api.projectBoard.get("acme/web")).toEqual(first);
         expect(requests).toEqual([
           ["DispatchBoard", { owner: "acme", name: "web", cursor: null, metadata: true }],

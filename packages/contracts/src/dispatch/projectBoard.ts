@@ -12,23 +12,14 @@ const Option = Schema.Struct({
   name: Schema.String,
   color: Schema.NullOr(Schema.String),
   description: Schema.optionalKey(Schema.String),
-  starts: Schema.optional(Schema.String),
-  duration: Schema.optional(Schema.Number),
-});
-
-const FieldValue = Schema.Struct({
-  fieldId: Schema.String,
-  values: Schema.Array(Schema.Union([Schema.String, Schema.Number])),
 });
 
 const Label = Schema.Struct({ name: Schema.String, color: Schema.String });
 const PullRequest = Schema.Struct({
   number: Schema.Number,
   url: Schema.String,
-  title: Schema.String,
   state: Schema.String,
   isDraft: Schema.optionalKey(Schema.Boolean),
-  checks: Schema.NullOr(Schema.String),
 });
 
 const Item = Schema.Struct({
@@ -39,32 +30,21 @@ const Item = Schema.Struct({
   number: Schema.NullOr(Schema.Number),
   state: Schema.Literals(["open", "closed", "merged"]),
   closeReason: Schema.optionalKey(Schema.String),
-  blocked: Schema.optionalKey(Schema.Boolean),
   repository: Schema.String,
-  author: Schema.NullOr(Schema.String),
   labels: Schema.Array(Label),
-  assignees: Schema.Array(Schema.String),
-  milestone: Schema.NullOr(Schema.String),
-  issueType: Schema.NullOr(Schema.String),
-  subIssues: Schema.NullOr(Schema.Struct({ total: Schema.Number, completed: Schema.Number })),
-  pullRequest: Schema.NullOr(PullRequest),
-  linkedPullRequests: Schema.optionalKey(Schema.Array(PullRequest)),
-  reviewers: Schema.optionalKey(Schema.Array(Schema.String)),
-  parentIssue: Schema.optionalKey(
-    Schema.NullOr(Schema.Struct({ number: Schema.Number, url: Schema.String })),
-  ),
-  closedAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  createdAt: Schema.String,
+  /** The item itself for a pull request; the pull requests that close it for an issue. */
+  pullRequests: Schema.Array(PullRequest),
   updatedAt: Schema.String,
-  fields: Schema.Array(FieldValue),
+  /** Single-select values by field. */
+  fields: Schema.Array(
+    Schema.Struct({ fieldId: Schema.String, values: Schema.Array(Schema.String) }),
+  ),
 });
 
 export const ProjectBoard = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   url: Schema.String,
-  viewer: Schema.String,
-  cost: Schema.Number,
   workflow: Schema.optionalKey(DispatchWorkflow),
   partial: Schema.optionalKey(Schema.Boolean),
   fields: Schema.Array(
@@ -76,25 +56,6 @@ export const ProjectBoard = Schema.Struct({
     }),
   ),
   items: Schema.Array(Item),
-  views: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      name: Schema.String,
-      filter: Schema.NullOr(Schema.String),
-      settings: Schema.optionalKey(
-        Schema.Struct({
-          fields: Schema.NullOr(Schema.Array(Schema.String)),
-          columnBy: Schema.NullOr(Schema.String),
-          swimlanes: Schema.NullOr(Schema.String),
-          sortBy: Schema.Array(Schema.Struct({ field: Schema.String, descending: Schema.Boolean })),
-        }),
-      ),
-    }),
-  ),
-  labels: Schema.Array(Label),
-  assignees: Schema.Array(Schema.String),
-  milestones: Schema.Array(Schema.String),
-  types: Schema.Array(Schema.String),
 });
 
 export type ProjectBoard = typeof ProjectBoard.Type;

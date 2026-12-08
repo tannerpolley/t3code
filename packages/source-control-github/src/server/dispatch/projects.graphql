@@ -1,37 +1,12 @@
-fragment DispatchFieldId on ProjectV2FieldConfiguration {
-  ... on ProjectV2FieldCommon {
-    id
-  }
-}
-
 fragment DispatchField on ProjectV2FieldConfiguration {
-  ... on ProjectV2FieldCommon {
+  ... on ProjectV2SingleSelectField {
     id
     name
-    dataType
-  }
-  ... on ProjectV2SingleSelectField {
     options {
       id
       name
       color
       description
-    }
-  }
-  ... on ProjectV2IterationField {
-    configuration {
-      iterations {
-        id
-        title
-        startDate
-        duration
-      }
-      completedIterations {
-        id
-        title
-        startDate
-        duration
-      }
     }
   }
 }
@@ -56,44 +31,22 @@ fragment DispatchStatus on ProjectV2 {
 fragment DispatchPullRequest on PullRequest {
   number
   url
-  title
   pullRequestState: state
   isDraft
-  statusCheckRollup {
-    state
+}
+
+fragment DispatchLabels on Labelable {
+  labels(first: 100) {
+    nodes {
+      name
+      color
+    }
   }
 }
 
 query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata: Boolean!) {
-  viewer {
-    login
-  }
-  rateLimit {
-    cost
-  }
   repository(owner: $owner, name: $name) {
     viewerPermission
-    labels(first: 100) @include(if: $metadata) {
-      nodes {
-        name
-        color
-      }
-    }
-    assignableUsers(first: 100) @include(if: $metadata) {
-      nodes {
-        login
-      }
-    }
-    milestones(first: 100, states: OPEN) @include(if: $metadata) {
-      nodes {
-        title
-      }
-    }
-    issueTypes(first: 100) @include(if: $metadata) {
-      nodes {
-        name
-      }
-    }
     projectsV2(first: 1) {
       nodes {
         id
@@ -104,37 +57,6 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
             ...DispatchField
           }
         }
-        views(first: 100) @include(if: $metadata) {
-          nodes {
-            id
-            name
-            filter
-            layout
-            fields(first: 100) {
-              nodes {
-                ...DispatchFieldId
-              }
-            }
-            groupByFields(first: 1) {
-              nodes {
-                ...DispatchFieldId
-              }
-            }
-            verticalGroupByFields(first: 1) {
-              nodes {
-                ...DispatchFieldId
-              }
-            }
-            sortByFields(first: 10) {
-              nodes {
-                direction
-                field {
-                  ...DispatchFieldId
-                }
-              }
-            }
-          }
-        }
         items(first: 50, after: $cursor, archivedStates: NOT_ARCHIVED) {
           pageInfo {
             hasNextPage
@@ -142,38 +64,16 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
           }
           nodes {
             id
-            createdAt
             updatedAt
             fieldValues(first: 100) {
               nodes {
-                ... on ProjectV2ItemFieldValueCommon {
+                ... on ProjectV2ItemFieldSingleSelectValue {
                   field {
                     ... on ProjectV2FieldCommon {
                       id
                     }
                   }
-                }
-                ... on ProjectV2ItemFieldTextValue {
-                  text
-                }
-                ... on ProjectV2ItemFieldDateValue {
-                  date
-                }
-                ... on ProjectV2ItemFieldNumberValue {
-                  number
-                }
-                ... on ProjectV2ItemFieldIterationValue {
-                  iterationId
-                }
-                ... on ProjectV2ItemFieldSingleSelectValue {
                   optionId
-                }
-                ... on ProjectV2ItemFieldMultiSelectValue {
-                  options {
-                    id
-                    name
-                    color
-                  }
                 }
               }
             }
@@ -181,14 +81,6 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
               __typename
               ... on DraftIssue {
                 title
-                creator {
-                  login
-                }
-                assignees(first: 20) {
-                  nodes {
-                    login
-                  }
-                }
               }
               ... on Issue {
                 number
@@ -196,43 +88,11 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
                 url
                 state
                 stateReason
-                issueDependenciesSummary {
-                  blockedBy
-                }
-                createdAt
                 updatedAt
-                closedAt
-                parent {
-                  number
-                  url
-                }
-                author {
-                  login
-                }
                 repository {
                   nameWithOwner
                 }
-                assignees(first: 20) {
-                  nodes {
-                    login
-                  }
-                }
-                labels(first: 100) {
-                  nodes {
-                    name
-                    color
-                  }
-                }
-                milestone {
-                  title
-                }
-                issueType {
-                  name
-                }
-                subIssuesSummary {
-                  total
-                  completed
-                }
+                ...DispatchLabels
                 closedByPullRequestsReferences(
                   first: 20
                   includeClosedPrs: true
@@ -245,44 +105,12 @@ query DispatchBoard($owner: String!, $name: String!, $cursor: String, $metadata:
               }
               ... on PullRequest {
                 ...DispatchPullRequest
-                createdAt
+                title
                 updatedAt
-                closedAt
-                reviewRequests(first: 20) {
-                  nodes {
-                    requestedReviewer {
-                      ... on Actor {
-                        login
-                      }
-                      ... on Team {
-                        slug
-                      }
-                      ... on EnterpriseTeam {
-                        slug: combinedSlug
-                      }
-                    }
-                  }
-                }
-                author {
-                  login
-                }
                 repository {
                   nameWithOwner
                 }
-                assignees(first: 20) {
-                  nodes {
-                    login
-                  }
-                }
-                labels(first: 100) {
-                  nodes {
-                    name
-                    color
-                  }
-                }
-                milestone {
-                  title
-                }
+                ...DispatchLabels
               }
             }
           }

@@ -83,7 +83,6 @@ import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
 import { ReactionBar } from "../pullRequest/PullRequestReactions";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
 import { issueTrackerPresentation, issueStatePresentation } from "./issuePresentation";
-import { useSetIssueState } from "../../dispatch/components/issue/useSetIssueState";
 
 function IssueReactionBar({
   reactions,
@@ -464,7 +463,7 @@ export function IssueDetailPanel({
 
   const loadComments = useAtomCommand(issueEnvironment.comments, { reportFailure: false });
   const update = useAtomCommand(issueEnvironment.update, { reportFailure: false });
-  const setState = useSetIssueState();
+  const setState = useAtomCommand(issueEnvironment.setState, { reportFailure: false });
   const openLink = useOpenLink(threadRef);
   const [editing, setEditing] = useState<"title" | "body" | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
@@ -580,8 +579,23 @@ export function IssueDetailPanel({
   const moveTo = async (state: string) => {
     if (changingState) return;
     setChangingState(true);
-    await setState(environmentId, { ...reference, state });
+    const result = await setState({
+      environmentId,
+      input: { ...reference, state },
+    });
     setChangingState(false);
+    if (result._tag === "Failure") {
+      toastManager.add({
+        type: "error",
+        title: m(msg("The state could not be changed")),
+        description: readableFailure(
+          squashAtomCommandFailure(result),
+          m(msg("The tracker refused it.")),
+        ),
+      });
+      return;
+    }
+    refreshIssueLists(environmentId);
   };
 
   const currentStateIcon = (

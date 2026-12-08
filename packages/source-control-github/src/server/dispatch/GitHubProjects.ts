@@ -29,12 +29,10 @@ import { GitHubRest } from "../GitHubRest.ts";
 import {
   ProjectsGraphQLGroup,
   type DispatchField,
-  type DispatchFieldId,
   type DispatchPullRequest,
   type DispatchStatus,
   type DispatchProjectTargetRepositoryProjectsV2NodesProjectV2,
   type ItemsNodesProjectV2Item,
-  type ProjectV2View,
 } from "./projects.graphql.ts";
 
 const host = "github.com";
@@ -79,56 +77,17 @@ const present = <A>(items: ReadonlyArray<A | null> | null | undefined): A[] =>
 const writable = (permission: string | null) =>
   permission === "ADMIN" || permission === "MAINTAIN" || permission === "WRITE";
 
-function toField(field: DispatchField): ProjectBoard["fields"][number][] {
-  if (!("id" in field)) return [];
-  const options =
-    "options" in field
-      ? field.options
-      : "configuration" in field
-        ? [...field.configuration.completedIterations, ...field.configuration.iterations].map(
-            ({ id, title, startDate, duration }) => ({
-              id,
-              name: title,
-              color: null,
-              starts: startDate,
-              duration,
-            }),
-          )
-        : [];
-  return [{ id: field.id, name: field.name, type: field.dataType, options }];
-}
+const toField = (field: DispatchField): ProjectBoard["fields"][number][] =>
+  "options" in field
+    ? [{ id: field.id, name: field.name, type: "SINGLE_SELECT", options: field.options }]
+    : [];
 
-function toView(view: ProjectV2View): ProjectBoard["views"][number] {
-  const fieldIds = (nodes: readonly (DispatchFieldId | null)[] | null | undefined) =>
-    present(nodes).flatMap((field) => ("id" in field ? [field.id] : []));
-  const groupBy = fieldIds(view.groupByFields?.nodes)[0] ?? null;
-  const verticalGroupBy = fieldIds(view.verticalGroupByFields?.nodes)[0] ?? null;
-  const isBoard = view.layout === "BOARD_LAYOUT";
-  return {
-    id: view.id,
-    name: view.name,
-    filter: view.filter,
-    settings: {
-      fields: view.fields === null ? null : fieldIds(view.fields.nodes),
-      columnBy: isBoard ? verticalGroupBy : groupBy,
-      swimlanes: isBoard ? groupBy : null,
-      sortBy: present(view.sortByFields?.nodes).flatMap(({ field, direction }) =>
-        "id" in field ? [{ field: field.id, descending: direction === "DESC" }] : [],
-      ),
-    },
-  };
-}
-
-function pullRequest(pr: DispatchPullRequest) {
-  return {
-    number: pr.number,
-    url: pr.url,
-    title: pr.title,
-    state: pr.pullRequestState,
-    ...(pr.isDraft ? { isDraft: true } : {}),
-    checks: pr.statusCheckRollup?.state ?? null,
-  };
-}
+const pullRequest = (pr: DispatchPullRequest) => ({
+  number: pr.number,
+  url: pr.url,
+  state: pr.pullRequestState,
+  ...(pr.isDraft ? { isDraft: true } : {}),
+});
 
 function toItem(
   item: ItemsNodesProjectV2Item,
@@ -137,65 +96,46 @@ function toItem(
 ): ProjectBoardItem[] {
   const { content } = item;
   if (content === null || !("title" in content)) return [];
-  const fields = present(item.fieldValues.nodes).flatMap((field) => {
-    if (!("field" in field) || !("id" in field.field)) return [];
-    const values =
-      "optionId" in field
-        ? [field.optionId]
-        : "iterationId" in field
-          ? [field.iterationId]
-          : "text" in field
-            ? [field.text]
-            : "date" in field
-              ? [field.date]
-              : "number" in field
-                ? [field.number]
-                : (field.options ?? []).map((option) => option.name);
-    return [{ fieldId: field.field.id, values: values.filter((value) => value !== null) }];
-  });
-  const draft = content.__typename === "DraftIssue";
+  const fields = present(item.fieldValues.nodes).flatMap((value) =>
+    "optionId" in value && "id" in value.field && value.optionId !== null
+      ? [{ fieldId: value.field.id, values: [value.optionId] }]
+      : [],
+  );
+  if (content.__typename === "DraftIssue")
+    return [
+      {
+        id: item.id,
+        kind: "draft",
+        title: content.title,
+        url: projectUrl,
+        number: null,
+        state: "open",
+        repository: scope,
+        labels: [],
+        pullRequests: [],
+        updatedAt: item.updatedAt,
+        fields,
+      },
+    ];
   const issue = content.__typename === "Issue";
-  const linked = issue
-    ? present(content.closedByPullRequestsReferences?.nodes).map(pullRequest)
-    : [];
-  const reviewers =
-    content.__typename === "PullRequest"
-      ? present(content.reviewRequests?.nodes).flatMap(({ requestedReviewer }) => {
-          if (!requestedReviewer) return [];
-          if ("login" in requestedReviewer) return [requestedReviewer.login];
-          return "slug" in requestedReviewer ? [requestedReviewer.slug] : [];
-        })
-      : [];
-  const state = draft ? "OPEN" : issue ? content.state : content.pullRequestState;
+  const state = issue ? content.state : content.pullRequestState;
   return [
     {
       id: item.id,
-      kind: draft ? "draft" : issue ? "issue" : "pr",
+      kind: issue ? "issue" : "pr",
       title: content.title,
-      url: draft ? projectUrl : content.url,
-      number: draft ? null : content.number,
+      url: content.url,
+      number: content.number,
       state: state === "OPEN" ? "open" : state === "MERGED" ? "merged" : "closed",
       ...(issue && state === "CLOSED" && content.stateReason
         ? { closeReason: content.stateReason.toLowerCase().replace("_", "-") }
         : {}),
-      ...(issue && state === "OPEN" && content.issueDependenciesSummary.blockedBy > 0
-        ? { blocked: true }
-        : {}),
-      repository: draft ? scope : content.repository.nameWithOwner,
-      author: (draft ? content.creator : content.author)?.login ?? null,
-      labels: draft ? [] : present(content.labels?.nodes),
-      assignees: present(content.assignees.nodes).map(({ login }) => login),
-      milestone: draft ? null : (content.milestone?.title ?? null),
-      issueType: issue ? (content.issueType?.name ?? null) : null,
-      subIssues: issue ? content.subIssuesSummary : null,
-      pullRequest:
-        content.__typename === "PullRequest" ? pullRequest(content) : (linked[0] ?? null),
-      ...(linked.length > 1 ? { linkedPullRequests: linked } : {}),
-      ...(reviewers.length > 0 ? { reviewers } : {}),
-      ...(issue && content.parent ? { parentIssue: content.parent } : {}),
-      ...(!draft && content.closedAt ? { closedAt: content.closedAt } : {}),
-      createdAt: draft ? item.createdAt : content.createdAt,
-      updatedAt: draft ? item.updatedAt : content.updatedAt,
+      repository: content.repository.nameWithOwner,
+      labels: present(content.labels?.nodes),
+      pullRequests: issue
+        ? present(content.closedByPullRequestsReferences?.nodes).map(pullRequest)
+        : [pullRequest(content)],
+      updatedAt: content.updatedAt,
       fields,
     },
   ];
@@ -264,7 +204,6 @@ export const make = Effect.gen(function* () {
     let cursor: string | null = null;
     let board: ProjectBoard | undefined;
     const items: ProjectBoardItem[] = [];
-    let cost = 0;
     let partial = false;
     do {
       const response: import("./projects.graphql.ts").DispatchBoard.Result = yield* client
@@ -289,23 +228,13 @@ export const make = Effect.gen(function* () {
         } as const;
       if (!project || (board !== undefined && project.id !== board.id))
         return yield* boardError("projectBoard", "The linked Project changed during refresh.");
-      cost += response.rateLimit?.cost ?? 0;
-      if (board === undefined) {
-        board = {
-          id: project.id,
-          title: project.title,
-          url: project.url,
-          viewer: response.viewer.login,
-          cost: 0,
-          fields: present(project.fields?.nodes).flatMap(toField),
-          items,
-          views: present(project.views?.nodes).map(toView),
-          labels: present(repository.labels?.nodes),
-          assignees: present(repository.assignableUsers?.nodes).map(({ login }) => login),
-          milestones: present(repository.milestones?.nodes).map(({ title }) => title),
-          types: present(repository.issueTypes?.nodes).map(({ name }) => name),
-        };
-      }
+      board ??= {
+        id: project.id,
+        title: project.title,
+        url: project.url,
+        fields: present(project.fields?.nodes).flatMap(toField),
+        items,
+      };
       const nodes = project.items.nodes;
       partial ||= nodes === null;
       for (const item of nodes ?? []) {
@@ -327,7 +256,7 @@ export const make = Effect.gen(function* () {
       return yield* boardError("projectBoard", "GitHub returned an empty board response.");
     return {
       status: "ready",
-      board: { ...board, cost, ...(partial ? { partial } : {}) },
+      board: { ...board, ...(partial ? { partial } : {}) },
     } as const;
   });
 
@@ -910,13 +839,7 @@ export const make = Effect.gen(function* () {
     ) =>
       Stream.zipLatestWith(subscribeRaw(scope), workflows, (result, settings) =>
         projectResult(scope, result, settings),
-      ).pipe(
-        Stream.changesWith((previous, next) =>
-          previous.status === "ready" && next.status === "ready"
-            ? Equal.equals(previous.board, { ...next.board, cost: previous.board.cost })
-            : Equal.equals(previous, next),
-        ),
-      ),
+      ).pipe(Stream.changes),
     invalidate,
     target,
     setRole,

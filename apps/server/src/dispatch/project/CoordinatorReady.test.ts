@@ -88,14 +88,8 @@ function issue(number: number, status = "ready", labels: string[] = []): Project
     number,
     state: "open",
     repository: "acme/app",
-    author: null,
     labels: labels.map((name) => ({ name, color: "" })),
-    assignees: [],
-    milestone: null,
-    issueType: null,
-    subIssues: null,
-    pullRequest: null,
-    createdAt: "2026-11-01",
+    pullRequests: [],
     updatedAt: "2026-11-01",
     fields: [{ fieldId: "status", values: [status] }],
   };
@@ -105,8 +99,6 @@ const board = (...items: ProjectBoardItem[]): ProjectBoard => ({
   id: "board",
   title: "Board",
   url: "https://github.com/users/acme/projects/1",
-  viewer: "acme",
-  cost: 1,
   fields: [
     {
       id: "status",
@@ -120,11 +112,6 @@ const board = (...items: ProjectBoardItem[]): ProjectBoard => ({
     },
   ],
   items,
-  views: [],
-  labels: [],
-  assignees: [],
-  milestones: [],
-  types: [],
 });
 
 const setup = Effect.fn("CoordinatorReady.testSetup")(function* (

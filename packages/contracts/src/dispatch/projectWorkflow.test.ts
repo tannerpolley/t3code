@@ -106,14 +106,7 @@ describe("Dispatch workflow resolution", () => {
       fields: [renamed],
       title: "",
       url: "",
-      viewer: "",
-      cost: 1,
       items: [],
-      views: [],
-      labels: [],
-      assignees: [],
-      milestones: [],
-      types: [],
       workflow: { ...resolveDispatchWorkflow({ fields: [renamed] }, settings), counts: {} },
     };
     for (const [role, optionId] of Object.entries(settings.roles)) {

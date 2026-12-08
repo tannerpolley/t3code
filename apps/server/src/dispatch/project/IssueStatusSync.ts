@@ -70,10 +70,7 @@ function isWorkerLive(thread: Shell) {
 }
 
 function hasOpenPullRequest(item: ProjectBoardItem, threads: ReadonlyArray<Shell>) {
-  const closing = [
-    ...(item.pullRequest ? [item.pullRequest] : []),
-    ...(item.linkedPullRequests ?? []),
-  ];
+  const closing = item.pullRequests;
   if (closing.some(({ state, isDraft }) => state.toUpperCase() === "OPEN" && isDraft !== true))
     return true;
   // The board already answered for a pull request that closes the issue; its snapshot may be older.
