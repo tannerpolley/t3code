@@ -455,7 +455,7 @@ export function buildProjectFolderSections(input: {
   };
   for (const row of rows) {
     if (row.kind === "section") {
-      // A closed section still lists the open thread, as a closed folder does.
+      // Closed sections hide their projects and threads instead of floating an orphan thread.
       const inside = row.collapsed ? row.folders.flatMap((folder) => folder.threads) : [];
       const { name, color } = row.section;
       push(
@@ -463,11 +463,11 @@ export function buildProjectFolderSections(input: {
           key: row.id,
           collapsed: row.collapsed,
           hiddenCount: 0,
-          dot: resolveProjectFolderDot(inside.filter((thread) => !isSelected(thread))),
+          dot: resolveProjectFolderDot(inside),
           canShowLess: false,
           section: { name, color },
         },
-        inside.filter(isSelected),
+        [],
       );
       continue;
     }

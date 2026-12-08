@@ -1374,7 +1374,7 @@ describe("boring sidebar project sections", () => {
     memberProjectRefs: [{ environmentId, projectId: ProjectId.make(key) }],
   });
 
-  it("lists section headers over their folders and keeps only the open thread when closed", () => {
+  it("lists section headers over their folders and hides threads when closed", () => {
     const layout = buildThreadListV2Items({
       threads: [thread("one", "a"), thread("two", "a"), thread("three", "b")],
       environmentId: null,
@@ -1412,6 +1412,6 @@ describe("boring sidebar project sections", () => {
           ? item.item.thread.title
           : item.type,
     );
-    expect(listed).toEqual(["Shut", "two", "Open", "b", "three"]);
+    expect(listed).toEqual(["Shut", "Open", "b", "three"]);
   });
 });
