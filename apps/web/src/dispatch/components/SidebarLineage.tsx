@@ -64,7 +64,7 @@ export function useSidebarLineage(
 }
 
 const BRANCH_WIDTH = 12;
-// Aligns depth-1 vertical rail with the center of the w-5 (20px) leading caret at start-0.5 (2px).
+// Aligns depth-1 vertical rail with the center of the w-5 (20px) leading caret (2px inset + 10px half-width; section/group li padding shifts both together).
 const RAIL_OFFSET = 12;
 // Depth 1 adds 14px so child padding (14 + 10 = 24px) aligns with the parent's ps-6 (24px) inset.
 const CHILD_BASE_INSET = 14;

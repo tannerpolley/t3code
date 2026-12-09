@@ -1581,10 +1581,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const hasLeadingLineageCaret = lineageCaret !== null && !isLineageChild;
   const canToggleSubagents =
     familyRow !== undefined && familyRow.childCount > 0 && onLineageExpansion !== undefined;
-  const subagentsTooltip = canToggleSubagents
+  const hasLeadingLineageIndent = canToggleSubagents && !isLineageChild;
+  const subagentsActionLabel = canToggleSubagents
     ? familyRow.expanded
-      ? gt`${subagentsLabel} (click to collapse)`
-      : gt`${subagentsLabel} (click to expand)`
+      ? gt`Collapse child threads`
+      : gt`Expand child threads`
+    : null;
+  const subagentsTooltip = subagentsActionLabel
+    ? `${subagentsLabel} · ${subagentsActionLabel}`
     : subagentsLabel;
   const subagentsBadge =
     runningSubagents > 0 ? (
@@ -1976,7 +1980,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ? "flex h-7 items-center gap-1.5 px-2.5"
                     : "flex h-9 items-center gap-2.5 px-2.5",
                 outline && "ps-3",
-                hasLeadingLineageCaret && "ps-6",
+                hasLeadingLineageIndent && "ps-6",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -2296,7 +2300,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         <div
           className={cn(
             "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
-            hasLeadingLineageCaret && "ps-6",
+            hasLeadingLineageIndent && "ps-6",
             titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
           )}
           style={{ "--sidebar-card-height": cardHeight } as CSSProperties}
