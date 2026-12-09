@@ -20,7 +20,7 @@ running while you work.
 
 ## Choose a frontend
 
-Open **View → Use Custom Frontend…** in the desktop app. Paste a development server URL or a build folder path, then choose **Trust and Use**. T3 Code remembers this choice on this device.
+Open **View → Use Custom Frontend…** in the desktop app. On Windows and Linux, tap **Alt** to show the menu. Paste a development server URL or a build folder path, then choose **Trust and Use**. T3 Code remembers this choice on this device.
 
 On Windows and Linux the window has no menu bar. Open the menu with the **Application menu** button (☰) at the top left of the window.
 
