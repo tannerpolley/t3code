@@ -104,20 +104,28 @@ export function goalCommandStopsActiveRun(
   }
 }
 
-export function isAutomaticWakeMessage(
-  message:
-    | Pick<
-        OrchestrationV2ConversationMessage,
-        "notification" | "delegatedCompletion" | "scheduledTaskId"
-      >
-    | undefined,
+/** Background wakes, delegated completions and scheduled-task runs continue snoozed work. */
+export function continuesSnoozedWork(
+  message: Pick<
+    OrchestrationV2ConversationMessage,
+    "notification" | "delegatedCompletion" | "scheduledTaskId"
+  >,
 ): boolean {
   return (
-    message !== undefined &&
-    (message.notification !== undefined ||
-      message.delegatedCompletion !== undefined ||
-      message.scheduledTaskId !== undefined)
+    message.notification !== undefined ||
+    message.delegatedCompletion !== undefined ||
+    message.scheduledTaskId !== undefined
   );
+}
+
+/** Messages no person typed: agent and system sends, and every automatic wake. */
+export function isAutomaticWakeMessage(
+  message: Pick<
+    OrchestrationV2ConversationMessage,
+    "createdBy" | "notification" | "delegatedCompletion" | "scheduledTaskId"
+  >,
+): boolean {
+  return message.createdBy !== "user" || continuesSnoozedWork(message);
 }
 
 function isPendingHumanRuntimeRequest(
@@ -175,6 +183,7 @@ export function resolveMessageDispatch(
     | "deliveryIntent"
     | "text"
     | "attachments"
+    | "createdBy"
     | "notification"
     | "delegatedCompletion"
     | "scheduledTaskId"
