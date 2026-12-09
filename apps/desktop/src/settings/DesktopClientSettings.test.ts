@@ -63,6 +63,7 @@ const clientSettings: ClientSettings = {
   boringSidebarCustomRowLayout: false,
   boringSidebarSectionsEnabled: false,
   boringSidebarDynamicFolderIcons: true,
+  rightPanelDefaultSurfaces: [],
   threadDetailsUsageEnabled: false,
   threadDetailsItems: {},
   threadDetailsOrder: [],

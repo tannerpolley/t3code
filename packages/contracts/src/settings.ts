@@ -87,6 +87,15 @@ export type TimestampFormat = typeof TimestampFormat.Type;
 const DEFAULT_TIMESTAMP_FORMAT: TimestampFormat = "locale";
 
 export const DiffLayout = Schema.Literals(["stacked", "split"]);
+
+/** Right side-panel tabs a thread can pre-populate by default (fork). */
+export const RightPanelDefaultSurface = Schema.Literals([
+  "files",
+  "diff",
+  "issues",
+  "project-issues",
+]);
+export type RightPanelDefaultSurface = typeof RightPanelDefaultSurface.Type;
 export type DiffLayout = typeof DiffLayout.Type;
 const DEFAULT_DIFF_LAYOUT: DiffLayout = "stacked";
 
@@ -573,6 +582,9 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   forkVisualsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   sidebarLineageAutoExpand: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  rightPanelDefaultSurfaces: Schema.Array(RightPanelDefaultSurface).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
   boringSidebarSectionsEnabled: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
   ),
@@ -2554,6 +2566,7 @@ export const ClientSettingsPatch = Schema.Struct({
   boringSidebarCustomRowLayout: Schema.optionalKey(Schema.Boolean),
   forkVisualsEnabled: Schema.optionalKey(Schema.Boolean),
   sidebarLineageAutoExpand: Schema.optionalKey(Schema.Boolean),
+  rightPanelDefaultSurfaces: Schema.optionalKey(Schema.Array(RightPanelDefaultSurface)),
   boringSidebarSectionsEnabled: Schema.optionalKey(Schema.Boolean),
   boringSidebarDynamicFolderIcons: Schema.optionalKey(Schema.Boolean),
   threadPopoutWindowsEnabled: Schema.optionalKey(Schema.Boolean),

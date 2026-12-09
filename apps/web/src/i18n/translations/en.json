@@ -23027,5 +23027,11 @@
   "84850b32da0ef056": "Closed as completed",
   "aedf73e887cd64b5": "Projects using the folder icon show an open folder while expanded and a closed folder while collapsed. Custom colors and other icons stay unchanged.",
   "54bfbcf4981c1455": "Dynamic folder icons",
-  "92f28b9d366cbef7": "beta boring sidebar project folder open closed icon"
+  "92f28b9d366cbef7": "beta boring sidebar project folder open closed icon",
+  "8d7985ceeac7c63a": "Tabs added to the side panel of every thread. They don't open the panel.",
+  "5ad5017a080ea146": "Reset default side panel tabs",
+  "b51e27120932ebb6": ["Default side panel tabs: ", ["enabled"], " of ", ["total"], " on"],
+  "f8b30f7710350af1": "Default side panel tabs",
+  "c3345c6e13782b16": "Default side panel tabs",
+  "2a2bf4b3df3202ea": "right panel side panel default tabs files changes diff issues project"
 }

@@ -4,6 +4,7 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, RunId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import { RightPanelDefaultSurface } from "@t3tools/contracts/settings";
 import { msg } from "gt-react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -177,6 +178,8 @@ export interface ThreadRightPanelState {
   activeSurfaceId: string | null;
   surfaces: RightPanelSurface[];
   dismissedDeviceSurfaceIds?: string[];
+  /** Default tabs already offered to this thread; a closed one is not re-seeded. */
+  seededDefaultKinds?: RightPanelDefaultSurface[];
   maximized?: true;
   proactiveDiffTurnId?: RunId;
   proactiveSubagentsKey?: string;
@@ -215,6 +218,11 @@ interface RightPanelStoreState {
       RightPanelKind,
       "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "workflow-run"
     >,
+  ) => void;
+  /** Adds the default tabs not yet offered to this thread, without opening the panel. */
+  seedDefaultSurfaces: (
+    ref: ScopedThreadRef,
+    kinds: ReadonlyArray<RightPanelDefaultSurface>,
   ) => void;
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
   openThread: (ref: ScopedThreadRef, threadId: ThreadId) => void;
@@ -539,6 +547,7 @@ const updateThreadStateMap = (
     next.activeSurfaceId === null &&
     next.surfaces.length === 0 &&
     !next.dismissedDeviceSurfaceIds?.length &&
+    !next.seededDefaultKinds?.length &&
     next.proactiveDiffTurnId === undefined &&
     next.proactiveSubagentsKey === undefined
   ) {
@@ -950,6 +959,13 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                           ),
                       }
                     : {}),
+                  ...(Array.isArray(validThreadState?.seededDefaultKinds)
+                    ? {
+                        seededDefaultKinds: validThreadState.seededDefaultKinds.filter((kind) =>
+                          RightPanelDefaultSurface.literals.includes(kind),
+                        ),
+                      }
+                    : {}),
                   ...(validThreadState?.maximized === true ? { maximized: true as const } : {}),
                 },
               ];
@@ -1085,6 +1101,25 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               return upsertSurface(current, existing ?? browserSurface(null));
             }
             return upsertSurface(current, singletonSurface(kind));
+          }),
+        ),
+      seedDefaultSurfaces: (ref, kinds) =>
+        set((state) =>
+          automaticUpdate(state, scopedThreadKey(ref), (current) => {
+            const seeded = current.seededDefaultKinds ?? [];
+            const fresh = kinds.filter(
+              (kind, index) => !seeded.includes(kind) && kinds.indexOf(kind) === index,
+            );
+            if (fresh.length === 0) return current;
+            const added = fresh
+              .filter((kind) => !current.surfaces.some((surface) => surface.kind === kind))
+              .map((kind) => singletonSurface(kind));
+            return {
+              ...current,
+              seededDefaultKinds: [...seeded, ...fresh],
+              surfaces: [...current.surfaces, ...added],
+              activeSurfaceId: current.activeSurfaceId ?? added[0]?.id ?? null,
+            };
           }),
         ),
       openDevice: (ref, target, automatic = false) =>

@@ -42,6 +42,41 @@ async function reloadRightPanelStore() {
 }
 
 describe("rightPanelStore", () => {
+  it("seeds default tabs once without opening the panel", async () => {
+    const store = useRightPanelStore.getState();
+    const panel = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    store.seedDefaultSurfaces(refA, []);
+    expect(useRightPanelStore.getState().byThreadKey).toEqual({});
+
+    store.seedDefaultSurfaces(refA, ["files"]);
+    expect(panel()).toMatchObject({ isOpen: false, activeSurfaceId: "files" });
+    const before = useRightPanelStore.getState().byThreadKey;
+    store.seedDefaultSurfaces(refA, ["files"]);
+    expect(useRightPanelStore.getState().byThreadKey).toBe(before);
+
+    store.seedDefaultSurfaces(refA, ["files", "project-issues"]);
+    expect(panel().surfaces.map((surface) => surface.kind)).toEqual(["files", "project-issues"]);
+    expect(panel()).toMatchObject({ isOpen: false, activeSurfaceId: "files" });
+
+    store.closeSurface(refA, "files");
+    store.closeSurface(refA, "project-issues");
+    store.seedDefaultSurfaces(refA, ["files", "project-issues"]);
+    expect(panel().surfaces).toEqual([]);
+    await reloadRightPanelStore();
+    store.seedDefaultSurfaces(refA, ["files"]);
+    expect(panel().surfaces).toEqual([]);
+  });
+
+  it("keeps the active tab and an already-open tab when seeding", () => {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "diff");
+    store.seedDefaultSurfaces(refA, ["diff", "files"]);
+    const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    expect(panel.surfaces.map((surface) => surface.kind)).toEqual(["diff", "files"]);
+    expect(panel).toMatchObject({ isOpen: true, activeSurfaceId: "diff" });
+  });
+
   it("persists one project issues tab beside linked items", async () => {
     const store = useRightPanelStore.getState();
     store.open(refA, "project-issues");

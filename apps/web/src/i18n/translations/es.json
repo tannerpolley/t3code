@@ -23317,5 +23317,17 @@
   "84850b32da0ef056": "Cerrado como completado",
   "aedf73e887cd64b5": "Los proyectos que usan el icono de carpeta muestran una carpeta abierta cuando están expandidos y cerrada cuando están contraídos. Los colores personalizados y otros iconos no cambian.",
   "54bfbcf4981c1455": "Iconos de carpeta dinámicos",
-  "92f28b9d366cbef7": "beta barra lateral simple proyecto carpeta abierta cerrada icono"
+  "92f28b9d366cbef7": "beta barra lateral simple proyecto carpeta abierta cerrada icono",
+  "8d7985ceeac7c63a": "Pestañas que se añaden al panel lateral de cada hilo. No abren el panel.",
+  "5ad5017a080ea146": "Restablecer las pestañas predeterminadas del panel lateral",
+  "b51e27120932ebb6": [
+    "Pestañas predeterminadas del panel lateral: ",
+    ["enabled"],
+    " de ",
+    ["total"],
+    " activadas"
+  ],
+  "f8b30f7710350af1": "Pestañas predeterminadas del panel lateral",
+  "c3345c6e13782b16": "Pestañas predeterminadas del panel lateral",
+  "2a2bf4b3df3202ea": "panel derecho panel lateral pestañas predeterminadas archivos cambios diff incidencias proyecto"
 }

@@ -465,7 +465,7 @@
         <div class="title-row">
           <h1>Fork Feature Catalog</h1>
           <div class="stats">
-            <span><strong>21</strong> features (19 Auto-ON)</span>
+            <span><strong>22</strong> features (19 Auto-ON)</span>
             <span><strong>3</strong> open upstream PRs</span>
             <span><strong>0</strong> custom DB tables</span>
             <span>Updated 2026-12-09</span>
@@ -473,10 +473,10 @@
         </div>
         <div class="controls">
           <div class="filters" role="toolbar" aria-label="Filter features">
-            <button type="button" class="fbtn active" data-filter="all">All (21)</button>
-            <button type="button" class="fbtn" data-filter="settings">Has Setting (10)</button>
+            <button type="button" class="fbtn active" data-filter="all">All (22)</button>
+            <button type="button" class="fbtn" data-filter="settings">Has Setting (11)</button>
             <button type="button" class="fbtn" data-filter="upstream">Upstream PRs (6)</button>
-            <button type="button" class="fbtn" data-filter="fork">Fork Plugins (10)</button>
+            <button type="button" class="fbtn" data-filter="fork">Fork Plugins (11)</button>
             <button type="button" class="fbtn" data-filter="ops">Fork Ops (4)</button>
             <button type="button" class="fbtn" data-filter="optional">Optional (1)</button>
           </div>
@@ -1174,7 +1174,7 @@
       <section class="group" data-group>
         <div class="group-head">
           <h2>Files &amp; Documents</h2>
-          <span class="group-count">2</span>
+          <span class="group-count">3</span>
         </div>
         <div class="grid">
           <article class="card" data-kind="fork" data-has-setting="false">
@@ -1274,6 +1274,48 @@
                   <div class="fitem">
                     <span class="fpath">apps/web/src/components/files/PdfViewer.tsx</span
                     ><span class="fstat">+7/-0</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="fork" data-has-setting="true">
+            <div class="card-top">
+              <h3 class="card-title">Default Side Panel Tabs</h3>
+              <div class="pills">
+                <span class="pill s-opt">Opt-in</span>
+                <span class="pill t-blue">Fork Plugin</span>
+              </div>
+            </div>
+            <p class="card-desc">
+              Pick Files, Changes, Issues and Project tabs that every thread gets in its right side
+              panel. They are added without opening the panel, and a tab you close stays closed.
+            </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Settings → Appearance → Default side panel
+              tabs (empty by default)
+            </div>
+            <div class="card-foot">
+              <span class="surface">Desktop · Web</span>
+              <span class="weight"><i class="dot dot-light"></i>Light</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> fork/ui/right-panel-default-tabs</span>
+                <span><strong>Footprint:</strong> +213 / -0 (9 files)</span>
+                <span><strong>Seams:</strong> ChatView.tsx, rightPanelStore.ts, i18n</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (2)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/web/src/components/settings/RightPanelDefaultTabsRow.tsx</span
+                    ><span class="fstat">+86/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/web/src/rightPanelStore.test.ts</span
+                    ><span class="fstat">+35/-0</span>
                   </div>
                 </div>
               </details>

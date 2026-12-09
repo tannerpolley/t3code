@@ -23424,5 +23424,17 @@
   "84850b32da0ef056": "Fermé comme terminé",
   "aedf73e887cd64b5": "Les projets utilisant l’icône de dossier affichent un dossier ouvert lorsqu’ils sont dépliés et un dossier fermé lorsqu’ils sont repliés. Les couleurs personnalisées et les autres icônes restent inchangées.",
   "54bfbcf4981c1455": "Icônes de dossier dynamiques",
-  "92f28b9d366cbef7": "bêta barre latérale classique projet dossier ouvert fermé icône"
+  "92f28b9d366cbef7": "bêta barre latérale classique projet dossier ouvert fermé icône",
+  "8d7985ceeac7c63a": "Onglets ajoutés au panneau latéral de chaque fil. Ils n'ouvrent pas le panneau.",
+  "5ad5017a080ea146": "Réinitialiser les onglets par défaut du panneau latéral",
+  "b51e27120932ebb6": [
+    "Onglets par défaut du panneau latéral : ",
+    ["enabled"],
+    " sur ",
+    ["total"],
+    " activés"
+  ],
+  "f8b30f7710350af1": "Onglets par défaut du panneau latéral",
+  "c3345c6e13782b16": "Onglets par défaut du panneau latéral",
+  "2a2bf4b3df3202ea": "panneau droit panneau latéral onglets par défaut fichiers modifications diff tickets projet"
 }

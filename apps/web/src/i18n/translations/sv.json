@@ -23158,5 +23158,11 @@
   "84850b32da0ef056": "Stängt som slutfört",
   "aedf73e887cd64b5": "Projekt som använder mappikonen visar en öppen mapp när de är utfällda och en stängd mapp när de är hopfällda. Anpassade färger och andra ikoner förblir oförändrade.",
   "54bfbcf4981c1455": "Dynamiska mappikoner",
-  "92f28b9d366cbef7": "beta enkelt sidofält projekt mapp öppen stängd ikon"
+  "92f28b9d366cbef7": "beta enkelt sidofält projekt mapp öppen stängd ikon",
+  "8d7985ceeac7c63a": "Flikar som läggs till i sidopanelen i varje tråd. De öppnar inte panelen.",
+  "5ad5017a080ea146": "Återställ standardflikar i sidopanelen",
+  "b51e27120932ebb6": ["Standardflikar i sidopanelen: ", ["enabled"], " av ", ["total"], " på"],
+  "f8b30f7710350af1": "Standardflikar i sidopanelen",
+  "c3345c6e13782b16": "Standardflikar i sidopanelen",
+  "2a2bf4b3df3202ea": "högerpanel sidopanel standardflikar filer ändringar diff ärenden projekt"
 }

@@ -23325,5 +23325,17 @@
   "84850b32da0ef056": "Fechado como concluído",
   "aedf73e887cd64b5": "Projetos que usam o ícone de pasta mostram uma pasta aberta quando expandidos e fechada quando recolhidos. Cores personalizadas e outros ícones permanecem inalterados.",
   "54bfbcf4981c1455": "Ícones de pasta dinâmicos",
-  "92f28b9d366cbef7": "beta barra lateral sem graça projeto pasta aberta fechada ícone"
+  "92f28b9d366cbef7": "beta barra lateral sem graça projeto pasta aberta fechada ícone",
+  "8d7985ceeac7c63a": "Abas adicionadas ao painel lateral de cada thread. Elas não abrem o painel.",
+  "5ad5017a080ea146": "Redefinir as abas padrão do painel lateral",
+  "b51e27120932ebb6": [
+    "Abas padrão do painel lateral: ",
+    ["enabled"],
+    " de ",
+    ["total"],
+    " ativadas"
+  ],
+  "f8b30f7710350af1": "Abas padrão do painel lateral",
+  "c3345c6e13782b16": "Abas padrão do painel lateral",
+  "2a2bf4b3df3202ea": "painel direito painel lateral abas padrão arquivos alterações diff issues projeto"
 }
