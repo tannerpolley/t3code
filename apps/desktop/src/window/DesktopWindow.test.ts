@@ -349,7 +349,6 @@ function layerTest(input: {
           setApplicationMenu: () => Effect.void,
           showContextMenu: () => Effect.succeedNone,
           popupTemplate: input.onPopupTemplate ?? (() => Effect.void),
-          popupApplicationMenu: () => Effect.void,
         }),
         Layer.succeed(ElectronShell.ElectronShell, {
           openExternal: (url) =>
