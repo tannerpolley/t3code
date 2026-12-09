@@ -707,6 +707,8 @@ type SidebarThreadRowProps = {
   onLineageExpansion?: ((key: string, expanded: boolean) => void) | undefined;
   /** A folder row under a project section, indented with its folder. */
   inSection?: boolean | undefined;
+  /** A lineage child whose root parent sits inside a thread group outline. */
+  inGroup?: boolean | undefined;
   /** A full card row rendered inside a boring sidebar project folder. */
   inFolderCard?: boolean | undefined;
   variantAction: SidebarSweepAction;
@@ -1913,8 +1915,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           "list-none",
           // Lineage rows skip content-visibility so leading carets and connector overhangs aren't clipped.
           !outline && !isLineageChild && !hasLeadingLineageCaret && skipOffscreenClassName,
-          // A lineage child pads inline for its branches, so its section indent is a margin.
-          props.inSection && (isLineageChild ? "ms-2" : "ps-2"),
+          // A lineage child pads inline for its branches, so section/group indents are margins.
+          isLineageChild
+            ? props.inGroup
+              ? "ms-5"
+              : props.inSection && "ms-2"
+            : props.inSection && "ps-2",
           sortable?.isDragging && "relative z-20",
           (isLineageChild || hasLeadingLineageCaret) && "relative",
           props.followsGroupDrag && "z-20 bg-sidebar",
@@ -1931,6 +1937,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             : sortableRootProps.style
         }
       >
+        {props.inGroup && isLineageChild && !props.lastInGroup ? (
+          <span
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute -start-2 -top-px bottom-0 w-px bg-current text-sidebar-foreground",
+              props.activeGroup ? "opacity-40" : "opacity-20",
+            )}
+          />
+        ) : null}
         {isLineageChild ? <SidebarLineageBranches branches={familyRow.branches} /> : null}
         {hasLeadingLineageCaret ? lineageCaret : null}
         {outline && props.dragInGroup !== false ? (

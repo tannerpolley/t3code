@@ -4213,6 +4213,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         section === "active" || section === "pinned" || section === "working";
                       const outline = outlines.get(threadKey);
                       const isChild = familyRow?.parentKey !== undefined;
+                      const rootKey = familyRow?.branches[0]?.parentKey ?? threadKey;
+                      const familyOutline = isChild ? outlines.get(rootKey) : outline;
+                      const lastOutlineMember = familyOutline?.members.at(-1);
                       const useFolderCard =
                         !isChild && folderRow !== undefined && folderRowsCustomLayout;
                       const rowVariant = isChild
@@ -4241,21 +4244,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           thread={thread}
                           variant={rowVariant}
                           inSection={inSection}
+                          inGroup={isChild && familyOutline !== undefined}
                           inFolderCard={useFolderCard}
                           familyRow={familyRow}
                           onLineageExpansion={
                             familyRow === undefined ? undefined : lineage.setExpanded
                           }
                           showsModelName={outline?.differences.model}
-                          lastInGroup={outline?.members.at(-1) === thread}
-                          followsGroupDrag={outline !== undefined && outline === draggedOutline}
+                          lastInGroup={
+                            lastOutlineMember !== undefined &&
+                            threadShellKey(lastOutlineMember) === rootKey
+                          }
+                          followsGroupDrag={
+                            familyOutline !== undefined && familyOutline === draggedOutline
+                          }
                           dragInGroup={
                             dragState?.activeKey === threadKey && !isContextDrag
                               ? dragState.targetSection !== "settled" &&
                                 dragState.targetGroup !== null
                               : null
                           }
-                          activeGroup={outline?.active}
+                          activeGroup={familyOutline?.active}
                           layout={
                             useFolderCard
                               ? folderCardLayout
