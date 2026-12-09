@@ -227,6 +227,7 @@ it.each([
         deliveryIntent,
         text,
         attachments: [],
+        createdBy: "user",
       }),
       expected,
     );
@@ -364,6 +365,11 @@ it.each([
       {
         scheduledTaskId: ScheduledTaskId.make("scheduled:wake"),
       },
+      // A child agent's t3_thread_send carries none of the wake markers above.
+      {
+        creationSource: "mcp" as const,
+        senderThreadId: ThreadId.make("thread:delegated-task:child"),
+      },
     ];
     for (const wake of automaticWakes) {
       assert.deepEqual(
@@ -372,6 +378,7 @@ it.each([
           deliveryIntent: "auto",
           text: "wake",
           attachments: [],
+          createdBy: "agent",
           ...wake,
         }),
         { type: "queue_after_active" },
@@ -381,6 +388,7 @@ it.each([
           dispatchMode: { type: "steer_active", targetRunId: activeRunId },
           text: "wake",
           attachments: [],
+          createdBy: "agent",
           ...wake,
         }),
         { type: "queue_after_active" },
@@ -393,6 +401,7 @@ it.each([
           deliveryIntent,
           text: "explicit user follow-up",
           attachments: [],
+          createdBy: "user",
         }),
         { type: "steer_active", targetRunId: activeRunId },
       );
@@ -402,6 +411,7 @@ it.each([
         dispatchMode: { type: "steer_active", targetRunId: activeRunId },
         text: "explicit user steer",
         attachments: [],
+        createdBy: "user",
       }),
       { type: "steer_active", targetRunId: activeRunId },
     );
@@ -411,6 +421,7 @@ it.each([
         deliveryIntent: "restart",
         text: "explicit user restart",
         attachments: [],
+        createdBy: "user",
       }),
       { type: "restart_active", targetRunId: activeRunId },
     );
@@ -551,6 +562,7 @@ it.each([
       deliveryIntent: "auto",
       text: "wake",
       attachments: [],
+      createdBy: "agent",
       scheduledTaskId: ScheduledTaskId.make("scheduled:wake"),
     }),
     { type: "steer_active", targetRunId: activeRunId },
