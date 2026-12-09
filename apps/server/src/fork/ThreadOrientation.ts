@@ -61,12 +61,10 @@ const short = (text: string, maxBytes = TITLE_MAX_BYTES) =>
 export function formatThreadOrientation(input: OrientationInput): string {
   const { thread } = input;
   const coordinator = !isDelegatedAppThread(thread);
-  const parentId = thread.delegatedFrom?.threadId ?? thread.lineage.parentThreadId;
   let text = coordinator
     ? "Thread orientation. Role: coordinator (a top-level thread the owner talks to)."
-    : `Thread orientation. Role: delegated worker${parentId ? `, parent thread ${parentId}` : ""}${
-        thread.delegatedFrom?.title ? ` (${short(thread.delegatedFrom.title)})` : ""
-      }. Work the brief; report back to the parent.`;
+    : // No parent thread id or title here: workers used them to message the parent mid-run.
+      "Thread orientation. Role: delegated worker. Work the brief silently and report once in your final response; T3 delivers it to your parent automatically. Never call t3_thread_send to message or steer your parent mid-run. If genuinely blocked on scope, authority, or a destructive action, stop and start your final response with BLOCKED:";
   const add = (line: string) => {
     if (Buffer.byteLength(text + "\n" + line) > MAX_BYTES) return false;
     text += "\n" + line;
