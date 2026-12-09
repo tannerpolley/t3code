@@ -1552,8 +1552,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       other: part`${n} subagents running`,
     },
   )}`;
-  // A top-level parent's caret sits in the left gutter outside the row highlight pill, level with
+  // A top-level parent's caret sits flush inside the row pill's leading edge, level with
   // its first line. A nested parent's stays inline, clear of its own incoming connector.
+  const hasGroupIndent = props.dragInGroup ?? variant === "outline";
   const lineageCaret =
     familyRow && familyRow.childCount > 0 && onLineageExpansion && !sortable?.isDragging ? (
       <SidebarLineageCaret
@@ -1564,20 +1565,27 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           isLineageChild
             ? "h-6 w-5 shrink-0"
             : cn(
-                "absolute z-20 w-2",
-                props.inSection ? "start-0" : "-start-2",
+                "absolute z-20 w-5",
+                hasGroupIndent ? "start-5.5" : props.inSection ? "start-2.5" : "start-0.5",
                 variant === "card"
                   ? props.inFolderCard
                     ? "top-(--sidebar-content-inset) h-5"
                     : "top-[calc(var(--sidebar-content-inset)+--spacing(0.5))] h-5"
-                  : variant === "folder-multiline"
+                  : variant === "folder-multiline" || variant === "outline"
                     ? "top-1.5 h-6"
-                    : "inset-y-0",
+                    : "inset-y-1",
               )
         }
       />
     ) : null;
-  const hasOuterLineageCaret = lineageCaret !== null && !isLineageChild;
+  const hasLeadingLineageCaret = lineageCaret !== null && !isLineageChild;
+  const canToggleSubagents =
+    familyRow !== undefined && familyRow.childCount > 0 && onLineageExpansion !== undefined;
+  const subagentsTooltip = canToggleSubagents
+    ? familyRow.expanded
+      ? gt`${subagentsLabel} (click to collapse)`
+      : gt`${subagentsLabel} (click to expand)`
+    : subagentsLabel;
   const subagentsBadge =
     runningSubagents > 0 ? (
       <SharedTooltipTrigger
@@ -1585,11 +1593,25 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             role="img"
             aria-label={subagentsLabel}
-            className="inline-flex shrink-0 items-center gap-1 text-secondary-label text-xs"
+            onPointerDown={canToggleSubagents ? (event) => event.stopPropagation() : undefined}
+            onDoubleClick={canToggleSubagents ? (event) => event.stopPropagation() : undefined}
+            onClick={
+              canToggleSubagents
+                ? (event) => {
+                    event.stopPropagation();
+                    onLineageExpansion(familyRow.key, !familyRow.expanded);
+                  }
+                : undefined
+            }
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1 text-secondary-label text-xs",
+              canToggleSubagents &&
+                "cursor-pointer rounded px-1 -mx-1 transition-colors hover:bg-accent/70 hover:text-foreground",
+            )}
           />
         }
         side="top"
-        label={subagentsLabel}
+        label={subagentsTooltip}
       >
         <BotIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
         {runningSubagents}
@@ -1885,12 +1907,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {...(fileDropHandlers ?? {})}
         className={cn(
           "list-none",
-          // Lineage rows skip content-visibility so outer carets and connector overhangs aren't clipped.
-          !outline && !isLineageChild && !hasOuterLineageCaret && skipOffscreenClassName,
+          // Lineage rows skip content-visibility so leading carets and connector overhangs aren't clipped.
+          !outline && !isLineageChild && !hasLeadingLineageCaret && skipOffscreenClassName,
           // A lineage child pads inline for its branches, so its section indent is a margin.
           props.inSection && (isLineageChild ? "ms-2" : "ps-2"),
           sortable?.isDragging && "relative z-20",
-          (isLineageChild || hasOuterLineageCaret) && "relative",
+          (isLineageChild || hasLeadingLineageCaret) && "relative",
           props.followsGroupDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
           (props.dragInGroup ?? outline) && "ps-5",
@@ -1906,7 +1928,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         }
       >
         {isLineageChild ? <SidebarLineageBranches branches={familyRow.branches} /> : null}
-        {hasOuterLineageCaret ? lineageCaret : null}
+        {hasLeadingLineageCaret ? lineageCaret : null}
         {outline && props.dragInGroup !== false ? (
           // One opacity group: the rail and the branch share pixels where they meet, and two
           // translucent lines add up there. It ends at the row surface.
@@ -1954,6 +1976,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ? "flex h-7 items-center gap-1.5 px-2.5"
                     : "flex h-9 items-center gap-2.5 px-2.5",
                 outline && "ps-3",
+                hasLeadingLineageCaret && "ps-6",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -2229,20 +2252,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
         "list-none",
-        !hasOuterLineageCaret && "[content-visibility:auto]",
+        !hasLeadingLineageCaret && "[content-visibility:auto]",
         !props.inFolderCard && "py-0.5",
         props.inSection && "ps-2",
-        hasOuterLineageCaret && "relative",
+        hasLeadingLineageCaret && "relative",
         sortable?.isDragging && "relative z-20",
         props.dragInGroup && "ps-5",
       )}
       style={
-        hasOuterLineageCaret
+        hasLeadingLineageCaret
           ? sortableRootProps.style
           : { ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }
       }
     >
-      {hasOuterLineageCaret ? lineageCaret : null}
+      {hasLeadingLineageCaret ? lineageCaret : null}
       <ThreadHoverCardTrigger
         card={detailsTooltip}
         disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
@@ -2273,6 +2296,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         <div
           className={cn(
             "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
+            hasLeadingLineageCaret && "ps-6",
             titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
           )}
           style={{ "--sidebar-card-height": cardHeight } as CSSProperties}

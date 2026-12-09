@@ -64,11 +64,14 @@ export function useSidebarLineage(
 }
 
 const BRANCH_WIDTH = 12;
-// Aligns depth-1 vertical rail with the center of the w-2 (8px) outer caret in the left gutter.
-const RAIL_OFFSET = -4;
-// Depth 1 adds no padding, so a child's icon lines up with its parent's.
+// Aligns depth-1 vertical rail with the center of the w-5 (20px) leading caret at start-0.5 (2px).
+const RAIL_OFFSET = 12;
+// Depth 1 adds 14px so child padding (14 + 10 = 24px) aligns with the parent's ps-6 (24px) inset.
+const CHILD_BASE_INSET = 14;
 export function sidebarLineageInset(branches: readonly SidebarFamilyBranch[] | undefined) {
-  return branches && branches.length > 1 ? (branches.length - 1) * BRANCH_WIDTH : undefined;
+  return branches && branches.length > 0
+    ? CHILD_BASE_INSET + (branches.length - 1) * BRANCH_WIDTH
+    : undefined;
 }
 
 export function SidebarLineageBranches({ branches }: { branches: readonly SidebarFamilyBranch[] }) {
@@ -91,7 +94,7 @@ export function SidebarLineageBranches({ branches }: { branches: readonly Sideba
             {index === branches.length - 1 ? (
               // Meets the middle of the h-7 child row at any interface font size.
               <span
-                className="absolute -top-px h-[calc(--spacing(3.5)+1px)] w-2.5 rounded-es border-s border-b border-current"
+                className="absolute -top-px h-[calc(--spacing(3.5)+1px)] w-2 rounded-es border-s border-b border-current"
                 style={{ insetInlineStart }}
               />
             ) : null}
@@ -122,14 +125,14 @@ export function SidebarLineageCaret(props: {
         props.onToggle();
       }}
       className={cn(
-        "inline-flex cursor-pointer items-center justify-center text-muted-foreground/60 hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        "inline-flex cursor-pointer items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         props.className,
       )}
     >
       <ChevronRightIcon
         aria-hidden
         className={cn(
-          "size-2.5 shrink-0 rtl:rotate-180",
+          "size-3 shrink-0 rtl:rotate-180",
           props.expanded && "rotate-90 rtl:rotate-90",
         )}
       />

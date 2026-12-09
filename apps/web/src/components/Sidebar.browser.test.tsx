@@ -1146,6 +1146,15 @@ describe("sidebar thread card layout", () => {
       await userEvent.click(screen.getByRole("button", { name: "Expand child threads" }));
       await expect.element(screen.getByText(runningChild.title)).toBeVisible();
       expect(navigate).not.toHaveBeenCalled();
+
+      // Clicking the subagent count badge also toggles lineage expansion without selecting the thread.
+      await userEvent.click(badge!);
+      expect(screen.getByText(runningChild.title).query()).toBeNull();
+      expect(caret.getAttribute("aria-expanded")).toBe("false");
+      await userEvent.click(badge!);
+      await expect.element(screen.getByText(runningChild.title)).toBeVisible();
+      expect(caret.getAttribute("aria-expanded")).toBe("true");
+      expect(navigate).not.toHaveBeenCalled();
     },
   );
 
@@ -1280,7 +1289,8 @@ describe("sidebar thread card layout", () => {
     expect(caret.getAttribute("data-sidebar-action-for")).toBe(
       surface("lineage-parent").dataset.sidebarRow,
     );
-    expect(caretBox.right).toBeLessThanOrEqual(parentBox.left);
+    expect(caretBox.width).toBeGreaterThanOrEqual(16);
+    expect(caretBox.left).toBeGreaterThanOrEqual(parentBox.left);
     expect(caretBox.right).toBeLessThanOrEqual(left(parentIcon));
     expect(caretBox.left).toBeGreaterThanOrEqual(sidebarBox.left);
     expect(left(childLead("lineage-child"))).toBeCloseTo(left(parentIcon), 0);
@@ -1297,7 +1307,7 @@ describe("sidebar thread card layout", () => {
       if (depth === 1) {
         expect(elbow.left).toBeCloseTo(caretBox.left + caretBox.width / 2, 0);
       }
-      expect(elbow.left - parentBox.left).toBeCloseTo((depth - 1) * 12 - 4, 0);
+      expect(elbow.left - parentBox.left).toBeCloseTo((depth - 1) * 12 + 12, 0);
       expect(elbow.right).toBeLessThan(left(childLead(id)));
       expect(elbow.bottom - row.top).toBeCloseTo(14, 0);
     }
@@ -1515,7 +1525,7 @@ describe("boring sidebar project sections", () => {
     expect(screen.container.textContent).not.toContain("beta thread");
   });
 
-  it("indents section rows by 8px and aligns outer lineage caret and elbow inside a section", async () => {
+  it("indents section rows by 8px and aligns leading lineage caret and elbow inside a section", async () => {
     await using _viewport = await useDesktopViewport();
     using stack = new DisposableStack();
     const { screen } = await renderSidebar(
@@ -1548,19 +1558,22 @@ describe("boring sidebar project sections", () => {
     const sectionBox = sectionRow.getBoundingClientRect();
     const folderBox = alphaFolder.getBoundingClientRect();
     const parentBox = parentSurface.getBoundingClientRect();
+    const childItemBox = childItem.getBoundingClientRect();
     const childBox = childSurface.getBoundingClientRect();
     const caretBox = caret.getBoundingClientRect();
     const sidebarBox = parentItem.closest('[data-slot="sidebar-group"]')!.getBoundingClientRect();
     const elbow = childItem.querySelector(".rounded-es")!.getBoundingClientRect();
 
-    // Folders and threads inside a section indent by 8px (ps-2 / ms-2).
+    // Folders and threads inside a section indent by 8px (ps-2 / ms-2); child surface adds 14px inset.
     expect(folderBox.left - sectionBox.left).toBeCloseTo(8, 0);
     expect(parentBox.left - sectionBox.left).toBeCloseTo(8, 0);
-    expect(childBox.left - sectionBox.left).toBeCloseTo(8, 0);
+    expect(childItemBox.left - sectionBox.left).toBeCloseTo(8, 0);
+    expect(childBox.left - parentBox.left).toBeCloseTo(14, 0);
 
-    // Outer caret sits in the left gutter outside the highlight pill and inside the sidebar.
+    // Leading caret sits inside the highlight pill and inside the sidebar with a usable hit target.
     expect(getComputedStyle(parentItem).contentVisibility).toBe("visible");
-    expect(caretBox.right).toBeLessThanOrEqual(parentBox.left);
+    expect(caretBox.width).toBeGreaterThanOrEqual(16);
+    expect(caretBox.left).toBeGreaterThanOrEqual(parentBox.left);
     expect(caretBox.left).toBeGreaterThanOrEqual(sidebarBox.left);
 
     // Depth-1 child elbow drops straight from the parent caret center and meets the h-7 midpoint.
