@@ -63,12 +63,17 @@ export function useSidebarLineage(
   };
 }
 
-const BRANCH_WIDTH = 12;
-// Aligns depth-1 vertical rail with the center of the w-2 (8px) outer caret in the left gutter.
-const RAIL_OFFSET = -4;
-// Depth 1 adds no padding, so a child's icon lines up with its parent's.
+const BRANCH_WIDTH_REM = 0.75;
+// Aligns depth-1 vertical rail with the center of the w-5 (1.25rem) leading caret
+// (0.125rem inset + 0.625rem half-width; section/group li padding shifts both together).
+const RAIL_OFFSET_REM = 0.75;
+// Depth 1 adds 0.875rem so child padding (0.875rem + px-2.5 0.625rem = 1.5rem)
+// aligns with the parent's ps-6 (1.5rem) inset at any interface font size.
+const CHILD_BASE_INSET_REM = 0.875;
 export function sidebarLineageInset(branches: readonly SidebarFamilyBranch[] | undefined) {
-  return branches && branches.length > 1 ? (branches.length - 1) * BRANCH_WIDTH : undefined;
+  return branches && branches.length > 0
+    ? `${CHILD_BASE_INSET_REM + (branches.length - 1) * BRANCH_WIDTH_REM}rem`
+    : undefined;
 }
 
 export function SidebarLineageBranches({ branches }: { branches: readonly SidebarFamilyBranch[] }) {
@@ -79,7 +84,7 @@ export function SidebarLineageBranches({ branches }: { branches: readonly Sideba
       className="pointer-events-none absolute inset-0 text-sidebar-foreground opacity-20"
     >
       {branches.map(({ continues, parentKey }, index) => {
-        const insetInlineStart = index * BRANCH_WIDTH + RAIL_OFFSET;
+        const insetInlineStart = `${index * BRANCH_WIDTH_REM + RAIL_OFFSET_REM}rem`;
         return (
           <Fragment key={parentKey}>
             {continues ? (
@@ -91,7 +96,7 @@ export function SidebarLineageBranches({ branches }: { branches: readonly Sideba
             {index === branches.length - 1 ? (
               // Meets the middle of the h-7 child row at any interface font size.
               <span
-                className="absolute -top-px h-[calc(--spacing(3.5)+1px)] w-2.5 rounded-es border-s border-b border-current"
+                className="absolute -top-px h-[calc(--spacing(3.5)+1px)] w-2 rounded-es border-s border-b border-current"
                 style={{ insetInlineStart }}
               />
             ) : null}
@@ -122,14 +127,14 @@ export function SidebarLineageCaret(props: {
         props.onToggle();
       }}
       className={cn(
-        "inline-flex cursor-pointer items-center justify-center text-muted-foreground/60 hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        "inline-flex cursor-pointer items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         props.className,
       )}
     >
       <ChevronRightIcon
         aria-hidden
         className={cn(
-          "size-2.5 shrink-0 rtl:rotate-180",
+          "size-3 shrink-0 rtl:rotate-180",
           props.expanded && "rotate-90 rtl:rotate-90",
         )}
       />

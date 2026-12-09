@@ -1146,6 +1146,15 @@ describe("sidebar thread card layout", () => {
       await userEvent.click(screen.getByRole("button", { name: "Expand child threads" }));
       await expect.element(screen.getByText(runningChild.title)).toBeVisible();
       expect(navigate).not.toHaveBeenCalled();
+
+      // Clicking the subagent count badge also toggles lineage expansion without selecting the thread.
+      await userEvent.click(badge!);
+      expect(screen.getByText(runningChild.title).query()).toBeNull();
+      expect(caret.getAttribute("aria-expanded")).toBe("false");
+      await userEvent.click(badge!);
+      await expect.element(screen.getByText(runningChild.title)).toBeVisible();
+      expect(caret.getAttribute("aria-expanded")).toBe("true");
+      expect(navigate).not.toHaveBeenCalled();
     },
   );
 
@@ -1280,7 +1289,8 @@ describe("sidebar thread card layout", () => {
     expect(caret.getAttribute("data-sidebar-action-for")).toBe(
       surface("lineage-parent").dataset.sidebarRow,
     );
-    expect(caretBox.right).toBeLessThanOrEqual(parentBox.left);
+    expect(caretBox.width).toBeGreaterThanOrEqual(16);
+    expect(caretBox.left).toBeGreaterThanOrEqual(parentBox.left);
     expect(caretBox.right).toBeLessThanOrEqual(left(parentIcon));
     expect(caretBox.left).toBeGreaterThanOrEqual(sidebarBox.left);
     expect(left(childLead("lineage-child"))).toBeCloseTo(left(parentIcon), 0);
@@ -1297,7 +1307,7 @@ describe("sidebar thread card layout", () => {
       if (depth === 1) {
         expect(elbow.left).toBeCloseTo(caretBox.left + caretBox.width / 2, 0);
       }
-      expect(elbow.left - parentBox.left).toBeCloseTo((depth - 1) * 12 - 4, 0);
+      expect(elbow.left - parentBox.left).toBeCloseTo((depth - 1) * 12 + 12, 0);
       expect(elbow.right).toBeLessThan(left(childLead(id)));
       expect(elbow.bottom - row.top).toBeCloseTo(14, 0);
     }
@@ -1341,6 +1351,132 @@ describe("sidebar thread card layout", () => {
     expect(screen.getByText("Title of lineage-child").query()).toBeNull();
     expect(caret.getAttribute("aria-expanded")).toBe("false");
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("aligns grouped parent caret and child lineage rails inside an expanded thread group", async () => {
+    await using _viewport = await useDesktopViewport();
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: false,
+      sidebarLineageAutoExpand: true,
+    });
+    const proj = project("t3code");
+    const group = { id: "grp-lineage", name: "Release" } as const;
+    const running = (
+      id: string,
+      parent: string | null,
+      inGroup: boolean,
+      runningSubagentCount: number,
+    ) =>
+      makeThreadFixture({
+        environmentId: proj.environmentId,
+        projectId: proj.id,
+        id: ThreadId.make(id),
+        title: `Title of ${id}`,
+        ...(inGroup && { group }),
+        runningSubagentCount,
+        ...(parent !== null && {
+          lineage: {
+            parentThreadId: ThreadId.make(parent),
+            rootThreadId: ThreadId.make("grouped-parent"),
+            relationshipToParent: "subagent" as const,
+          },
+        }),
+        runtime: {
+          status: "running",
+          activeRunId: RunId.make(`run-${id}`),
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          providerName: "codex",
+          lastError: null,
+          updatedAt: "2026-06-20T00:05:00.000Z",
+        },
+      });
+    vi.mocked(useProjects).mockReturnValue([proj]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      running("grouped-parent", null, true, 1),
+      running("grouped-sibling", null, true, 0),
+      running("grouped-child", "grouped-parent", false, 0),
+    ]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useServerConfigs).mockReturnValue(new Map());
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: { environmentId: proj.environmentId, projectId: proj.id },
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+    await using screen = await render(
+      <SidebarProvider>
+        <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </div>
+      </SidebarProvider>,
+    );
+    const groupRow = screen.getByRole("button", { name: /^Release\b/ }).element();
+    if (groupRow.getAttribute("aria-expanded") !== "true") await userEvent.click(groupRow);
+    await expect.element(screen.getByText("Title of grouped-child")).toBeVisible();
+
+    const item = (id: string) =>
+      screen.container.querySelector<HTMLElement>(`[data-thread-item$="${id}"]`)!;
+    const surface = (id: string) => item(id).querySelector<HTMLElement>("[data-sidebar-row]")!;
+    const caretBox = item("grouped-parent")
+      .querySelector(':scope > button[aria-label="Collapse child threads"]')!
+      .getBoundingClientRect();
+    const parentBox = surface("grouped-parent").getBoundingClientRect();
+    const parentLead = surface("grouped-parent")
+      .querySelector(":scope > div > :first-child")!
+      .getBoundingClientRect();
+    const childItemBox = item("grouped-child").getBoundingClientRect();
+    const childLead = surface("grouped-child")
+      .querySelector(":scope > .contents > :first-child")!
+      .getBoundingClientRect();
+    const elbow = item("grouped-child").querySelector(".rounded-es")!.getBoundingClientRect();
+    const parentItemBox = item("grouped-parent").getBoundingClientRect();
+    const groupRail = item("grouped-child").querySelector(":scope > span.w-px")!;
+    const groupRailBox = groupRail.getBoundingClientRect();
+
+    // Parent sits at ps-5 (20px) and child at ms-5 (20px), keeping caret center and rail aligned.
+    expect(parentBox.left - parentItemBox.left).toBeCloseTo(20, 0);
+    expect(childItemBox.left - parentItemBox.left).toBeCloseTo(20, 0);
+    expect(caretBox.left).toBeGreaterThanOrEqual(parentBox.left);
+    expect(caretBox.right).toBeLessThanOrEqual(parentLead.left);
+    expect(elbow.left).toBeCloseTo(caretBox.left + caretBox.width / 2, 0);
+    expect(childLead.left).toBeCloseTo(parentLead.left, 0);
+    // Continuing group rail lines up with the parent's start-3 (12px) group rail.
+    expect(groupRailBox.left - parentItemBox.left).toBeCloseTo(12, 0);
+    // Grouped child carries its root key so group drag translates both the child and later members.
+    expect(item("grouped-child").dataset.lineageRoot).toBe(
+      item("grouped-parent").dataset.threadItem,
+    );
+
+    // Alignment scales cleanly at larger interface font sizes (20px root).
+    const previousFontSize = document.documentElement.style.fontSize;
+    stack.defer(() => {
+      document.documentElement.style.fontSize = previousFontSize;
+    });
+    document.documentElement.style.fontSize = "20px";
+    const scaledCaretBox = item("grouped-parent")
+      .querySelector(':scope > button[aria-label="Collapse child threads"]')!
+      .getBoundingClientRect();
+    const scaledParentLead = surface("grouped-parent")
+      .querySelector(":scope > div > :first-child")!
+      .getBoundingClientRect();
+    const scaledChildLead = surface("grouped-child")
+      .querySelector(":scope > .contents > :first-child")!
+      .getBoundingClientRect();
+    const scaledElbow = item("grouped-child").querySelector(".rounded-es")!.getBoundingClientRect();
+    expect(scaledElbow.left).toBeCloseTo(scaledCaretBox.left + scaledCaretBox.width / 2, 0);
+    expect(scaledChildLead.left).toBeCloseTo(scaledParentLead.left, 0);
   });
 });
 
@@ -1515,7 +1651,7 @@ describe("boring sidebar project sections", () => {
     expect(screen.container.textContent).not.toContain("beta thread");
   });
 
-  it("indents section rows by 8px and aligns outer lineage caret and elbow inside a section", async () => {
+  it("indents section rows by 8px and aligns leading lineage caret and elbow inside a section", async () => {
     await using _viewport = await useDesktopViewport();
     using stack = new DisposableStack();
     const { screen } = await renderSidebar(
@@ -1548,19 +1684,22 @@ describe("boring sidebar project sections", () => {
     const sectionBox = sectionRow.getBoundingClientRect();
     const folderBox = alphaFolder.getBoundingClientRect();
     const parentBox = parentSurface.getBoundingClientRect();
+    const childItemBox = childItem.getBoundingClientRect();
     const childBox = childSurface.getBoundingClientRect();
     const caretBox = caret.getBoundingClientRect();
     const sidebarBox = parentItem.closest('[data-slot="sidebar-group"]')!.getBoundingClientRect();
     const elbow = childItem.querySelector(".rounded-es")!.getBoundingClientRect();
 
-    // Folders and threads inside a section indent by 8px (ps-2 / ms-2).
+    // Folders and threads inside a section indent by 8px (ps-2 / ms-2); child surface adds 14px inset.
     expect(folderBox.left - sectionBox.left).toBeCloseTo(8, 0);
     expect(parentBox.left - sectionBox.left).toBeCloseTo(8, 0);
-    expect(childBox.left - sectionBox.left).toBeCloseTo(8, 0);
+    expect(childItemBox.left - sectionBox.left).toBeCloseTo(8, 0);
+    expect(childBox.left - parentBox.left).toBeCloseTo(14, 0);
 
-    // Outer caret sits in the left gutter outside the highlight pill and inside the sidebar.
+    // Leading caret sits inside the highlight pill and inside the sidebar with a usable hit target.
     expect(getComputedStyle(parentItem).contentVisibility).toBe("visible");
-    expect(caretBox.right).toBeLessThanOrEqual(parentBox.left);
+    expect(caretBox.width).toBeGreaterThanOrEqual(16);
+    expect(caretBox.left).toBeGreaterThanOrEqual(parentBox.left);
     expect(caretBox.left).toBeGreaterThanOrEqual(sidebarBox.left);
 
     // Depth-1 child elbow drops straight from the parent caret center and meets the h-7 midpoint.
