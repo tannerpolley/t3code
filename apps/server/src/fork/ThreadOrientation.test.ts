@@ -27,9 +27,14 @@ const coordinator = {
 const worker = {
   ...coordinator,
   id: ThreadId.make("worker"),
+  lineage: {
+    parentThreadId: ThreadId.make("lineage-7f3a"),
+    relationshipToParent: "subagent",
+    rootThreadId: ThreadId.make("lineage-7f3a"),
+  },
   delegatedFrom: {
     environmentId: "env",
-    threadId: ThreadId.make("parent"),
+    threadId: ThreadId.make("delegator-9c1e"),
     title: "Parent <coord>",
   },
   issues: [{ displayKey: "#7", title: "Fix & ship" }],
@@ -48,13 +53,17 @@ const shell = (id: string, title: string, overrides: Partial<OrchestrationV2Thre
     ...overrides,
   }) as OrchestrationV2ThreadShell;
 
-it("orients a delegated worker by parent and linked issues only", () => {
+it("tells a delegated worker to report at the end without naming its parent thread", () => {
   const text = ThreadOrientation.formatThreadOrientation({
     thread: worker,
     brief: { path: ".agents/overview.md", text: "Secret plan" },
     threads: [shell("other", "Other")],
   });
-  expect(text).toContain("Role: delegated worker, parent thread parent (Parent &lt;coord&gt;)");
+  expect(text).toMatch(/^Thread orientation\. Role: delegated worker\./u);
+  expect(text).toContain("report once in your final response");
+  expect(text).toContain("Never call t3_thread_send");
+  expect(text).toContain("BLOCKED:");
+  expect(text).not.toMatch(/delegator-9c1e|lineage-7f3a/u);
   expect(text).toContain("Linked issues:\n- #7 Fix &amp; ship");
   expect(text).not.toContain("Secret plan");
   expect(text).not.toContain("Other");
