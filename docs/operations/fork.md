@@ -44,7 +44,7 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 | Sidebar row editor Boring preview fix            | `upstream-fix/sidebar-row-editor-boring-preview` | [#50869](https://github.com/pingdotgg/t3code/pull/50869), closed unmerged 2026-12-08 |
 | Sidebar row preview sample environment name      | `upstream-fix/sidebar-row-preview-sample-env`    | [#50870](https://github.com/pingdotgg/t3code/pull/50870)                             |
 | Inline math baseline alignment                   | `upstream-fix/inline-math-baseline`              | queued                                                                               |
-| Queue automatic wakes while awaiting human input | `upstream-fix/queue-wakes-during-human-input`    | queued                                                                               |
+| Queue automatic wakes while awaiting human input | `upstream-fix/queue-wakes-during-human-input`    | [#51512](https://github.com/pingdotgg/t3code/pull/51512)                             |
 | Right-panel project issues browser               | `upstream-feat/right-panel-project-issues`       | queued                                                                               |
 | Boring sidebar project sections & folder reorder | `upstream-feat/boring-sidebar-sections`          | queued                                                                               |
 
@@ -86,12 +86,9 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 
 Open upstream PRs carried on `main` until upstream merges them. At the next sync, **drop** each one that has landed and take upstream's version.
 
-| Upstream PR                                              | Why the fork carries it                                       | Status                        |
-| -------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------- |
-| [#51351](https://github.com/pingdotgg/t3code/pull/51351) | The ☰ Application menu button; Linux has no visible menu bar | **drop when upstream merges** |
-| [#51326](https://github.com/pingdotgg/t3code/pull/51326) | `http://localhost` frontends whose Vite server is on `[::1]`  | **drop when upstream merges** |
-
-The fork makes one change on top of #51351: `showApplicationMenu` is optional on `DesktopBridge`.
+| Upstream PR                                              | Why the fork carries it                                      | Status                        |
+| -------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------- |
+| [#51326](https://github.com/pingdotgg/t3code/pull/51326) | `http://localhost` frontends whose Vite server is on `[::1]` | **drop when upstream merges** |
 
 [#51426](https://github.com/pingdotgg/t3code/pull/51426) (a **Custom frontend** row in Settings → Appearance) is still open upstream. Take it once it merges; don't reimplement it.
 
@@ -116,11 +113,11 @@ What each fork feature needs when the frontend is built from this fork:
 ### Run a worktree UI on Linux
 
 1. In a worktree based on `main`, run `vp run dev:web`.
-2. In the installed app, open the **☰ Application menu** button at the top left, then **View → Use Custom Frontend…**.
+2. In the installed app, tap **Alt** to open the menu, then **View → Use Custom Frontend…**.
 3. Paste the Vite **Local** URL and click **Trust and Use**.
-4. To go back, use **☰ → View → Restore Bundled Frontend**.
+4. To go back, tap **Alt** and use **View → Restore Bundled Frontend**.
 
-The installed app must include the cherry-picks above, and so must the frontend you serve: the ☰ button is part of the page. A topic branch cut from the upstream merge-base has no button until upstream merges #51351. If you are stuck there, quit T3 Code, stop the dev server and start T3 Code again.
+The installed app owns the Alt menu, so it works even when the custom page is blank or stuck. The app must include the #51326 cherry-pick above when the dev server listens on `[::1]`.
 
 ### Match the installed fork build
 

@@ -78,6 +78,7 @@ const layerElectronDialog = ({ shownMessageBox }: MenuServices) =>
       (shownMessageBox ? Deferred.succeed(shownMessageBox, options) : Effect.void).pipe(
         Effect.as({ response: options.cancelId ?? 0, checkboxChecked: false }),
       ),
+    showMessageBoxSync: (options) => Effect.succeed(options.cancelId ?? 0),
     showErrorBox: () => Effect.void,
   } satisfies ElectronDialog.ElectronDialog["Service"]);
 
@@ -113,6 +114,8 @@ const layerDesktopWindow = (selectedAction: Deferred.Deferred<string>) =>
     prepareCaptureReveal: Effect.void,
     dispatchMenuAction: (action) => Deferred.succeed(selectedAction, action).pipe(Effect.asVoid),
     dispatchSnapShotEvent: () => Effect.void,
+    allowThreadPopout: () => Effect.void,
+    revealThreadPopout: () => Effect.void,
     zoomMain: (direction) =>
       Deferred.succeed(selectedAction, `zoom-${direction}`).pipe(Effect.asVoid),
     runMainContentsCommand: (command) =>
@@ -397,9 +400,8 @@ describe("DesktopApplicationMenu", () => {
       }
     }),
   );
-  // Restore shows only with a custom frontend. On Windows and Linux it needs the page's ☰ button;
-  // without one, use the error or crash page's "Use bundled frontend", or restart after stopping
-  // the dev server or moving the build folder.
+  // Restore shows only with a custom frontend. On Windows and Linux, tapping Alt opens this menu
+  // even when the custom page is blank or stuck.
   it.effect.each([
     { customFrontend: null, restore: false },
     { customFrontend: { server: "http://localhost:5733", publicKey: "key" }, restore: true },

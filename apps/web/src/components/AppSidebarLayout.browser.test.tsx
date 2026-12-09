@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
 
-import { render, stubGlobal } from "../../test/render";
+import { render } from "../../test/render";
 import { SidebarFooter, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
 import { __setClientSettingsForTests } from "../hooks/useSettings";
 
@@ -16,8 +16,6 @@ vi.mock(import("../state/server"), async (original) => {
   ]);
   return { ...actual, primaryServerKeybindingsAtom: Atom.make(keybindings) };
 });
-// Without a bridge, as in the shortcut and alignment cases, no desktop-only control renders.
-vi.mock(import("../env"), () => ({ isElectron: true }));
 // The thread list needs live environments; the shortcut lives in the shell around it.
 vi.mock(import("./Sidebar"), () => ({ default: (() => null) as never }));
 
@@ -99,35 +97,5 @@ describe("sidebar toggle shortcut", () => {
       document.documentElement.classList.remove("wco");
       document.documentElement.style.fontSize = previousFontSize;
     }
-  });
-});
-
-describe("desktop application menu button", () => {
-  // A custom frontend can run on a desktop whose preload has no showApplicationMenu.
-  it.each([
-    { desktop: "a desktop with the menu", hasMenu: true },
-    { desktop: "an older desktop", hasMenu: false },
-  ])("is offered on Linux only by $desktop", async ({ hasMenu }) => {
-    await page.viewport(1280, 800);
-    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
-    const showApplicationMenu = vi.fn(async () => {});
-    using _bridge = stubGlobal("desktopBridge", {
-      isCustomFrontend: () => true,
-      getLocalEnvironmentEnabled: () => false,
-      getLocalEnvironmentBootstraps: () => [],
-      onMenuAction: () => () => {},
-      ...(hasMenu ? { showApplicationMenu } : {}),
-    });
-    await using screen = await render(
-      <AppSidebarLayout>
-        <div />
-      </AppSidebarLayout>,
-    );
-    const button = screen.getByRole("button", { name: "Application menu" });
-
-    await expect.element(screen.getByRole("button", { name: /Toggle main sidebar/ })).toBeVisible();
-    if (!hasMenu) return await expect.element(button).not.toBeInTheDocument();
-    await userEvent.click(button);
-    expect(showApplicationMenu).toHaveBeenCalledOnce();
   });
 });
