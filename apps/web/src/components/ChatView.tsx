@@ -2112,6 +2112,35 @@ export default function ChatView(props: ChatViewProps) {
     isGitRepo ||
     (activeProject?.trackedFolders?.length ?? 0) > 0 ||
     turnDiffSummaries.some((summary) => summary.repositories !== undefined);
+  const defaultRightPanelSurfaces = useClientSettings(
+    (settings) => settings.rightPanelDefaultSurfaces,
+  );
+  const hasWorkspaceProject = activeProject !== null;
+  const hasIssueBoard =
+    issuesSupported && Boolean(issueBoardScope(activeProject?.repositoryIdentity));
+  // Unknown Git status must not seed Changes; each default is offered once per thread as it becomes available.
+  const diffKnownAvailable = knownIsGitRepo != null && diffAvailable;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- adds the user's default tabs to this thread's right panel store as each becomes available
+  useEffect(() => {
+    if (!activeThreadRef) return;
+    const available = {
+      files: hasWorkspaceProject,
+      diff: diffKnownAvailable,
+      issues: hasIssueBoard,
+      "project-issues": projectIssuesAvailable,
+    };
+    useRightPanelStore.getState().seedDefaultSurfaces(
+      activeThreadRef,
+      defaultRightPanelSurfaces.filter((kind) => available[kind]),
+    );
+  }, [
+    activeThreadRef,
+    defaultRightPanelSurfaces,
+    diffKnownAvailable,
+    hasIssueBoard,
+    hasWorkspaceProject,
+    projectIssuesAvailable,
+  ]);
   // Provider-native subagents cannot take messages; approvals and questions go to the top-level parent.
   const showProviderSubagentBar = isProviderSubagent;
   const composerMounted = !showProviderSubagentBar;

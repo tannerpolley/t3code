@@ -503,6 +503,12 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/appearance",
   },
   {
+    id: "right-panel-default-tabs",
+    title: msg("Default side panel tabs"),
+    to: "/settings/appearance",
+    searchTerms: [msg("right panel side panel default tabs files changes diff issues project")],
+  },
+  {
     id: "fork-visuals",
     title: msg("Fork visuals"),
     to: "/settings/appearance",

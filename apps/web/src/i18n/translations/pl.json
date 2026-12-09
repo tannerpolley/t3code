@@ -24950,5 +24950,11 @@
   "84850b32da0ef056": "Zamknięte jako ukończone",
   "aedf73e887cd64b5": "Projekty używające ikony folderu wyświetlają otwarty folder po rozwinięciu i zamknięty po zwinięciu. Niestandardowe kolory i inne ikony pozostają bez zmian.",
   "54bfbcf4981c1455": "Dynamiczne ikony folderów",
-  "92f28b9d366cbef7": "beta nieciekawy nudny panel boczny projekt folder otwarty zamknięty ikona"
+  "92f28b9d366cbef7": "beta nieciekawy nudny panel boczny projekt folder otwarty zamknięty ikona",
+  "8d7985ceeac7c63a": "Karty dodawane do panelu bocznego każdego wątku. Nie otwierają panelu.",
+  "5ad5017a080ea146": "Przywróć domyślne karty panelu bocznego",
+  "b51e27120932ebb6": ["Domyślne karty panelu bocznego: włączono ", ["enabled"], " z ", ["total"]],
+  "f8b30f7710350af1": "Domyślne karty panelu bocznego",
+  "c3345c6e13782b16": "Domyślne karty panelu bocznego",
+  "2a2bf4b3df3202ea": "prawy panel panel boczny domyślne karty pliki zmiany diff zgłoszenia projekt"
 }

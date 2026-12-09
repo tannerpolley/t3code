@@ -82,6 +82,12 @@ describe("searchSettings", () => {
     }
   });
 
+  it("finds the default side panel tabs setting", () => {
+    for (const query of ["default tabs", "right panel", "side panel"]) {
+      expect(searchSettings(query).map((item) => item.id)).toContain("right-panel-default-tabs");
+    }
+  });
+
   it("shows the Tools page in nav and search only when an environment has the Labs MCP gateway on", () => {
     for (const enabled of [false, true]) {
       const navPaths = settingsNavGroups(false, enabled).flatMap((group) => group.paths);
