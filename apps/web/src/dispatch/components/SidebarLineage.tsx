@@ -63,14 +63,16 @@ export function useSidebarLineage(
   };
 }
 
-const BRANCH_WIDTH = 12;
-// Aligns depth-1 vertical rail with the center of the w-5 (20px) leading caret (2px inset + 10px half-width; section/group li padding shifts both together).
-const RAIL_OFFSET = 12;
-// Depth 1 adds 14px so child padding (14 + 10 = 24px) aligns with the parent's ps-6 (24px) inset.
-const CHILD_BASE_INSET = 14;
+const BRANCH_WIDTH_REM = 0.75;
+// Aligns depth-1 vertical rail with the center of the w-5 (1.25rem) leading caret
+// (0.125rem inset + 0.625rem half-width; section/group li padding shifts both together).
+const RAIL_OFFSET_REM = 0.75;
+// Depth 1 adds 0.875rem so child padding (0.875rem + px-2.5 0.625rem = 1.5rem)
+// aligns with the parent's ps-6 (1.5rem) inset at any interface font size.
+const CHILD_BASE_INSET_REM = 0.875;
 export function sidebarLineageInset(branches: readonly SidebarFamilyBranch[] | undefined) {
   return branches && branches.length > 0
-    ? CHILD_BASE_INSET + (branches.length - 1) * BRANCH_WIDTH
+    ? `${CHILD_BASE_INSET_REM + (branches.length - 1) * BRANCH_WIDTH_REM}rem`
     : undefined;
 }
 
@@ -82,7 +84,7 @@ export function SidebarLineageBranches({ branches }: { branches: readonly Sideba
       className="pointer-events-none absolute inset-0 text-sidebar-foreground opacity-20"
     >
       {branches.map(({ continues, parentKey }, index) => {
-        const insetInlineStart = index * BRANCH_WIDTH + RAIL_OFFSET;
+        const insetInlineStart = `${index * BRANCH_WIDTH_REM + RAIL_OFFSET_REM}rem`;
         return (
           <Fragment key={parentKey}>
             {continues ? (

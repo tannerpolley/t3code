@@ -1454,6 +1454,29 @@ describe("sidebar thread card layout", () => {
     expect(childLead.left).toBeCloseTo(parentLead.left, 0);
     // Continuing group rail lines up with the parent's start-3 (12px) group rail.
     expect(groupRailBox.left - parentItemBox.left).toBeCloseTo(12, 0);
+    // Grouped child carries its root key so group drag translates both the child and later members.
+    expect(item("grouped-child").dataset.lineageRoot).toBe(
+      item("grouped-parent").dataset.threadItem,
+    );
+
+    // Alignment scales cleanly at larger interface font sizes (20px root).
+    const previousFontSize = document.documentElement.style.fontSize;
+    stack.defer(() => {
+      document.documentElement.style.fontSize = previousFontSize;
+    });
+    document.documentElement.style.fontSize = "20px";
+    const scaledCaretBox = item("grouped-parent")
+      .querySelector(':scope > button[aria-label="Collapse child threads"]')!
+      .getBoundingClientRect();
+    const scaledParentLead = surface("grouped-parent")
+      .querySelector(":scope > div > :first-child")!
+      .getBoundingClientRect();
+    const scaledChildLead = surface("grouped-child")
+      .querySelector(":scope > .contents > :first-child")!
+      .getBoundingClientRect();
+    const scaledElbow = item("grouped-child").querySelector(".rounded-es")!.getBoundingClientRect();
+    expect(scaledElbow.left).toBeCloseTo(scaledCaretBox.left + scaledCaretBox.width / 2, 0);
+    expect(scaledChildLead.left).toBeCloseTo(scaledParentLead.left, 0);
   });
 });
 

@@ -1909,6 +1909,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     return (
       <li
         data-thread-item={threadKey}
+        data-lineage-root={isLineageChild ? familyRow.branches[0]?.parentKey : undefined}
         {...sortableRootProps}
         {...(fileDropHandlers ?? {})}
         className={cn(
