@@ -1,6 +1,8 @@
 import {
   type ChatAttachment,
   CommandId,
+  latestProviderTurnForAttempt,
+  liveQuestionRequestIds,
   type OrchestrationV2Command,
   type OrchestrationV2ConversationMessage,
   OrchestrationV2ProviderCapabilities,
@@ -175,6 +177,36 @@ export function hasPendingHumanRuntimeRequest(
   );
 }
 
+/** Live turn questions refuse an MCP steer directly (`OrchestratorSteerBlockedByQuestionError`). */
+export function mcpSteerRefusedByLiveQuestion(
+  projection: OrchestrationV2ThreadProjection,
+  targetRunId: RunId,
+  message: Pick<
+    Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
+    "notification" | "delegatedCompletion" | "scheduledTaskId"
+  > & {
+    readonly creationSource?:
+      | Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>["creationSource"]
+      | undefined;
+  },
+): boolean {
+  if (message.creationSource !== "mcp" || continuesSnoozedWork(message)) return false;
+  const target = projection.runs.find((run) => run.id === targetRunId);
+  if (target === undefined || !providerTurnCapabilities(projection, target)?.supportsActiveSteering)
+    return false;
+  const turn = latestProviderTurnForAttempt(
+    (projection.providerTurns ?? []).filter((candidate) => candidate.nodeId === target.rootNodeId),
+    target.activeAttemptId,
+  );
+  return (
+    turn !== undefined &&
+    liveQuestionRequestIds({
+      runtimeRequests: projection.runtimeRequests ?? [],
+      providerTurns: [turn],
+    }).length > 0
+  );
+}
+
 export function resolveMessageDispatch(
   projection: OrchestrationV2ThreadProjection,
   message: Pick<
@@ -187,7 +219,11 @@ export function resolveMessageDispatch(
     | "notification"
     | "delegatedCompletion"
     | "scheduledTaskId"
-  >,
+  > & {
+    readonly creationSource?:
+      | Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>["creationSource"]
+      | undefined;
+  },
 ): MessageDispatchMode {
   const mode = resolveMessageDispatchIntent(
     projection,
@@ -200,6 +236,7 @@ export function resolveMessageDispatch(
   // Steering a turn waiting on human input can cancel the open prompt (e.g. Antigravity ask_question).
   if (
     isAutomaticWakeMessage(message) &&
+    !mcpSteerRefusedByLiveQuestion(projection, mode.targetRunId, message) &&
     hasPendingHumanRuntimeRequest(projection, mode.targetRunId)
   ) {
     return { type: "queue_after_active" };
