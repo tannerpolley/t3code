@@ -86,9 +86,8 @@ const STATUS_NOT_FOUND_ERROR = Buffer.concat([
     'NOT_FOUND (code 404): Requested entity was not found.\u001a\u0080\u0001HTTP 404 Not Found\n\n{"error":{"code":404,"message":"Requested entity was not found.","status":"NOT_FOUND"}}',
   ),
 ]);
-// A protobuf string whose length byte (0x42, "B") abuts the status name.
-const statusPayload = (error: string) => {
-  const bytes = Buffer.from(error);
+const encodeProtobufStringField = (fieldNumber: number, value: string) => {
+  const bytes = Buffer.from(value);
   const lengthVarint: number[] = [];
   let remaining = bytes.length;
   do {
@@ -97,10 +96,24 @@ const statusPayload = (error: string) => {
     if (remaining > 0) next |= 0x80;
     lengthVarint.push(next);
   } while (remaining > 0);
-  return Buffer.concat([Buffer.from([0x12, ...lengthVarint]), bytes, Buffer.from([0x1a])]);
+  return Buffer.concat([Buffer.from([(fieldNumber << 3) | 2, ...lengthVarint]), bytes]);
 };
+// A protobuf string whose length byte (0x42, "B") abuts the status name.
+const statusPayload = (error: string, trailingFields: readonly Buffer[] = []) =>
+  Buffer.concat([encodeProtobufStringField(2, error), ...trailingFields]);
 const STATUS_INVALID_ARGUMENT_ERROR = statusPayload(
   "INVALID_ARGUMENT (code 400): Request contains an invalid argument.",
+  [
+    encodeProtobufStringField(
+      3,
+      'HTTP 400\nSherlog: \nTraceID: 0x\nHeaders: \n\n{"error":{"code":400,"message":"Request contains an invalid argument.","status":"INVALID_ARGUMENT"}}',
+    ),
+    encodeProtobufStringField(6, "7b2ad5a5-fad8-440b-aa01-e66e9f4f8bfd"),
+  ],
+);
+const STATUS_INVALID_ARGUMENT_WITH_FIELD6_ONLY = statusPayload(
+  "INVALID_ARGUMENT (code 400): Request contains an invalid argument.",
+  [encodeProtobufStringField(6, "7b2ad5a5-fad8-440b-aa01-e66e9f4f8bfd")],
 );
 const STATUS_PAYLOAD_TOO_LARGE_ERROR = statusPayload(
   "INVALID_ARGUMENT (code 400): Request payload size exceeds the limit.",
@@ -110,6 +123,21 @@ const STATUS_MULTILINE_INVALID_ARGUMENT_ERROR = statusPayload(
 );
 const PLAIN_MULTILINE_INVALID_ARGUMENT_ERROR = Buffer.from(
   "INVALID_ARGUMENT (code 400): Request contains an invalid argument.\nMissing required field: model",
+);
+const PLAIN_TAB_DIAGNOSTIC_INVALID_ARGUMENT_ERROR = Buffer.from(
+  "INVALID_ARGUMENT (code 400): Request contains an invalid argument.\t\nMissing required field: model",
+);
+const STATUS_ATTACHED_JSON_DETAIL_ERROR = statusPayload(
+  "INVALID_ARGUMENT (code 400): Request contains an invalid argument.",
+  [
+    encodeProtobufStringField(
+      3,
+      'HTTP 400\n\n{"error":{"code":400,"message":"Missing required field: model","status":"INVALID_ARGUMENT"}}',
+    ),
+  ],
+);
+const GO_BAD_REQUEST_DETAIL_ERROR = errorPayload(
+  "Error 400, Message: Request contains an invalid argument., Status: INVALID_ARGUMENT, Details: [map[@type:type.googleapis.com/google.rpc.BadRequest fieldViolations:[map[description:Missing required field field:model]]]]",
 );
 const STATUS_CUSTOM_INVALID_ARGUMENT_ERROR = statusPayload(
   "XINVALID_ARGUMENT (code 400): Request contains an invalid argument.",
@@ -356,14 +384,19 @@ describe("watchAntigravityPromptOutcome", () => {
         }),
         resumeWith: "continue",
       };
-      assert.deepEqual(
-        yield* turn([
-          [USER_INPUT, input],
-          [PLANNER_RESPONSE, reply],
-          [ERROR_MESSAGE, STATUS_INVALID_ARGUMENT_ERROR],
-        ]),
-        transientInvalidArgument,
-      );
+      for (const opaqueError of [
+        STATUS_INVALID_ARGUMENT_ERROR,
+        STATUS_INVALID_ARGUMENT_WITH_FIELD6_ONLY,
+      ]) {
+        assert.deepEqual(
+          yield* turn([
+            [USER_INPUT, input],
+            [PLANNER_RESPONSE, reply],
+            [ERROR_MESSAGE, opaqueError],
+          ]),
+          transientInvalidArgument,
+        );
+      }
       assert.deepEqual(
         yield* turn([
           [USER_INPUT, input],
@@ -402,19 +435,26 @@ describe("watchAntigravityPromptOutcome", () => {
           retryable: false,
         }),
       );
-      assert.deepEqual(
-        yield* turn([
-          [USER_INPUT, input],
-          [PLANNER_RESPONSE, reply],
-          [ERROR_MESSAGE, PLAIN_MULTILINE_INVALID_ARGUMENT_ERROR],
-        ]),
-        reusable({
-          class: "provider_error",
-          message: "Request contains an invalid argument.",
-          code: "INVALID_ARGUMENT",
-          retryable: false,
-        }),
-      );
+      for (const detailedError of [
+        PLAIN_MULTILINE_INVALID_ARGUMENT_ERROR,
+        PLAIN_TAB_DIAGNOSTIC_INVALID_ARGUMENT_ERROR,
+        STATUS_ATTACHED_JSON_DETAIL_ERROR,
+        GO_BAD_REQUEST_DETAIL_ERROR,
+      ]) {
+        assert.deepEqual(
+          yield* turn([
+            [USER_INPUT, input],
+            [PLANNER_RESPONSE, reply],
+            [ERROR_MESSAGE, detailedError],
+          ]),
+          reusable({
+            class: "provider_error",
+            message: "Request contains an invalid argument.",
+            code: "INVALID_ARGUMENT",
+            retryable: false,
+          }),
+        );
+      }
       for (const customError of [
         STATUS_CUSTOM_INVALID_ARGUMENT_ERROR,
         PLAIN_CUSTOM_INVALID_ARGUMENT_ERROR,

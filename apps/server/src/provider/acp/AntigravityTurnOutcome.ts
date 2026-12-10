@@ -55,6 +55,18 @@ const decodeVerificationErrorInfo = Schema.decodeUnknownOption(
     ),
   }),
 );
+const decodeErrorEnvelope = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      error: Schema.Struct({
+        message: Schema.optionalKey(Schema.Unknown),
+        details: Schema.optionalKey(Schema.Unknown),
+      }),
+    }),
+  ),
+);
+const NON_EMPTY_GO_DETAILS = /\bDetails:\s*\[(?!\s*\])/;
+const OPAQUE_INVALID_ARGUMENT_MESSAGE = "Request contains an invalid argument.";
 // Details arrive as a Go map (`reason:QUOTA_EXHAUSTED`) or as the HTTP JSON body (`"reason": "QUOTA_EXHAUSTED"`).
 const QUOTA_EXHAUSTED = /\breason"?\s*:\s*"?QUOTA_EXHAUSTED\b/;
 // Claude rejects a saved thinking block without a valid signature. It sits in the native
@@ -171,38 +183,104 @@ interface ParsedApiError {
   readonly completeMessage: boolean;
 }
 
-function protobufStatusError(payload: Uint8Array): ParsedApiError | null {
-  for (let i = 0; i < payload.length; i += 1) {
-    if (payload[i] !== 0x12) continue;
-    let len = 0;
+interface ProtobufField {
+  readonly number: number;
+  readonly bytes: Uint8Array | undefined;
+  readonly complete: boolean;
+}
+
+function decodeProtobufFields(
+  bytes: Uint8Array,
+  allowTruncatedTail: boolean,
+): readonly ProtobufField[] | null {
+  let offset = 0;
+  const result: ProtobufField[] = [];
+  const readVarint = (): number | null => {
+    let value = 0;
     let shift = 0;
-    let pos = i + 1;
-    let terminated = false;
-    while (pos < payload.length && shift < 28) {
-      const byte = payload[pos]!;
-      pos += 1;
-      len |= (byte & 0x7f) << shift;
-      if ((byte & 0x80) === 0) {
-        terminated = true;
-        break;
-      }
+    while (offset < bytes.length && shift < 35) {
+      const byte = bytes[offset]!;
+      offset += 1;
+      value += (byte & 0x7f) * 2 ** shift;
+      if ((byte & 0x80) === 0) return value;
       shift += 7;
     }
-    if (!terminated || len === 0 || pos + len > payload.length) continue;
-    const nextByte = payload[pos + len];
-    if (nextByte !== undefined && nextByte >= 0x20 && nextByte !== 0x22 && nextByte !== 0x2a) {
-      continue;
+    while (offset < bytes.length && shift < 70) {
+      const byte = bytes[offset]!;
+      offset += 1;
+      if ((byte & 0x80) === 0) return value;
+      shift += 7;
     }
-    const candidate = new TextDecoder().decode(payload.subarray(pos, pos + len));
-    if (BINARY_CONTROL_CHAR.test(candidate)) continue;
-    const match = COMPLETE_STATUS_ERROR.exec(candidate);
-    if (match !== null) {
-      return {
-        httpStatus: match[2]!,
-        message: match[3]!,
-        status: match[1]!,
-        completeMessage: true,
-      };
+    return null;
+  };
+  while (offset < bytes.length) {
+    const tag = readVarint();
+    if (tag === null || !Number.isSafeInteger(tag)) return null;
+    const number = Math.floor(tag / 8);
+    const wire = tag % 8;
+    if (number === 0) return null;
+    if (wire === 0) {
+      if (readVarint() === null) return allowTruncatedTail ? result : null;
+      result.push({ number, bytes: undefined, complete: true });
+    } else if (wire === 1 || wire === 5) {
+      const width = wire === 1 ? 8 : 4;
+      if (offset + width > bytes.length) return allowTruncatedTail ? result : null;
+      offset += width;
+      result.push({ number, bytes: undefined, complete: true });
+    } else if (wire === 2) {
+      const length = readVarint();
+      if (length === null || !Number.isSafeInteger(length)) return null;
+      const end = offset + length;
+      if (end > bytes.length) {
+        if (!allowTruncatedTail) return null;
+        result.push({ number, bytes: bytes.subarray(offset), complete: false });
+        return result;
+      }
+      result.push({ number, bytes: bytes.subarray(offset, end), complete: true });
+      offset = end;
+    } else {
+      return null;
+    }
+  }
+  return result;
+}
+
+const utf8StrictDecoder = new TextDecoder("utf-8", { fatal: true });
+
+function protobufStatusError(
+  payload: Uint8Array,
+  allowTruncatedTail = payload.length >= MAX_ERROR_PAYLOAD_BYTES,
+  depth = 0,
+): ParsedApiError | null {
+  const fields = decodeProtobufFields(payload, allowTruncatedTail);
+  if (fields === null) return null;
+  for (const field of fields) {
+    if (field.bytes === undefined) continue;
+    if (field.complete && field.number === 2) {
+      try {
+        const candidate = utf8StrictDecoder.decode(field.bytes);
+        if (!BINARY_CONTROL_CHAR.test(candidate)) {
+          const match = COMPLETE_STATUS_ERROR.exec(candidate);
+          if (match !== null) {
+            return {
+              httpStatus: match[2]!,
+              message: match[3]!,
+              status: match[1]!,
+              completeMessage: true,
+            };
+          }
+        }
+      } catch {
+        // Non-UTF-8 field 2 bytes may still be a nested protobuf submessage below.
+      }
+    }
+    if (depth < 3) {
+      const nested = protobufStatusError(
+        field.bytes,
+        allowTruncatedTail || !field.complete,
+        depth + 1,
+      );
+      if (nested !== null) return nested;
     }
   }
   return null;
@@ -232,8 +310,29 @@ function parseApiError(
     httpStatus: match[2]!,
     message: match[3]!,
     status: match[1]!,
-    completeMessage: nextChar !== "\n" && nextChar !== "\r",
+    completeMessage:
+      nextChar === undefined || (nextChar !== "\t" && nextChar !== "\n" && nextChar !== "\r"),
   };
+}
+
+function hasSpecificInvalidArgumentDetail(text: string): boolean {
+  if (NON_EMPTY_GO_DETAILS.test(text)) return true;
+  for (const match of text.matchAll(ERROR_JSON_START)) {
+    const json = balancedJsonObject(text, match.index);
+    if (json === undefined) continue;
+    const envelope = Option.getOrUndefined(decodeErrorEnvelope(json));
+    if (envelope === undefined) continue;
+    if (Array.isArray(envelope.error.details) && envelope.error.details.length > 0) {
+      return true;
+    }
+    if (
+      typeof envelope.error.message === "string" &&
+      envelope.error.message.trim() !== OPAQUE_INVALID_ARGUMENT_MESSAGE
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function balancedJsonObject(text: string, start: number): string | undefined {
@@ -353,7 +452,8 @@ function turnFailure(
       (httpStatus === "400" &&
         status === "INVALID_ARGUMENT" &&
         completeMessage &&
-        trimmedMessage === "Request contains an invalid argument."));
+        trimmedMessage === OPAQUE_INVALID_ARGUMENT_MESSAGE &&
+        !hasSpecificInvalidArgumentDetail(text)));
   const failure = makeProviderFailure({
     class: rateLimited ? "usage_limit" : "provider_error",
     message: trimmedMessage,
