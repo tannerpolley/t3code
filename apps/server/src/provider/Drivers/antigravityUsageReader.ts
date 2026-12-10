@@ -29,39 +29,76 @@ const TIME_WRAPPER_FIELDS: ReadonlySet<number> = new Set([4]);
 const TIMESTAMP_FIELDS: ReadonlySet<number> = new Set([1, 2]);
 const TRAJECTORY_FIELDS: ReadonlySet<number> = new Set([2]);
 
-function fields(bytes: Uint8Array, wanted?: ReadonlySet<number>): Fields {
+interface AntigravityProtobufField {
+  readonly number: number;
+  readonly value: FieldValue;
+  readonly complete: boolean;
+}
+
+export function decodeAntigravityProtobufFields(
+  bytes: Uint8Array,
+  options?: {
+    readonly wanted?: ReadonlySet<number>;
+    readonly allowTruncatedTail?: boolean;
+  },
+): readonly AntigravityProtobufField[] | null {
+  const wanted = options?.wanted;
+  const allowTruncatedTail = options?.allowTruncatedTail ?? false;
   let offset = 0;
-  const result: Fields = new Map();
-  const varint = () => {
+  const result: AntigravityProtobufField[] = [];
+  const varint = ():
+    | { readonly kind: "ok"; readonly value: number | bigint }
+    | { readonly kind: "eof" }
+    | { readonly kind: "invalid" } => {
     const first = bytes[offset++];
-    if (first === undefined) throw new Error("Invalid Antigravity protobuf varint");
-    if (first < 128) return first;
+    if (first === undefined) return { kind: "eof" };
+    if (first < 128) return { kind: "ok", value: first };
     let value = BigInt(first & 127);
     for (let shift = 7n; shift < 70n; shift += 7n) {
       const byte = bytes[offset++];
-      if (byte === undefined || (shift === 63n && byte > 1)) {
-        throw new Error("Invalid Antigravity protobuf varint");
-      }
+      if (byte === undefined) return { kind: "eof" };
+      if (shift === 63n && byte > 1) return { kind: "invalid" };
       value |= BigInt(byte & 127) << shift;
       if (byte < 128) {
-        return value > BigInt(Number.MAX_SAFE_INTEGER) ? value : Number(value);
+        return {
+          kind: "ok",
+          value: value > BigInt(Number.MAX_SAFE_INTEGER) ? value : Number(value),
+        };
       }
     }
-    throw new Error("Invalid Antigravity protobuf varint");
+    return { kind: "invalid" };
   };
   while (offset < bytes.length) {
     const tag = varint();
-    if (typeof tag !== "number") throw new Error("Invalid protobuf field");
-    const number = Math.floor(tag / 8);
-    const wire = tag % 8;
-    if (number === 0) throw new Error("Invalid protobuf field");
+    if (tag.kind === "eof") return allowTruncatedTail ? result : null;
+    if (tag.kind === "invalid" || typeof tag.value !== "number") return null;
+    const number = Math.floor(tag.value / 8);
+    const wire = tag.value % 8;
+    if (number === 0) return null;
     let value: FieldValue;
+    let complete = true;
     if (wire === 0) {
-      value = varint();
+      const parsed = varint();
+      if (parsed.kind === "eof") return allowTruncatedTail ? result : null;
+      if (parsed.kind === "invalid") return null;
+      value = parsed.value;
     } else if (wire === 1 || wire === 5 || wire === 2) {
-      const length = wire === 2 ? varint() : wire === 1 ? 8 : 4;
-      if (typeof length !== "number") throw new Error("Invalid protobuf field length");
-      if (length > bytes.length - offset) throw new Error("Truncated protobuf field");
+      let length: number;
+      if (wire === 2) {
+        const parsed = varint();
+        if (parsed.kind === "eof") return allowTruncatedTail ? result : null;
+        if (parsed.kind === "invalid" || typeof parsed.value !== "number") return null;
+        length = parsed.value;
+      } else {
+        length = wire === 1 ? 8 : 4;
+      }
+      if (length > bytes.length - offset) {
+        if (!allowTruncatedTail) return null;
+        if (wire === 2 && (wanted === undefined || wanted.has(number))) {
+          result.push({ number, value: bytes.subarray(offset), complete: false });
+        }
+        return result;
+      }
       if (wire !== 2 || (wanted !== undefined && !wanted.has(number))) {
         offset += length;
         continue;
@@ -69,12 +106,25 @@ function fields(bytes: Uint8Array, wanted?: ReadonlySet<number>): Fields {
       value = bytes.subarray(offset, offset + length);
       offset += length;
     } else {
-      throw new Error("Unsupported protobuf wire type");
+      return null;
     }
     if (wanted !== undefined && !wanted.has(number)) continue;
-    const entries = result.get(number);
-    if (entries === undefined) result.set(number, [value]);
-    else entries.push(value);
+    result.push({ number, value, complete });
+  }
+  return result;
+}
+
+function fields(bytes: Uint8Array, wanted?: ReadonlySet<number>): Fields {
+  const decoded = decodeAntigravityProtobufFields(
+    bytes,
+    wanted === undefined ? undefined : { wanted },
+  );
+  if (decoded === null) throw new Error("Invalid Antigravity protobuf");
+  const result: Fields = new Map();
+  for (const field of decoded) {
+    const entries = result.get(field.number);
+    if (entries === undefined) result.set(field.number, [field.value]);
+    else entries.push(field.value);
   }
   return result;
 }

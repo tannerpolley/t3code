@@ -86,8 +86,15 @@ const STATUS_NOT_FOUND_ERROR = Buffer.concat([
     'NOT_FOUND (code 404): Requested entity was not found.\u001a\u0080\u0001HTTP 404 Not Found\n\n{"error":{"code":404,"message":"Requested entity was not found.","status":"NOT_FOUND"}}',
   ),
 ]);
-const encodeProtobufStringField = (fieldNumber: number, value: string) => {
-  const bytes = Buffer.from(value);
+const encodeProtobufBytesField = (fieldNumber: number, bytes: Uint8Array) => {
+  const tagVarint: number[] = [];
+  let tag = (fieldNumber << 3) | 2;
+  do {
+    let next = tag & 0x7f;
+    tag >>>= 7;
+    if (tag > 0) next |= 0x80;
+    tagVarint.push(next);
+  } while (tag > 0);
   const lengthVarint: number[] = [];
   let remaining = bytes.length;
   do {
@@ -96,8 +103,10 @@ const encodeProtobufStringField = (fieldNumber: number, value: string) => {
     if (remaining > 0) next |= 0x80;
     lengthVarint.push(next);
   } while (remaining > 0);
-  return Buffer.concat([Buffer.from([(fieldNumber << 3) | 2, ...lengthVarint]), bytes]);
+  return Buffer.concat([Buffer.from(tagVarint), Buffer.from(lengthVarint), bytes]);
 };
+const encodeProtobufStringField = (fieldNumber: number, value: string) =>
+  encodeProtobufBytesField(fieldNumber, Buffer.from(value));
 // A protobuf string whose length byte (0x42, "B") abuts the status name.
 const statusPayload = (error: string, trailingFields: readonly Buffer[] = []) =>
   Buffer.concat([encodeProtobufStringField(2, error), ...trailingFields]);
@@ -115,6 +124,36 @@ const STATUS_INVALID_ARGUMENT_WITH_FIELD6_ONLY = statusPayload(
   "INVALID_ARGUMENT (code 400): Request contains an invalid argument.",
   [encodeProtobufStringField(6, "7b2ad5a5-fad8-440b-aa01-e66e9f4f8bfd")],
 );
+// A nested step payload whose 16 KiB read limit cuts off immediately after field 6's tag byte.
+const STATUS_INVALID_ARGUMENT_TRUNCATED_AT_FIELD6_TAG = (() => {
+  const innerPrefix = encodeProtobufStringField(
+    2,
+    "INVALID_ARGUMENT (code 400): Request contains an invalid argument.",
+  );
+  const tail = encodeProtobufStringField(6, "7b2ad5a5-fad8-440b-aa01-e66e9f4f8bfd");
+  const baseOuter = encodeProtobufBytesField(
+    24,
+    encodeProtobufBytesField(
+      3,
+      Buffer.concat([innerPrefix, encodeProtobufStringField(3, ""), tail]),
+    ),
+  );
+  const padLen = 16_384 - (baseOuter.length - (tail.length - 1));
+  // Re-adjust for field 3 length varint growing from 1 byte to 3 bytes when padded past 16 KiB.
+  let padding = padLen;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const inner = Buffer.concat([
+      innerPrefix,
+      encodeProtobufStringField(3, "x".repeat(padding)),
+      tail,
+    ]);
+    const outer = encodeProtobufBytesField(24, encodeProtobufBytesField(3, inner));
+    const tagIndex = outer.length - tail.length;
+    if (tagIndex === 16_383) return outer;
+    padding += 16_383 - tagIndex;
+  }
+  throw new Error("Could not align field 6 tag at 16 KiB boundary");
+})();
 const STATUS_PAYLOAD_TOO_LARGE_ERROR = statusPayload(
   "INVALID_ARGUMENT (code 400): Request payload size exceeds the limit.",
 );
@@ -387,6 +426,7 @@ describe("watchAntigravityPromptOutcome", () => {
       for (const opaqueError of [
         STATUS_INVALID_ARGUMENT_ERROR,
         STATUS_INVALID_ARGUMENT_WITH_FIELD6_ONLY,
+        STATUS_INVALID_ARGUMENT_TRUNCATED_AT_FIELD6_TAG,
       ]) {
         assert.deepEqual(
           yield* turn([

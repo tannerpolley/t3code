@@ -11,6 +11,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
+import { decodeAntigravityProtobufFields } from "../Drivers/antigravityUsageReader.ts";
 import { antigravityManagedPath, antigravityProfileRoot } from "./AntigravityProfilePaths.ts";
 
 // CORTEX_STEP_TYPE_ERROR_MESSAGE in the native trajectory.
@@ -183,68 +184,6 @@ interface ParsedApiError {
   readonly completeMessage: boolean;
 }
 
-interface ProtobufField {
-  readonly number: number;
-  readonly bytes: Uint8Array | undefined;
-  readonly complete: boolean;
-}
-
-function decodeProtobufFields(
-  bytes: Uint8Array,
-  allowTruncatedTail: boolean,
-): readonly ProtobufField[] | null {
-  let offset = 0;
-  const result: ProtobufField[] = [];
-  const readVarint = (): number | null => {
-    let value = 0;
-    let shift = 0;
-    while (offset < bytes.length && shift < 35) {
-      const byte = bytes[offset]!;
-      offset += 1;
-      value += (byte & 0x7f) * 2 ** shift;
-      if ((byte & 0x80) === 0) return value;
-      shift += 7;
-    }
-    while (offset < bytes.length && shift < 70) {
-      const byte = bytes[offset]!;
-      offset += 1;
-      if ((byte & 0x80) === 0) return value;
-      shift += 7;
-    }
-    return null;
-  };
-  while (offset < bytes.length) {
-    const tag = readVarint();
-    if (tag === null || !Number.isSafeInteger(tag)) return null;
-    const number = Math.floor(tag / 8);
-    const wire = tag % 8;
-    if (number === 0) return null;
-    if (wire === 0) {
-      if (readVarint() === null) return allowTruncatedTail ? result : null;
-      result.push({ number, bytes: undefined, complete: true });
-    } else if (wire === 1 || wire === 5) {
-      const width = wire === 1 ? 8 : 4;
-      if (offset + width > bytes.length) return allowTruncatedTail ? result : null;
-      offset += width;
-      result.push({ number, bytes: undefined, complete: true });
-    } else if (wire === 2) {
-      const length = readVarint();
-      if (length === null || !Number.isSafeInteger(length)) return null;
-      const end = offset + length;
-      if (end > bytes.length) {
-        if (!allowTruncatedTail) return null;
-        result.push({ number, bytes: bytes.subarray(offset), complete: false });
-        return result;
-      }
-      result.push({ number, bytes: bytes.subarray(offset, end), complete: true });
-      offset = end;
-    } else {
-      return null;
-    }
-  }
-  return result;
-}
-
 const utf8StrictDecoder = new TextDecoder("utf-8", { fatal: true });
 
 function protobufStatusError(
@@ -252,13 +191,13 @@ function protobufStatusError(
   allowTruncatedTail = payload.length >= MAX_ERROR_PAYLOAD_BYTES,
   depth = 0,
 ): ParsedApiError | null {
-  const fields = decodeProtobufFields(payload, allowTruncatedTail);
+  const fields = decodeAntigravityProtobufFields(payload, { allowTruncatedTail });
   if (fields === null) return null;
   for (const field of fields) {
-    if (field.bytes === undefined) continue;
+    if (!(field.value instanceof Uint8Array)) continue;
     if (field.complete && field.number === 2) {
       try {
-        const candidate = utf8StrictDecoder.decode(field.bytes);
+        const candidate = utf8StrictDecoder.decode(field.value);
         if (!BINARY_CONTROL_CHAR.test(candidate)) {
           const match = COMPLETE_STATUS_ERROR.exec(candidate);
           if (match !== null) {
@@ -276,7 +215,7 @@ function protobufStatusError(
     }
     if (depth < 3) {
       const nested = protobufStatusError(
-        field.bytes,
+        field.value,
         allowTruncatedTail || !field.complete,
         depth + 1,
       );
