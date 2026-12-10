@@ -86,6 +86,15 @@ const STATUS_NOT_FOUND_ERROR = Buffer.concat([
     'NOT_FOUND (code 404): Requested entity was not found.\u001a\u0080\u0001HTTP 404 Not Found\n\n{"error":{"code":404,"message":"Requested entity was not found.","status":"NOT_FOUND"}}',
   ),
 ]);
+// A protobuf string whose length byte (0x42, "B") abuts the status name.
+const statusPayload = (error: string) =>
+  Buffer.concat([Buffer.from([0x12, error.length]), Buffer.from(error), Buffer.from([0x1a])]);
+const STATUS_INVALID_ARGUMENT_ERROR = statusPayload(
+  "INVALID_ARGUMENT (code 400): Request contains an invalid argument.",
+);
+const STATUS_PAYLOAD_TOO_LARGE_ERROR = statusPayload(
+  "INVALID_ARGUMENT (code 400): Request payload size exceeds the limit.",
+);
 // Antigravity 1.5 states the quota reset only as a Go duration in its message.
 const STATUS_QUOTA_ERROR = Buffer.concat([
   Buffer.from([0x12, 0x6e]),
@@ -315,6 +324,49 @@ describe("watchAntigravityPromptOutcome", () => {
           },
         );
       }
+      // So is the opaque 400, but not before the model answered nor with a specific message.
+      const transientInvalidArgument = {
+        ...reusable({
+          class: "provider_error",
+          message: "Request contains an invalid argument.",
+          code: "INVALID_ARGUMENT",
+          retryable: true,
+        }),
+        resumeWith: "continue",
+      };
+      assert.deepEqual(
+        yield* turn([
+          [USER_INPUT, input],
+          [PLANNER_RESPONSE, reply],
+          [ERROR_MESSAGE, STATUS_INVALID_ARGUMENT_ERROR],
+        ]),
+        transientInvalidArgument,
+      );
+      assert.deepEqual(
+        yield* turn([
+          [USER_INPUT, input],
+          [ERROR_MESSAGE, STATUS_INVALID_ARGUMENT_ERROR],
+        ]),
+        reusable({
+          class: "provider_error",
+          message: "Request contains an invalid argument.",
+          code: "INVALID_ARGUMENT",
+          retryable: false,
+        }),
+      );
+      assert.deepEqual(
+        yield* turn([
+          [USER_INPUT, input],
+          [PLANNER_RESPONSE, reply],
+          [ERROR_MESSAGE, STATUS_PAYLOAD_TOO_LARGE_ERROR],
+        ]),
+        reusable({
+          class: "provider_error",
+          message: "Request payload size exceeds the limit.",
+          code: "INVALID_ARGUMENT",
+          retryable: false,
+        }),
+      );
       // A 404 before the model answered is an unknown or unentitled model.
       assert.equal(
         (yield* turn([
@@ -359,6 +411,19 @@ describe("watchAntigravityPromptOutcome", () => {
           }),
           resumeWith: "continue",
         },
+      );
+      assert.deepEqual(
+        yield* steered(
+          [
+            [USER_INPUT, input],
+            [PLANNER_RESPONSE, reply],
+          ],
+          [
+            [USER_INPUT, input],
+            [ERROR_MESSAGE, STATUS_INVALID_ARGUMENT_ERROR],
+          ],
+        ),
+        transientInvalidArgument,
       );
       assert.equal(
         (yield* steered(

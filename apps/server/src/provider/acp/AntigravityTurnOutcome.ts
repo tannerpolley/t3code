@@ -26,7 +26,11 @@ const MAX_ERROR_PAYLOAD_BYTES = 16_384;
 // stops at the next error, so each start scans its own span and the match stays linear.
 const API_ERROR =
   /Error (\d{3}), Message: ((?:(?!, Status: |Error \d{3}, Message: ).)+), Status: ([A-Z_]+|\d{3}[^,\n]*)/s;
-// Antigravity 1.5 with a Google account writes "STATUS (code NNN): message".
+// Antigravity 1.5 with a Google account writes "STATUS (code NNN): message" as a protobuf
+// string, whose one-byte length can read as a letter ("BINVALID_ARGUMENT"), so canonical
+// gRPC codes match first and tolerate one such byte.
+const GRPC_STATUS_ERROR =
+  /(?<![A-Z_]{2})(CANCELLED|UNKNOWN|INVALID_ARGUMENT|DEADLINE_EXCEEDED|NOT_FOUND|ALREADY_EXISTS|PERMISSION_DENIED|RESOURCE_EXHAUSTED|FAILED_PRECONDITION|ABORTED|OUT_OF_RANGE|UNIMPLEMENTED|INTERNAL|UNAVAILABLE|DATA_LOSS|UNAUTHENTICATED) \(code (\d{3})\): (\P{Cc}+)/u;
 const STATUS_ERROR = /(?<![A-Z_])([A-Z_]+) \(code (\d{3})\): (\P{Cc}+)/u;
 // Newer Antigravity builds attach the HTTP JSON body (pretty-printed or compact) to the error step.
 const ERROR_JSON_START = /\{\s*"error"\s*:/g;
@@ -162,7 +166,7 @@ function resetAtFrom(text: string, now: DateTime.Utc | undefined): string | unde
 
 // Reorders STATUS_ERROR's groups to API_ERROR's: HTTP status, message, status name.
 function statusError(text: string) {
-  const match = STATUS_ERROR.exec(text);
+  const match = GRPC_STATUS_ERROR.exec(text) ?? STATUS_ERROR.exec(text);
   return match === null ? null : ([match[0], match[2], match[3], match[1]] as const);
 }
 
@@ -274,16 +278,23 @@ function turnFailure(
   }
   const [, httpStatus, message, status] = apiError;
   const rateLimited = httpStatus === "429" || status === "RESOURCE_EXHAUSTED";
+  const trimmedMessage = message!.trim();
   // A 404 before the model answered is an unknown or unentitled model; after, a transient edge error.
-  const transientNotFound = httpStatus === "404" && step?.reachedModel === true;
+  // The opaque 400 mid-turn is the same kind of transient error; a specific 400 message is not.
+  const resumable =
+    step?.reachedModel === true &&
+    (httpStatus === "404" ||
+      (httpStatus === "400" &&
+        status === "INVALID_ARGUMENT" &&
+        trimmedMessage === "Request contains an invalid argument."));
   const failure = makeProviderFailure({
     class: rateLimited ? "usage_limit" : "provider_error",
-    message: message!.trim(),
+    message: trimmedMessage,
     code: status ?? null,
-    retryable: rateLimited || transientNotFound || Number(httpStatus) >= 500,
+    retryable: rateLimited || resumable || Number(httpStatus) >= 500,
     resetAt: resetAtFrom(text, now) ?? null,
   });
-  return transientNotFound
+  return resumable
     ? { failure, threadDisposition: "reusable", resumeWith: "continue" }
     : reusable(failure);
 }
