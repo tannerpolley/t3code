@@ -8410,7 +8410,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           isLiveRun(target) &&
           goalCommandStopsActiveRun(goalCommand, goal?.status ?? null) &&
           (targetMessage === undefined || !isNativeMaintenanceCommand(targetMessage)) &&
-          !(yield* stopReachedRun(command, command.threadId, target.id))
+          !(yield* stopReachedRun(command, command.threadId, target.id)) &&
+          !(
+            isAutomaticWakeMessage(command) &&
+            (yield* runHasPendingHumanRequest(command, command.threadId, projection, target.id))
+          )
         ) {
           queuedRunStop = { runId: target.id, reason: "Stopped to apply /goal" };
         }

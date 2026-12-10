@@ -677,6 +677,39 @@ describe("AgentAwarenessRelay", () => {
       }),
   );
 
+  it.effect("keeps renewing a running thread after an alert held at an in-use desktop", () =>
+    Effect.gen(function* () {
+      const { relay, currentShell, publications, reportDesktopIdle } = yield* makeTestRelay({
+        notifyAfterIdleMinutes: 5,
+      });
+      yield* reportDesktopIdle(10);
+      yield* relay.start();
+      yield* relay.publishThread(THREAD_ID);
+      assert.equal(publications.length, 1);
+
+      yield* Ref.set(
+        currentShell,
+        shell({
+          pendingRuntimeRequest: {
+            id: RuntimeRequestId.make("parent-request"),
+            kind: "command",
+            createdAt: DateTime.makeUnsafe(NOW),
+          },
+        }),
+      );
+      yield* relay.publishThread(THREAD_ID);
+      yield* Ref.set(currentShell, shell());
+      yield* relay.publishThread(THREAD_ID);
+      assert.equal(publications.length, 1);
+
+      yield* TestClock.adjust("4 minutes");
+      yield* relay.drain;
+      assert.equal(publications.length, 2);
+      assert.equal(publications[1]?.state?.phase, "running");
+      assert.notEqual(publications[1]?.state?.updatedAt, publications[0]?.state?.updatedAt);
+    }),
+  );
+
   it.effect("does not heartbeat a thread that is waiting, so alerts do not repeat", () =>
     Effect.gen(function* () {
       const { relay, currentShell, publications } = yield* makeTestRelay();

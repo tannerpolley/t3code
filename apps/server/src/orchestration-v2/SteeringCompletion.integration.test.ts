@@ -4760,3 +4760,56 @@ it.effect.each(["user_input", "command", "secret_request"] as const)(
       }).pipe(Effect.provide(layer));
     }),
 );
+
+it.effect.each(["agent", "user"] as const)(
+  "a %s /goal send stops a run waiting on a secret request only when a person sent it",
+  (createdBy) =>
+    Effect.gen(function* () {
+      const name = `goal-pending-secret-${createdBy}`;
+      const { started, steered, layer, startFirstTurn, send, read } = yield* goalHarness(name);
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        const threadId = yield* startFirstTurn;
+        const first = started[0]!;
+        yield* orchestrator.dispatch({
+          type: "secret_request.record",
+          commandId: CommandId.make(`secret-open:${name}`),
+          threadId,
+          runId: first.runId,
+          nodeId: first.rootNodeId,
+          turnItemId: TurnItemId.make(`secret:${name}`),
+          label: "API key",
+          reason: "Needed to run the check",
+          secretStatus: "pending",
+        });
+
+        if (createdBy === "user") {
+          yield* send("goal", "/goal all tests pass", "auto");
+        } else {
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make("goal"),
+            threadId,
+            messageId: MessageId.make("message:goal"),
+            text: "/goal all tests pass",
+            attachments: [],
+            modelSelection: runSelection,
+            dispatchMode: { type: "start_immediately" },
+            deliveryIntent: "auto",
+            createdBy: "agent",
+            creationSource: "mcp",
+          });
+        }
+        yield* worker.drain();
+
+        assert.deepEqual(steered, []);
+        assert.deepEqual(
+          yield* read(threadId),
+          createdBy === "user"
+            ? { queue: [], started: ["first", "/goal all tests pass"], stopRequested: true }
+            : { queue: ["/goal all tests pass"], started: ["first"], stopRequested: false },
+        );
+      }).pipe(Effect.provide(layer));
+    }),
+);

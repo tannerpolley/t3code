@@ -746,6 +746,7 @@ export const make = Effect.gen(function* () {
           reason: unsettled.reason,
         }).pipe(withRelayClientTracing);
         heldCompletions.delete(threadId);
+        heartbeatDueByWorkingThread.delete(threadId);
         publishConfirmDeadlines.set(threadId, nowMs + 5_000);
         yield* Ref.update(publishedStateByThreadRef, (publishedStates) =>
           new Map(publishedStates).set(threadId, agentAwarenessPublishIdentity(completion)),
@@ -780,10 +781,8 @@ export const make = Effect.gen(function* () {
         ? { ...snapshot.state, updatedAt: childAlert.updatedAt }
         : snapshot.state;
     const admittedState = yield* desktopIdle.admit(threadId, projectedState, childRequestId);
-    if (admittedState === "hold") {
-      heartbeatDueByWorkingThread.delete(threadId);
-      return;
-    }
+    // Nothing was published, so the heartbeat keeps tracking the last published state.
+    if (admittedState === "hold") return;
     // A fresh time makes the relay push again, which renews the activity's stale date.
     const state =
       heartbeatDue && admittedState !== null
