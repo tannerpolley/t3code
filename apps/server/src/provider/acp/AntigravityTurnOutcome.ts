@@ -26,12 +26,12 @@ const MAX_ERROR_PAYLOAD_BYTES = 16_384;
 // stops at the next error, so each start scans its own span and the match stays linear.
 const API_ERROR =
   /Error (\d{3}), Message: ((?:(?!, Status: |Error \d{3}, Message: ).)+), Status: ([A-Z_]+|\d{3}[^,\n]*)/s;
-// Antigravity 1.5 with a Google account writes "STATUS (code NNN): message" as a protobuf
-// string, whose one-byte length can read as a letter ("BINVALID_ARGUMENT"), so canonical
-// gRPC codes match first and tolerate one such byte.
-const GRPC_STATUS_ERROR =
-  /(?<![A-Z_]{2})(CANCELLED|UNKNOWN|INVALID_ARGUMENT|DEADLINE_EXCEEDED|NOT_FOUND|ALREADY_EXISTS|PERMISSION_DENIED|RESOURCE_EXHAUSTED|FAILED_PRECONDITION|ABORTED|OUT_OF_RANGE|UNIMPLEMENTED|INTERNAL|UNAVAILABLE|DATA_LOSS|UNAUTHENTICATED) \(code (\d{3})\): (\P{Cc}+)/u;
+// Antigravity 1.5 with a Google account writes "STATUS (code NNN): message" as protobuf
+// field 2 (tag 0x12), whose length byte can read as a letter ("BINVALID_ARGUMENT").
 const STATUS_ERROR = /(?<![A-Z_])([A-Z_]+) \(code (\d{3})\): (\P{Cc}+)/u;
+const COMPLETE_STATUS_ERROR = /^([A-Z_]+) \(code (\d{3})\): ([\s\S]+)$/;
+// Control characters other than tab/CR/LF cannot appear inside a decoded UTF-8 error string.
+const BINARY_CONTROL_CHAR = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
 // Newer Antigravity builds attach the HTTP JSON body (pretty-printed or compact) to the error step.
 const ERROR_JSON_START = /\{\s*"error"\s*:/g;
 const decodeVerificationError = Schema.decodeUnknownOption(
@@ -164,10 +164,76 @@ function resetAtFrom(text: string, now: DateTime.Utc | undefined): string | unde
   return delayMs > 0 ? DateTime.formatIso(DateTime.add(now, { milliseconds: delayMs })) : undefined;
 }
 
-// Reorders STATUS_ERROR's groups to API_ERROR's: HTTP status, message, status name.
-function statusError(text: string) {
-  const match = GRPC_STATUS_ERROR.exec(text) ?? STATUS_ERROR.exec(text);
-  return match === null ? null : ([match[0], match[2], match[3], match[1]] as const);
+interface ParsedApiError {
+  readonly httpStatus: string;
+  readonly message: string;
+  readonly status: string;
+  readonly completeMessage: boolean;
+}
+
+function protobufStatusError(payload: Uint8Array): ParsedApiError | null {
+  for (let i = 0; i < payload.length; i += 1) {
+    if (payload[i] !== 0x12) continue;
+    let len = 0;
+    let shift = 0;
+    let pos = i + 1;
+    let terminated = false;
+    while (pos < payload.length && shift < 28) {
+      const byte = payload[pos]!;
+      pos += 1;
+      len |= (byte & 0x7f) << shift;
+      if ((byte & 0x80) === 0) {
+        terminated = true;
+        break;
+      }
+      shift += 7;
+    }
+    if (!terminated || len === 0 || pos + len > payload.length) continue;
+    const nextByte = payload[pos + len];
+    if (nextByte !== undefined && nextByte >= 0x20 && nextByte !== 0x22 && nextByte !== 0x2a) {
+      continue;
+    }
+    const candidate = new TextDecoder().decode(payload.subarray(pos, pos + len));
+    if (BINARY_CONTROL_CHAR.test(candidate)) continue;
+    const match = COMPLETE_STATUS_ERROR.exec(candidate);
+    if (match !== null) {
+      return {
+        httpStatus: match[2]!,
+        message: match[3]!,
+        status: match[1]!,
+        completeMessage: true,
+      };
+    }
+  }
+  return null;
+}
+
+function parseApiError(
+  text: string,
+  payload: Uint8Array | null | undefined,
+): ParsedApiError | null {
+  const apiMatch = API_ERROR.exec(text);
+  if (apiMatch !== null) {
+    return {
+      httpStatus: apiMatch[1]!,
+      message: apiMatch[2]!,
+      status: apiMatch[3]!,
+      completeMessage: true,
+    };
+  }
+  if (payload != null) {
+    const protoMatch = protobufStatusError(payload);
+    if (protoMatch !== null) return protoMatch;
+  }
+  const match = STATUS_ERROR.exec(text);
+  if (match === null) return null;
+  const nextChar = text[match.index + match[0].length];
+  return {
+    httpStatus: match[2]!,
+    message: match[3]!,
+    status: match[1]!,
+    completeMessage: nextChar !== "\n" && nextChar !== "\r",
+  };
 }
 
 function balancedJsonObject(text: string, start: number): string | undefined {
@@ -230,7 +296,7 @@ function turnFailure(
   // The agent maps only the SDK's QUOTA_EXHAUSTED stop reason to `refusal`.
   if (errorText === undefined && stopReason !== "refusal") return undefined;
   const text = errorText ?? "";
-  const apiError = API_ERROR.exec(text) ?? statusError(text);
+  const apiError = parseApiError(text, step?.payload);
   const reusable = (failure: OrchestrationV2ProviderFailure) =>
     ({ failure, threadDisposition: "reusable" }) as const;
   if (stopReason === "refusal" || QUOTA_EXHAUSTED.test(text)) {
@@ -238,7 +304,7 @@ function turnFailure(
       makeProviderFailure({
         class: "usage_limit",
         message: "You have reached your Antigravity quota for this period.",
-        code: apiError?.[3] ?? "QUOTA_EXHAUSTED",
+        code: apiError?.status ?? "QUOTA_EXHAUSTED",
         retryable: true,
         resetAt: resetAtFrom(text, now) ?? null,
       }),
@@ -276,9 +342,9 @@ function turnFailure(
       }),
     );
   }
-  const [, httpStatus, message, status] = apiError;
+  const { httpStatus, message, status, completeMessage } = apiError;
   const rateLimited = httpStatus === "429" || status === "RESOURCE_EXHAUSTED";
-  const trimmedMessage = message!.trim();
+  const trimmedMessage = message.trim();
   // A 404 before the model answered is an unknown or unentitled model; after, a transient edge error.
   // The opaque 400 mid-turn is the same kind of transient error; a specific 400 message is not.
   const resumable =
@@ -286,11 +352,12 @@ function turnFailure(
     (httpStatus === "404" ||
       (httpStatus === "400" &&
         status === "INVALID_ARGUMENT" &&
+        completeMessage &&
         trimmedMessage === "Request contains an invalid argument."));
   const failure = makeProviderFailure({
     class: rateLimited ? "usage_limit" : "provider_error",
     message: trimmedMessage,
-    code: status ?? null,
+    code: status,
     retryable: rateLimited || resumable || Number(httpStatus) >= 500,
     resetAt: resetAtFrom(text, now) ?? null,
   });

@@ -87,13 +87,35 @@ const STATUS_NOT_FOUND_ERROR = Buffer.concat([
   ),
 ]);
 // A protobuf string whose length byte (0x42, "B") abuts the status name.
-const statusPayload = (error: string) =>
-  Buffer.concat([Buffer.from([0x12, error.length]), Buffer.from(error), Buffer.from([0x1a])]);
+const statusPayload = (error: string) => {
+  const bytes = Buffer.from(error);
+  const lengthVarint: number[] = [];
+  let remaining = bytes.length;
+  do {
+    let next = remaining & 0x7f;
+    remaining >>>= 7;
+    if (remaining > 0) next |= 0x80;
+    lengthVarint.push(next);
+  } while (remaining > 0);
+  return Buffer.concat([Buffer.from([0x12, ...lengthVarint]), bytes, Buffer.from([0x1a])]);
+};
 const STATUS_INVALID_ARGUMENT_ERROR = statusPayload(
   "INVALID_ARGUMENT (code 400): Request contains an invalid argument.",
 );
 const STATUS_PAYLOAD_TOO_LARGE_ERROR = statusPayload(
   "INVALID_ARGUMENT (code 400): Request payload size exceeds the limit.",
+);
+const STATUS_MULTILINE_INVALID_ARGUMENT_ERROR = statusPayload(
+  "INVALID_ARGUMENT (code 400): Request contains an invalid argument.\nMissing required field: model",
+);
+const PLAIN_MULTILINE_INVALID_ARGUMENT_ERROR = Buffer.from(
+  "INVALID_ARGUMENT (code 400): Request contains an invalid argument.\nMissing required field: model",
+);
+const STATUS_CUSTOM_INVALID_ARGUMENT_ERROR = statusPayload(
+  "XINVALID_ARGUMENT (code 400): Request contains an invalid argument.",
+);
+const PLAIN_CUSTOM_INVALID_ARGUMENT_ERROR = Buffer.from(
+  "XINVALID_ARGUMENT (code 400): Request contains an invalid argument.",
 );
 // Antigravity 1.5 states the quota reset only as a Go duration in its message.
 const STATUS_QUOTA_ERROR = Buffer.concat([
@@ -367,6 +389,50 @@ describe("watchAntigravityPromptOutcome", () => {
           retryable: false,
         }),
       );
+      assert.deepEqual(
+        yield* turn([
+          [USER_INPUT, input],
+          [PLANNER_RESPONSE, reply],
+          [ERROR_MESSAGE, STATUS_MULTILINE_INVALID_ARGUMENT_ERROR],
+        ]),
+        reusable({
+          class: "provider_error",
+          message: "Request contains an invalid argument.\nMissing required field: model",
+          code: "INVALID_ARGUMENT",
+          retryable: false,
+        }),
+      );
+      assert.deepEqual(
+        yield* turn([
+          [USER_INPUT, input],
+          [PLANNER_RESPONSE, reply],
+          [ERROR_MESSAGE, PLAIN_MULTILINE_INVALID_ARGUMENT_ERROR],
+        ]),
+        reusable({
+          class: "provider_error",
+          message: "Request contains an invalid argument.",
+          code: "INVALID_ARGUMENT",
+          retryable: false,
+        }),
+      );
+      for (const customError of [
+        STATUS_CUSTOM_INVALID_ARGUMENT_ERROR,
+        PLAIN_CUSTOM_INVALID_ARGUMENT_ERROR,
+      ]) {
+        assert.deepEqual(
+          yield* turn([
+            [USER_INPUT, input],
+            [PLANNER_RESPONSE, reply],
+            [ERROR_MESSAGE, customError],
+          ]),
+          reusable({
+            class: "provider_error",
+            message: "Request contains an invalid argument.",
+            code: "XINVALID_ARGUMENT",
+            retryable: false,
+          }),
+        );
+      }
       // A 404 before the model answered is an unknown or unentitled model.
       assert.equal(
         (yield* turn([
