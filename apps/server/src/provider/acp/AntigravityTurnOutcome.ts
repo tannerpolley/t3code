@@ -11,6 +11,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
+import { decodeAntigravityProtobufFields } from "../Drivers/antigravityUsageReader.ts";
 import { antigravityManagedPath, antigravityProfileRoot } from "./AntigravityProfilePaths.ts";
 
 // CORTEX_STEP_TYPE_ERROR_MESSAGE in the native trajectory.
@@ -26,8 +27,12 @@ const MAX_ERROR_PAYLOAD_BYTES = 16_384;
 // stops at the next error, so each start scans its own span and the match stays linear.
 const API_ERROR =
   /Error (\d{3}), Message: ((?:(?!, Status: |Error \d{3}, Message: ).)+), Status: ([A-Z_]+|\d{3}[^,\n]*)/s;
-// Antigravity 1.5 with a Google account writes "STATUS (code NNN): message".
+// Antigravity 1.5 with a Google account writes "STATUS (code NNN): message" as protobuf
+// field 2 (tag 0x12), whose length byte can read as a letter ("BINVALID_ARGUMENT").
 const STATUS_ERROR = /(?<![A-Z_])([A-Z_]+) \(code (\d{3})\): (\P{Cc}+)/u;
+const COMPLETE_STATUS_ERROR = /^([A-Z_]+) \(code (\d{3})\): ([\s\S]+)$/;
+// Control characters other than tab/CR/LF cannot appear inside a decoded UTF-8 error string.
+const BINARY_CONTROL_CHAR = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
 // Newer Antigravity builds attach the HTTP JSON body (pretty-printed or compact) to the error step.
 const ERROR_JSON_START = /\{\s*"error"\s*:/g;
 const decodeVerificationError = Schema.decodeUnknownOption(
@@ -51,6 +56,18 @@ const decodeVerificationErrorInfo = Schema.decodeUnknownOption(
     ),
   }),
 );
+const decodeErrorEnvelope = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      error: Schema.Struct({
+        message: Schema.optionalKey(Schema.Unknown),
+        details: Schema.optionalKey(Schema.Unknown),
+      }),
+    }),
+  ),
+);
+const NON_EMPTY_GO_DETAILS = /\bDetails:\s*\[(?!\s*\])/;
+const OPAQUE_INVALID_ARGUMENT_MESSAGE = "Request contains an invalid argument.";
 // Details arrive as a Go map (`reason:QUOTA_EXHAUSTED`) or as the HTTP JSON body (`"reason": "QUOTA_EXHAUSTED"`).
 const QUOTA_EXHAUSTED = /\breason"?\s*:\s*"?QUOTA_EXHAUSTED\b/;
 // Claude rejects a saved thinking block without a valid signature. It sits in the native
@@ -160,10 +177,101 @@ function resetAtFrom(text: string, now: DateTime.Utc | undefined): string | unde
   return delayMs > 0 ? DateTime.formatIso(DateTime.add(now, { milliseconds: delayMs })) : undefined;
 }
 
-// Reorders STATUS_ERROR's groups to API_ERROR's: HTTP status, message, status name.
-function statusError(text: string) {
+interface ParsedApiError {
+  readonly httpStatus: string;
+  readonly message: string;
+  readonly status: string;
+  readonly completeMessage: boolean;
+}
+
+const utf8StrictDecoder = new TextDecoder("utf-8", { fatal: true });
+
+function protobufStatusError(
+  payload: Uint8Array,
+  allowTruncatedTail = payload.length >= MAX_ERROR_PAYLOAD_BYTES,
+  depth = 0,
+): ParsedApiError | null {
+  const fields = decodeAntigravityProtobufFields(payload, { allowTruncatedTail });
+  if (fields === null) return null;
+  for (const field of fields) {
+    if (!(field.value instanceof Uint8Array)) continue;
+    if (field.complete && field.number === 2) {
+      try {
+        const candidate = utf8StrictDecoder.decode(field.value);
+        if (!BINARY_CONTROL_CHAR.test(candidate)) {
+          const match = COMPLETE_STATUS_ERROR.exec(candidate);
+          if (match !== null) {
+            return {
+              httpStatus: match[2]!,
+              message: match[3]!,
+              status: match[1]!,
+              completeMessage: true,
+            };
+          }
+        }
+      } catch {
+        // Non-UTF-8 field 2 bytes may still be a nested protobuf submessage below.
+      }
+    }
+    if (depth < 3) {
+      const nested = protobufStatusError(
+        field.value,
+        allowTruncatedTail || !field.complete,
+        depth + 1,
+      );
+      if (nested !== null) return nested;
+    }
+  }
+  return null;
+}
+
+function parseApiError(
+  text: string,
+  payload: Uint8Array | null | undefined,
+): ParsedApiError | null {
+  const apiMatch = API_ERROR.exec(text);
+  if (apiMatch !== null) {
+    return {
+      httpStatus: apiMatch[1]!,
+      message: apiMatch[2]!,
+      status: apiMatch[3]!,
+      completeMessage: true,
+    };
+  }
+  if (payload != null) {
+    const protoMatch = protobufStatusError(payload);
+    if (protoMatch !== null) return protoMatch;
+  }
   const match = STATUS_ERROR.exec(text);
-  return match === null ? null : ([match[0], match[2], match[3], match[1]] as const);
+  if (match === null) return null;
+  const nextChar = text[match.index + match[0].length];
+  return {
+    httpStatus: match[2]!,
+    message: match[3]!,
+    status: match[1]!,
+    completeMessage:
+      nextChar === undefined || (nextChar !== "\t" && nextChar !== "\n" && nextChar !== "\r"),
+  };
+}
+
+function hasSpecificInvalidArgumentDetail(text: string): boolean {
+  if (NON_EMPTY_GO_DETAILS.test(text)) return true;
+  for (const match of text.matchAll(ERROR_JSON_START)) {
+    const json = balancedJsonObject(text, match.index);
+    if (json === undefined) continue;
+    const envelope = Option.getOrUndefined(decodeErrorEnvelope(json));
+    if (envelope === undefined) continue;
+    if (Array.isArray(envelope.error.details) && envelope.error.details.length > 0) {
+      return true;
+    }
+    if (
+      typeof envelope.error.message === "string" &&
+      envelope.error.message.trim() !== OPAQUE_INVALID_ARGUMENT_MESSAGE
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function balancedJsonObject(text: string, start: number): string | undefined {
@@ -226,7 +334,7 @@ function turnFailure(
   // The agent maps only the SDK's QUOTA_EXHAUSTED stop reason to `refusal`.
   if (errorText === undefined && stopReason !== "refusal") return undefined;
   const text = errorText ?? "";
-  const apiError = API_ERROR.exec(text) ?? statusError(text);
+  const apiError = parseApiError(text, step?.payload);
   const reusable = (failure: OrchestrationV2ProviderFailure) =>
     ({ failure, threadDisposition: "reusable" }) as const;
   if (stopReason === "refusal" || QUOTA_EXHAUSTED.test(text)) {
@@ -234,7 +342,7 @@ function turnFailure(
       makeProviderFailure({
         class: "usage_limit",
         message: "You have reached your Antigravity quota for this period.",
-        code: apiError?.[3] ?? "QUOTA_EXHAUSTED",
+        code: apiError?.status ?? "QUOTA_EXHAUSTED",
         retryable: true,
         resetAt: resetAtFrom(text, now) ?? null,
       }),
@@ -272,18 +380,27 @@ function turnFailure(
       }),
     );
   }
-  const [, httpStatus, message, status] = apiError;
+  const { httpStatus, message, status, completeMessage } = apiError;
   const rateLimited = httpStatus === "429" || status === "RESOURCE_EXHAUSTED";
+  const trimmedMessage = message.trim();
   // A 404 before the model answered is an unknown or unentitled model; after, a transient edge error.
-  const transientNotFound = httpStatus === "404" && step?.reachedModel === true;
+  // The opaque 400 mid-turn is the same kind of transient error; a specific 400 message is not.
+  const resumable =
+    step?.reachedModel === true &&
+    (httpStatus === "404" ||
+      (httpStatus === "400" &&
+        status === "INVALID_ARGUMENT" &&
+        completeMessage &&
+        trimmedMessage === OPAQUE_INVALID_ARGUMENT_MESSAGE &&
+        !hasSpecificInvalidArgumentDetail(text)));
   const failure = makeProviderFailure({
     class: rateLimited ? "usage_limit" : "provider_error",
-    message: message!.trim(),
-    code: status ?? null,
-    retryable: rateLimited || transientNotFound || Number(httpStatus) >= 500,
+    message: trimmedMessage,
+    code: status,
+    retryable: rateLimited || resumable || Number(httpStatus) >= 500,
     resetAt: resetAtFrom(text, now) ?? null,
   });
-  return transientNotFound
+  return resumable
     ? { failure, threadDisposition: "reusable", resumeWith: "continue" }
     : reusable(failure);
 }
