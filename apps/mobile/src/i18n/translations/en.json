@@ -13897,5 +13897,9 @@
   "54bfbcf4981c1455": "Dynamic folder icons",
   "aedf73e887cd64b5": "Projects using the folder icon show an open folder while expanded and a closed folder while collapsed. Custom colors and other icons stay unchanged.",
   "3231419cc604e0af": "dynamic folder icons",
-  "124b32c94198fd3d": "open folder"
+  "124b32c94198fd3d": "open folder",
+  "56cdee5a3ead0359": "Icon and label",
+  "c136cf231ecbbaff": "Use custom thread row layout",
+  "1358cceeee0e9632": "Render folder threads with your Thread rows layout (omitting project icon and name).",
+  "6332177bf63e72ae": "custom thread row layout"
 }

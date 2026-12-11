@@ -468,7 +468,7 @@
             <span><strong>22</strong> features (19 Auto-ON)</span>
             <span><strong>3</strong> open upstream PRs</span>
             <span><strong>0</strong> custom DB tables</span>
-            <span>Updated 2026-12-09</span>
+            <span>Updated 2026-12-10</span>
           </div>
         </div>
         <div class="controls">
@@ -725,7 +725,7 @@
               </div>
             </div>
             <p class="card-desc">
-              Renders folder threads with your full 1-, 2-, or 3-line layout from Sidebar thread
+              Renders folder threads with your full 1-, 2-, or 3-line layout from Sidebar / Thread
               rows (omitting redundant project icon/name).
             </p>
             <div class="where-line">
@@ -733,25 +733,57 @@
               thread row layout
             </div>
             <div class="card-foot">
-              <span class="surface">Desktop · Web</span>
-              <span class="weight"><i class="dot dot-tiny"></i>Tiny</span>
+              <span class="surface">Desktop · Web · Mobile</span>
+              <span class="weight"><i class="dot dot-light"></i>Light</span>
             </div>
             <div class="dev-block">
               <div class="dev-meta">
-                <span><strong>Branch:</strong> fork/ui/boring-sidebar-custom-rows</span>
+                <span
+                  ><strong>Branch:</strong> fork/ui/boring-sidebar-custom-rows ·
+                  fork/ui/mobile-boring-sidebar-visuals</span
+                >
                 <span><strong>Commit:</strong> f49389d0e2</span>
-                <span><strong>Footprint:</strong> +50 / -0 (1 files)</span>
+                <span><strong>Footprint:</strong> +130 / -20 (7 files)</span>
                 <span
                   ><strong>Seams:</strong> Sidebar.tsx, SidebarThreadRow.tsx,
+                  thread-list-v2-items.tsx, HomeScreen.tsx, ThreadNavigationSidebar.tsx,
                   threadRowLayout.ts</span
                 >
               </div>
               <details class="files-box">
-                <summary>Owned files (1)</summary>
+                <summary>Owned files (7)</summary>
                 <div class="flist">
                   <div class="fitem">
                     <span class="fpath">apps/web/src/components/settings/LabsSettingsPanel.tsx</span
                     ><span class="fstat">+50/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/mobile/src/features/threads/thread-list-v2-items.tsx</span
+                    ><span class="fstat">+33/-10</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx</span
+                    ><span class="fstat">+21/-3</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/features/home/HomeScreen.tsx</span
+                    ><span class="fstat">+14/-2</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/mobile/src/features/settings/ThreadSettingsSections.tsx</span
+                    ><span class="fstat">+13/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile/src/persistence/mobile-preferences.ts</span
+                    ><span class="fstat">+6/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/mobile/src/features/threads/use-thread-list-v2-shelf-preferences.ts</span
+                    ><span class="fstat">+3/-0</span>
                   </div>
                 </div>
               </details>
@@ -1033,38 +1065,59 @@
               </div>
             </div>
             <p class="card-desc">
-              Compact icon-only mode for sidebar thread status with hover tooltips.
+              Compact icon-only mode for active thread status (keeping accessible labels and idle
+              relative timestamps).
             </p>
             <div class="where-line">
-              <span class="where-label">Where:</span> Settings → Appearance → Sidebar thread rows →
-              Time and status → Icon only
+              <span class="where-label">Where:</span> Settings → Appearance → Sidebar / Thread rows
+              → Time and status → Icon only
             </div>
             <div class="card-foot">
-              <span class="surface">Desktop · Web</span>
-              <span class="weight"><i class="dot dot-tiny"></i>Tiny</span>
+              <span class="surface">Desktop · Web · Mobile</span>
+              <span class="weight"><i class="dot dot-light"></i>Light</span>
             </div>
             <div class="dev-block">
               <div class="dev-meta">
-                <span><strong>Branch:</strong> fork/ui/icon-only-thread-status</span>
+                <span
+                  ><strong>Branch:</strong> fork/ui/icon-only-thread-status ·
+                  fork/ui/mobile-boring-sidebar-visuals</span
+                >
                 <span><strong>Commit:</strong> b4a44f9b63</span>
-                <span><strong>Footprint:</strong> +83 / -9 (3 files)</span>
-                <span><strong>Seams:</strong> SidebarThreadRow.tsx, i18n</span>
+                <span><strong>Footprint:</strong> +145 / -30 (6 files)</span>
+                <span
+                  ><strong>Seams:</strong> SidebarThreadRow.tsx, thread-list-v2-items.tsx,
+                  SettingsThreadRowsRouteScreen.tsx, ThreadListRow.tsx, i18n</span
+                >
               </div>
               <details class="files-box">
-                <summary>Owned files (3)</summary>
+                <summary>Owned files (6)</summary>
                 <div class="flist">
                   <div class="fitem">
                     <span class="fpath">packages/client-runtime/src/threadRowLayout.ts</span
-                    ><span class="fstat">+52/-5</span>
+                    ><span class="fstat">+46/-9</span>
                   </div>
                   <div class="fitem">
                     <span class="fpath">packages/client-runtime/src/threadRowLayout.test.ts</span
-                    ><span class="fstat">+25/-0</span>
+                    ><span class="fstat">+51/-0</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/mobile/src/features/settings/SettingsThreadRowsRouteScreen.tsx</span
+                    ><span class="fstat">+17/-1</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/mobile-nitro/src/features/home/ThreadListRow.tsx</span
+                    ><span class="fstat">+14/-0</span>
                   </div>
                   <div class="fitem">
                     <span class="fpath"
                       >apps/web/src/components/settings/SidebarRowLayoutRow.tsx</span
                     ><span class="fstat">+6/-4</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/mobile-nitro/src/features/settings/ThreadRowsScreen.tsx</span
+                    ><span class="fstat">+4/-3</span>
                   </div>
                 </div>
               </details>

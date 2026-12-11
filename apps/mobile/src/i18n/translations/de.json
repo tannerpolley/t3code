@@ -14154,5 +14154,9 @@
   "54bfbcf4981c1455": "Dynamische Ordnersymbole",
   "aedf73e887cd64b5": "Projekte mit dem Ordnersymbol zeigen im aufgeklappten Zustand einen offenen Ordner und im eingeklappten Zustand einen geschlossenen Ordner. Eigene Farben und andere Symbole bleiben unverändert.",
   "3231419cc604e0af": "dynamische ordnersymbole",
-  "124b32c94198fd3d": "offener ordner"
+  "124b32c94198fd3d": "offener ordner",
+  "56cdee5a3ead0359": "Symbol und Beschriftung",
+  "c136cf231ecbbaff": "Eigenes Layout für Thread-Zeilen verwenden",
+  "1358cceeee0e9632": "Ordner-Threads mit deinem Layout aus Thread-Zeilen anzeigen (ohne Projektsymbol und Projektname).",
+  "6332177bf63e72ae": "eigenes layout für thread-zeilen"
 }

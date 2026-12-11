@@ -52,10 +52,11 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 
 | Feature                                                   | Branch                                        | Base / notes                                                                                       |
 | --------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Custom thread row layout in Boring sidebar                | `fork/ui/boring-sidebar-custom-rows`          | standalone; defaults on (`boringSidebarCustomRowLayout: true`)                                     |
+| Custom thread row layout in Boring sidebar                | `fork/ui/boring-sidebar-custom-rows`          | standalone; defaults on (`boringSidebarCustomRowLayout: true`), web/desktop & mobile               |
 | Dynamic open/closed folder icons in Boring sidebar        | `fork/ui/boring-sidebar-dynamic-folder-icons` | standalone; defaults on (`boringSidebarDynamicFolderIcons: true`), web/desktop & mobile            |
 | Live child-agent lineage tree in sidebar                  | `fork/ui/sidebar-lineage-tree`                | off `fork/infra/fork-visuals-toggle`; omits finished agents                                        |
-| Icon-only thread status option                            | `fork/ui/icon-only-thread-status`             | standalone; optional form in Sidebar thread rows editor                                            |
+| Icon-only thread status option                            | `fork/ui/icon-only-thread-status`             | standalone; optional form in Sidebar / Thread rows editor, web/desktop & mobile                    |
+| Mobile Boring sidebar custom rows & icon-only status      | `fork/ui/mobile-boring-sidebar-visuals`       | off `main`; ports `boringSidebarCustomRowLayout` and `time:compact` to mobile                      |
 | Auto-expand setting for the lineage tree                  | `fork/ui/sidebar-lineage-auto-expand`         | off `main`; defaults off (`sidebarLineageAutoExpand: false`)                                       |
 | Default side panel tabs (Files, Changes, Issues, Project) | `fork/ui/right-panel-default-tabs`            | standalone; defaults empty (`rightPanelDefaultSurfaces: []`); seeds tabs without opening the panel |
 | Bottom-right cross-thread question popup                  | `fork/ui/question-popup`                      | off `fork/infra/fork-visuals-toggle`                                                               |

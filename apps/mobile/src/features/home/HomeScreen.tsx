@@ -15,6 +15,7 @@ import {
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
+import { folderCardSidebarRowLayout } from "@t3tools/client-runtime/thread-row-layout";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import type { ThreadSelectionState } from "@t3tools/client-runtime/state/thread-selection";
 import { type EnvironmentId, type SidebarProjectGroupingMode } from "@t3tools/contracts";
@@ -482,6 +483,7 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,
+    boringSidebarCustomRowLayout,
     boringSidebarSectionsEnabled,
     boringSidebarDynamicFolderIcons,
     collapsedProjectFolderKeys,
@@ -490,6 +492,10 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleWorkingShelf,
     toggleProjectFolder,
   } = useThreadListV2ShelfPreferences();
+  const folderRowLayout = useMemo(
+    () => (boringSidebarCustomRowLayout ? folderCardSidebarRowLayout(rowLayout) : null),
+    [boringSidebarCustomRowLayout, rowLayout],
+  );
   const serverConfigs = useServerConfigs();
   const {
     projectFolders,
@@ -765,7 +771,8 @@ export function HomeScreen(props: HomeScreenProps) {
       rowPermissionsByEnvironmentId.get(thread.environmentId) ?? DEFAULT_THREAD_ROW_PERMISSIONS;
     return (
       <ThreadListV2Row
-        rowLayout={rowLayout}
+        rowLayout={item.item.variant === "folder" && folderRowLayout ? folderRowLayout : rowLayout}
+        customFolderRowLayout={boringSidebarCustomRowLayout}
         pane={sidebarSurface ? "sidebar" : "screen"}
         selected={threadKey === selectedThreadKey}
         selectionMode={selectionMode}
@@ -874,6 +881,7 @@ export function HomeScreen(props: HomeScreenProps) {
     folderScopeByKey,
     threadSearchMatchByKey,
     rowLayout,
+    boringSidebarCustomRowLayout,
     boringSidebarDynamicFolderIcons,
   };
 
@@ -1062,7 +1070,11 @@ export function HomeScreen(props: HomeScreenProps) {
                 renderItem={renderV2Item}
                 keyExtractor={v2KeyExtractor}
                 getItemType={(item) =>
-                  item.type === "v2-thread" ? `v2-thread:${item.item.variant}` : item.type
+                  item.type === "v2-thread"
+                    ? item.item.variant === "folder" && boringSidebarCustomRowLayout
+                      ? "v2-thread:folder-card"
+                      : `v2-thread:${item.item.variant}`
+                    : item.type
                 }
                 itemsAreEqual={homeItemsAreEqual}
                 estimatedItemSize={ESTIMATED_THREAD_LIST_V2_ROW_HEIGHT}

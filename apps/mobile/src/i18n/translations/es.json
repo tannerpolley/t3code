@@ -14120,5 +14120,9 @@
   "54bfbcf4981c1455": "Iconos de carpeta dinámicos",
   "aedf73e887cd64b5": "Los proyectos que usan el icono de carpeta muestran una carpeta abierta cuando están expandidos y cerrada cuando están contraídos. Los colores personalizados y otros iconos no cambian.",
   "3231419cc604e0af": "iconos de carpeta dinámicos",
-  "124b32c94198fd3d": "carpeta abierta"
+  "124b32c94198fd3d": "carpeta abierta",
+  "56cdee5a3ead0359": "Icono y etiqueta",
+  "c136cf231ecbbaff": "Usar diseño personalizado de filas de hilos",
+  "1358cceeee0e9632": "Mostrar los hilos de carpeta con tu diseño de Filas de hilos (sin el icono ni el nombre del proyecto).",
+  "6332177bf63e72ae": "diseño personalizado de filas de hilos"
 }

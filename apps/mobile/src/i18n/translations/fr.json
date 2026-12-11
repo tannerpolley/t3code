@@ -14161,5 +14161,9 @@
   "54bfbcf4981c1455": "Icônes de dossier dynamiques",
   "aedf73e887cd64b5": "Les projets utilisant l’icône de dossier affichent un dossier ouvert lorsqu’ils sont dépliés et un dossier fermé lorsqu’ils sont repliés. Les couleurs personnalisées et les autres icônes restent inchangées.",
   "3231419cc604e0af": "icônes de dossier dynamiques",
-  "124b32c94198fd3d": "dossier ouvert"
+  "124b32c94198fd3d": "dossier ouvert",
+  "56cdee5a3ead0359": "Icône et libellé",
+  "c136cf231ecbbaff": "Utiliser la disposition personnalisée des lignes des fils",
+  "1358cceeee0e9632": "Afficher les fils des dossiers avec votre disposition Lignes des fils (sans l’icône ni le nom du projet).",
+  "6332177bf63e72ae": "disposition personnalisée des lignes des fils"
 }
