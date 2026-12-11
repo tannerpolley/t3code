@@ -818,66 +818,53 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
       }}
       status={
         card.showsWoke || card.entry !== undefined ? (
-          compactStatus ? (
-            <View layout={ROW_CENTER_LAYOUT}>
-              <Icon
-                name={card.showsWoke ? "alarm" : card.entry!.icon}
-                size={13}
-                color={statusColor}
-                opacity={fadeOpacity}
-              />
-              {card.showsWoke && live !== undefined ? (
-                <MenuOverlay
-                  items={[]}
-                  onSelect={() => {}}
-                  onPress={() => live.onAcknowledgeWoke()}
-                  accessibilityTitle={m(msg("Dismiss Woke notification"))}
-                />
-              ) : (
-                <Text fontSize={1} color="transparent" layout={COMPACT_STATUS_A11Y_LAYOUT}>
+          <Pressable
+            isUserInteractionEnabled={card.showsWoke && live !== undefined}
+            onPress={() => {
+              if (card.showsWoke) live?.onAcknowledgeWoke();
+            }}
+            layout={ROW_CENTER_LAYOUT}
+          >
+            <Icon
+              name={card.showsWoke ? "alarm" : card.entry!.icon}
+              size={13}
+              color={statusColor}
+              opacity={fadeOpacity}
+            />
+            {compactStatus ? (
+              <Text fontSize={1} color="transparent" layout={COMPACT_STATUS_A11Y_LAYOUT}>
+                {card.showsWoke
+                  ? live !== undefined
+                    ? m(msg("Dismiss Woke notification"))
+                    : m(msg({ context: "thread came back from snooze" })`Woke`)
+                  : m(card.entry!.label)}
+              </Text>
+            ) : (
+              <>
+                <Text
+                  fontSize={13}
+                  fontWeight="bold"
+                  color={statusColor}
+                  layout={MARGIN_LEFT_4_LAYOUT}
+                  style={fadeStyle}
+                >
                   {card.showsWoke
                     ? m(msg({ context: "thread came back from snooze" })`Woke`)
                     : m(card.entry!.label)}
                 </Text>
-              )}
-            </View>
-          ) : (
-            <Pressable
-              isUserInteractionEnabled={card.showsWoke && live !== undefined}
-              onPress={() => {
-                if (card.showsWoke) live?.onAcknowledgeWoke();
-              }}
-              layout={ROW_CENTER_LAYOUT}
-            >
-              <Icon
-                name={card.showsWoke ? "alarm" : card.entry!.icon}
-                size={13}
-                color={statusColor}
-                opacity={fadeOpacity}
-              />
-              <Text
-                fontSize={13}
-                fontWeight="bold"
-                color={statusColor}
-                layout={MARGIN_LEFT_4_LAYOUT}
-                style={fadeStyle}
-              >
-                {card.showsWoke
-                  ? m(msg({ context: "thread came back from snooze" })`Woke`)
-                  : m(card.entry!.label)}
-              </Text>
-              {card.showsTimer ? (
-                <View layout={MARGIN_LEFT_4_LAYOUT}>
-                  <Duration
-                    environmentId={thread.environmentId}
-                    startedAt={card.timerStartedAt}
-                    color={statusColor}
-                    style={fadeStyle}
-                  />
-                </View>
-              ) : null}
-            </Pressable>
-          )
+                {card.showsTimer ? (
+                  <View layout={MARGIN_LEFT_4_LAYOUT}>
+                    <Duration
+                      environmentId={thread.environmentId}
+                      startedAt={card.timerStartedAt}
+                      color={statusColor}
+                      style={fadeStyle}
+                    />
+                  </View>
+                ) : null}
+              </>
+            )}
+          </Pressable>
         ) : undefined
       }
       topTrailing={
@@ -935,30 +922,6 @@ function renderStatusControl(input: {
     (card.showsWoke ? theme.warningForeground : (card.entry?.color(theme) ?? tone.time));
   const fadeOpacity = card.fade ? FADE_OPACITY : 1;
   const fadeStyle = card.fade ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE;
-  if (compactActiveStatus) {
-    return (
-      <View layout={ROW_CENTER_LAYOUT}>
-        <Icon
-          name={card.showsWoke ? "alarm" : (card.entry?.icon ?? "")}
-          size={13}
-          color={color}
-          opacity={fadeOpacity}
-        />
-        {card.showsWoke ? (
-          <MenuOverlay
-            items={[]}
-            onSelect={() => {}}
-            onPress={input.onAcknowledgeWoke}
-            accessibilityTitle={m(msg("Dismiss Woke notification"))}
-          />
-        ) : (
-          <Text fontSize={1} color="transparent" layout={COMPACT_STATUS_A11Y_LAYOUT}>
-            {m(card.entry!.label)}
-          </Text>
-        )}
-      </View>
-    );
-  }
   return (
     <Pressable
       isUserInteractionEnabled={card.showsWoke}
@@ -973,29 +936,37 @@ function renderStatusControl(input: {
         color={color}
         opacity={fadeOpacity}
       />
-      <Text
-        fontSize={13}
-        fontWeight={hasStatus ? "bold" : "regular"}
-        color={color}
-        layout={hasStatus ? MARGIN_LEFT_4_LAYOUT : undefined}
-        style={fadeStyle}
-      >
-        {card.showsWoke
-          ? m(msg({ context: "thread came back from snooze" })`Woke`)
-          : card.entry === undefined
-            ? input.timeLabel
-            : m(card.entry.label)}
-      </Text>
-      {card.showsTimer ? (
-        <View layout={MARGIN_LEFT_4_LAYOUT}>
-          <Duration
-            environmentId={input.environmentId}
-            startedAt={card.timerStartedAt}
+      {compactActiveStatus ? (
+        <Text fontSize={1} color="transparent" layout={COMPACT_STATUS_A11Y_LAYOUT}>
+          {card.showsWoke ? m(msg("Dismiss Woke notification")) : m(card.entry!.label)}
+        </Text>
+      ) : (
+        <>
+          <Text
+            fontSize={13}
+            fontWeight={hasStatus ? "bold" : "regular"}
             color={color}
+            layout={hasStatus ? MARGIN_LEFT_4_LAYOUT : undefined}
             style={fadeStyle}
-          />
-        </View>
-      ) : null}
+          >
+            {card.showsWoke
+              ? m(msg({ context: "thread came back from snooze" })`Woke`)
+              : card.entry === undefined
+                ? input.timeLabel
+                : m(card.entry.label)}
+          </Text>
+          {card.showsTimer ? (
+            <View layout={MARGIN_LEFT_4_LAYOUT}>
+              <Duration
+                environmentId={input.environmentId}
+                startedAt={card.timerStartedAt}
+                color={color}
+                style={fadeStyle}
+              />
+            </View>
+          ) : null}
+        </>
+      )}
     </Pressable>
   );
 }
