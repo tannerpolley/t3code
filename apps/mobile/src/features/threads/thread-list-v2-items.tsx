@@ -1995,7 +1995,19 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
   const hasTopTrailing = Boolean(props.hasQueuedMessages || pinnedRow || hostPressure);
   const statusNode = pendingSync ? (
-    <Text className={cn("text-xs", rowItemContent.tone.time)}>{pendingLabel}</Text>
+    compactStatus ? (
+      <View accessible accessibilityLabel={pendingLabel} className="flex-row items-center">
+        <SymbolView
+          name="clock"
+          size={12}
+          tintColorClassName={rowItemContent.tone.icon}
+          type="monochrome"
+          weight="semibold"
+        />
+      </View>
+    ) : (
+      <Text className={cn("text-xs", rowItemContent.tone.time)}>{pendingLabel}</Text>
+    )
   ) : showsWoke ? (
     <ThreadRowStatus
       environmentId={thread.environmentId}

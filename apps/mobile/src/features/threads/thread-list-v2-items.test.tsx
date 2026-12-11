@@ -105,11 +105,12 @@ vi.mock("../../lib/useUniwindTheme", () => ({
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: {} }));
 vi.mock("../../state/queries", () => ({ useBranches: () => ({ data: undefined }) }));
 vi.mock("../../state/thread-order", () => ({ threadArrangementOpenAtom: {} }));
+const pendingSyncThreadIds = new Set<string>();
 vi.mock("../../state/threads", () => ({
   staleThreadRowEnvironmentIdsAtom: { value: new Set() },
   threadEnvironment: {
     markUnread: {},
-    pendingSyncAtom: () => ({ value: new Set() }),
+    pendingSyncAtom: () => ({ value: pendingSyncThreadIds }),
     visit: {},
   },
 }));
@@ -142,7 +143,8 @@ vi.mock("./use-new-task-project-defaults", () => ({
   }),
 }));
 vi.mock("./use-visible-second-clock", () => ({
-  useVisibleSecondClock: (_active: boolean, compute: (now: number) => number) => compute(10_000),
+  useVisibleSecondClock: (_active: boolean, compute: (now: number) => number) =>
+    compute(Date.parse("2026-01-01T00:01:05.000Z")),
 }));
 vi.mock("./useThreadWorkspace", () => ({ useCanMoveThreadWorkspace: () => false }));
 
@@ -165,7 +167,6 @@ const PROJECT: EnvironmentProject = {
   updatedAt: "2026-01-01T00:00:00.000Z",
   pinnedAt: null,
   archivedAt: null,
-  repository: null,
 };
 
 const PROVIDER = {
@@ -328,15 +329,27 @@ describe("ThreadListV2Row Boring folder layout and icon-only status", () => {
       environmentId: ENV_ID,
       title: "Running build",
       runtime: {
+        activeRunId: null,
         providerInstanceId: ProviderInstanceId.make("codex"),
+        providerName: "Codex",
         status: "running",
-        activeTurnStartedAt: "2026-01-01T00:00:00.000Z",
+        activityStartedAt: "2026-01-01T00:00:00.000Z",
         lastError: null,
         lastErrorClass: null,
         lastErrorCode: null,
         usageLimitResetAt: null,
+        updatedAt: "2026-01-01T00:00:00.000Z",
       },
     });
+    const wideLayout = resolveSidebarRowLayout(
+      {
+        top: ["projectIcon", "title:wrap", "time:wide"],
+        middle: [],
+        bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
+        hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
+      },
+      MOBILE_DEFAULT_STORED_LAYOUT,
+    );
     const idleThread = makeThreadShellFixture({
       environmentId: ENV_ID,
       title: "Idle thread",
@@ -390,8 +403,58 @@ describe("ThreadListV2Row Boring folder layout and icon-only status", () => {
 
     expect(container.querySelector("[data-symbol='circle.dashed']")).not.toBeNull();
     expect(container.textContent).not.toContain("Working");
+    expect(container.textContent).not.toContain("1m");
     expect(container.querySelector("[aria-label='Working']")).not.toBeNull();
     expect(container.querySelector("[data-row]")?.getAttribute("aria-label")).toContain("Working");
+
+    act(() =>
+      root.render(
+        <ThreadListV2Row
+          preview
+          thread={workingThread}
+          variant="card"
+          rowLayout={wideLayout}
+          wokeAt={null}
+          timeLabel="3m ago"
+          snoozePresetMinute={undefined}
+          resolvedSnoozePresets={undefined}
+          project={PROJECT}
+          projectIconFallbacks={undefined}
+          providers={undefined}
+          providerInstance={PROVIDER}
+          environmentLabel={null}
+          onSelectThread={noop}
+          onOpenThreadPullRequests={noop}
+          onDeleteThread={noop}
+          onNewThreadOnBranch={noop}
+          onRenameThread={noop}
+          onRegenerateThreadTitle={noop}
+          onSettleThread={noopAsync}
+          onSnoozeThread={noop}
+          onUnsnoozeThread={noop}
+          onUnsettleThread={noop}
+          onArchiveThread={noop}
+          onPinThread={noop}
+          onUnpinThread={noop}
+          onSetThreadAutoSettle={noop}
+          settlementSupported={false}
+          snoozeSupported={false}
+          snoozePresets={undefined}
+          pinningSupported={false}
+          autoSettleOptOutSupported={false}
+          titleRegenerationSupported={false}
+          canOperateThread={false}
+          triageOnly={false}
+          canShareWithGuest={false}
+          canMoveThreads={false}
+          onSwipeableWillOpen={noop}
+          onSwipeableClose={noop}
+        />,
+      ),
+    );
+
+    expect(container.textContent).toContain("Working");
+    expect(container.textContent).toContain("1m");
 
     act(() =>
       root.render(
@@ -492,5 +555,104 @@ describe("ThreadListV2Row Boring folder layout and icon-only status", () => {
     );
 
     expect(container.textContent).toContain("12m ago");
+
+    pendingSyncThreadIds.add(idleThread.id);
+    using _pendingSync = { [Symbol.dispose]: () => pendingSyncThreadIds.delete(idleThread.id) };
+    act(() =>
+      root.render(
+        <ThreadListV2Row
+          thread={idleThread}
+          variant="card"
+          rowLayout={compactLayout}
+          wokeAt={null}
+          timeLabel="12m ago"
+          snoozePresetMinute={undefined}
+          resolvedSnoozePresets={undefined}
+          project={PROJECT}
+          projectIconFallbacks={undefined}
+          providers={undefined}
+          providerInstance={PROVIDER}
+          environmentLabel={null}
+          onSelectThread={noop}
+          onOpenThreadPullRequests={noop}
+          onDeleteThread={noop}
+          onNewThreadOnBranch={noop}
+          onRenameThread={noop}
+          onRegenerateThreadTitle={noop}
+          onSettleThread={noopAsync}
+          onSnoozeThread={noop}
+          onUnsnoozeThread={noop}
+          onUnsettleThread={noop}
+          onArchiveThread={noop}
+          onPinThread={noop}
+          onUnpinThread={noop}
+          onSetThreadAutoSettle={noop}
+          settlementSupported={false}
+          snoozeSupported={false}
+          snoozePresets={undefined}
+          pinningSupported={false}
+          autoSettleOptOutSupported={false}
+          titleRegenerationSupported={false}
+          canOperateThread={false}
+          triageOnly={false}
+          canShareWithGuest={false}
+          canMoveThreads={false}
+          onSwipeableWillOpen={noop}
+          onSwipeableClose={noop}
+        />,
+      ),
+    );
+
+    expect(container.querySelector("[data-symbol='clock']")).not.toBeNull();
+    expect(container.textContent).not.toContain("Pending");
+    expect(container.querySelector("[aria-label='Pending']")).not.toBeNull();
+
+    act(() =>
+      root.render(
+        <ThreadListV2Row
+          thread={idleThread}
+          variant="card"
+          rowLayout={wideLayout}
+          wokeAt={null}
+          timeLabel="12m ago"
+          snoozePresetMinute={undefined}
+          resolvedSnoozePresets={undefined}
+          project={PROJECT}
+          projectIconFallbacks={undefined}
+          providers={undefined}
+          providerInstance={PROVIDER}
+          environmentLabel={null}
+          onSelectThread={noop}
+          onOpenThreadPullRequests={noop}
+          onDeleteThread={noop}
+          onNewThreadOnBranch={noop}
+          onRenameThread={noop}
+          onRegenerateThreadTitle={noop}
+          onSettleThread={noopAsync}
+          onSnoozeThread={noop}
+          onUnsnoozeThread={noop}
+          onUnsettleThread={noop}
+          onArchiveThread={noop}
+          onPinThread={noop}
+          onUnpinThread={noop}
+          onSetThreadAutoSettle={noop}
+          settlementSupported={false}
+          snoozeSupported={false}
+          snoozePresets={undefined}
+          pinningSupported={false}
+          autoSettleOptOutSupported={false}
+          titleRegenerationSupported={false}
+          canOperateThread={false}
+          triageOnly={false}
+          canShareWithGuest={false}
+          canMoveThreads={false}
+          onSwipeableWillOpen={noop}
+          onSwipeableClose={noop}
+        />,
+      ),
+    );
+
+    expect(container.textContent).toContain("Pending");
+    expect(container.querySelector("[data-symbol='clock']")).toBeNull();
   });
 });
