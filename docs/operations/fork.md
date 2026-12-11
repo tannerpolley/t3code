@@ -88,11 +88,10 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 
 Open upstream PRs carried on `main` until upstream merges them. At the next sync, **drop** each one that has landed and take upstream's version.
 
-| Upstream PR                                              | Why the fork carries it                                      | Status                        |
-| -------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------- |
-| [#51326](https://github.com/pingdotgg/t3code/pull/51326) | `http://localhost` frontends whose Vite server is on `[::1]` | **drop when upstream merges** |
+None currently open:
 
-[#51426](https://github.com/pingdotgg/t3code/pull/51426) (a **Custom frontend** row in Settings → Appearance) is still open upstream. Take it once it merges; don't reimplement it.
+- [#51326](https://github.com/pingdotgg/t3code/pull/51326) closed unmerged on 2026-12-11 without upstream landing IPv6 loopback support, so this fork retains its own numeric-loopback `127.0.0.1` → `[::1]` fallback for `http://localhost` dev servers in `apps/desktop/src/electron/FrontendServer.ts` (`fork/infra/custom-frontend-followup`).
+- [#51426](https://github.com/pingdotgg/t3code/pull/51426) (a **Custom frontend** row in Settings → Appearance) is still open upstream and not carried here (upstream [#51722](https://github.com/pingdotgg/t3code/pull/51722) added **Configure custom frontend…** and **Restore bundled frontend** to the Command Palette). Take #51426 once it merges; don't reimplement it.
 
 ## Custom frontends on this fork
 
@@ -119,7 +118,7 @@ What each fork feature needs when the frontend is built from this fork:
 3. Paste the Vite **Local** URL and click **Trust and Use**.
 4. To go back, tap **Alt** and use **View → Restore Bundled Frontend**.
 
-The installed app owns the Alt menu, so it works even when the custom page is blank or stuck. The app must include the #51326 cherry-pick above when the dev server listens on `[::1]`.
+The installed app owns the Alt menu, so it works even when the custom page is blank or stuck (the Command Palette also offers **Configure custom frontend…** and **Restore bundled frontend** once a page is loaded). The installed app must include `fork/infra/custom-frontend-followup` (`FrontendServer.ts` `[::1]` fallback) when the dev server listens on `[::1]`.
 
 ### Match the installed fork build
 
