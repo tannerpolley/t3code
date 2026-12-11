@@ -6,11 +6,12 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
   EnvironmentId,
+  IssueTrackerKind,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
 } from "@t3tools/contracts";
-import { act, type ReactNode } from "react";
+import { act, type CSSProperties, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -42,10 +43,18 @@ vi.mock("react-native", () => ({
   View: ({
     accessibilityLabel,
     children,
+    className,
+    style,
   }: {
     accessibilityLabel?: string;
     children?: ReactNode;
-  }) => <div aria-label={accessibilityLabel}>{children}</div>,
+    className?: string;
+    style?: CSSProperties;
+  }) => (
+    <div aria-label={accessibilityLabel} className={className} style={style}>
+      {children}
+    </div>
+  ),
 }));
 vi.mock("../../components/EnvironmentMachineSymbol", () => ({
   EnvironmentMachineSymbol: ({ kind }: { kind: string }) => <span data-machine={kind} />,
@@ -654,5 +663,130 @@ describe("ThreadListV2Row Boring folder layout and icon-only status", () => {
 
     expect(container.textContent).toContain("Pending");
     expect(container.querySelector("[data-symbol='clock']")).toBeNull();
+  });
+
+  it("renders the 1-row mobile default with every non-title title-line token vertically centered to titleLineHeight", () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    using _globals = { [Symbol.dispose]: () => vi.unstubAllGlobals() };
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
+
+    const thread = makeThreadShellFixture({
+      environmentId: ENV_ID,
+      title: "Align single-row icons",
+      branch: "fork/ui/mobile-single-row-layout",
+      runningSubagentCount: 2,
+      pullRequests: [
+        {
+          host: "github.com",
+          repository: "tannerpolley/t3code",
+          number: 42,
+          url: "https://github.com/tannerpolley/t3code/pull/42",
+          source: "created",
+          linkedAt: "2026-01-01T00:00:00.000Z",
+          snapshot: {
+            state: "open",
+            title: "Single-row mobile layout",
+            headBranch: "fork/ui/mobile-single-row-layout",
+            baseBranch: "main",
+            isDraft: false,
+            updatedAt: "2026-01-01T00:00:00.000Z",
+            syncedAt: "2026-01-01T00:00:00.000Z",
+          },
+          stack: null,
+        },
+      ],
+      issues: [
+        {
+          tracker: IssueTrackerKind.make("github"),
+          host: "github.com",
+          scope: "tannerpolley/t3code",
+          key: "897",
+          projectId: PROJECT.id,
+          url: "https://github.com/tannerpolley/t3code/issues/897",
+          source: "manual",
+          linkedAt: "2026-01-01T00:00:00.000Z",
+          displayKey: "#897",
+          title: "Single-row mobile layout",
+        },
+      ],
+    });
+    const defaultLayout = resolveSidebarRowLayout({}, MOBILE_DEFAULT_STORED_LAYOUT);
+
+    act(() =>
+      root.render(
+        <ThreadListV2Row
+          preview
+          thread={thread}
+          variant="card"
+          rowLayout={defaultLayout}
+          wokeAt={null}
+          timeLabel="2m ago"
+          snoozePresetMinute={undefined}
+          resolvedSnoozePresets={undefined}
+          project={PROJECT}
+          projectIconFallbacks={undefined}
+          providers={undefined}
+          providerInstance={PROVIDER}
+          environmentLabel="Studio Mac"
+          environmentMachine="laptop"
+          onSelectThread={noop}
+          onOpenThreadPullRequests={noop}
+          onDeleteThread={noop}
+          onNewThreadOnBranch={noop}
+          onRenameThread={noop}
+          onRegenerateThreadTitle={noop}
+          onSettleThread={noopAsync}
+          onSnoozeThread={noop}
+          onUnsnoozeThread={noop}
+          onUnsettleThread={noop}
+          onArchiveThread={noop}
+          onPinThread={noop}
+          onUnpinThread={noop}
+          onSetThreadAutoSettle={noop}
+          settlementSupported={false}
+          snoozeSupported={false}
+          snoozePresets={undefined}
+          pinningSupported={false}
+          autoSettleOptOutSupported={false}
+          titleRegenerationSupported={false}
+          canOperateThread={false}
+          triageOnly={false}
+          canShareWithGuest={false}
+          canMoveThreads={false}
+          onSwipeableWillOpen={noop}
+          onSwipeableClose={noop}
+        />,
+      ),
+    );
+
+    // Single visible row: only one flex-row line container with min-height: 22px (no empty bottom row).
+    const lineRows = Array.from(container.querySelectorAll("div.flex-row.gap-2"));
+    expect(lineRows).toHaveLength(1);
+    expect(lineRows[0]?.getAttribute("style")).toContain("min-height: 22px");
+
+    const expectCenteredToTitleLine = (selector: string) => {
+      const node = container.querySelector(selector);
+      expect(node, `expected ${selector} to render`).not.toBeNull();
+      const wrapper = node?.closest("div.justify-center");
+      expect(wrapper, `expected ${selector} to have a justify-center wrapper`).not.toBeNull();
+      expect(wrapper?.getAttribute("style")).toContain("min-height: 22px");
+    };
+
+    expectCenteredToTitleLine("[data-project-favicon='t3code']");
+    expectCenteredToTitleLine("[data-symbol='arrow.triangle.branch']");
+    expectCenteredToTitleLine("[data-provider-instance='codex']");
+    expectCenteredToTitleLine("[data-symbol='robot']");
+    expectCenteredToTitleLine("[data-symbol='git.issue']");
+    expectCenteredToTitleLine("[data-symbol='arrow.triangle.pull']");
+
+    // Title stays top-aligned (no justify-center / min-height wrapper) so wrapped titles align to line 1.
+    const titleSpan = Array.from(container.querySelectorAll("span")).find(
+      (span) => span.textContent === "Align single-row icons",
+    );
+    expect(titleSpan).not.toBeUndefined();
+    expect(titleSpan?.parentElement?.className).not.toContain("justify-center");
+    expect(titleSpan?.parentElement?.getAttribute("style")).toBeNull();
   });
 });

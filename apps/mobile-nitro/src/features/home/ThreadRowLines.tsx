@@ -65,7 +65,7 @@ const TITLE_TRAILING_LAYOUT = {
 };
 // UIKit puts a tall line's extra leading above its text and apps/mobile splits it, so the title
 // drew 2 pt lower than there. The margins cancel, so the row keeps its height.
-export const TITLE_TEXT_LAYOUT =
+const TITLE_TEXT_LAYOUT =
   Platform.OS === "ios" ? ({ marginTop: -2, marginBottom: 2 } as const) : undefined;
 const METADATA_TRAILING_LAYOUT = {
   flexDirection: "row" as const,
@@ -88,6 +88,16 @@ const PROVIDER_NAME_LAYOUT = { marginLeft: 6, maxWidth: 140 } as const;
 const FLEX_GROW_LAYOUT = { flex: 1 } as const;
 const FLEX_SHRINK_LAYOUT = { flexShrink: 1 } as const;
 const FLEX_NONE_LAYOUT = { flexShrink: 0 } as const;
+const TITLE_LINE_SHRINK_LAYOUT = {
+  flexShrink: 1,
+  minHeight: TITLE_LINE_HEIGHT,
+  justifyContent: "center" as const,
+};
+const TITLE_LINE_NONE_LAYOUT = {
+  flexShrink: 0,
+  minHeight: TITLE_LINE_HEIGHT,
+  justifyContent: "center" as const,
+};
 // The title keeps room for a few letters beside badges that do not shrink.
 const TITLE_GROW_LAYOUT = { flex: 1, minWidth: 48 } as const;
 const TITLE_SHRINK_LAYOUT = { flexShrink: 1, minWidth: 48 } as const;
@@ -418,12 +428,12 @@ export function ThreadRowLines(props: {
     VISIBLE_ROW_LINES.find((line) => layout[line].some((token) => token.id === "title")) ?? "top";
   const titleLineIndex = VISIBLE_ROW_LINES.indexOf(titleLine);
   const nodes = new Map<SidebarRowToken, ReactNode>();
-  const itemNode = (token: SidebarRowToken, onTitleLine: boolean) => {
+  const itemNode = (token: SidebarRowToken) => {
     if (nodes.has(token)) return nodes.get(token);
     const node =
       token.id === "time" && status !== null
         ? status
-        : renderThreadRowToken(token, content, theme, onTitleLine);
+        : renderThreadRowToken(token, content, theme, false);
     nodes.set(token, node);
     return node;
   };
@@ -434,7 +444,7 @@ export function ThreadRowLines(props: {
     lines: layout,
     titleLine,
     keepLines: errorLine ? [...layout.keepLines, errorLine] : layout.keepLines,
-    hasContent: (token) => itemNode(token, layout[titleLine].includes(token)) !== null,
+    hasContent: (token) => itemNode(token) !== null,
   });
   const lines =
     errorLine && resolvedLines[errorLine] === null
@@ -447,7 +457,7 @@ export function ThreadRowLines(props: {
   const timeShown = VISIBLE_ROW_LINES.some((line) =>
     layout[line].some((token) => token.id === "time"),
   );
-  const trailing = slotTime ? itemNode(slotTime, titleLine === "top") : timeShown ? null : status;
+  const trailing = slotTime ? itemNode(slotTime) : timeShown ? null : status;
   const showsTopTrailing = trailing !== null || Boolean(props.topTrailing);
   // Lines under the title start where the title text does.
   const hasLeadingProjectIcon = layout[titleLine]
@@ -459,7 +469,7 @@ export function ThreadRowLines(props: {
 
   const renderItems = (tokens: ReadonlyArray<SidebarRowToken>, onTitleLine: boolean) =>
     tokens.map((token) => {
-      const node = itemNode(token, onTitleLine);
+      const node = itemNode(token);
       if (node === null) return null;
       const grows =
         token.id === "spacer" ||
@@ -475,8 +485,12 @@ export function ThreadRowLines(props: {
               : grows
                 ? FLEX_GROW_LAYOUT
                 : isTextItem(token)
-                  ? FLEX_SHRINK_LAYOUT
-                  : FLEX_NONE_LAYOUT
+                  ? onTitleLine
+                    ? TITLE_LINE_SHRINK_LAYOUT
+                    : FLEX_SHRINK_LAYOUT
+                  : onTitleLine
+                    ? TITLE_LINE_NONE_LAYOUT
+                    : FLEX_NONE_LAYOUT
           }
         >
           {node}
