@@ -38,28 +38,55 @@ describe("stored thread row layouts", () => {
     expect(resolveSidebarRowLayout(storedSidebarRowLayout(layout))).toEqual(layout);
   });
 
-  it("preserves time:compact with MOBILE_DEFAULT_STORED_LAYOUT across decode, encode, and folder adaptation", () => {
+  it("defaults mobile to a 1-row layout and preserves time forms across decode, encode, and folder adaptation", () => {
     const defaultMobile = resolveSidebarRowLayout({}, MOBILE_DEFAULT_STORED_LAYOUT);
-    expect(findSidebarRowToken(defaultMobile, "time")?.token.form).toBe("wide");
+    expect(ids(defaultMobile.top)).toEqual([
+      "projectIcon",
+      "branch",
+      "agents",
+      "title",
+      "subagents",
+      "spacer",
+      "issues",
+      "pullRequest",
+      "time",
+    ]);
+    expect(ids(defaultMobile.middle)).toEqual([]);
+    expect(ids(defaultMobile.bottom)).toEqual([]);
+    expect(ids(defaultMobile.hidden)).toEqual(["projectName", "environment", "terminals"]);
+    expect(defaultMobile.keepLines).toEqual([]);
+    expect(findSidebarRowToken(defaultMobile, "branch")?.token.form).toBe("compact");
+    expect(findSidebarRowToken(defaultMobile, "title")?.token.form).toBe("truncate");
+    expect(findSidebarRowToken(defaultMobile, "time")?.token.form).toBe("compact");
     expect(storedSidebarRowLayout(defaultMobile, MOBILE_DEFAULT_STORED_LAYOUT)).toEqual({});
 
-    const compactMobile = resolveSidebarRowLayout(
-      {
-        top: ["projectIcon", "title:wrap", "time:compact"],
-        middle: [],
-        bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
-        hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
-        keep: ["middle", "bottom"],
-      },
-      MOBILE_DEFAULT_STORED_LAYOUT,
-    );
-    expect(findSidebarRowToken(compactMobile, "time")?.token.form).toBe("compact");
-    const saved = storedSidebarRowLayout(compactMobile, MOBILE_DEFAULT_STORED_LAYOUT);
-    expect(saved.top).toContain("time:compact");
-    const reloaded = resolveSidebarRowLayout(saved, MOBILE_DEFAULT_STORED_LAYOUT);
-    expect(findSidebarRowToken(reloaded, "time")?.token.form).toBe("compact");
-    const adapted = folderCardSidebarRowLayout(reloaded);
-    expect(ids(adapted.top)).toEqual(["title", "time"]);
+    const wideMobile = setSidebarRowTokenForm(defaultMobile, "time", "wide");
+    expect(findSidebarRowToken(wideMobile, "time")?.token.form).toBe("wide");
+    const savedWide = storedSidebarRowLayout(wideMobile, MOBILE_DEFAULT_STORED_LAYOUT);
+    expect(savedWide.top).toContain("time:wide");
+    const reloadedWide = resolveSidebarRowLayout(savedWide, MOBILE_DEFAULT_STORED_LAYOUT);
+    expect(findSidebarRowToken(reloadedWide, "time")?.token.form).toBe("wide");
+
+    const compactCustom = setSidebarRowTokenForm(defaultMobile, "title", "wrap");
+    const savedCompact = storedSidebarRowLayout(compactCustom, MOBILE_DEFAULT_STORED_LAYOUT);
+    expect(savedCompact.top).toContain("time:compact");
+    const reloadedCompact = resolveSidebarRowLayout(savedCompact, MOBILE_DEFAULT_STORED_LAYOUT);
+    expect(findSidebarRowToken(reloadedCompact, "time")?.token.form).toBe("compact");
+
+    const adapted = folderCardSidebarRowLayout(defaultMobile);
+    expect(ids(adapted.top)).toEqual([
+      "branch",
+      "agents",
+      "title",
+      "subagents",
+      "spacer",
+      "issues",
+      "pullRequest",
+      "time",
+    ]);
+    expect(ids(adapted.middle)).toEqual([]);
+    expect(ids(adapted.bottom)).toEqual([]);
+    expect(adapted.keepLines).toEqual([]);
     expect(findSidebarRowToken(adapted, "time")?.token.form).toBe("compact");
   });
 });

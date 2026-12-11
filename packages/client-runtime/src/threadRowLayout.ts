@@ -104,13 +104,22 @@ function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
   };
 }
 
-/** Mobile's thread list keeps its two-line look until someone edits the layout. */
+/** Mobile's thread list uses a single-row layout matching desktop until someone edits it. */
 export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
-  top: ["projectIcon", "title:wrap", "time"],
+  top: [
+    "projectIcon",
+    "branch:compact",
+    "agents",
+    "title:truncate",
+    "subagents",
+    "spacer",
+    "issues",
+    "pullRequest",
+    "time:compact",
+  ],
   middle: [],
-  bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
-  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
-  keep: ["middle", "bottom"],
+  bottom: [],
+  hidden: ["projectName", "environment:wide", "terminals"],
 };
 
 export function resolveSidebarRowLayout(
