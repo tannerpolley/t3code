@@ -23,6 +23,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as McpAppModelContext from "../../mcpApps/McpAppModelContext.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as PreviewAgentActivity from "../../preview/PreviewAgentActivity.ts";
 import * as EffectWorker from "../EffectWorker.ts";
@@ -92,8 +93,9 @@ const run = Effect.fn("Story.run")(function* (
 
   const layerDatabase = SqlitePersistence.layerMemory;
   const runtime = yield* Layer.build(
-    Layer.merge(
+    Layer.mergeAll(
       layerDatabase,
+      McpAppModelContext.layer.pipe(Layer.provide(layerDatabase)),
       ProviderReplayHarness.layerWithRegistry(
         { name: storyName },
         ProviderAdapterRegistry.layerFromAdapters(adapters),
@@ -120,6 +122,7 @@ const run = Effect.fn("Story.run")(function* (
   );
   const sql = Context.get(runtime, SqlClient.SqlClient);
   const previewActivity = Context.get(runtime, PreviewAgentActivity.PreviewAgentActivity);
+  const appModelContext = Context.get(runtime, McpAppModelContext.McpAppModelContext);
 
   const recorded: Array<OrchestrationV2StoredEvent> = [];
   let recordedSignal = Deferred.makeUnsafe<void>();
@@ -370,6 +373,21 @@ const run = Effect.fn("Story.run")(function* (
             actual: String(active),
           });
         }
+        return;
+      }
+      case "AppModelContext": {
+        const threadId = resolve(step.threadId);
+        touched.add(threadId);
+        const item = (yield* projectionOf(orchestrator, threadId)).turnItems.at(-1);
+        if (item === undefined) {
+          return yield* new StepFailed({
+            message: `${threadId} has no turn item`,
+            label: threadId,
+          });
+        }
+        yield* appModelContext
+          .set({ threadId, itemId: item.id, server: "story", tool: "app", text: step.text })
+          .pipe(Effect.mapError((cause) => new StepFailed({ message: String(cause) })));
         return;
       }
       case "ResumeQueuedRuns": {

@@ -22,6 +22,7 @@ export const Story = {
   runs: Step.runs,
   absent: Step.absent,
   browserFocus: Step.browserFocus,
+  appModelContext: Step.appModelContext,
   resumeQueuedRuns: Step.resumeQueuedRuns,
   advance: Step.advance,
   reconcile: Step.reconcile,

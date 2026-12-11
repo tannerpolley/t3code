@@ -60,6 +60,7 @@ export type Step =
       readonly threadId: ThreadId;
       readonly expected: boolean;
     }
+  | { readonly _tag: "AppModelContext"; readonly threadId: ThreadId; readonly text: string }
   | { readonly _tag: "ResumeQueuedRuns" }
   | { readonly _tag: "Advance"; readonly by: Duration.Input }
   | {
@@ -144,6 +145,13 @@ export const browserFocus = (threadId: ThreadId, expected: boolean): Step => ({
   _tag: "BrowserFocus",
   threadId,
   expected,
+});
+
+/** An MCP app on the thread's latest turn item sets its model context note. */
+export const appModelContext = (threadId: ThreadId, text: string): Step => ({
+  _tag: "AppModelContext",
+  threadId,
+  text,
 });
 
 export const resumeQueuedRuns = (): Step => ({ _tag: "ResumeQueuedRuns" });

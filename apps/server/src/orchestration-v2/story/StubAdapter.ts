@@ -204,6 +204,7 @@ export const make = (input: {
             text: turn.message.text,
             model: turn.modelSelection.model,
             providerThreadId: turn.providerThread.id,
+            appContext: turn.appContext,
             raw: turn,
           });
           rememberTurn(turn, startedAt);
