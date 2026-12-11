@@ -2741,7 +2741,7 @@ export function threadRowItemNode(
     }
     case "agents":
       return agents ? (
-        <View className="flex-row items-center">
+        <View className="min-w-0 flex-row items-center">
           {agents.earlier?.map((provider) => (
             // Clipped, not covered: the next logo starts 6px in, and a clip holds on any row
             // background, including the hover one.
@@ -2760,7 +2760,7 @@ export function threadRowItemNode(
           />
           {agents.nameLabel ? (
             <Text
-              className={cn("ml-1.5 text-xs", tone.text)}
+              className={cn("ml-1.5 shrink text-xs", tone.text)}
               ellipsizeMode="middle"
               numberOfLines={1}
               style={{ maxWidth: 140 }}
@@ -2861,13 +2861,15 @@ export function ThreadRowLines(props: {
       const grows =
         token.id === "spacer" ||
         (token.id === "title" && !tokens.some((other) => other.id === "spacer"));
+      const shrinks =
+        isTextItem(token) || (token.id === "agents" && Boolean(content.agents?.nameLabel));
       const centerToTitleLine = onTitleLine && token.id !== "title" && token.id !== "spacer";
       return (
         <View
           key={token.key}
           className={cn(
             token.id === "title" ? "min-w-12" : "min-w-0",
-            grows ? "flex-1" : isTextItem(token) ? "shrink" : "shrink-0",
+            grows ? "flex-1" : shrinks ? "shrink" : "shrink-0",
             centerToTitleLine && "justify-center",
           )}
           style={centerToTitleLine ? { minHeight: metrics.titleLineHeight } : undefined}

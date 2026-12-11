@@ -82,9 +82,10 @@ const INLINE_ROW_LAYOUT = {
 const PROVIDER_ROW_LAYOUT = {
   flexDirection: "row" as const,
   alignItems: "center" as const,
+  minWidth: 0,
 };
 const HISTORY_ICON_LAYOUT = { marginRight: -4 } as const;
-const PROVIDER_NAME_LAYOUT = { marginLeft: 6, maxWidth: 140 } as const;
+const PROVIDER_NAME_LAYOUT = { marginLeft: 6, maxWidth: 140, flexShrink: 1 } as const;
 const FLEX_GROW_LAYOUT = { flex: 1 } as const;
 const FLEX_SHRINK_LAYOUT = { flexShrink: 1 } as const;
 const FLEX_NONE_LAYOUT = { flexShrink: 0 } as const;
@@ -316,7 +317,13 @@ export function renderThreadRowToken(
           </Text>
         </View>
       );
-      return pr.onPress ? <Pressable onPress={pr.onPress}>{badge}</Pressable> : badge;
+      return pr.onPress ? (
+        <Pressable onPress={pr.onPress} layout={BADGE_PRESSABLE_LAYOUT}>
+          {badge}
+        </Pressable>
+      ) : (
+        badge
+      );
     }
     case "issues": {
       const issues = content.issues;
@@ -474,6 +481,8 @@ export function ThreadRowLines(props: {
       const grows =
         token.id === "spacer" ||
         (token.id === "title" && !tokens.some((other) => other.id === "spacer"));
+      const shrinks =
+        isTextItem(token) || (token.id === "agents" && content.agents?.nameLabel != null);
       return (
         <View
           key={token.key}
@@ -484,7 +493,7 @@ export function ThreadRowLines(props: {
                 : TITLE_SHRINK_LAYOUT
               : grows
                 ? FLEX_GROW_LAYOUT
-                : isTextItem(token)
+                : shrinks
                   ? onTitleLine
                     ? TITLE_LINE_SHRINK_LAYOUT
                     : FLEX_SHRINK_LAYOUT
