@@ -94,16 +94,10 @@ const DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
 
 const ITEM_IDS = new Set<string>(SIDEBAR_ROW_ITEMS.map((item) => item.id));
 
-function parseToken(
-  stored: string,
-  defaults: DefaultStoredLayout,
-): Omit<SidebarRowToken, "key"> | null {
+function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
   const [id, form] = stored.split(":");
   if (id === undefined || !ITEM_IDS.has(id)) return null;
-  const forms =
-    id === "time" && defaults === MOBILE_DEFAULT_STORED_LAYOUT
-      ? undefined
-      : SIDEBAR_ROW_ITEM_FORMS[id as SidebarRowItemId];
+  const forms = SIDEBAR_ROW_ITEM_FORMS[id as SidebarRowItemId];
   return {
     id: id as SidebarRowItemId,
     form: forms ? (forms.find((candidate) => candidate === form) ?? forms[0] ?? null) : null,
@@ -154,14 +148,14 @@ export function resolveSidebarRowLayout(
     : [];
   for (const line of SIDEBAR_ROW_LINES) {
     for (const value of (hasStored ? stored[line] : defaults[line]) ?? []) {
-      const token = parseToken(value, defaults);
+      const token = parseToken(value);
       if (token) place(line, token);
     }
   }
   // Items a saved layout never mentions, such as ones added later, take their default line.
   for (const line of SIDEBAR_ROW_LINES) {
     for (const value of defaults[line]) {
-      const token = parseToken(value, defaults);
+      const token = parseToken(value);
       if (token && token.id !== "spacer") place(line, token);
     }
   }

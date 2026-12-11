@@ -177,6 +177,8 @@ export interface Preferences {
   readonly threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
   readonly workingShelfEnabled?: boolean;
   readonly boringSidebarEnabled?: boolean;
+  /** Unset means on: folder threads render with the configured Thread rows card layout. */
+  readonly boringSidebarCustomRowLayout?: boolean;
   readonly boringSidebarSectionsEnabled?: boolean;
   /** Unset means on: projects using the folder icon open while expanded. */
   readonly boringSidebarDynamicFolderIcons?: boolean;
@@ -286,6 +288,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
     workingShelfEnabled?: boolean;
     boringSidebarEnabled?: boolean;
+    boringSidebarCustomRowLayout?: boolean;
     boringSidebarSectionsEnabled?: boolean;
     boringSidebarDynamicFolderIcons?: boolean;
     workflowQuestionKind?: string;
@@ -467,6 +470,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (typeof parsed.boringSidebarEnabled === "boolean") {
     preferences.boringSidebarEnabled = parsed.boringSidebarEnabled;
+  }
+  if (typeof parsed.boringSidebarCustomRowLayout === "boolean") {
+    preferences.boringSidebarCustomRowLayout = parsed.boringSidebarCustomRowLayout;
   }
   if (typeof parsed.boringSidebarSectionsEnabled === "boolean") {
     preferences.boringSidebarSectionsEnabled = parsed.boringSidebarSectionsEnabled;

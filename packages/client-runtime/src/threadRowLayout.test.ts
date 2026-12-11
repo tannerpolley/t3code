@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  findSidebarRowToken,
   folderCardSidebarRowLayout,
   insertSidebarRowSpacer,
   MOBILE_DEFAULT_STORED_LAYOUT,
@@ -35,6 +36,31 @@ describe("stored thread row layouts", () => {
     expect(layout.hidden.map((token) => token.id)).not.toContain("title");
     expect(layout.keepLines).toEqual([]);
     expect(resolveSidebarRowLayout(storedSidebarRowLayout(layout))).toEqual(layout);
+  });
+
+  it("preserves time:compact with MOBILE_DEFAULT_STORED_LAYOUT across decode, encode, and folder adaptation", () => {
+    const defaultMobile = resolveSidebarRowLayout({}, MOBILE_DEFAULT_STORED_LAYOUT);
+    expect(findSidebarRowToken(defaultMobile, "time")?.token.form).toBe("wide");
+    expect(storedSidebarRowLayout(defaultMobile, MOBILE_DEFAULT_STORED_LAYOUT)).toEqual({});
+
+    const compactMobile = resolveSidebarRowLayout(
+      {
+        top: ["projectIcon", "title:wrap", "time:compact"],
+        middle: [],
+        bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
+        hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
+        keep: ["middle", "bottom"],
+      },
+      MOBILE_DEFAULT_STORED_LAYOUT,
+    );
+    expect(findSidebarRowToken(compactMobile, "time")?.token.form).toBe("compact");
+    const saved = storedSidebarRowLayout(compactMobile, MOBILE_DEFAULT_STORED_LAYOUT);
+    expect(saved.top).toContain("time:compact");
+    const reloaded = resolveSidebarRowLayout(saved, MOBILE_DEFAULT_STORED_LAYOUT);
+    expect(findSidebarRowToken(reloaded, "time")?.token.form).toBe("compact");
+    const adapted = folderCardSidebarRowLayout(reloaded);
+    expect(ids(adapted.top)).toEqual(["title", "time"]);
+    expect(findSidebarRowToken(adapted, "time")?.token.form).toBe("compact");
   });
 });
 

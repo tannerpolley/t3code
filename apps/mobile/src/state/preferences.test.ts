@@ -128,60 +128,74 @@ describe("mobile preferences state", () => {
     }),
   );
 
-  it.effect("round-trips boringSidebarDynamicFolderIcons through MobilePreferencesStore", () =>
-    Effect.gen(function* () {
-      let stored: Option.Option<MobileDatabase.StoredPreferencesJson> = Option.some({
-        payload: JSON.stringify({ boringSidebarEnabled: true }),
-        updatedAt: 1,
-      });
-      const secureValues = new Map<string, string>();
-      const databaseLayer = Layer.succeed(
-        MobileDatabase.MobileDatabase,
-        MobileDatabase.MobileDatabase.of({
-          loadCache: () => Effect.succeedNone,
-          listCache: () => Effect.succeed([]),
-          saveCache: () => Effect.void,
-          removeCache: () => Effect.void,
-          clearCacheKind: () => Effect.void,
-          clearEnvironmentCache: () => Effect.void,
-          clearAllCaches: Effect.void,
-          inspectCaches: Effect.succeed([]),
-          loadPreferencesJson: Effect.sync(() => stored),
-          savePreferencesJson: (payload, updatedAt) =>
-            Effect.sync(() => {
-              stored = Option.some({ payload, updatedAt });
-            }),
-        }),
-      );
-      const secureStorageLayer = Layer.succeed(
-        MobileSecureStorage.MobileSecureStorage,
-        MobileSecureStorage.MobileSecureStorage.of({
-          getItem: (key) => Effect.sync(() => secureValues.get(key) ?? null),
-          setItem: (key, value) =>
-            Effect.sync(() => {
-              secureValues.set(key, value);
-            }),
-          removeItem: (key) =>
-            Effect.sync(() => {
-              secureValues.delete(key);
-            }),
-        }),
-      );
-      const store = yield* MobilePreferences.MobilePreferencesStore.pipe(
-        Effect.provide(
-          MobilePreferences.layer.pipe(
-            Layer.provide(Layer.merge(databaseLayer, secureStorageLayer)),
+  it.effect(
+    "round-trips boringSidebarDynamicFolderIcons and boringSidebarCustomRowLayout through MobilePreferencesStore",
+    () =>
+      Effect.gen(function* () {
+        let stored: Option.Option<MobileDatabase.StoredPreferencesJson> = Option.some({
+          payload: JSON.stringify({ boringSidebarEnabled: true }),
+          updatedAt: 1,
+        });
+        const secureValues = new Map<string, string>();
+        const databaseLayer = Layer.succeed(
+          MobileDatabase.MobileDatabase,
+          MobileDatabase.MobileDatabase.of({
+            loadCache: () => Effect.succeedNone,
+            listCache: () => Effect.succeed([]),
+            saveCache: () => Effect.void,
+            removeCache: () => Effect.void,
+            clearCacheKind: () => Effect.void,
+            clearEnvironmentCache: () => Effect.void,
+            clearAllCaches: Effect.void,
+            inspectCaches: Effect.succeed([]),
+            loadPreferencesJson: Effect.sync(() => stored),
+            savePreferencesJson: (payload, updatedAt) =>
+              Effect.sync(() => {
+                stored = Option.some({ payload, updatedAt });
+              }),
+          }),
+        );
+        const secureStorageLayer = Layer.succeed(
+          MobileSecureStorage.MobileSecureStorage,
+          MobileSecureStorage.MobileSecureStorage.of({
+            getItem: (key) => Effect.sync(() => secureValues.get(key) ?? null),
+            setItem: (key, value) =>
+              Effect.sync(() => {
+                secureValues.set(key, value);
+              }),
+            removeItem: (key) =>
+              Effect.sync(() => {
+                secureValues.delete(key);
+              }),
+          }),
+        );
+        const store = yield* MobilePreferences.MobilePreferencesStore.pipe(
+          Effect.provide(
+            MobilePreferences.layer.pipe(
+              Layer.provide(Layer.merge(databaseLayer, secureStorageLayer)),
+            ),
           ),
-        ),
-      );
+        );
 
-      expect((yield* store.load).boringSidebarDynamicFolderIcons).toBeUndefined();
+        const initial = yield* store.load;
+        expect(initial.boringSidebarDynamicFolderIcons).toBeUndefined();
+        expect(initial.boringSidebarCustomRowLayout).toBeUndefined();
 
-      yield* store.savePatch({ boringSidebarDynamicFolderIcons: false });
-      expect((yield* store.load).boringSidebarDynamicFolderIcons).toBe(false);
+        yield* store.savePatch({
+          boringSidebarDynamicFolderIcons: false,
+          boringSidebarCustomRowLayout: false,
+        });
+        const disabled = yield* store.load;
+        expect(disabled.boringSidebarDynamicFolderIcons).toBe(false);
+        expect(disabled.boringSidebarCustomRowLayout).toBe(false);
 
-      yield* store.savePatch({ boringSidebarDynamicFolderIcons: true });
-      expect((yield* store.load).boringSidebarDynamicFolderIcons).toBe(true);
-    }),
+        yield* store.savePatch({
+          boringSidebarDynamicFolderIcons: true,
+          boringSidebarCustomRowLayout: true,
+        });
+        const enabled = yield* store.load;
+        expect(enabled.boringSidebarDynamicFolderIcons).toBe(true);
+        expect(enabled.boringSidebarCustomRowLayout).toBe(true);
+      }),
   );
 });

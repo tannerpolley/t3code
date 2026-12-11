@@ -126,6 +126,7 @@ import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
+  findSidebarRowToken,
   resolveSidebarRowLines,
   type SidebarRowLayout,
   type SidebarRowToken,
@@ -270,10 +271,11 @@ export function ThreadRowStatus(props: {
   readonly environmentId: EnvironmentId;
   readonly selected: boolean;
   readonly value: ThreadRowStatusValue;
+  readonly compact?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { selected, value } = props;
+  const { compact = false, selected, value } = props;
   if (value.kind === "woke") {
     return (
       <Pressable
@@ -293,20 +295,26 @@ export function ThreadRowStatus(props: {
           type="monochrome"
           weight="semibold"
         />
-        <Text
-          className={cn(
-            "text-xs font-t3-bold",
-            selected ? selectedThreadRowColors.foregroundClassName : "text-warning-foreground",
-          )}
-        >
-          {gt({ context: "thread came back from snooze" })`Woke`}
-        </Text>
+        {compact ? null : (
+          <Text
+            className={cn(
+              "text-xs font-t3-bold",
+              selected ? selectedThreadRowColors.foregroundClassName : "text-warning-foreground",
+            )}
+          >
+            {gt({ context: "thread came back from snooze" })`Woke`}
+          </Text>
+        )}
       </Pressable>
     );
   }
   const { label } = value;
+  const resolvedLabel = label.label === null ? null : m(label.label);
   return (
-    <View className="flex-row items-center gap-1">
+    <View
+      className="flex-row items-center gap-1"
+      accessibilityLabel={compact ? (resolvedLabel ?? undefined) : undefined}
+    >
       <SymbolView
         name={label.icon}
         size={13}
@@ -316,21 +324,23 @@ export function ThreadRowStatus(props: {
         type="monochrome"
         weight="semibold"
       />
-      <Text
-        className={cn(
-          "text-xs font-t3-bold",
-          selected ? selectedThreadRowColors.foregroundClassName : label.className,
-        )}
-      >
-        {label.label === null ? null : m(label.label)}
-        {value.timerStartedAt === null ? null : (
-          <ThreadListV2Duration
-            environmentId={props.environmentId}
-            startedAt={value.timerStartedAt}
-            leadingSpace={label.label !== null}
-          />
-        )}
-      </Text>
+      {compact ? null : (
+        <Text
+          className={cn(
+            "text-xs font-t3-bold",
+            selected ? selectedThreadRowColors.foregroundClassName : label.className,
+          )}
+        >
+          {resolvedLabel}
+          {value.timerStartedAt === null ? null : (
+            <ThreadListV2Duration
+              environmentId={props.environmentId}
+              startedAt={value.timerStartedAt}
+              leadingSpace={label.label !== null}
+            />
+          )}
+        </Text>
+      )}
     </View>
   );
 }
@@ -1177,6 +1187,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind;
   readonly rowLayout: SidebarRowLayout;
+  readonly customFolderRowLayout?: boolean;
   readonly pane?: "screen" | "sidebar";
   readonly showTrailingDivider?: boolean;
   readonly selected?: boolean;
@@ -1259,6 +1270,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const selectionMode = props.selectionMode === true;
   const multiSelected = selectionMode && props.multiSelected === true;
   const inFolder = variant === "folder";
+  const isCardLayout =
+    variant === "card" ||
+    Boolean(props.outline) ||
+    (inFolder && props.customFolderRowLayout === true);
   const dormant = useSwipeRowDormant(props.activationKey);
 
   const selectThread = () => onSelectThread(thread);
@@ -1974,21 +1989,37 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       providerSurfaceColor: rowAppearance.providerIconSurfaceColor,
     },
   };
+  const effectiveRowLayout = props.outline?.differences.layout ?? rowLayout;
+  const compactStatus = findSidebarRowToken(effectiveRowLayout, "time")?.token.form === "compact";
   const showsError =
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
   const hasTopTrailing = Boolean(props.hasQueuedMessages || pinnedRow || hostPressure);
   const statusNode = pendingSync ? (
-    <Text className={cn("text-xs", rowItemContent.tone.time)}>{pendingLabel}</Text>
+    compactStatus ? (
+      <View accessible accessibilityLabel={pendingLabel} className="flex-row items-center">
+        <SymbolView
+          name="clock"
+          size={12}
+          tintColorClassName={rowItemContent.tone.icon}
+          type="monochrome"
+          weight="semibold"
+        />
+      </View>
+    ) : (
+      <Text className={cn("text-xs", rowItemContent.tone.time)}>{pendingLabel}</Text>
+    )
   ) : showsWoke ? (
     <ThreadRowStatus
       environmentId={thread.environmentId}
       selected={selected}
+      compact={compactStatus}
       value={{ kind: "woke", onDismiss: handleAcknowledgeWoke }}
     />
   ) : statusEntry ? (
     <ThreadRowStatus
       environmentId={thread.environmentId}
       selected={selected}
+      compact={compactStatus}
       value={{
         kind: "run",
         label: statusEntry,
@@ -2004,7 +2035,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const cardContent = (
     <ThreadRowLines
       content={rowItemContent}
-      layout={props.outline?.differences.layout ?? rowLayout}
+      layout={effectiveRowLayout}
       error={
         showsError
           ? {
@@ -2099,7 +2130,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       pointerEvents="none"
       importantForAccessibility="no-hide-descendants"
       className="justify-center"
-      style={variant === "card" ? { height: metrics.titleLineHeight } : undefined}
+      style={isCardLayout ? { height: metrics.titleLineHeight } : undefined}
     >
       <View
         className={cn(
@@ -2171,7 +2202,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       : rowAppearance.style;
 
   const rowContent = (close: () => void) =>
-    variant === "card" || props.outline ? (
+    isCardLayout ? (
       <RowPressable
         key={`${thread.environmentId}:${thread.id}`}
         interactionClassName={rowAppearance.interactionClassName}
@@ -2201,15 +2232,29 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           if (selectionMode) onToggleMultiSelect?.(thread);
           else selectThread();
         }}
-        style={cardStyle}
+        style={inFolder ? slimStyle : cardStyle}
       >
         {sidebarPane ? (
-          selectableCardContent
+          inFolder ? (
+            <View className={cn("py-2", THREAD_LIST_V2_SIDEBAR_FOLDER_ROW_CONTENT_CLASS_NAME)}>
+              {selectableCardContent}
+            </View>
+          ) : (
+            selectableCardContent
+          )
         ) : (
           <View>
-            <View className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}>{selectableCardContent}</View>
+            <View
+              className={
+                inFolder
+                  ? cn("py-2", THREAD_LIST_V2_FOLDER_ROW_CONTENT_CLASS_NAME)
+                  : THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME
+              }
+            >
+              {selectableCardContent}
+            </View>
             {THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false ? (
-              <View className="ml-5 h-px bg-border-subtle" />
+              <View className={cn("h-px bg-border-subtle", inFolder ? "ml-[45px]" : "ml-5")} />
             ) : null}
           </View>
         )}
@@ -2397,7 +2442,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         dormant={dormant}
         threadKey={`${thread.environmentId}:${thread.id}`}
         backgroundColor={rowAppearance.swipeBackgroundColor}
-        compactActions={variant !== "card"}
+        compactActions={!isCardLayout}
         containerStyle={rowAppearance.swipeContainerStyle}
         enableTrackpadSwipe
         fullSwipeAction="primary"
@@ -2408,7 +2453,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         onSwipeableWillOpen={props.onSwipeableWillOpen}
         primaryAction={primaryAction}
         secondaryAction={secondaryAction}
-        resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}`}
+        resetKey={`${thread.environmentId}:${thread.id}:${variant}:${isCardLayout}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}`}
         simultaneousWith={props.simultaneousSwipeGesture}
         threadTitle={thread.title}
       >

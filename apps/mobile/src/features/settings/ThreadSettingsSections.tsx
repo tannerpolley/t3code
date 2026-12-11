@@ -41,6 +41,8 @@ export function SettingsLabsRouteScreen() {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const boringSidebarEnabled =
     AsyncResult.isSuccess(preferences) && preferences.value.boringSidebarEnabled === true;
+  const boringSidebarCustomRowLayout =
+    AsyncResult.isSuccess(preferences) && preferences.value.boringSidebarCustomRowLayout !== false;
   const boringSidebarSectionsEnabled =
     AsyncResult.isSuccess(preferences) && preferences.value.boringSidebarSectionsEnabled === true;
   const boringSidebarDynamicFolderIcons =
@@ -66,6 +68,17 @@ export function SettingsLabsRouteScreen() {
                 void savePreferences({ boringSidebarEnabled: value });
               }}
             />
+            {boringSidebarEnabled ? (
+              <SettingsSwitchRow
+                icon="text.alignleft"
+                label={gt`Use custom thread row layout`}
+                subtitle={gt`Render folder threads with your Thread rows layout (omitting project icon and name).`}
+                value={boringSidebarCustomRowLayout}
+                onValueChange={(value) => {
+                  void savePreferences({ boringSidebarCustomRowLayout: value });
+                }}
+              />
+            ) : null}
             {boringSidebarEnabled ? (
               <SettingsSwitchRow
                 icon="folder"

@@ -13962,5 +13962,9 @@
   "54bfbcf4981c1455": "Dynamiska mappikoner",
   "aedf73e887cd64b5": "Projekt som använder mappikonen visar en öppen mapp när de är utfällda och en stängd mapp när de är hopfällda. Anpassade färger och andra ikoner förblir oförändrade.",
   "3231419cc604e0af": "dynamiska mappikoner",
-  "124b32c94198fd3d": "öppen mapp"
+  "124b32c94198fd3d": "öppen mapp",
+  "56cdee5a3ead0359": "Ikon och etikett",
+  "c136cf231ecbbaff": "Använd anpassad layout för trådrader",
+  "1358cceeee0e9632": "Visa mapptrådar med din layout från Trådrader (utan projektikon och projektnamn).",
+  "6332177bf63e72ae": "anpassad layout för trådrader"
 }

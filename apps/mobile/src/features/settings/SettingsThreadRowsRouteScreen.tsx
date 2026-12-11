@@ -43,7 +43,9 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import {
   ThreadListV2Row,
+  ThreadRowStatus,
   threadRowItemNode,
+  threadRowStatusLabel,
   useThreadRowMetrics,
   type ThreadRowItemContent,
 } from "../threads/thread-list-v2-items";
@@ -517,7 +519,7 @@ function ItemFormSheet(props: {
       case "compact":
         return gt`Icon only`;
       case "wide":
-        return gt`Icon and name`;
+        return props.token.id === "time" ? gt`Icon and label` : gt`Icon and name`;
       case "truncate":
         return gt({ context: "thread title stays on one line" })`One line`;
       case "wrap":
@@ -551,6 +553,20 @@ function ItemFormSheet(props: {
                       <View className="flex-1">
                         {threadRowItemNode({ ...props.token, form }, props.content)}
                       </View>
+                    ) : props.token.id === "time" ? (
+                      <ThreadRowStatus
+                        environmentId={props.content.environmentId}
+                        selected={false}
+                        compact={form === "compact"}
+                        value={{
+                          kind: "run",
+                          label: threadRowStatusLabel("working", {
+                            goalActive: false,
+                            unread: false,
+                          })!,
+                          timerStartedAt: null,
+                        }}
+                      />
                     ) : (
                       threadRowItemNode({ ...props.token, form }, props.content, {
                         alignToTitleLine: false,
