@@ -468,7 +468,7 @@
             <span><strong>22</strong> features (19 Auto-ON)</span>
             <span><strong>3</strong> open upstream PRs</span>
             <span><strong>0</strong> custom DB tables</span>
-            <span>Updated 2026-12-10</span>
+            <span>Updated 2026-12-11</span>
           </div>
         </div>
         <div class="controls">
@@ -544,7 +544,7 @@
 
       <section class="pr-box" aria-label="Temporary upstream cherry-picks">
         <div class="pr-head">
-          <span>Temporary Upstream Cherry-picks (carried on main)</span>
+          <span>Temporary Upstream Cherry-picks (none open)</span>
           <span>#51426 still open upstream, not carried</span>
         </div>
 
@@ -555,8 +555,10 @@
           rel="noreferrer"
         >
           <span class="pr-num">#51326</span>
-          <span class="pr-title">localhost custom frontends fall back to [::1]</span>
-          <span class="pill t-amber">Drop when upstream merges</span>
+          <span class="pr-title"
+            >localhost custom frontends fall back to [::1] (retained in FrontendServer.ts)</span
+          >
+          <span class="pill t-red">Closed unmerged 2026-12-11</span>
         </a>
       </section>
 
@@ -2264,11 +2266,14 @@
             </div>
             <p class="card-desc">
               Run a worktree UI or a built folder inside the installed app. Upstream's feature, with
-              one temporary cherry-pick for IPv6 localhost dev servers and tests that keep newer
-              bridge methods optional.
+              a retained numeric-loopback [::1] fallback for IPv6 localhost dev servers (#51326
+              closed unmerged 2026-12-11) and tests that keep newer bridge methods optional.
             </p>
             <div class="where-line">
-              <span class="where-label">Where:</span> Tap Alt → View → Use Custom Frontend…
+              <span class="where-label">Where:</span> Tap Alt → View → Use Custom Frontend… or
+              Command Palette → Custom frontend → Configure…. To recover from a stuck page, a
+              fallback to the bundled UI or an older desktop without the palette submenu, use Alt →
+              View → Restore Bundled Frontend.
             </div>
             <div class="card-foot">
               <span class="surface">Desktop</span>
@@ -2282,7 +2287,7 @@
                 >
                 <span
                   ><strong>Commit:</strong> 146d27c823 + 090e349e45, f8806c96ca (trimmed by review
-                  follow-up); #51351 dropped for upstream #51670</span
+                  follow-up)</span
                 >
                 <span
                   ><strong>Footprint:</strong> +68 / -19 (4 files) after the 2026-12-09 sync</span
@@ -2320,7 +2325,7 @@
         <div class="pr-head">
           <span>Reconciled Diff &amp; Shared Seams</span>
           <span
-            >209 files · +25,153 / -5,077 vs pingdotgg/main @ 0309b3fcba (incl. catalog
+            >235 files · +32,301 / -9,808 vs pingdotgg/main @ 512f458beb (incl. catalog
             reordering)</span
           >
         </div>

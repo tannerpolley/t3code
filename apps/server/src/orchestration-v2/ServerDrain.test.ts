@@ -350,7 +350,6 @@ describe("ServerDrain", () => {
   it.effect("delivers a delegated result to an idle parent only after the drain", () =>
     Effect.gen(function* () {
       const { orchestrator, drain, create, send, setStatus, counts } = yield* harness;
-      const requests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
       const parentThreadId = yield* create("delegated-result");
       const parent = yield* send(parentThreadId, "delegate");
       yield* setStatus(parent, "running");
@@ -376,13 +375,28 @@ describe("ServerDrain", () => {
 
       yield* drain.setDraining(true);
       yield* counts(1);
-      const wake = yield* requests.take.pipe(Effect.forkScoped({ startImmediately: true }));
+      const wake = yield* orchestrator.streamDomainEvents.pipe(
+        Stream.filter(
+          (event) =>
+            event.type === "run.created" &&
+            event.threadId === parentThreadId &&
+            event.payload.id !== parent.id,
+        ),
+        Stream.runHead,
+        Effect.forkScoped({ startImmediately: true }),
+      );
       yield* setStatus(child, "completed");
       yield* counts(0);
       assert.isUndefined(wake.pollUnsafe());
+      assert.lengthOf((yield* orchestrator.getThreadProjection(parentThreadId)).runs, 1);
 
       yield* drain.setDraining(false);
-      assert.equal((yield* Fiber.join(wake)).delegatedCompletion?.parentRunId, parent.id);
+      yield* Fiber.join(wake);
+      assert.equal(
+        (yield* orchestrator.getThreadProjection(parentThreadId)).messages.at(-1)
+          ?.delegatedCompletion?.parentRunId,
+        parent.id,
+      );
     }).pipe(Effect.provide(layerTest)),
   );
 });
