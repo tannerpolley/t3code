@@ -23,6 +23,8 @@ interface CallViewBase {
 
 interface OpenSessionCallView extends CallViewBase {
   readonly providerSessionId: ProviderSessionId;
+  readonly model: string;
+  readonly cwd: string | null;
 }
 
 interface ResumeThreadCallView extends CallViewBase {
@@ -39,6 +41,7 @@ export interface StartTurnCallView extends CallViewBase {
   readonly messageId: MessageId;
   readonly text: string;
   readonly model: string;
+  readonly cwd: string | null;
   readonly providerThreadId: ProviderThreadId;
   readonly appContext: ProviderAdapter.ProviderAdapterV2TurnInput["appContext"];
   readonly raw: ProviderAdapter.ProviderAdapterV2TurnInput;
@@ -231,6 +234,15 @@ export const interruptError =
       driver: call.driver,
       providerThreadId: call.providerThreadId,
       providerTurnId: call.providerTurnId,
+      cause,
+    });
+
+export const openSessionError =
+  (cause: unknown) =>
+  (call: OpenSessionCallView): ProviderAdapter.ProviderAdapterOpenSessionError =>
+    new ProviderAdapter.ProviderAdapterOpenSessionError({
+      driver: call.driver,
+      providerSessionId: call.providerSessionId,
       cause,
     });
 

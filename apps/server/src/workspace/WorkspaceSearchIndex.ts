@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - readdir with file types avoids an lstat per child
+// oxlint-disable effecttsgo/node-builtin-import -- readdir with file types avoids an lstat per child
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
@@ -315,6 +315,7 @@ function caseForms(letter: string): ReadonlyArray<string> {
   const lower = letter.toLowerCase();
   const upper = letter.toUpperCase();
   if (upper === "Σ") return ["Σ", "σ", "ς"];
+  if (lower === "ß") return ["ß", "ẞ"];
   const forms = [letter];
   if (lower !== letter) forms.push(lower);
   // Don't turn a literal letter into a different word (for example, ß into SS).
