@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Effect FileSystem.access has no execute permission check.
+// oxlint-disable effecttsgo/node-builtin-import -- Effect FileSystem.access has no execute permission check.
 import * as NodeFSP from "node:fs/promises";
 
 import * as Effect from "effect/Effect";

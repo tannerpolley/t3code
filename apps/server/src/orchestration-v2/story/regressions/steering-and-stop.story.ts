@@ -1,4 +1,4 @@
-import { ScheduledTaskId, TurnItemId } from "@t3tools/contracts";
+import { EnvironmentId, ScheduledTaskId, TurnItemId } from "@t3tools/contracts";
 import { describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
@@ -11,6 +11,35 @@ import { type CommandBuilder, projectionOf } from "../ThreadCommands.ts";
  */
 describe("Regressions: Steering & Stop Safety", () => {
   const story = Story.make({ name: "steering-stop-regressions" });
+
+  it.effect("a linked agent's queued command only holds back its own auto sends", () => {
+    const target = Thread.ref("target");
+    const agent = { createdBy: "agent", creationSource: "mcp", deliveryIntent: "auto" } as const;
+    const sender = {
+      environmentId: EnvironmentId.make("one"),
+      threadId: Thread.ref("sender"),
+      title: "Sender",
+    };
+    const send = (text: string, linkedSender = sender) =>
+      Story.when(Thread.send(target, text, { ...agent, linkedSender }));
+    return story(
+      Story.runningTurn(target, "first"),
+      send("/context"),
+      send("same sender", { ...sender, title: "Renamed" }),
+      Story.runs(target, ["running", "queued", "queued"]),
+
+      send("other thread", { ...sender, threadId: Thread.ref("other") }),
+      Story.call(Provider.steerTurn, { threadId: target, text: /other thread$/ }),
+      Story.succeed(Provider.steerTurn),
+      send("other environment", { ...sender, environmentId: EnvironmentId.make("two") }),
+      Story.call(Provider.steerTurn, { threadId: target, text: /other environment$/ }),
+      Story.succeed(Provider.steerTurn),
+
+      Story.when(Thread.send(target, "/help", agent)),
+      Story.when(Thread.send(target, "unknown sender", agent)),
+      Story.runs(target, ["running", "queued", "queued", "queued", "queued"]),
+    );
+  });
 
   it.effect("[PR #16926] refuses a steer after Stop so a stopped run is never resurrected", () => {
     const t1 = Thread.ref("no-steer-after-stop");
