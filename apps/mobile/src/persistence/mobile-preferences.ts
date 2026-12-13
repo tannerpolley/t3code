@@ -192,6 +192,8 @@ export interface Preferences {
   readonly boringSidebarSectionsEnabled?: boolean;
   /** Unset means on: projects using the folder icon open while expanded. */
   readonly boringSidebarDynamicFolderIcons?: boolean;
+  /** Set once the Labs page's unstable-features warning is accepted. */
+  readonly labsWarningAccepted?: boolean;
   /** The kind of question the Workflows tab's Needs you list was last narrowed to. */
   readonly workflowQuestionKind?: string;
   readonly useLastProjectForNewThreads?: boolean;
@@ -204,6 +206,8 @@ export interface Preferences {
   readonly threadListSnoozedShelfExpanded?: boolean;
   readonly threadListWorkingShelfExpanded?: boolean;
   readonly threadListCollapsedProjectFolders?: readonly string[];
+  /** Thread groups collapsed or expanded away from how their section starts. */
+  readonly threadListToggledGroups?: readonly string[];
   readonly threadListFilters?: ThreadListFilters;
   readonly threadSearchHistory?: ReadonlyArray<string>;
   readonly pullRequestListFilters?: PullRequestListPreferences;
@@ -305,6 +309,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     boringSidebarCustomRowLayout?: boolean;
     boringSidebarSectionsEnabled?: boolean;
     boringSidebarDynamicFolderIcons?: boolean;
+    labsWarningAccepted?: boolean;
     workflowQuestionKind?: string;
     useLastProjectForNewThreads?: boolean;
     lastThreadProject?: typeof ThreadProject.Type;
@@ -313,6 +318,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadListSnoozedShelfExpanded?: boolean;
     threadListWorkingShelfExpanded?: boolean;
     threadListCollapsedProjectFolders?: readonly string[];
+    threadListToggledGroups?: readonly string[];
     threadListFilters?: ThreadListFilters;
     threadSearchHistory?: ReadonlyArray<string>;
     pullRequestListFilters?: PullRequestListPreferences;
@@ -510,6 +516,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.boringSidebarDynamicFolderIcons === "boolean") {
     preferences.boringSidebarDynamicFolderIcons = parsed.boringSidebarDynamicFolderIcons;
   }
+  if (typeof parsed.labsWarningAccepted === "boolean") {
+    preferences.labsWarningAccepted = parsed.labsWarningAccepted;
+  }
   if (typeof parsed.workflowQuestionKind === "string") {
     preferences.workflowQuestionKind = parsed.workflowQuestionKind;
   }
@@ -539,14 +548,16 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.threadListWorkingShelfExpanded === "boolean") {
     preferences.threadListWorkingShelfExpanded = parsed.threadListWorkingShelfExpanded;
   }
+  const uniqueKeys = (keys: readonly unknown[]) => [
+    ...new Set(keys.filter((key): key is string => typeof key === "string" && key.length > 0)),
+  ];
   if (Array.isArray(parsed.threadListCollapsedProjectFolders)) {
-    preferences.threadListCollapsedProjectFolders = [
-      ...new Set(
-        parsed.threadListCollapsedProjectFolders.filter(
-          (key): key is string => typeof key === "string" && key.length > 0,
-        ),
-      ),
-    ];
+    preferences.threadListCollapsedProjectFolders = uniqueKeys(
+      parsed.threadListCollapsedProjectFolders,
+    );
+  }
+  if (Array.isArray(parsed.threadListToggledGroups)) {
+    preferences.threadListToggledGroups = uniqueKeys(parsed.threadListToggledGroups);
   }
   if (isThreadListFilters(parsed.threadListFilters)) {
     preferences.threadListFilters = parsed.threadListFilters;

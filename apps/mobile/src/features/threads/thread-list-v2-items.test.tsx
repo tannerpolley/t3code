@@ -100,6 +100,9 @@ vi.mock("../../components/ui/RowPressable", () => ({
     </div>
   ),
 }));
+vi.mock("../../components/ui/useControlTheme", () => ({
+  useControlTheme: () => ({ colorScheme: "dark" }),
+}));
 vi.mock("../../lib/clock", () => ({ useNowAfter: () => 0 }));
 vi.mock("../../lib/copyTextWithHaptic", () => ({ copyTextWithHaptic: vi.fn() }));
 vi.mock("../../lib/copyThreadReference", () => ({ copyThreadReference: vi.fn() }));
@@ -143,6 +146,13 @@ vi.mock("./ThreadHostPressureIcon", () => ({
 vi.mock("./turnThreadIntoProject", () => ({
   canTurnThreadIntoProject: () => false,
   turnThreadIntoProject: vi.fn(),
+}));
+vi.mock("./threadGroupActions", () => ({
+  addThreadToNewGroup: vi.fn(),
+  joinThreadGroup: vi.fn(),
+  removeThreadFromGroup: vi.fn(),
+  renameThreadGroup: vi.fn(),
+  ungroupThreadGroup: vi.fn(),
 }));
 vi.mock("./use-new-task-project-defaults", () => ({
   useNewTaskProjectDefaults: () => ({
