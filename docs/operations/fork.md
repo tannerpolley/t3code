@@ -91,7 +91,7 @@ Open upstream PRs carried on `main` until upstream merges them. At the next sync
 None currently open:
 
 - [#51326](https://github.com/pingdotgg/t3code/pull/51326) closed unmerged on 2026-12-11 without upstream landing IPv6 loopback support, so this fork retains its own numeric-loopback `127.0.0.1` → `[::1]` fallback for `http://localhost` dev servers in `apps/desktop/src/electron/FrontendServer.ts` (`fork/infra/custom-frontend-followup`).
-- [#51426](https://github.com/pingdotgg/t3code/pull/51426) (a **Custom frontend** row in Settings → Appearance) is still open upstream and not carried here (upstream [#51722](https://github.com/pingdotgg/t3code/pull/51722) added a **Custom frontend** Command Palette submenu with **Configure…** and **Restore bundled frontend**). Take #51426 once it merges; don't reimplement it.
+- [#51426](https://github.com/pingdotgg/t3code/pull/51426) (a **Custom frontend** row in Settings → Appearance) closed unmerged on 2026-12-12 and was not carried here; upstream [#51722](https://github.com/pingdotgg/t3code/pull/51722) provides the **Custom frontend** Command Palette submenu (**Configure…** and **Restore bundled frontend**).
 
 ## Custom frontends on this fork
 
