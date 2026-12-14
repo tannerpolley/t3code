@@ -10,6 +10,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { Fragment } from "react";
 import { Button } from "~/components/ui/button";
+import { Separator } from "~/components/ui/separator";
 import { IssueRow, type IssueRowTarget } from "./IssueRow";
 import { issueTrackerPresentation } from "./issuePresentation";
 import { useIssueIntentPrefetch } from "./useIssueIntentPrefetch";
@@ -98,20 +99,22 @@ export function IssueListGroups({
                 {query ? <T>Nothing matches that.</T> : <T>No issues under these filters.</T>}
               </p>
             ) : null}
-            {group.rows.map((row) => {
+            {group.rows.map((row, index) => {
               return (
-                <IssueRow
-                  key={`${row.environmentId}:${issueEntryKey(row)}`}
-                  entry={row}
-                  selected={row === selected}
-                  showScope={showScope}
-                  showTracker={groups.length > 1}
-                  {...(environmentLabels?.has(row.environmentId)
-                    ? { environmentLabel: environmentLabels.get(row.environmentId) }
-                    : {})}
-                  onSelect={onSelect}
-                  onIntent={prefetchEntry}
-                />
+                <Fragment key={`${row.environmentId}:${issueEntryKey(row)}`}>
+                  {index > 0 ? <Separator /> : null}
+                  <IssueRow
+                    entry={row}
+                    selected={row === selected}
+                    showScope={showScope}
+                    showTracker={groups.length > 1}
+                    {...(environmentLabels?.has(row.environmentId)
+                      ? { environmentLabel: environmentLabels.get(row.environmentId) }
+                      : {})}
+                    onSelect={onSelect}
+                    onIntent={prefetchEntry}
+                  />
+                </Fragment>
               );
             })}
             {group.more.map((environmentId) => {

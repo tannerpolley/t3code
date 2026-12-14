@@ -521,7 +521,7 @@ describe("ThreadListV2Row Boring folder layout and icon-only status", () => {
       ),
     );
 
-    expect(container.querySelector("[data-symbol='alarm']")).not.toBeNull();
+    expect(container.querySelector("[data-symbol='alarm.fill']")).not.toBeNull();
     expect(container.textContent).not.toContain("Woke");
     expect(
       container.querySelector("button[aria-label='Dismiss Woke notification']"),
