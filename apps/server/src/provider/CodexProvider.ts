@@ -34,6 +34,11 @@ import type {
 import { PREFERRED_DEFAULT_CODEX_MODELS, ServerSettingsError } from "@t3tools/contracts";
 
 import { codexModelFamily, createModelCapabilities } from "@t3tools/shared/model";
+import {
+  CODEX_AUTO_COMPACT_LIMIT_OPTION_ID,
+  codexAutoCompactLimitDescriptor,
+  type CodexModelContextWindowMetadata,
+} from "../codexModelOptions.ts";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import {
   codexAppServerArgs,
@@ -161,6 +166,7 @@ export interface CodexAppServerProviderSnapshot {
   readonly rateLimits?: CodexRateLimitsProbe;
   readonly version: string | undefined;
   readonly models: ReadonlyArray<ServerProviderModel> | undefined;
+  readonly modelContextWindows?: ReadonlyMap<string, CodexModelContextWindowMetadata> | undefined;
   readonly serviceTier?: string | undefined;
   /** Undefined when `config/read` failed, so T3 cannot know Codex's default program. */
   readonly daybreakEnabled?: boolean | undefined;
@@ -256,6 +262,7 @@ export function codexDefaultReasoningEffortOverride(model: string): "medium" | u
 
 export function mapCodexModelCapabilities(
   model: CodexSchema.V2ModelListResponse__Model,
+  contextWindowMetadata?: CodexModelContextWindowMetadata,
 ): ModelCapabilities {
   const reasoningOptions = model.supportedReasoningEfforts.map(({ reasoningEffort }) =>
     reasoningEffort ===
@@ -339,6 +346,10 @@ export function mapCodexModelCapabilities(
       ...(defaultProgram === undefined ? {} : { currentValue: defaultProgram }),
     });
   }
+  const autoCompactLimitDescriptor = codexAutoCompactLimitDescriptor(contextWindowMetadata);
+  if (autoCompactLimitDescriptor !== undefined) {
+    optionDescriptors.push(autoCompactLimitDescriptor);
+  }
 
   return createModelCapabilities({
     optionDescriptors,
@@ -347,6 +358,7 @@ export function mapCodexModelCapabilities(
 
 function parseCodexModelListResponse(
   response: CodexSchema.V2ModelListResponse,
+  contextWindows?: ReadonlyMap<string, CodexModelContextWindowMetadata>,
 ): ReadonlyArray<ServerProviderModel> {
   return response.data.map((model) => ({
     slug: model.model,
@@ -354,7 +366,7 @@ function parseCodexModelListResponse(
     isCustom: false,
     ...(model.isDefault ? { isDefault: true } : {}),
     ...(model.inputModalities?.includes("audio") ? { supportsAudioInput: true } : {}),
-    capabilities: mapCodexModelCapabilities(model),
+    capabilities: mapCodexModelCapabilities(model, contextWindows?.get(model.model)),
   }));
 }
 
@@ -470,15 +482,40 @@ function applyConfiguredCodexCyberAccess(
 
 /**
  * Codex has no static default capability set, so a bare custom slug borrows
- * the first built-in's descriptors; an entry with its own capabilities keeps
- * them.
+ * the first built-in's non-window descriptors and derives autoCompactLimit
+ * from its own cached window (or the conservative default); an entry with its
+ * own capabilities keeps them.
  */
-function appendCustomCodexModels(
+export function appendCustomCodexModels(
   models: ReadonlyArray<ServerProviderModel>,
   customModels: ReadonlyArray<CustomModelSetting>,
+  contextWindows?: ReadonlyMap<string, CodexModelContextWindowMetadata>,
 ): ReadonlyArray<ServerProviderModel> {
-  const fallbackCapabilities = models.find((model) => model.capabilities)?.capabilities ?? null;
-  return providerModelsFromSettings(models, customModels, fallbackCapabilities);
+  const firstCapabilities = models.find((model) => model.capabilities)?.capabilities ?? null;
+  const fallbackOptionDescriptors = (firstCapabilities?.optionDescriptors ?? []).filter(
+    (descriptor) => descriptor.id !== CODEX_AUTO_COMPACT_LIMIT_OPTION_ID,
+  );
+  const fallbackCapabilities =
+    firstCapabilities === null
+      ? null
+      : {
+          ...firstCapabilities,
+          optionDescriptors: fallbackOptionDescriptors,
+        };
+  const resolved = providerModelsFromSettings(models, customModels, fallbackCapabilities);
+  if (fallbackCapabilities === null) return resolved;
+  return resolved.map((model) => {
+    if (!model.isCustom || model.capabilities !== fallbackCapabilities) return model;
+    const autoCompactDescriptor = codexAutoCompactLimitDescriptor(contextWindows?.get(model.slug));
+    if (autoCompactDescriptor === undefined) return model;
+    return {
+      ...model,
+      capabilities: {
+        ...fallbackCapabilities,
+        optionDescriptors: [...fallbackOptionDescriptors, autoCompactDescriptor],
+      },
+    };
+  });
 }
 
 function parseCodexSkillsListResponse(
@@ -519,6 +556,7 @@ function parseCodexSkillsListResponse(
 
 const requestAllCodexModels = Effect.fn("requestAllCodexModels")(function* (
   client: CodexClient.CodexAppServerClient["Service"],
+  contextWindows?: ReadonlyMap<string, CodexModelContextWindowMetadata>,
 ) {
   const models: ServerProviderModel[] = [];
   let cursor: string | null | undefined = undefined;
@@ -528,29 +566,58 @@ const requestAllCodexModels = Effect.fn("requestAllCodexModels")(function* (
       "model/list",
       cursor ? { cursor } : {},
     );
-    models.push(...parseCodexModelListResponse(response));
+    models.push(...parseCodexModelListResponse(response, contextWindows));
     cursor = response.nextCursor;
   } while (cursor);
 
   return models;
 });
 
-const decodeCodexModelsCacheStamp = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ fetched_at: Schema.String })),
+const decodeCodexModelsCache = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      fetched_at: Schema.optionalKey(Schema.String),
+      models: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            slug: Schema.String,
+            context_window: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+            effective_context_window_percent: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+          }),
+        ),
+      ),
+    }),
+  ),
 );
 
-const readCodexModelsCacheFetchedAt = Effect.fn("readCodexModelsCacheFetchedAt")(function* (
-  codexHome: string,
-) {
+const readCodexModelsCache = Effect.fn("readCodexModelsCache")(function* (codexHome: string) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const text = yield* fileSystem
     .readFileString(path.join(codexHome, "models_cache.json"))
     .pipe(Effect.option);
-  return Option.flatMap(text, decodeCodexModelsCacheStamp).pipe(
-    Option.flatMap((stamp) => DateTime.make(stamp.fetched_at)),
-    Option.match({ onNone: () => Number.NaN, onSome: DateTime.toEpochMillis }),
-  );
+  const parsed = Option.flatMap(text, decodeCodexModelsCache);
+  if (Option.isNone(parsed)) {
+    return {
+      fetchedAtMs: Number.NaN,
+      contextWindows: new Map<string, CodexModelContextWindowMetadata>(),
+    };
+  }
+  const fetchedAtMs =
+    parsed.value.fetched_at === undefined
+      ? Number.NaN
+      : Option.match(DateTime.make(parsed.value.fetched_at), {
+          onNone: () => Number.NaN,
+          onSome: DateTime.toEpochMillis,
+        });
+  const contextWindows = new Map<string, CodexModelContextWindowMetadata>();
+  for (const model of parsed.value.models ?? []) {
+    contextWindows.set(model.slug, {
+      contextWindow: model.context_window,
+      effectiveContextWindowPercent: model.effective_context_window_percent,
+    });
+  }
+  return { fetchedAtMs, contextWindows };
 });
 
 const withCodexDiscoveryDeadline = Effect.fnUntraced(function* <A, E, R>(
@@ -578,16 +645,19 @@ const requestCodexChatGptModels = Effect.fn("requestCodexChatGptModels")(functio
   readonly spawnedAtMs: number;
   readonly deadlineMs: number;
 }) {
+  const initialCache = yield* readCodexModelsCache(input.codexHome);
   const models = yield* withCodexDiscoveryDeadline(
-    requestAllCodexModels(input.client),
+    requestAllCodexModels(input.client, initialCache.contextWindows),
     input.deadlineMs,
   );
-  if (models === undefined) return undefined;
+  if (models === undefined) {
+    return { models: undefined, contextWindows: initialCache.contextWindows };
+  }
   const refreshed = yield* withCodexDiscoveryDeadline(
-    readCodexModelsCacheFetchedAt(input.codexHome).pipe(
+    readCodexModelsCache(input.codexHome).pipe(
       Effect.repeat({
         schedule: Schedule.spaced(CODEX_CATALOG_REFRESH_POLL),
-        until: (fetchedAtMs) => fetchedAtMs >= input.spawnedAtMs,
+        until: (cache) => cache.fetchedAtMs >= input.spawnedAtMs,
       }),
     ),
     input.deadlineMs,
@@ -597,12 +667,15 @@ const requestCodexChatGptModels = Effect.fn("requestCodexChatGptModels")(functio
     yield* Effect.logWarning(
       "Codex did not refresh its model catalog in time; using the cached catalog.",
     );
-    return models;
+    return { models, contextWindows: initialCache.contextWindows };
   }
-  return (
-    (yield* withCodexDiscoveryDeadline(requestAllCodexModels(input.client), input.deadlineMs)) ??
-    models
+  const refreshedModels = yield* withCodexDiscoveryDeadline(
+    requestAllCodexModels(input.client, refreshed.contextWindows),
+    input.deadlineMs,
   );
+  return refreshedModels === undefined
+    ? { models, contextWindows: initialCache.contextWindows }
+    : { models: refreshedModels, contextWindows: refreshed.contextWindows };
 });
 
 /** Set originator at spawn; the pre-initialize refresh otherwise overwrites shared cache with plain-CLI models. */
@@ -775,7 +848,7 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
 
   // Optional discovery must finish before the outer timeout can discard the account result.
   const deadlineMs = spawnedAtMs + input.probeTimeoutMs - CODEX_DISCOVERY_MARGIN_MS;
-  const [skillsResponse, models, { config, nativeUsage, rateLimits }] = yield* Effect.all(
+  const [skillsResponse, discoveredModels, { config, nativeUsage, rateLimits }] = yield* Effect.all(
     [
       withCodexDiscoveryDeadline(client.request("skills/list", { cwds: [input.cwd] }), deadlineMs),
       accountResponse.account?.type === "chatgpt"
@@ -785,7 +858,16 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
             spawnedAtMs,
             deadlineMs,
           })
-        : withCodexDiscoveryDeadline(requestAllCodexModels(client), deadlineMs),
+        : withCodexDiscoveryDeadline(
+            readCodexModelsCache(initialize.codexHome).pipe(
+              Effect.flatMap((cache) =>
+                requestAllCodexModels(client, cache.contextWindows).pipe(
+                  Effect.map((models) => ({ models, contextWindows: cache.contextWindows })),
+                ),
+              ),
+            ),
+            deadlineMs,
+          ),
       // The shared catalog must exclude config from the server's launch project.
       withCodexDiscoveryDeadline(
         client.request("config/read", { includeLayers: false }),
@@ -822,7 +904,10 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
     nativeUsage,
     ...(rateLimits ? { rateLimits } : {}),
     version,
-    models,
+    models: discoveredModels?.models,
+    ...(discoveredModels?.contextWindows === undefined
+      ? {}
+      : { modelContextWindows: discoveredModels.contextWindows }),
     serviceTier: config?.service_tier ?? undefined,
     daybreakEnabled: config === undefined ? undefined : cyberAccess?.daybreak === true,
     // An unread config cannot rule out an API key with the programs turned off.
@@ -1327,7 +1412,11 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
     enabled: codexSettings.enabled,
     checkedAt,
     models: pipe(
-      appendCustomCodexModels(snapshot.models ?? [], codexSettings.customModels),
+      appendCustomCodexModels(
+        snapshot.models ?? [],
+        codexSettings.customModels,
+        snapshot.modelContextWindows,
+      ),
       applyPreferredCodexDefaultModel,
       (models) => applyConfiguredCodexServiceTier(models, snapshot.serviceTier),
       (models) => applyConfiguredCodexCyberAccess(models, snapshot),

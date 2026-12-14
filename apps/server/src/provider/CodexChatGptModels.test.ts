@@ -30,6 +30,17 @@ it.effect(
                           ],
                         },
                         {
+                          slug: "wide",
+                          display_name: "Wide from OpenAI",
+                          visibility: "list",
+                          context_window: 500_000,
+                          effective_context_window_percent: 95,
+                          default_reasoning_level: "medium",
+                          supported_reasoning_levels: [
+                            { effort: "medium", description: "Balanced" },
+                          ],
+                        },
+                        {
                           slug: "hidden",
                           display_name: "Hidden",
                           visibility: "hidden",
@@ -74,10 +85,11 @@ it.effect(
         a.map((model) => [model.slug, model.name]),
         [
           ["second", "Second from OpenAI"],
+          ["wide", "Wide from OpenAI"],
           ["first", "First from OpenAI"],
         ],
       );
-      assert.deepEqual(a[1]!.capabilities, native[0]!.capabilities);
+      assert.deepEqual(a[2]!.capabilities, native[0]!.capabilities);
       assert.deepEqual(a[0]!.capabilities?.optionDescriptors, [
         {
           id: "reasoningEffort",
@@ -89,7 +101,29 @@ it.effect(
           ],
           currentValue: "low",
         },
+        {
+          id: "autoCompactLimit",
+          label: "Auto-Compact",
+          type: "select",
+          options: [
+            { id: "default", label: "Default", description: "Model default", isDefault: true },
+            { id: "120k", label: "120k" },
+            { id: "180k", label: "180k" },
+            { id: "240k", label: "240k" },
+          ],
+          currentValue: "default",
+        },
       ]);
+      const wideAutoCompact = a[1]!.capabilities?.optionDescriptors?.find(
+        (descriptor) => descriptor.id === "autoCompactLimit",
+      );
+      assert.strictEqual(wideAutoCompact?.type, "select");
+      assert.deepEqual(
+        wideAutoCompact?.type === "select"
+          ? wideAutoCompact.options.map((option) => option.id)
+          : undefined,
+        ["default", "120k", "180k", "240k", "360k", "450k"],
+      );
       const b = yield* chatGptModels("account-b", native).pipe(
         Effect.provideService(HttpClient.HttpClient, http),
       );
