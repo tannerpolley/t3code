@@ -5,7 +5,6 @@ import {
 } from "@t3tools/client-runtime/thread-row-layout";
 import { msg, type Msg } from "gt-i18n";
 import type { ComponentProps } from "react";
-import { Platform } from "nitro-ui-core";
 import { Text } from "nitro-ui-renderer";
 
 import type { MessageResolver } from "../i18n/messages.ts";
@@ -17,10 +16,6 @@ import { Pressable } from "../ui/Pressable.tsx";
  * and pull request tap-target fixes live there, not in upstream's defaultThreadCard.
  */
 export const shouldForceThreadCardLines = (): boolean => true;
-
-/** ThreadRowLines' title nudge, which it does not export; only upstream's default card reads it. */
-export const TITLE_TEXT_LAYOUT =
-  Platform.OS === "ios" ? ({ marginTop: -2, marginBottom: 2 } as const) : undefined;
 
 /** The `time:compact` row layout form: the status shows as its icon only. */
 export function isCompactStatus(layout: SidebarRowLayout) {

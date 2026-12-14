@@ -100,13 +100,13 @@ import { rememberActiveThreadSearch } from "./threadSearchHistory.ts";
 import {
   renderThreadRowToken,
   ThreadRowLines,
+  TITLE_TEXT_LAYOUT,
   type ThreadRowItemContent,
 } from "./ThreadRowLines.tsx";
 import {
   isCompactStatus,
   renderCompactStatus,
   shouldForceThreadCardLines,
-  TITLE_TEXT_LAYOUT,
 } from "../../fork/threadRow.tsx";
 
 // apps/mobile's ThreadListV2Row (features/threads/thread-list-v2-items.tsx) and its metrics: body

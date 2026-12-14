@@ -1,5 +1,5 @@
+import { folderCardSidebarRowLayout } from "@t3tools/client-runtime/fork/folder-card-layout";
 import {
-  folderCardSidebarRowLayout,
   MOBILE_DEFAULT_STORED_LAYOUT,
   resolveSidebarRowLayout,
 } from "@t3tools/client-runtime/thread-row-layout";

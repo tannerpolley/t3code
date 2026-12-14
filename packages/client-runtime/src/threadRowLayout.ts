@@ -299,8 +299,6 @@ export function withoutSidebarRowItem(
   return moveSidebarRowToken(layout, id, "hidden", Number.POSITIVE_INFINITY);
 }
 
-export { folderCardSidebarRowLayout } from "./fork/folderCardLayout.ts";
-
 export type SidebarRowVisibleLine = Exclude<SidebarRowLine, "hidden">;
 
 /**

@@ -5,9 +5,9 @@ import type {
   ProjectFolderDot,
   ThreadListV2Variant,
 } from "@t3tools/client-runtime/state/thread-list";
+import { folderCardSidebarRowLayout } from "@t3tools/client-runtime/fork/folder-card-layout";
 import {
   findSidebarRowToken,
-  folderCardSidebarRowLayout,
   type SidebarRowLayout,
 } from "@t3tools/client-runtime/thread-row-layout";
 import type { EnvironmentId } from "@t3tools/contracts";
