@@ -65,7 +65,7 @@ const TITLE_TRAILING_LAYOUT = {
 };
 // UIKit puts a tall line's extra leading above its text and apps/mobile splits it, so the title
 // drew 2 pt lower than there. The margins cancel, so the row keeps its height.
-const TITLE_TEXT_LAYOUT =
+export const TITLE_TEXT_LAYOUT =
   Platform.OS === "ios" ? ({ marginTop: -2, marginBottom: 2 } as const) : undefined;
 const METADATA_TRAILING_LAYOUT = {
   flexDirection: "row" as const,

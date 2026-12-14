@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   findSidebarRowToken,
-  folderCardSidebarRowLayout,
   insertSidebarRowSpacer,
   MOBILE_DEFAULT_STORED_LAYOUT,
   moveSidebarRowToken,
@@ -38,7 +37,7 @@ describe("stored thread row layouts", () => {
     expect(resolveSidebarRowLayout(storedSidebarRowLayout(layout))).toEqual(layout);
   });
 
-  it("defaults mobile to a 1-row layout and preserves time forms across decode, encode, and folder adaptation", () => {
+  it("defaults mobile to a 1-row layout and preserves time forms across decode and encode", () => {
     const defaultMobile = resolveSidebarRowLayout({}, MOBILE_DEFAULT_STORED_LAYOUT);
     expect(ids(defaultMobile.top)).toEqual([
       "projectIcon",
@@ -72,22 +71,6 @@ describe("stored thread row layouts", () => {
     expect(savedCompact.top).toContain("time:compact");
     const reloadedCompact = resolveSidebarRowLayout(savedCompact, MOBILE_DEFAULT_STORED_LAYOUT);
     expect(findSidebarRowToken(reloadedCompact, "time")?.token.form).toBe("compact");
-
-    const adapted = folderCardSidebarRowLayout(defaultMobile);
-    expect(ids(adapted.top)).toEqual([
-      "branch",
-      "agents",
-      "title",
-      "subagents",
-      "spacer",
-      "issues",
-      "pullRequest",
-      "time",
-    ]);
-    expect(ids(adapted.middle)).toEqual([]);
-    expect(ids(adapted.bottom)).toEqual([]);
-    expect(adapted.keepLines).toEqual([]);
-    expect(findSidebarRowToken(adapted, "time")?.token.form).toBe("compact");
   });
 });
 
@@ -144,29 +127,5 @@ describe.each([
         );
       }
     }
-  });
-});
-
-describe("folderCardSidebarRowLayout", () => {
-  it("adapts custom card layouts for boring sidebar folders without an empty top line", () => {
-    const defaultAdapted = folderCardSidebarRowLayout(resolveSidebarRowLayout({}));
-    expect(ids(defaultAdapted.top)).toEqual(["title", "time"]);
-    expect(ids(defaultAdapted.middle)).toEqual([]);
-    expect(ids(defaultAdapted.bottom)).toContain("agents");
-    expect(ids(defaultAdapted.hidden)).toEqual(
-      expect.arrayContaining(["projectIcon", "projectName"]),
-    );
-
-    const customOneLine = folderCardSidebarRowLayout(
-      resolveSidebarRowLayout({
-        top: ["agents", "title", "branch:compact", "time:compact"],
-        middle: [],
-        bottom: [],
-        hidden: ["environment", "terminals", "subagents", "pullRequest", "issues"],
-      }),
-    );
-    expect(ids(customOneLine.top)).toEqual(["agents", "title", "branch", "time"]);
-    expect(ids(customOneLine.middle)).toEqual([]);
-    expect(ids(customOneLine.bottom)).toEqual([]);
   });
 });

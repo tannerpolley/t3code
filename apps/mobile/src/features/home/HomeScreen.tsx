@@ -4,7 +4,6 @@ import { useGT, useMessages } from "gt-react-native";
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import { usePaneRole } from "../../components/ui/Pane";
 import { ScreenContent } from "../../components/ui/ScreenContent";
-import { useServerConfigs } from "../../state/entities";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
@@ -16,7 +15,6 @@ import {
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
-import { folderCardSidebarRowLayout } from "@t3tools/client-runtime/thread-row-layout";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import type { ThreadSelectionState } from "@t3tools/client-runtime/state/thread-selection";
 import { type EnvironmentId, type SidebarProjectGroupingMode } from "@t3tools/contracts";
@@ -113,6 +111,7 @@ import {
 } from "../threads/thread-list-shelf-anchor";
 import { useThreadListScrollAnchor } from "../threads/thread-list-scroll-anchor";
 import { useThreadListV2ShelfPreferences } from "../threads/use-thread-list-v2-shelf-preferences";
+import { useForkFolderRows } from "../threads/fork-boring-sidebar";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import {
   buildHomeProjectScopes,
@@ -484,9 +483,6 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,
-    boringSidebarCustomRowLayout,
-    boringSidebarSectionsEnabled,
-    boringSidebarDynamicFolderIcons,
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
@@ -495,11 +491,7 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleWorkingShelf,
     toggleProjectFolder,
   } = useThreadListV2ShelfPreferences();
-  const folderRowLayout = useMemo(
-    () => (boringSidebarCustomRowLayout ? folderCardSidebarRowLayout(rowLayout) : null),
-    [boringSidebarCustomRowLayout, rowLayout],
-  );
-  const serverConfigs = useServerConfigs();
+  const folderRows = useForkFolderRows(rowLayout);
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
   const listedThreadGroups = readListedThreadGroups(props.threads);
   const {
@@ -516,8 +508,6 @@ export function HomeScreen(props: HomeScreenProps) {
     filterScope: v2ScopedProjectGroup,
     collapsedKeys: collapsedProjectFolderKeys,
     selectedThreadKey,
-    sectionsEnabled: boringSidebarSectionsEnabled,
-    serverConfigs,
     environmentId: props.selectedEnvironmentId,
   });
   const now = useThreadListNow(props.threads);
@@ -748,7 +738,6 @@ export function HomeScreen(props: HomeScreenProps) {
         onToggle: toggleProjectFolder,
         onToggleSection: toggleProjectSection,
         onToggleShowAll: toggleProjectFolderShowAll,
-        dynamicFolderIcons: boringSidebarDynamicFolderIcons,
         pane: sidebarSurface ? "sidebar" : "screen",
       });
     }
@@ -792,8 +781,7 @@ export function HomeScreen(props: HomeScreenProps) {
     return (
       <ThreadListV2Row
         threadSwipes={threadSwipes}
-        rowLayout={item.item.variant === "folder" && folderRowLayout ? folderRowLayout : rowLayout}
-        customFolderRowLayout={boringSidebarCustomRowLayout}
+        {...folderRows.rowProps(item.item.variant)}
         pane={sidebarSurface ? "sidebar" : "screen"}
         selected={threadKey === selectedThreadKey}
         selectionMode={selectionMode}
@@ -907,8 +895,7 @@ export function HomeScreen(props: HomeScreenProps) {
     folderScopeByKey,
     threadSearchMatchByKey,
     rowLayout,
-    boringSidebarCustomRowLayout,
-    boringSidebarDynamicFolderIcons,
+    folderRows,
     threadSwipes,
   };
 
@@ -1111,9 +1098,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 keyExtractor={v2KeyExtractor}
                 getItemType={(item) =>
                   item.type === "v2-thread"
-                    ? item.item.variant === "folder" && boringSidebarCustomRowLayout
-                      ? "v2-thread:folder-card"
-                      : `v2-thread:${item.item.variant}`
+                    ? `v2-thread:${folderRows.recycleVariant(item.item.variant)}`
                     : item.type
                 }
                 itemsAreEqual={homeItemsAreEqual}

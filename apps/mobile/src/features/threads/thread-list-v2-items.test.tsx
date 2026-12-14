@@ -1,5 +1,5 @@
+import { folderCardSidebarRowLayout } from "@t3tools/client-runtime/fork/folder-card-layout";
 import {
-  folderCardSidebarRowLayout,
   MOBILE_DEFAULT_STORED_LAYOUT,
   resolveSidebarRowLayout,
 } from "@t3tools/client-runtime/thread-row-layout";
@@ -115,6 +115,8 @@ vi.mock("../../lib/useUniwindTheme", () => ({
   }),
 }));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: {} }));
+vi.mock("../../state/entities", () => ({ useServerConfigs: () => new Map() }));
+vi.mock("../../state/preferences", () => ({ mobilePreferencesAtom: {} }));
 vi.mock("../../state/queries", () => ({ useBranches: () => ({ data: undefined }) }));
 vi.mock("../../state/thread-order", () => ({ threadArrangementOpenAtom: {} }));
 const pendingSyncThreadIds = new Set<string>();

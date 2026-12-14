@@ -4,7 +4,6 @@ import { useActiveNewTask } from "../../state/active-new-task";
 import { ThreadUndoNotice } from "../home/ThreadUndoNotice";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
-import { folderCardSidebarRowLayout } from "@t3tools/client-runtime/thread-row-layout";
 import {
   useAppearancePreferences,
   useAndroidFloatingTabs,
@@ -36,13 +35,14 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { useBarInset } from "../../components/ui/useBarInset";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
-import { useProjects, useServerConfigs } from "../../state/entities";
+import { useProjects } from "../../state/entities";
 import {
   searchThreadShellsAtom,
   steadyNavigationThreadShellsAtom,
   useThreadListOnScreen,
 } from "../../state/threads";
 import { useThreadListV2ShelfPreferences } from "./use-thread-list-v2-shelf-preferences";
+import { useForkFolderRows } from "./fork-boring-sidebar";
 import { useThreadListNow } from "./use-thread-list-now";
 import { usePendingThreadOrder } from "../../state/thread-order";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
@@ -328,9 +328,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,
-    boringSidebarCustomRowLayout,
-    boringSidebarSectionsEnabled,
-    boringSidebarDynamicFolderIcons,
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
@@ -339,11 +336,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     toggleWorkingShelf,
     toggleProjectFolder,
   } = useThreadListV2ShelfPreferences();
-  const folderRowLayout = useMemo(
-    () => (boringSidebarCustomRowLayout ? folderCardSidebarRowLayout(rowLayout) : null),
-    [boringSidebarCustomRowLayout, rowLayout],
-  );
-  const serverConfigs = useServerConfigs();
+  const folderRows = useForkFolderRows(rowLayout);
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
   const listedThreadGroups = readListedThreadGroups(launchingThreads);
   const {
@@ -360,8 +353,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     filterScope: selectedProjectScope,
     collapsedKeys: collapsedProjectFolderKeys,
     selectedThreadKey,
-    sectionsEnabled: boringSidebarSectionsEnabled,
-    serverConfigs,
     environmentId: options.selectedEnvironmentId,
   });
   const now = useThreadListNow(threads);
@@ -546,8 +537,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     rowPermissionsByEnvironmentId,
     threadSearchMatchByKey,
     rowLayout,
-    boringSidebarCustomRowLayout,
-    boringSidebarDynamicFolderIcons,
+    folderRows,
     threadSwipes,
     listedThreadGroups,
   };
@@ -612,10 +602,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         return (
           <ThreadListV2Row
             threadSwipes={threadSwipes}
-            rowLayout={
-              item.item.variant === "folder" && folderRowLayout ? folderRowLayout : rowLayout
-            }
-            customFolderRowLayout={boringSidebarCustomRowLayout}
+            {...folderRows.rowProps(item.item.variant)}
             selectionMode={selectionMode}
             multiSelected={selectedThreadKeys.has(threadKey)}
             onStartMultiSelect={startSelection}
@@ -729,7 +716,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           onToggle: toggleProjectFolder,
           onToggleSection: toggleProjectSection,
           onToggleShowAll: toggleProjectFolderShowAll,
-          dynamicFolderIcons: boringSidebarDynamicFolderIcons,
           pane: "sidebar",
         });
       case "v2-working-shelf":
@@ -871,9 +857,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 extraData={listExtraData}
                 getItemType={(item) =>
                   item.type === "v2-thread"
-                    ? item.item.variant === "folder" && boringSidebarCustomRowLayout
-                      ? "v2-thread:folder-card"
-                      : `v2-thread:${item.item.variant}`
+                    ? `v2-thread:${folderRows.recycleVariant(item.item.variant)}`
                     : item.type
                 }
                 itemsAreEqual={sidebarItemsAreEqual}
@@ -944,9 +928,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 extraData={listExtraData}
                 getItemType={(item) =>
                   item.type === "v2-thread"
-                    ? item.item.variant === "folder" && boringSidebarCustomRowLayout
-                      ? "v2-thread:folder-card"
-                      : `v2-thread:${item.item.variant}`
+                    ? `v2-thread:${folderRows.recycleVariant(item.item.variant)}`
                     : item.type
                 }
                 itemsAreEqual={sidebarItemsAreEqual}

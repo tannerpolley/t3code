@@ -28,6 +28,7 @@ import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoi
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
+import { ForkBoringSidebarSettingsNote, ForkBoringSidebarSettingsRows } from "../../fork/settings";
 import { planAutoSettleSettingsSync, type AutoSettleSettings } from "./autoSettleSettingsSync";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import {
@@ -44,13 +45,6 @@ export function SettingsLabsRouteScreen() {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const boringSidebarEnabled =
     AsyncResult.isSuccess(preferences) && preferences.value.boringSidebarEnabled === true;
-  const boringSidebarCustomRowLayout =
-    AsyncResult.isSuccess(preferences) && preferences.value.boringSidebarCustomRowLayout !== false;
-  const boringSidebarSectionsEnabled =
-    AsyncResult.isSuccess(preferences) && preferences.value.boringSidebarSectionsEnabled === true;
-  const boringSidebarDynamicFolderIcons =
-    AsyncResult.isSuccess(preferences) &&
-    preferences.value.boringSidebarDynamicFolderIcons !== false;
 
   // Preference load errors resolve to empty preferences, so this only waits out the first read.
   if (!AsyncResult.isSuccess(preferences))
@@ -120,47 +114,12 @@ export function SettingsLabsRouteScreen() {
                 void savePreferences({ boringSidebarEnabled: value });
               }}
             />
-            {boringSidebarEnabled ? (
-              <SettingsSwitchRow
-                icon="text.alignleft"
-                label={gt`Use custom thread row layout`}
-                subtitle={gt`Render folder threads with your Thread rows layout (omitting project icon and name).`}
-                value={boringSidebarCustomRowLayout}
-                onValueChange={(value) => {
-                  void savePreferences({ boringSidebarCustomRowLayout: value });
-                }}
-              />
-            ) : null}
-            {boringSidebarEnabled ? (
-              <SettingsSwitchRow
-                icon="folder"
-                label={gt`Project sections`}
-                value={boringSidebarSectionsEnabled}
-                onValueChange={(value) => {
-                  void savePreferences({ boringSidebarSectionsEnabled: value });
-                }}
-              />
-            ) : null}
-            {boringSidebarEnabled ? (
-              <SettingsSwitchRow
-                icon="folder.open"
-                label={gt`Dynamic folder icons`}
-                subtitle={gt`Projects using the folder icon show an open folder while expanded and a closed folder while collapsed. Custom colors and other icons stay unchanged.`}
-                value={boringSidebarDynamicFolderIcons}
-                onValueChange={(value) => {
-                  void savePreferences({ boringSidebarDynamicFolderIcons: value });
-                }}
-              />
-            ) : null}
+            {boringSidebarEnabled ? <ForkBoringSidebarSettingsRows /> : null}
           </SettingsSection>
           <Text className="px-2 text-sm text-foreground-muted">
             {gt`Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.`}
           </Text>
-          {boringSidebarEnabled ? (
-            <Text className="px-2 text-sm text-foreground-muted">
-              {gt`Project sections shows the sections you create in the desktop or web app.`}
-            </Text>
-          ) : null}
+          {boringSidebarEnabled ? <ForkBoringSidebarSettingsNote /> : null}
         </View>
         <MachineBetaSection
           title={gt`Thread groups`}

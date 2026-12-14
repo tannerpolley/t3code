@@ -1,5 +1,3 @@
-import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { CSS } from "@dnd-kit/utilities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
@@ -10,6 +8,8 @@ import { memo, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
+import { useSidebarHeaderDrag } from "~/fork/sidebar/projectSectionHeader";
+import { useClientSettings } from "../../hooks/useSettings";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useUiStateStore } from "../../uiStateStore";
@@ -43,60 +43,6 @@ export function sidebarFolderRowId(projectKey: string) {
   return `folder:${projectKey}`;
 }
 
-/** The most urgent status among threads a folder or section keeps out of view. */
-export function SidebarFolderStatusDot(props: { threads: readonly EnvironmentThreadShell[] }) {
-  const m = useMessages();
-  const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
-  const dot = resolveSidebarFolderDot(
-    props.threads.map((thread) => ({
-      ...thread,
-      lastVisitedAt: resolveThreadLastVisitedAt(
-        thread.lastVisitedAt,
-        localLastVisitedAtById[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
-      ),
-    })),
-  );
-  return dot ? (
-    <span className={cn("size-1.5 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])}>
-      <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
-    </span>
-  ) : null;
-}
-
-/** Lifting and landing marks shared by the folder and section header rows. */
-export function useSidebarHeaderDrag(input: {
-  id: string;
-  draggable: boolean;
-  droppable: boolean;
-  dropEdge: "before" | "after" | "into" | undefined;
-}) {
-  const { listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: input.id,
-    disabled: !input.draggable,
-  });
-  const { setNodeRef: setDropNodeRef } = useDroppable({
-    id: input.id,
-    disabled: !input.droppable,
-  });
-  return {
-    listeners,
-    // Not named `ref`: the compiler would treat the whole result as a ref.
-    setNode: (node: HTMLLIElement | null) => {
-      setNodeRef(node);
-      setDropNodeRef(node);
-    },
-    style: { transform: CSS.Translate.toString(transform) },
-    className: cn(
-      "relative mt-2 list-none first:mt-0",
-      isDragging && "z-20",
-      input.dropEdge === "before" &&
-        "before:absolute before:inset-x-2 before:-top-1 before:h-0.5 before:bg-primary",
-      input.dropEdge === "after" &&
-        "after:absolute after:inset-x-2 after:-bottom-1 after:h-0.5 after:bg-primary",
-    ),
-  };
-}
-
 /**
  * A project folder in the boring sidebar. It reads like a shelf header: a trailing
  * count and chevron, with the count only while closed and a status dot whenever hidden
@@ -105,7 +51,6 @@ export function useSidebarHeaderDrag(input: {
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
   collapsed: boolean;
-  dynamicFolderIcons?: boolean | undefined;
   hiddenThreads: readonly EnvironmentThreadShell[];
   /** The section header row this folder sits under. */
   sectionRowId: string | null;
@@ -124,7 +69,9 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   ) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { group, collapsed, hiddenThreads } = props;
+  const dynamicFolderIcons = useClientSettings((s) => s.boringSidebarDynamicFolderIcons);
   const [dragOver, setDragOver] = useState(false);
   const canDrop =
     props.onDragProject &&
@@ -133,11 +80,27 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
     folderSection(props.draggedProject) === folderSection(group);
   if (dragOver && !canDrop) setDragOver(false);
   const rowId = sidebarFolderRowId(group.projectKey);
+  const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
+  const hasHiddenThreads = hiddenThreads.length > 0;
+  const dot = hasHiddenThreads
+    ? resolveSidebarFolderDot(
+        hiddenThreads.map((thread) => ({
+          ...thread,
+          lastVisitedAt: resolveThreadLastVisitedAt(
+            thread.lastVisitedAt,
+            localLastVisitedAtById[
+              scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))
+            ],
+          ),
+        })),
+      )
+    : null;
   const { setNode, ...drag } = useSidebarHeaderDrag({
     id: rowId,
     draggable: props.draggable,
     droppable: props.droppable,
     dropEdge: props.dropEdge,
+    sectionRowId: props.sectionRowId,
   });
   const hasCount = collapsed && hiddenThreads.length > 0;
   return (
@@ -145,12 +108,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       data-testid="sidebar-project-folder"
       ref={setNode}
       style={drag.style}
-      className={cn(
-        "group/project-folder",
-        drag.className,
-        "mt-1",
-        props.sectionRowId !== null && "ps-2",
-      )}
+      className={drag.className}
     >
       <button
         type="button"
@@ -200,7 +158,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       >
         <ProjectFavicon
           project={group}
-          open={Boolean(props.dynamicFolderIcons && !collapsed)}
+          open={Boolean(dynamicFolderIcons && !collapsed)}
           fallbackProjects={groupIconFallbacks(group.memberProjects, group)}
           className="pointer-events-none size-4 shrink-0"
         />
@@ -217,7 +175,11 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             className="size-3 shrink-0 text-sidebar-muted-foreground"
           />
         ) : null}
-        <SidebarFolderStatusDot threads={hiddenThreads} />
+        {dot ? (
+          <span className={cn("size-1.5 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])}>
+            <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
+          </span>
+        ) : null}
         {/* Widens to the new-thread button while it shows; empty, it also gives back its flex gap. */}
         <span
           className={cn(

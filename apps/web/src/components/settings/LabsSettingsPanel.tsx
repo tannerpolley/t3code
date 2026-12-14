@@ -21,6 +21,7 @@ import {
   useClientSettingsHydrationStatus,
 } from "~/hooks/useSettings";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
+import { ForkLabsSidebarSettingsRows } from "../../fork/settings/ForkSidebarSettingsRows";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
@@ -157,9 +158,7 @@ function BoringSidebarRow() {
       {settings.boringSidebarEnabled ? (
         <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
           <BoringSidebarMultilineRow />
-          <BoringSidebarCustomRowLayoutRow />
-          <BoringSidebarSectionsRow />
-          <BoringSidebarDynamicFolderIconsRow />
+          <ForkLabsSidebarSettingsRows />
         </div>
       ) : null}
     </SettingsRow>
@@ -207,78 +206,6 @@ function BoringSidebarMultilineRow() {
             updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
           }
           aria-label={gt`Two-line folder rows`}
-        />
-      }
-    />
-  );
-}
-
-function BoringSidebarCustomRowLayoutRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  return (
-    <SettingsRow
-      {...searchableSetting("boring-sidebar-custom-row-layout")}
-      devicePreference
-      className="px-0 py-2 sm:px-0"
-      description={gt`Render folder threads with your full Sidebar thread rows layout from Appearance (omitting project icon and name).`}
-      control={
-        <Switch
-          checked={settings.boringSidebarCustomRowLayout}
-          onCheckedChange={(checked) =>
-            updateSettings({ boringSidebarCustomRowLayout: Boolean(checked) })
-          }
-          aria-label={gt`Use custom thread row layout`}
-        />
-      }
-    />
-  );
-}
-
-function BoringSidebarSectionsRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  return (
-    <SettingsRow
-      {...searchableSetting("boring-sidebar-sections")}
-      devicePreference
-      className="px-0 py-2 sm:px-0"
-      description={gt`Group project folders into named sections you can reorder. Right-click a project folder to add it to one.`}
-      control={
-        <Switch
-          checked={settings.boringSidebarSectionsEnabled}
-          onCheckedChange={(checked) =>
-            updateSettings({ boringSidebarSectionsEnabled: Boolean(checked) })
-          }
-          aria-label={gt`Project sections`}
-        />
-      }
-    />
-  );
-}
-
-function BoringSidebarDynamicFolderIconsRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  return (
-    <SettingsRow
-      {...searchableSetting("boring-sidebar-dynamic-folder-icons")}
-      devicePreference
-      className="px-0 py-2 sm:px-0"
-      description={gt`Projects using the folder icon show an open folder while expanded and a closed folder while collapsed. Custom colors and other icons stay unchanged.`}
-      control={
-        <Switch
-          checked={settings.boringSidebarDynamicFolderIcons}
-          onCheckedChange={(checked) =>
-            updateSettings({ boringSidebarDynamicFolderIcons: Boolean(checked) })
-          }
-          aria-label={gt`Dynamic folder icons`}
         />
       }
     />

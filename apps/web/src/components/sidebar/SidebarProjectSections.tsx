@@ -47,7 +47,7 @@ import {
 import { Input } from "../ui/input";
 import { toastManager } from "../ui/toast";
 import { stackedThreadToast } from "../ui/toastHelpers";
-import { SidebarFolderStatusDot, useSidebarHeaderDrag } from "./SidebarProjectFolderHeader";
+import { SidebarFolderStatusDot, useSidebarHeaderDrag } from "~/fork/sidebar/projectSectionHeader";
 
 type SectionRow = Extract<ProjectSectionRow<unknown>, { kind: "section" }>;
 

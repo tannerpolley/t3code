@@ -12,7 +12,7 @@ import {
   resolveOlderSettledScopes,
   type ThreadListV2ProjectFolders,
 } from "@t3tools/client-runtime/state/thread-list";
-import type { EnvironmentId, ServerConfig } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { useLocale, useMessages } from "gt-react-native";
 import { useMemo, useState, useSyncExternalStore } from "react";
@@ -30,6 +30,7 @@ import {
   type ThreadListV2Item,
 } from "./threadListV2";
 import { computeThreadMoveAvailability } from "./threadOrder";
+import { useForkProjectSections } from "./fork-boring-sidebar";
 
 /**
  * Screens' select handlers read the content-only key set; a fresh one per list rebuild gave
@@ -455,33 +456,11 @@ export function useThreadListProjectFolders(input: {
   readonly filterScope: HomeProjectScope | null;
   readonly collapsedKeys: ReadonlySet<string>;
   readonly selectedThreadKey: string | null;
-  readonly sectionsEnabled: boolean;
-  readonly serverConfigs: ReadonlyMap<EnvironmentId, ServerConfig>;
   /** The environment the list is filtered to; null lists all of them. */
   readonly environmentId: EnvironmentId | null;
 }) {
   const { enabled, projectScopes, threads, filterScope, collapsedKeys, selectedThreadKey } = input;
-  const { sectionsEnabled, serverConfigs, environmentId } = input;
-  // Sections are edited on web and desktop; a tap here closes one on this device only.
-  const [collapseOverrides, setCollapseOverrides] = useState<ReadonlyMap<string, boolean>>(
-    () => new Map(),
-  );
-  const sections = useMemo(() => {
-    if (!sectionsEnabled) return null;
-    const configs = [...serverConfigs].filter(
-      ([id]) => environmentId === null || id === environmentId,
-    );
-    return {
-      sectionsByEnv: new Map(
-        configs.map(([id, config]) => [id, config.settings.sidebarProjectSections]),
-      ),
-      projectOrderByEnv: new Map(
-        configs.map(([id, config]) => [id, config.settings.sidebarProjectOrder]),
-      ),
-      collapseOverrides,
-      scoped: filterScope !== null,
-    };
-  }, [sectionsEnabled, serverConfigs, environmentId, collapseOverrides, filterScope]);
+  const { sections, toggleSection } = useForkProjectSections(input);
   const [showAllKeys, setShowAllKeys] = useState<ReadonlySet<string>>(() => new Set());
   const scopeByKey = useMemo(() => {
     if (!enabled) return EMPTY_PROJECT_SCOPES;
@@ -518,8 +497,7 @@ export function useThreadListProjectFolders(input: {
       ? scopedProjectKey(preferredProjectRef.environmentId, preferredProjectRef.projectId)
       : null,
     toggleShowAll,
-    toggleSection: (rowId: string, collapsed: boolean) =>
-      setCollapseOverrides((current) => new Map(current).set(rowId, !collapsed)),
+    toggleSection,
     resolveNewThreadProject: (
       scope: HomeProjectScope,
       canOperate: (environmentId: EnvironmentId) => boolean,

@@ -4,9 +4,11 @@ import type { SortingStrategy } from "@dnd-kit/sortable";
 import { buildProjectSectionRows } from "@t3tools/client-runtime/state/sidebar-project-sections";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import {
-  createSidebarCollisionDetection,
   createSidebarLayoutCollisionDetection,
   createSidebarProjectSectionDrag,
+} from "~/fork/sidebar/projectSectionDrag";
+import {
+  createSidebarCollisionDetection,
   createSidebarSortingStrategy,
   restrictBelowSidebarLabel,
   restrictCarriedRowsToScrollContent,

@@ -1,0 +1,77 @@
+/* Fork-only styles imported from index.css so upstream stylesheets stay minimal. */
+
+[data-fork-visuals="true"] .chat-markdown [data-markdown-math="inline"] {
+  display: inline-grid;
+  grid-template-columns: minmax(0, auto);
+  vertical-align: baseline;
+  /* Give the scrollport room for glyph overhang without reserving extra space in prose. */
+  padding: 0.15em;
+  margin: -0.15em;
+}
+
+[data-fork-visuals="true"] .chat-markdown [data-markdown-math="inline"]::before {
+  /* Publish the SVG baseline even when a horizontal scrollbar adds height below it. */
+  content: "";
+  grid-area: 1 / 1;
+  align-self: baseline;
+  block-size: var(--math-ascent);
+}
+
+[data-fork-visuals="true"] .chat-markdown [data-markdown-math="inline"] > svg {
+  display: block;
+  overflow: visible;
+  grid-area: 1 / 1;
+  align-self: start;
+  font-size: 1em;
+}
+
+/* Keep icon-only thread status visible beside hover/focus/menu controls. */
+[data-compact-status="true"] > :first-child {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (any-hover: hover) {
+  .group\/sidebar-row:hover
+    [data-compact-status="true"]
+    > :not(:first-child):not([data-jump-hint]) {
+    position: static;
+  }
+}
+
+/* Lineage caret gutter, section/group indents, and folder-card spacing. */
+li[data-fork-caret="true"] {
+  position: relative;
+  content-visibility: visible;
+}
+
+li[data-fork-folder-card="true"] {
+  padding-block: 0;
+}
+
+li[data-fork-indent="section"],
+li[data-fork-indent="caret"] {
+  padding-inline-start: calc(var(--spacing) * 2);
+}
+
+li[data-fork-indent="section-caret"] {
+  padding-inline-start: calc(var(--spacing) * 4);
+}
+
+li[data-fork-indent="group-caret"] {
+  padding-inline-start: calc(var(--spacing) * 9);
+}
+
+li[data-fork-indent="group-caret"]:not([data-fork-caret="true"]) > span[aria-hidden] {
+  width: calc(var(--spacing) * 6);
+}
+
+li:not([data-fork-folder-card="true"]) > [data-testid="sidebar-row-folder"] {
+  padding-inline-start: calc(var(--spacing) * 2.5);
+}
+
+[data-lineage-root] [data-sidebar-row] span.text-sm {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+}

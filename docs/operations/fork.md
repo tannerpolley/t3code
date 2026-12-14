@@ -18,13 +18,13 @@ This page owns the fork's rules for every agent and provider. Where it differs f
 
 Keep fork code in fork-owned files with small hooks in upstream files. When upstream ships something that covers an item, drop the fork code.
 
-1. **Single live visual toggle (`forkVisualsEnabled`)** in **Settings → Appearance** (`packages/contracts/src/settings.ts`, `apps/web/src/components/settings/AppearanceSettingsPanel.tsx`, `apps/web/src/components/settings/settingsSearch.ts`, `apps/web/src/appInit.tsx`). Defaults to `true`; toggling `false` immediately turns off the sidebar child-agent tree, the question pop-up and inline math alignment with zero restart. Its nested `sidebarLineageAutoExpand` toggle (defaults to `false`) opens parents of live child agents on their own; otherwise the tree stays collapsed until the user expands it or opens a child thread.
-2. **Boring sidebar project sections and drag-to-reorder**, the upstream-ready `upstream-feat/boring-sidebar-sections` implementation. Stored in server settings, on web, desktop and mobile. Controlled by the boring sidebar and its sections setting in **Settings → Labs** (defaults **on** in this fork; opt-in `false` on the standalone upstream PR branch), not by `forkVisualsEnabled`. The old fork's `sidebar_layout` database table is no longer read, and its sections are not migrated.
-3. **Inline math baseline alignment** (`apps/web/src/markdown/wordsHast.ts` `--math-ascent` variable + `[data-fork-visuals="true"] .chat-markdown [data-markdown-math="inline"]` rules in `apps/web/src/index.css`). Gated on `forkVisualsEnabled`.
+1. **Single live visual toggle (`forkVisualsEnabled`)** in **Settings → Appearance** (`packages/contracts/src/settings.ts`, `apps/web/src/fork/settings/ForkSidebarSettingsRows.tsx`, `apps/web/src/fork/settings/forkSettingsSearch.ts`, `apps/web/src/appInit.tsx`, with thin hooks in `AppearanceSettingsPanel.tsx` and `settingsSearch.ts`). Defaults to `true`; toggling `false` immediately turns off the sidebar child-agent tree, the question pop-up and inline math alignment with zero restart. Its nested `sidebarLineageAutoExpand` toggle (defaults to `false`) opens parents of live child agents on their own; otherwise the tree stays collapsed until the user expands it or opens a child thread.
+2. **Boring sidebar project sections and drag-to-reorder**, the upstream-ready `upstream-feat/boring-sidebar-sections` implementation, isolated behind fork-owned modules (`apps/web/src/fork/sidebar/`, `apps/web/src/fork/settings/`, `apps/web/src/fork/fork.css`, `packages/client-runtime/src/fork/folderCardLayout.ts`, `apps/mobile/src/features/threads/fork-boring-sidebar.tsx`, `apps/mobile/src/fork/`, and `apps/mobile-nitro/src/fork/threadRow.tsx`). Stored in server settings, on web, desktop and mobile. Controlled by the boring sidebar and its sections setting in **Settings → Labs** (defaults **on** in this fork; opt-in `false` on the standalone upstream PR branch), not by `forkVisualsEnabled`. The old fork's `sidebar_layout` database table is no longer read, and its sections are not migrated.
+3. **Inline math baseline alignment** (`apps/web/src/markdown/wordsHast.ts` `--math-ascent` variable + `[data-fork-visuals="true"] .chat-markdown [data-markdown-math="inline"]` rules in `apps/web/src/fork/fork.css`, imported from `apps/web/src/index.css`). Gated on `forkVisualsEnabled`.
 4. **Merged-worktree cleanup** (`apps/server/src/vcs/worktreeCleanup.ts` and its minimal hook in `apps/server/src/storageCleanup.ts`): detects branches merged directly into the default branch via reflog + ancestry, upgrades `tracked-changes` to `uncommitted-changes` on merged worktrees, and cleans up integrated local/origin worktree branches after removal.
 5. **Pinned files and PDF bookmarks** in the Files surface (`apps/web/src/components/files/pinnedFiles.ts`, `PinnedFilesSection.tsx`, `pdfBookmarks.ts`, `PdfBookmarksPopover.tsx`, and minimal hooks in `FileBrowserPanel.tsx`, `FilePreviewPanel.tsx` and `PdfViewer.tsx`). Stored in the client's local storage; web and desktop only.
 
-6. **Desktop-idle phone alerts** (`apps/server/src/relay/DesktopIdleNotifications.ts`, `apps/web/src/components/settings/DesktopIdleNotificationsRow.tsx`, the `mobileNotifyAfterDesktopIdleMinutes` server setting, and small hooks in `AgentAwarenessRelay.ts`, `server.ts`, `SettingsPanels.tsx` and `settingsSearch.ts`). Defaults to `5` minutes in this fork. Reads the idle time the desktop app already reports; holds alerting T3 Connect publishes while the desktop is in use.
+6. **Desktop-idle phone alerts** (`apps/server/src/relay/DesktopIdleNotifications.ts`, `apps/web/src/components/settings/DesktopIdleNotificationsRow.tsx`, `apps/web/src/fork/settings/forkSettingsSearch.ts`, the `mobileNotifyAfterDesktopIdleMinutes` server setting, and small hooks in `AgentAwarenessRelay.ts`, `server.ts`, `SettingsPanels.tsx` and `settingsSearch.ts`). Defaults to `5` minutes in this fork. Reads the idle time the desktop app already reports; holds alerting T3 Connect publishes while the desktop is in use.
 
 7. **GitHub Issues board** side-pane surface (`packages/contracts/src/dispatch/projectBoard.ts`, `packages/source-control-github/src/server/dispatch/` with its `projects.graphql`, `apps/web/src/dispatch/components/issue/`, `apps/web/src/dispatch/state/projectBoard.ts`, `apps/web/src/dispatch/issueBoardScope.ts`). Shows the repository's linked GitHub Project and moves cards between Status options. Hooks: the optional `projectBoard` port in `IssueTracker.ts`, two `IssueService` methods and `projectBoard.*` RPCs, and the `issues` right-panel surface. No server persistence; board view choices live in browser storage.
 
@@ -79,13 +79,14 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 
 ### Fork Workflow & Infra (`fork/workflow/*`, `fork/infra/*`)
 
-| Feature                                      | Branch                                | Base / notes            |
-| -------------------------------------------- | ------------------------------------- | ----------------------- |
-| GitHub Issues board side pane                | `fork/workflow/github-issues-board`   | standalone              |
-| Master `forkVisualsEnabled` toggle & CSS     | `fork/infra/fork-visuals-toggle`      | standalone; defaults on |
-| Fork guide, AGENTS pointer & feature catalog | `fork/infra/fork-docs-and-catalog`    | standalone              |
-| Upstream sync with custom frontends          | `fork/infra/custom-frontend-sync`     | merges upstream #51214  |
-| Custom frontend follow-up, tests & docs      | `fork/infra/custom-frontend-followup` | off the sync branch     |
+| Feature                                      | Branch                                 | Base / notes                                                    |
+| -------------------------------------------- | -------------------------------------- | --------------------------------------------------------------- |
+| GitHub Issues board side pane                | `fork/workflow/github-issues-board`    | standalone                                                      |
+| Master `forkVisualsEnabled` toggle & CSS     | `fork/infra/fork-visuals-toggle`       | standalone; defaults on                                         |
+| Fork guide, AGENTS pointer & feature catalog | `fork/infra/fork-docs-and-catalog`     | standalone                                                      |
+| Upstream sync with custom frontends          | `fork/infra/custom-frontend-sync`      | merges upstream #51214                                          |
+| Custom frontend follow-up, tests & docs      | `fork/infra/custom-frontend-followup`  | off the sync branch                                             |
+| Sidebar thin fork-plugin & CSS seams         | `fork/infra/sidebar-thin-plugin-seams` | off `main`; isolates web, mobile & Nitro sidebar/settings seams |
 
 ### Temporary upstream cherry-picks
 

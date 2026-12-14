@@ -51,12 +51,11 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import {
   ThreadListV2Row,
-  ThreadRowStatus,
   threadRowItemNode,
-  threadRowStatusLabel,
   useThreadRowMetrics,
   type ThreadRowItemContent,
 } from "../threads/thread-list-v2-items";
+import { ForkTimeFormPreview } from "../../fork/time-form-preview";
 import { resolveThreadProviderInstance } from "../threads/thread-provider-instance";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
@@ -622,19 +621,7 @@ function ItemFormSheet(props: {
                         {threadRowItemNode({ ...props.token, form }, props.content)}
                       </View>
                     ) : props.token.id === "time" ? (
-                      <ThreadRowStatus
-                        environmentId={props.content.environmentId}
-                        selected={false}
-                        compact={form === "compact"}
-                        value={{
-                          kind: "run",
-                          label: threadRowStatusLabel("working", {
-                            goalActive: false,
-                            unread: false,
-                          })!,
-                          timerStartedAt: null,
-                        }}
-                      />
+                      <ForkTimeFormPreview form={form} content={props.content} />
                     ) : (
                       threadRowItemNode({ ...props.token, form }, props.content)
                     )}

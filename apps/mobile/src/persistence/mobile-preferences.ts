@@ -33,6 +33,10 @@ import type { MobileFontId, MobileMonoFontId } from "../lib/fontFamilies";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
 import type { FollowUpBehavior } from "../lib/followUpBehavior";
 import type { ReviewDefaultSection } from "../features/review/reviewModel";
+import {
+  sanitizeForkBoringSidebarPreferences,
+  type ForkBoringSidebarPreferences,
+} from "../fork/mobile-preferences";
 import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriority";
 import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
 import * as MobileDatabase from "./mobile-database";
@@ -132,7 +136,7 @@ const ThreadProject = Schema.Struct({
 });
 const isThreadProject = Schema.is(ThreadProject);
 
-export interface Preferences {
+export interface Preferences extends ForkBoringSidebarPreferences {
   readonly readAloud?: ReadAloudSettings;
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
@@ -193,11 +197,6 @@ export interface Preferences {
   readonly threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
   readonly workingShelfEnabled?: boolean;
   readonly boringSidebarEnabled?: boolean;
-  /** Unset means on: folder threads render with the configured Thread rows card layout. */
-  readonly boringSidebarCustomRowLayout?: boolean;
-  readonly boringSidebarSectionsEnabled?: boolean;
-  /** Unset means on: projects using the folder icon open while expanded. */
-  readonly boringSidebarDynamicFolderIcons?: boolean;
   /** Set once the Labs page's unstable-features warning is accepted. */
   readonly labsWarningAccepted?: boolean;
   /** The kind of question the Workflows tab's Needs you list was last narrowed to. */
@@ -315,9 +314,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
     workingShelfEnabled?: boolean;
     boringSidebarEnabled?: boolean;
-    boringSidebarCustomRowLayout?: boolean;
-    boringSidebarSectionsEnabled?: boolean;
-    boringSidebarDynamicFolderIcons?: boolean;
     labsWarningAccepted?: boolean;
     workflowQuestionKind?: string;
     useLastProjectForNewThreads?: boolean;
@@ -525,15 +521,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.boringSidebarEnabled === "boolean") {
     preferences.boringSidebarEnabled = parsed.boringSidebarEnabled;
   }
-  if (typeof parsed.boringSidebarCustomRowLayout === "boolean") {
-    preferences.boringSidebarCustomRowLayout = parsed.boringSidebarCustomRowLayout;
-  }
-  if (typeof parsed.boringSidebarSectionsEnabled === "boolean") {
-    preferences.boringSidebarSectionsEnabled = parsed.boringSidebarSectionsEnabled;
-  }
-  if (typeof parsed.boringSidebarDynamicFolderIcons === "boolean") {
-    preferences.boringSidebarDynamicFolderIcons = parsed.boringSidebarDynamicFolderIcons;
-  }
+  Object.assign(preferences, sanitizeForkBoringSidebarPreferences(parsed));
   if (typeof parsed.labsWarningAccepted === "boolean") {
     preferences.labsWarningAccepted = parsed.labsWarningAccepted;
   }
