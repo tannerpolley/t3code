@@ -73,7 +73,6 @@ const METADATA_TRAILING_LAYOUT = {
   gap: 6,
   minHeight: METADATA_LINE_HEIGHT,
 };
-const ICON_WRAP_LAYOUT = { height: TITLE_LINE_HEIGHT, justifyContent: "center" as const };
 const INLINE_ROW_LAYOUT = {
   flexDirection: "row" as const,
   alignItems: "center" as const,
@@ -89,16 +88,17 @@ const PROVIDER_NAME_LAYOUT = { marginLeft: 6, maxWidth: 140, flexShrink: 1 } as 
 const FLEX_GROW_LAYOUT = { flex: 1 } as const;
 const FLEX_SHRINK_LAYOUT = { flexShrink: 1 } as const;
 const FLEX_NONE_LAYOUT = { flexShrink: 0 } as const;
+// Title lines use flex-start so wrapped titles stay anchored; center sibling items on line 1.
 const TITLE_LINE_SHRINK_LAYOUT = {
   flexShrink: 1,
   minHeight: TITLE_LINE_HEIGHT,
-  justifyContent: "center" as const,
-};
+  justifyContent: "center",
+} as const;
 const TITLE_LINE_NONE_LAYOUT = {
   flexShrink: 0,
   minHeight: TITLE_LINE_HEIGHT,
-  justifyContent: "center" as const,
-};
+  justifyContent: "center",
+} as const;
 // The title keeps room for a few letters beside badges that do not shrink.
 const TITLE_GROW_LAYOUT = { flex: 1, minWidth: 48 } as const;
 const TITLE_SHRINK_LAYOUT = { flexShrink: 1, minWidth: 48 } as const;
@@ -128,6 +128,7 @@ export interface ThreadRowItemContent {
   readonly tone?: { readonly foreground: string; readonly tertiary: string; readonly time: string };
   readonly environmentId: EnvironmentId;
   readonly title: string;
+  readonly titleColor?: string;
   readonly titleDimmed?: boolean;
   /** Draws the title at regular weight: the row is busy, or read with nothing new. */
   readonly recede?: boolean;
@@ -196,8 +197,6 @@ export function renderThreadRowToken(
   token: SidebarRowToken,
   content: ThreadRowItemContent,
   theme: Theme,
-  /** False centers the project icon on a metadata line instead of the title's first line. */
-  alignToTitleLine = true,
 ): ReactNode {
   const fade = content.fade === true;
   const opacity = fade ? FADE_OPACITY : 1;
@@ -212,7 +211,7 @@ export function renderThreadRowToken(
           fontSize={16}
           lineHeight={TITLE_LINE_HEIGHT}
           fontWeight={content.recede === true ? "regular" : "medium"}
-          color={foreground}
+          color={content.titleColor ?? foreground}
           numberOfLines={token.form === "truncate" ? 1 : 2}
           ellipsizeMode="tail"
           {...(TITLE_TEXT_LAYOUT === undefined ? {} : { layout: TITLE_TEXT_LAYOUT })}
@@ -221,9 +220,8 @@ export function renderThreadRowToken(
           {content.title}
         </Text>
       );
-    case "projectIcon": {
-      if (content.project === null) return null;
-      const favicon = (
+    case "projectIcon":
+      return content.project === null ? null : (
         <ProjectFavicon
           environmentId={content.environmentId}
           projectTitle={content.project.title}
@@ -237,8 +235,6 @@ export function renderThreadRowToken(
             : { fallbackProjects: content.projectIconFallbacks })}
         />
       );
-      return alignToTitleLine ? <View layout={ICON_WRAP_LAYOUT}>{favicon}</View> : favicon;
-    }
     case "projectName":
       if (!content.project?.title) return null;
       return (
@@ -438,9 +434,7 @@ export function ThreadRowLines(props: {
   const itemNode = (token: SidebarRowToken) => {
     if (nodes.has(token)) return nodes.get(token);
     const node =
-      token.id === "time" && status !== null
-        ? status
-        : renderThreadRowToken(token, content, theme, false);
+      token.id === "time" && status !== null ? status : renderThreadRowToken(token, content, theme);
     nodes.set(token, node);
     return node;
   };
@@ -493,12 +487,12 @@ export function ThreadRowLines(props: {
                 : TITLE_SHRINK_LAYOUT
               : grows
                 ? FLEX_GROW_LAYOUT
-                : shrinks
-                  ? onTitleLine
+                : onTitleLine
+                  ? shrinks
                     ? TITLE_LINE_SHRINK_LAYOUT
-                    : FLEX_SHRINK_LAYOUT
-                  : onTitleLine
-                    ? TITLE_LINE_NONE_LAYOUT
+                    : TITLE_LINE_NONE_LAYOUT
+                  : shrinks
+                    ? FLEX_SHRINK_LAYOUT
                     : FLEX_NONE_LAYOUT
           }
         >
