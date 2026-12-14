@@ -5013,6 +5013,342 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
+  it.effect(
+    "forwards model_auto_compact_token_limit on start, resume, and fork without overriding model_context_window",
+    () =>
+      Effect.gen(function* () {
+        const nativeThreadId = "auto-compact-source";
+        const resumedNativeThreadId = "auto-compact-resumed";
+        const exchange = (
+          id: number,
+          method: string,
+          params: unknown,
+          result: unknown,
+        ): Array<CodexReplay.CodexAppServerReplayEntry> => [
+          { type: "expect_outbound", label: method, frame: { id, method, params } },
+          { type: "emit_inbound", label: method, frame: { id, result } },
+        ];
+        const requests: Array<{
+          readonly method: string;
+          readonly params: { readonly config?: Record<string, unknown> };
+        }> = [];
+        const transcript = makeCodexReplayTranscript({
+          scenario: "codex-auto-compact-start-resume-fork",
+          entries: [
+            ...codexReplayPreamble({
+              nativeThreadId,
+              nativeTurnId: "unused-turn",
+              prompt: "unused",
+            }).slice(0, 5),
+            ...exchange(
+              3,
+              "thread/start",
+              {
+                cwd: CODEX_TEST_RUNTIME_POLICY.cwd,
+                model: CODEX_TEST_MODEL_SELECTION.model,
+                config: {
+                  ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+                  model_auto_compact_token_limit: 180_000,
+                },
+                threadSource: "user",
+              },
+              codexReplayThreadResult({
+                nativeThreadId: "auto-compact-started",
+                forkedFromId: null,
+              }),
+            ),
+            ...exchange(
+              4,
+              "thread/start",
+              {
+                cwd: CODEX_TEST_RUNTIME_POLICY.cwd,
+                model: CODEX_TEST_MODEL_SELECTION.model,
+                config: CodexAdapterV2.CODEX_THREAD_CONFIG,
+                threadSource: "user",
+              },
+              codexReplayThreadResult({
+                nativeThreadId: "auto-compact-default",
+                forkedFromId: null,
+              }),
+            ),
+            ...exchange(
+              5,
+              "thread/resume",
+              {
+                threadId: resumedNativeThreadId,
+                excludeTurns: true,
+                cwd: CODEX_TEST_RUNTIME_POLICY.cwd,
+                model: CODEX_TEST_MODEL_SELECTION.model,
+                config: {
+                  ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+                  model_auto_compact_token_limit: 240_000,
+                },
+              },
+              { thread: { id: resumedNativeThreadId, updatedAt: 1782622450 } },
+            ),
+            ...exchange(
+              6,
+              "thread/fork",
+              {
+                threadId: nativeThreadId,
+                lastTurnId: "native-turn-first",
+                excludeTurns: true,
+                model: CODEX_TEST_MODEL_SELECTION.model,
+                config: {
+                  ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+                  model_auto_compact_token_limit: 450_000,
+                },
+              },
+              codexReplayThreadResult({
+                nativeThreadId: "auto-compact-forked",
+                forkedFromId: nativeThreadId,
+              }),
+            ),
+          ],
+        });
+        const harness = yield* makeCodexReplayHarness(transcript, undefined, (method, params) =>
+          Effect.sync(() => {
+            if (
+              method === "thread/start" ||
+              method === "thread/resume" ||
+              method === "thread/fork"
+            ) {
+              requests.push({
+                method,
+                params: params as { readonly config?: Record<string, unknown> },
+              });
+            }
+          }),
+        );
+        yield* harness.runtime.ensureThread({
+          threadId: ThreadId.make("thread-auto-compact-180k"),
+          modelSelection: {
+            ...CODEX_TEST_MODEL_SELECTION,
+            options: [{ id: "autoCompactLimit", value: "180k" }],
+          },
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        yield* harness.runtime.ensureThread({
+          threadId: ThreadId.make("thread-auto-compact-default"),
+          modelSelection: {
+            ...CODEX_TEST_MODEL_SELECTION,
+            options: [{ id: "autoCompactLimit", value: "default" }],
+          },
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        yield* harness.runtime.resumeThread({
+          providerThread: {
+            ...harness.providerThread,
+            nativeThreadRef: {
+              driver: CodexAdapterV2.CODEX_DRIVER_KIND,
+              nativeId: resumedNativeThreadId,
+              strength: "strong",
+            },
+          },
+          modelSelection: {
+            ...CODEX_TEST_MODEL_SELECTION,
+            options: [{ id: "autoCompactLimit", value: "240k" }],
+          },
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        const firstTurn = codexReplaySourceTurn({
+          id: "provider-turn-first",
+          ordinal: 1,
+          nativeId: "native-turn-first",
+          providerThreadId: harness.providerThread.id,
+          now: yield* DateTime.now,
+        });
+        yield* harness.runtime.forkThread({
+          sourceProviderThread: harness.providerThread,
+          sourceProviderTurns: [firstTurn],
+          providerTurnId: firstTurn.id,
+          targetThreadId: ThreadId.make("thread-auto-compact-fork"),
+          modelSelection: {
+            ...CODEX_TEST_MODEL_SELECTION,
+            options: [{ id: "autoCompactLimit", value: "450k" }],
+          },
+        });
+
+        const started180k = requests.find(
+          (entry) =>
+            entry.method === "thread/start" &&
+            entry.params.config?.["model_auto_compact_token_limit"] === 180_000,
+        );
+        const startedDefault = requests.find(
+          (entry) =>
+            entry.method === "thread/start" &&
+            !Object.hasOwn(entry.params.config ?? {}, "model_auto_compact_token_limit"),
+        );
+        assert.isDefined(started180k);
+        assert.isDefined(startedDefault);
+        for (const entry of requests) {
+          assert.isFalse(
+            Object.hasOwn(entry.params.config ?? {}, "model_context_window"),
+            `${entry.method} must never override model_context_window`,
+          );
+        }
+      }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect(
+    "reloads a loaded Codex thread when autoCompactLimit changes and skips reload when unchanged",
+    () =>
+      Effect.gen(function* () {
+        const nativeThreadId = "auto-compact-reload-thread";
+        const exchange = (
+          id: number,
+          method: string,
+          params: unknown,
+          result: unknown,
+        ): Array<CodexReplay.CodexAppServerReplayEntry> => [
+          { type: "expect_outbound", label: method, frame: { id, method, params } },
+          { type: "emit_inbound", label: method, frame: { id, result } },
+        ];
+        const configRead = (id: number) =>
+          exchange(
+            id,
+            "config/read",
+            { cwd: CODEX_TEST_RUNTIME_POLICY.cwd, includeLayers: false },
+            { config: {}, origins: {} },
+          );
+        const transcript = makeCodexReplayTranscript({
+          scenario: "codex-auto-compact-reload",
+          entries: [
+            ...codexReplayPreamble({
+              nativeThreadId,
+              nativeTurnId: "unused-turn",
+              prompt: "unused",
+            }).slice(0, 5),
+            // Initial resume with default (unset) limit matches preamble load: no unsubscribe.
+            ...exchange(
+              3,
+              "thread/resume",
+              {
+                threadId: nativeThreadId,
+                excludeTurns: true,
+                cwd: CODEX_TEST_RUNTIME_POLICY.cwd,
+                model: CODEX_TEST_MODEL_SELECTION.model,
+                config: CodexAdapterV2.CODEX_THREAD_CONFIG,
+              },
+              { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
+            ),
+            // Unchanged (default -> default): no thread/unsubscribe.
+            ...exchange(
+              4,
+              "thread/resume",
+              {
+                threadId: nativeThreadId,
+                excludeTurns: true,
+                cwd: CODEX_TEST_RUNTIME_POLICY.cwd,
+                model: CODEX_TEST_MODEL_SELECTION.model,
+                config: CodexAdapterV2.CODEX_THREAD_CONFIG,
+              },
+              { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
+            ),
+            // default -> 180k: unsubscribes and resumes with 180_000.
+            ...configRead(5),
+            ...exchange(
+              6,
+              "thread/unsubscribe",
+              { threadId: nativeThreadId },
+              { status: "notLoaded" },
+            ),
+            ...exchange(
+              7,
+              "thread/resume",
+              {
+                threadId: nativeThreadId,
+                excludeTurns: true,
+                cwd: CODEX_TEST_RUNTIME_POLICY.cwd,
+                model: CODEX_TEST_MODEL_SELECTION.model,
+                config: {
+                  ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+                  model_auto_compact_token_limit: 180_000,
+                },
+              },
+              { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
+            ),
+            // 180k -> 180k: no thread/unsubscribe.
+            ...exchange(
+              8,
+              "thread/resume",
+              {
+                threadId: nativeThreadId,
+                excludeTurns: true,
+                cwd: CODEX_TEST_RUNTIME_POLICY.cwd,
+                model: CODEX_TEST_MODEL_SELECTION.model,
+                config: {
+                  ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+                  model_auto_compact_token_limit: 180_000,
+                },
+              },
+              { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
+            ),
+            // 180k -> 240k: unsubscribes and resumes with 240_000.
+            ...configRead(9),
+            ...exchange(
+              10,
+              "thread/unsubscribe",
+              { threadId: nativeThreadId },
+              { status: "notLoaded" },
+            ),
+            ...exchange(
+              11,
+              "thread/resume",
+              {
+                threadId: nativeThreadId,
+                excludeTurns: true,
+                cwd: CODEX_TEST_RUNTIME_POLICY.cwd,
+                model: CODEX_TEST_MODEL_SELECTION.model,
+                config: {
+                  ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+                  model_auto_compact_token_limit: 240_000,
+                },
+              },
+              { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
+            ),
+            // 240k -> default: unsubscribes and resumes without model_auto_compact_token_limit.
+            ...configRead(12),
+            ...exchange(
+              13,
+              "thread/unsubscribe",
+              { threadId: nativeThreadId },
+              { status: "notLoaded" },
+            ),
+            ...exchange(
+              14,
+              "thread/resume",
+              {
+                threadId: nativeThreadId,
+                excludeTurns: true,
+                cwd: CODEX_TEST_RUNTIME_POLICY.cwd,
+                model: CODEX_TEST_MODEL_SELECTION.model,
+                config: CodexAdapterV2.CODEX_THREAD_CONFIG,
+              },
+              { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
+            ),
+          ],
+        });
+        const harness = yield* makeCodexReplayHarness(transcript);
+        const resumeWith = (value?: string) =>
+          harness.runtime.resumeThread({
+            providerThread: harness.providerThread,
+            modelSelection: {
+              ...CODEX_TEST_MODEL_SELECTION,
+              ...(value === undefined ? {} : { options: [{ id: "autoCompactLimit", value }] }),
+            },
+            runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          });
+
+        yield* resumeWith(undefined);
+        yield* resumeWith("default");
+        yield* resumeWith("180k");
+        yield* resumeWith("180k");
+        yield* resumeWith("240k");
+        yield* resumeWith("default");
+      }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   // regression: #15389 archived native Codex sessions resume via thread/unarchive
   it.effect.each(
     (

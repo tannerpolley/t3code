@@ -34,6 +34,10 @@ import type {
 import { PREFERRED_DEFAULT_CODEX_MODELS, ServerSettingsError } from "@t3tools/contracts";
 
 import { codexModelFamily, createModelCapabilities } from "@t3tools/shared/model";
+import {
+  codexAutoCompactLimitDescriptor,
+  type CodexModelContextWindowMetadata,
+} from "../codexModelOptions.ts";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import {
   codexAppServerArgs,
@@ -256,6 +260,7 @@ export function codexDefaultReasoningEffortOverride(model: string): "medium" | u
 
 export function mapCodexModelCapabilities(
   model: CodexSchema.V2ModelListResponse__Model,
+  contextWindowMetadata?: CodexModelContextWindowMetadata,
 ): ModelCapabilities {
   const reasoningOptions = model.supportedReasoningEfforts.map(({ reasoningEffort }) =>
     reasoningEffort ===
@@ -339,6 +344,10 @@ export function mapCodexModelCapabilities(
       ...(defaultProgram === undefined ? {} : { currentValue: defaultProgram }),
     });
   }
+  const autoCompactLimitDescriptor = codexAutoCompactLimitDescriptor(contextWindowMetadata);
+  if (autoCompactLimitDescriptor !== undefined) {
+    optionDescriptors.push(autoCompactLimitDescriptor);
+  }
 
   return createModelCapabilities({
     optionDescriptors,
@@ -347,6 +356,7 @@ export function mapCodexModelCapabilities(
 
 function parseCodexModelListResponse(
   response: CodexSchema.V2ModelListResponse,
+  contextWindows?: ReadonlyMap<string, CodexModelContextWindowMetadata>,
 ): ReadonlyArray<ServerProviderModel> {
   return response.data.map((model) => ({
     slug: model.model,
@@ -354,7 +364,7 @@ function parseCodexModelListResponse(
     isCustom: false,
     ...(model.isDefault ? { isDefault: true } : {}),
     ...(model.inputModalities?.includes("audio") ? { supportsAudioInput: true } : {}),
-    capabilities: mapCodexModelCapabilities(model),
+    capabilities: mapCodexModelCapabilities(model, contextWindows?.get(model.model)),
   }));
 }
 
@@ -519,6 +529,7 @@ function parseCodexSkillsListResponse(
 
 const requestAllCodexModels = Effect.fn("requestAllCodexModels")(function* (
   client: CodexClient.CodexAppServerClient["Service"],
+  contextWindows?: ReadonlyMap<string, CodexModelContextWindowMetadata>,
 ) {
   const models: ServerProviderModel[] = [];
   let cursor: string | null | undefined = undefined;
@@ -528,29 +539,58 @@ const requestAllCodexModels = Effect.fn("requestAllCodexModels")(function* (
       "model/list",
       cursor ? { cursor } : {},
     );
-    models.push(...parseCodexModelListResponse(response));
+    models.push(...parseCodexModelListResponse(response, contextWindows));
     cursor = response.nextCursor;
   } while (cursor);
 
   return models;
 });
 
-const decodeCodexModelsCacheStamp = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ fetched_at: Schema.String })),
+const decodeCodexModelsCache = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      fetched_at: Schema.optionalKey(Schema.String),
+      models: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            slug: Schema.String,
+            context_window: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+            effective_context_window_percent: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+          }),
+        ),
+      ),
+    }),
+  ),
 );
 
-const readCodexModelsCacheFetchedAt = Effect.fn("readCodexModelsCacheFetchedAt")(function* (
-  codexHome: string,
-) {
+const readCodexModelsCache = Effect.fn("readCodexModelsCache")(function* (codexHome: string) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const text = yield* fileSystem
     .readFileString(path.join(codexHome, "models_cache.json"))
     .pipe(Effect.option);
-  return Option.flatMap(text, decodeCodexModelsCacheStamp).pipe(
-    Option.flatMap((stamp) => DateTime.make(stamp.fetched_at)),
-    Option.match({ onNone: () => Number.NaN, onSome: DateTime.toEpochMillis }),
-  );
+  const parsed = Option.flatMap(text, decodeCodexModelsCache);
+  if (Option.isNone(parsed)) {
+    return {
+      fetchedAtMs: Number.NaN,
+      contextWindows: new Map<string, CodexModelContextWindowMetadata>(),
+    };
+  }
+  const fetchedAtMs =
+    parsed.value.fetched_at === undefined
+      ? Number.NaN
+      : Option.match(DateTime.make(parsed.value.fetched_at), {
+          onNone: () => Number.NaN,
+          onSome: DateTime.toEpochMillis,
+        });
+  const contextWindows = new Map<string, CodexModelContextWindowMetadata>();
+  for (const model of parsed.value.models ?? []) {
+    contextWindows.set(model.slug, {
+      contextWindow: model.context_window,
+      effectiveContextWindowPercent: model.effective_context_window_percent,
+    });
+  }
+  return { fetchedAtMs, contextWindows };
 });
 
 const withCodexDiscoveryDeadline = Effect.fnUntraced(function* <A, E, R>(
@@ -578,16 +618,17 @@ const requestCodexChatGptModels = Effect.fn("requestCodexChatGptModels")(functio
   readonly spawnedAtMs: number;
   readonly deadlineMs: number;
 }) {
+  const initialCache = yield* readCodexModelsCache(input.codexHome);
   const models = yield* withCodexDiscoveryDeadline(
-    requestAllCodexModels(input.client),
+    requestAllCodexModels(input.client, initialCache.contextWindows),
     input.deadlineMs,
   );
   if (models === undefined) return undefined;
   const refreshed = yield* withCodexDiscoveryDeadline(
-    readCodexModelsCacheFetchedAt(input.codexHome).pipe(
+    readCodexModelsCache(input.codexHome).pipe(
       Effect.repeat({
         schedule: Schedule.spaced(CODEX_CATALOG_REFRESH_POLL),
-        until: (fetchedAtMs) => fetchedAtMs >= input.spawnedAtMs,
+        until: (cache) => cache.fetchedAtMs >= input.spawnedAtMs,
       }),
     ),
     input.deadlineMs,
@@ -600,8 +641,10 @@ const requestCodexChatGptModels = Effect.fn("requestCodexChatGptModels")(functio
     return models;
   }
   return (
-    (yield* withCodexDiscoveryDeadline(requestAllCodexModels(input.client), input.deadlineMs)) ??
-    models
+    (yield* withCodexDiscoveryDeadline(
+      requestAllCodexModels(input.client, refreshed.contextWindows),
+      input.deadlineMs,
+    )) ?? models
   );
 });
 
@@ -785,7 +828,12 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
             spawnedAtMs,
             deadlineMs,
           })
-        : withCodexDiscoveryDeadline(requestAllCodexModels(client), deadlineMs),
+        : withCodexDiscoveryDeadline(
+            readCodexModelsCache(initialize.codexHome).pipe(
+              Effect.flatMap((cache) => requestAllCodexModels(client, cache.contextWindows)),
+            ),
+            deadlineMs,
+          ),
       // The shared catalog must exclude config from the server's launch project.
       withCodexDiscoveryDeadline(
         client.request("config/read", { includeLayers: false }),

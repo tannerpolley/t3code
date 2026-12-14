@@ -280,6 +280,18 @@ it("maps current Codex model capability fields", () => {
       ],
       currentValue: "standard",
     },
+    {
+      id: "autoCompactLimit",
+      label: "Auto-Compact",
+      type: "select",
+      options: [
+        { id: "default", label: "Default", description: "Model default", isDefault: true },
+        { id: "120k", label: "120k" },
+        { id: "180k", label: "180k" },
+        { id: "240k", label: "240k" },
+      ],
+      currentValue: "default",
+    },
   ]);
 });
 
@@ -326,6 +338,18 @@ it("uses standard routing when the catalog has no default service tier", () => {
           label: "Ultrafast",
           description: "Even faster, more expensive",
         },
+      ],
+      currentValue: "default",
+    },
+    {
+      id: "autoCompactLimit",
+      label: "Auto-Compact",
+      type: "select",
+      options: [
+        { id: "default", label: "Default", description: "Model default", isDefault: true },
+        { id: "120k", label: "120k" },
+        { id: "180k", label: "180k" },
+        { id: "240k", label: "240k" },
       ],
       currentValue: "default",
     },
@@ -378,4 +402,69 @@ it("reports native quota only for an OpenAI login on a native route", () => {
   );
   assert.strictEqual(codexCustomEndpoint({ openai_base_url: "https://chatgpt.com/x" }), undefined);
   assert.strictEqual(codexCustomEndpoint({}), undefined);
+});
+
+it("bounds autoCompactLimit choices strictly below each model's effective context window", () => {
+  const baseModel = {
+    defaultReasoningEffort: "medium",
+    description: "Test model",
+    displayName: "GPT Test",
+    hidden: false,
+    id: "gpt-test",
+    isDefault: false,
+    model: "gpt-test",
+    supportedReasoningEfforts: [],
+  } as const;
+  const cases = [
+    {
+      name: "fallback 272k window",
+      metadata: undefined,
+      expectedIds: ["default", "120k", "180k", "240k"],
+    },
+    {
+      name: "272k model at 95% effective window",
+      metadata: { contextWindow: 272_000, effectiveContextWindowPercent: 95 },
+      expectedIds: ["default", "120k", "180k", "240k"],
+    },
+    {
+      name: "500k model at 95% effective window",
+      metadata: { contextWindow: 500_000, effectiveContextWindowPercent: 95 },
+      expectedIds: ["default", "120k", "180k", "240k", "360k", "450k"],
+    },
+    {
+      name: "500k model at 90% effective window excludes 450k boundary",
+      metadata: { contextWindow: 500_000, effectiveContextWindowPercent: 90 },
+      expectedIds: ["default", "120k", "180k", "240k", "360k"],
+    },
+    {
+      name: "128k model at 95% effective window",
+      metadata: { contextWindow: 128_000, effectiveContextWindowPercent: 95 },
+      expectedIds: ["default", "120k"],
+    },
+    {
+      name: "100k model omits autoCompactLimit when no tier fits",
+      metadata: { contextWindow: 100_000, effectiveContextWindowPercent: 95 },
+      expectedIds: undefined,
+    },
+  ] as const;
+
+  for (const { name, metadata, expectedIds } of cases) {
+    const descriptor = mapCodexModelCapabilities(baseModel, metadata).optionDescriptors?.find(
+      (candidate) => candidate.id === "autoCompactLimit",
+    );
+    if (expectedIds === undefined) {
+      assert.strictEqual(descriptor, undefined, name);
+      continue;
+    }
+    if (descriptor?.type !== "select") {
+      assert.fail(`${name}: expected select descriptor`);
+    }
+    assert.strictEqual(descriptor.currentValue, "default", name);
+    assert.deepStrictEqual(
+      descriptor.options.map((option) => option.id),
+      [...expectedIds],
+      name,
+    );
+    assert.strictEqual(descriptor.options[0]?.isDefault, true, name);
+  }
 });
