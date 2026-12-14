@@ -1517,18 +1517,16 @@ describe("sidebar thread card layout", () => {
       surface("lineage-child").dataset.sidebarRow,
     );
     expect(caretBox.width).toBeGreaterThanOrEqual(16);
-    expect(caretBox.left).toBeGreaterThanOrEqual(parentBox.left);
-    expect(caretBox.right).toBeLessThanOrEqual(left(parentIcon));
+    expect(caretBox.right).toBeCloseTo(parentBox.left, 0);
     expect(caretBox.left).toBeGreaterThanOrEqual(sidebarBox.left);
-    expect(nestedCaretBox.width).toBeGreaterThanOrEqual(20);
+    expect(nestedCaretBox.width).toBeGreaterThanOrEqual(16);
     expect(nestedCaretBox.height).toBeGreaterThanOrEqual(24);
-    expect(nestedCaretBox.left).toBeGreaterThanOrEqual(childBox.left);
-    expect(nestedCaretBox.right).toBeLessThanOrEqual(left(childLead("lineage-child")));
-    expect(childBox.left).toBeCloseTo(left(parentIcon), 0);
-    expect(left(childLead("lineage-child")) - left(parentIcon)).toBeCloseTo(24, 0);
-    expect(grandchildBox.left).toBeCloseTo(left(childLead("lineage-child")), 0);
+    expect(nestedCaretBox.right).toBeCloseTo(childBox.left, 0);
+    expect(childBox.left - parentBox.left).toBeCloseTo(16, 0);
+    expect(left(childLead("lineage-child")) - left(parentIcon)).toBeCloseTo(16, 0);
+    expect(grandchildBox.left - childBox.left).toBeCloseTo(16, 0);
     expect(left(childLead("lineage-grandchild")) - left(childLead("lineage-child"))).toBeCloseTo(
-      10,
+      16,
       0,
     );
     for (const [id, depth] of [
@@ -1542,8 +1540,7 @@ describe("sidebar thread card layout", () => {
       const elbow = item(id).querySelector(".rounded-es")!.getBoundingClientRect();
       const parentCaretBox = depth === 1 ? caretBox : nestedCaretBox;
       expect(elbow.left).toBeCloseTo(parentCaretBox.left + parentCaretBox.width / 2, 0);
-      expect(elbow.left - parentBox.left).toBeCloseTo((depth - 1) * 24 + 12, 0);
-      expect(elbow.right).toBeCloseTo(row.left, 0);
+      expect(elbow.right).toBeCloseTo(depth === 1 ? nestedCaretBox.left : row.left, 0);
       expect(elbow.right).toBeLessThan(left(childLead(id)));
       expect(elbow.bottom - row.top).toBeCloseTo(14, 0);
     }
@@ -1675,15 +1672,17 @@ describe("sidebar thread card layout", () => {
     const groupRail = item("grouped-child").querySelector(":scope > span.w-px")!;
     const groupRailBox = groupRail.getBoundingClientRect();
 
-    // Parent sits at ps-5 (20px) and child at ms-5 (20px), keeping caret center and rail aligned.
-    expect(parentBox.left - parentItemBox.left).toBeCloseTo(20, 0);
-    expect(childItemBox.left - parentItemBox.left).toBeCloseTo(20, 0);
-    expect(caretBox.left).toBeGreaterThanOrEqual(parentBox.left);
-    expect(caretBox.right).toBeLessThanOrEqual(parentLead.left);
+    const siblingBox = surface("grouped-sibling").getBoundingClientRect();
+
+    // Parent and childless sibling reserve the 16px outer caret gutter (ps-9 = 36px); child aligns at ms-7 (28px).
+    expect(parentBox.left - parentItemBox.left).toBeCloseTo(36, 0);
+    expect(siblingBox.left).toBeCloseTo(parentBox.left, 0);
+    expect(childItemBox.left - parentItemBox.left).toBeCloseTo(28, 0);
+    expect(caretBox.right).toBeCloseTo(parentBox.left, 0);
     expect(elbow.left).toBeCloseTo(caretBox.left + caretBox.width / 2, 0);
     expect(elbow.right).toBeCloseTo(childBox.left, 0);
-    expect(childBox.left).toBeCloseTo(parentLead.left, 0);
-    expect(childLead.left - parentLead.left).toBeCloseTo(10, 0);
+    expect(childBox.left - parentBox.left).toBeCloseTo(16, 0);
+    expect(childLead.left - parentLead.left).toBeCloseTo(14, 0);
     // Continuing group rail lines up with the parent's start-3 (12px) group rail.
     expect(groupRailBox.left - parentItemBox.left).toBeCloseTo(12, 0);
     // Grouped child carries its root key so group drag translates both the child and later members.
@@ -1700,18 +1699,13 @@ describe("sidebar thread card layout", () => {
     const scaledCaretBox = item("grouped-parent")
       .querySelector(':scope > button[aria-label="Collapse child threads"]')!
       .getBoundingClientRect();
-    const scaledParentLead = surface("grouped-parent")
-      .querySelector(":scope > div > :first-child")!
-      .getBoundingClientRect();
+    const scaledParentBox = surface("grouped-parent").getBoundingClientRect();
     const scaledChildBox = surface("grouped-child").getBoundingClientRect();
-    const scaledChildLead = surface("grouped-child")
-      .querySelector(":scope > .contents > :first-child")!
-      .getBoundingClientRect();
     const scaledElbow = item("grouped-child").querySelector(".rounded-es")!.getBoundingClientRect();
+    expect(scaledCaretBox.right).toBeCloseTo(scaledParentBox.left, 0);
     expect(scaledElbow.left).toBeCloseTo(scaledCaretBox.left + scaledCaretBox.width / 2, 0);
     expect(scaledElbow.right).toBeCloseTo(scaledChildBox.left, 0);
-    expect(scaledChildBox.left).toBeCloseTo(scaledParentLead.left, 0);
-    expect(scaledChildLead.left - scaledParentLead.left).toBeCloseTo(12.5, 0);
+    expect(scaledChildBox.left - scaledParentBox.left).toBeCloseTo(20, 0);
   });
 });
 
@@ -1925,16 +1919,22 @@ describe("boring sidebar project sections", () => {
     const sidebarBox = parentItem.closest('[data-slot="sidebar-group"]')!.getBoundingClientRect();
     const elbow = childItem.querySelector(".rounded-es")!.getBoundingClientRect();
 
-    // Folders and threads inside a section indent by 8px (ps-2 / ms-2); child surface adds 24px inset.
-    expect(folderBox.left - sectionBox.left).toBeCloseTo(8, 0);
-    expect(parentBox.left - sectionBox.left).toBeCloseTo(8, 0);
-    expect(childItemBox.left - sectionBox.left).toBeCloseTo(8, 0);
-    expect(childBox.left - parentBox.left).toBeCloseTo(24, 0);
+    const betaBox = screen.container
+      .querySelector<HTMLElement>('[data-thread-item$="thread-beta"] [data-sidebar-row]')!
+      .getBoundingClientRect();
 
-    // Leading caret sits inside the highlight pill and inside the sidebar with a usable hit target.
+    // Folders inside a section indent by 8px; threads reserve 8px more for the outer caret gutter
+    // regardless of whether they have children, and child surfaces step in another 16px.
+    expect(folderBox.left - sectionBox.left).toBeCloseTo(8, 0);
+    expect(parentBox.left - sectionBox.left).toBeCloseTo(16, 0);
+    expect(betaBox.left).toBeCloseTo(parentBox.left, 0);
+    expect(childItemBox.left - sectionBox.left).toBeCloseTo(8, 0);
+    expect(childBox.left - parentBox.left).toBeCloseTo(16, 0);
+
+    // Outer caret sits in the left margin flush against the pill and inside the sidebar.
     expect(getComputedStyle(parentItem).contentVisibility).toBe("visible");
     expect(caretBox.width).toBeGreaterThanOrEqual(16);
-    expect(caretBox.left).toBeGreaterThanOrEqual(parentBox.left);
+    expect(caretBox.right).toBeCloseTo(parentBox.left, 0);
     expect(caretBox.left).toBeGreaterThanOrEqual(sidebarBox.left);
 
     // Depth-1 child elbow drops straight from the parent caret center and meets the h-7 midpoint.

@@ -711,6 +711,8 @@ type SidebarThreadRowProps = {
   navigationParent?: string | undefined;
   familyRow?: SidebarFamilyRow | undefined;
   onLineageExpansion?: ((key: string, expanded: boolean) => void) | undefined;
+  /** Reserve the leading outer caret gutter on every row so threads align with or without children. */
+  reserveLineageCaret?: boolean | undefined;
   /** A folder row under a project section, indented with its folder. */
   inSection?: boolean | undefined;
   /** A lineage child whose root parent sits inside a thread group outline. */
@@ -1537,9 +1539,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       other: part`${n} subagents running`,
     },
   )}`;
-  // Every parent's caret sits flush inside its row pill's leading edge, level with its first line,
-  // so nested child connectors drop straight down from it.
+  // Every parent's caret sits in the outer left gutter immediately before its row pill, level
+  // with its first line, so nested child connectors drop straight down from it.
   const hasGroupIndent = props.dragInGroup ?? variant === "outline";
+  const reserveLineageCaret = props.reserveLineageCaret === true && !props.preview;
   const lineageCaret =
     familyRow && familyRow.childCount > 0 && onLineageExpansion && !sortable?.isDragging ? (
       <SidebarLineageCaret
@@ -1552,11 +1555,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             : undefined
         }
         className={cn(
-          "absolute z-20 w-5",
+          "absolute z-20 w-4",
           isLineageChild
             ? "inset-y-0.5"
             : cn(
-                hasGroupIndent ? "start-5.5" : props.inSection ? "start-2.5" : "start-0.5",
+                hasGroupIndent ? "start-5" : props.inSection ? "start-0" : "-start-2",
                 variant === "card"
                   ? props.inFolderCard
                     ? "top-(--sidebar-content-inset) h-5"
@@ -1571,7 +1574,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const hasLeadingLineageCaret = lineageCaret !== null;
   const canToggleSubagents =
     familyRow !== undefined && familyRow.childCount > 0 && onLineageExpansion !== undefined;
-  const hasLeadingLineageIndent = canToggleSubagents;
   const subagentsActionLabel = canToggleSubagents
     ? familyRow.expanded
       ? gt`Collapse child threads`
@@ -1922,14 +1924,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           // A lineage child pads inline for its branches, so section/group indents are margins.
           isLineageChild
             ? props.inGroup
-              ? "ms-5"
+              ? "ms-7"
               : props.inSection && "ms-2"
-            : props.inSection && "ps-2",
+            : hasGroupIndent
+              ? reserveLineageCaret
+                ? "ps-9"
+                : "ps-5"
+              : props.inSection
+                ? reserveLineageCaret
+                  ? "ps-4"
+                  : "ps-2"
+                : reserveLineageCaret && "ps-2",
           sortable?.isDragging && "relative z-20",
           (isLineageChild || hasLeadingLineageCaret) && "relative",
           props.followsGroupDrag && "z-20 bg-sidebar",
-          // A dragged row sits at the depth the drop gives it.
-          (props.dragInGroup ?? outline) && "ps-5",
           outline && "relative",
         )}
         style={
@@ -1945,20 +1953,23 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             aria-hidden
             className={cn(
-              "pointer-events-none absolute -start-2 -top-px bottom-0 w-px bg-current text-sidebar-foreground",
+              "pointer-events-none absolute -start-4 -top-px bottom-0 w-px bg-current text-sidebar-foreground",
               props.activeGroup ? "opacity-40" : "opacity-20",
             )}
           />
         ) : null}
-        {isLineageChild ? <SidebarLineageBranches branches={familyRow.branches} /> : null}
+        {isLineageChild ? (
+          <SidebarLineageBranches branches={familyRow.branches} hasCaret={hasLeadingLineageCaret} />
+        ) : null}
         {hasLeadingLineageCaret ? lineageCaret : null}
         {outline && props.dragInGroup !== false ? (
           // One opacity group: the rail and the branch share pixels where they meet, and two
-          // translucent lines add up there. It ends at the row surface.
+          // translucent lines add up there. It ends at the row surface or outer caret.
           <span
             aria-hidden
             className={cn(
-              "pointer-events-none absolute start-3 -top-px bottom-0 w-2",
+              "pointer-events-none absolute start-3 -top-px bottom-0",
+              reserveLineageCaret && !hasLeadingLineageCaret ? "w-6" : "w-2",
               "text-sidebar-foreground",
               props.activeGroup ? "opacity-40" : "opacity-20",
             )}
@@ -1999,7 +2010,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ? "flex h-7 items-center gap-1.5 px-2.5"
                     : "flex h-9 items-center gap-2.5 px-2.5",
                 outline && "ps-3",
-                hasLeadingLineageIndent && "ps-6",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -2277,10 +2287,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         "list-none",
         !hasLeadingLineageCaret && "[content-visibility:auto]",
         !props.inFolderCard && "py-0.5",
-        props.inSection && "ps-2",
+        hasGroupIndent
+          ? reserveLineageCaret
+            ? "ps-9"
+            : "ps-5"
+          : props.inSection
+            ? reserveLineageCaret
+              ? "ps-4"
+              : "ps-2"
+            : reserveLineageCaret && "ps-2",
         hasLeadingLineageCaret && "relative",
         sortable?.isDragging && "relative z-20",
-        props.dragInGroup && "ps-5",
       )}
       style={
         hasLeadingLineageCaret
@@ -2319,7 +2336,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         <div
           className={cn(
             "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
-            hasLeadingLineageIndent && "ps-6",
             titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
           )}
           style={{ "--sidebar-card-height": cardHeight } as CSSProperties}

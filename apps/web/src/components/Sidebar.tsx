@@ -3965,6 +3965,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           inGroup={isChild && familyOutline !== undefined}
                           inFolderCard={useFolderCard}
                           familyRow={familyRow}
+                          reserveLineageCaret={forkVisualsEnabled}
                           onLineageExpansion={
                             familyRow === undefined ? undefined : lineage.setExpanded
                           }

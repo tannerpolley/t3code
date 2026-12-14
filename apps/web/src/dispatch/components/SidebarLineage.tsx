@@ -63,25 +63,31 @@ export function useSidebarLineage(
   };
 }
 
-// Matches the parent row's ps-6 (1.5rem) leading-caret indent, so each depth steps
-// to its parent's content start and each elbow ends flush at the child row pill.
-const BRANCH_WIDTH_REM = 1.5;
-// Aligns each vertical rail with the center of its parent's w-5 (1.25rem) leading caret
-// (0.125rem inset + 0.625rem half-width; section/group li padding shifts both together).
-const CARET_INSET_REM = 0.125;
-const RAIL_OFFSET_REM = 0.75;
+// Each depth steps by 1rem (the w-4 outer caret width); a child's li padding adds
+// 0.5rem past its parent's caret center so its own outer caret sits before the pill.
+const BRANCH_WIDTH_REM = 1;
+const CARET_HALF_REM = 0.5;
+const CHILD_BASE_INSET_REM = 1.5;
 
 export function sidebarLineageInset(branches: readonly SidebarFamilyBranch[] | undefined) {
-  return branches && branches.length > 0 ? `${branches.length * BRANCH_WIDTH_REM}rem` : undefined;
+  return branches && branches.length > 0
+    ? `${CHILD_BASE_INSET_REM + (branches.length - 1) * BRANCH_WIDTH_REM}rem`
+    : undefined;
 }
 
 export function sidebarLineageCaretInset(branches: readonly SidebarFamilyBranch[] | undefined) {
   return branches && branches.length > 0
-    ? `${branches.length * BRANCH_WIDTH_REM + CARET_INSET_REM}rem`
+    ? `${(branches.length - 1) * BRANCH_WIDTH_REM + CARET_HALF_REM}rem`
     : undefined;
 }
 
-export function SidebarLineageBranches({ branches }: { branches: readonly SidebarFamilyBranch[] }) {
+export function SidebarLineageBranches({
+  branches,
+  hasCaret,
+}: {
+  branches: readonly SidebarFamilyBranch[];
+  hasCaret: boolean;
+}) {
   return (
     // One opacity group: rails and elbows share pixels, and two translucent lines add up there.
     <span
@@ -89,7 +95,7 @@ export function SidebarLineageBranches({ branches }: { branches: readonly Sideba
       className="pointer-events-none absolute inset-0 text-sidebar-foreground opacity-20"
     >
       {branches.map(({ continues, parentKey }, index) => {
-        const insetInlineStart = `${index * BRANCH_WIDTH_REM + RAIL_OFFSET_REM}rem`;
+        const insetInlineStart = `${index * BRANCH_WIDTH_REM}rem`;
         return (
           <Fragment key={parentKey}>
             {continues ? (
@@ -99,9 +105,13 @@ export function SidebarLineageBranches({ branches }: { branches: readonly Sideba
               />
             ) : null}
             {index === branches.length - 1 ? (
-              // Meets the middle of the h-7 child row at any interface font size.
+              // Meets the middle of the h-7 child row at any interface font size; stops before
+              // a nested caret when present, otherwise reaches flush to the child row pill.
               <span
-                className="absolute -top-px h-[calc(--spacing(3.5)+1px)] w-3 rounded-es border-s border-b border-current"
+                className={cn(
+                  "absolute -top-px h-[calc(--spacing(3.5)+1px)] rounded-es border-s border-b border-current",
+                  hasCaret ? "w-2" : "w-6",
+                )}
                 style={{ insetInlineStart }}
               />
             ) : null}
