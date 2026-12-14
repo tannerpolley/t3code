@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 import { mFallback, msg, useMessages, type Msg } from "gt-react";
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { writeLocalStorageValue } from "../../hooks/useLocalStorage";
+import { FORK_SETTINGS_SEARCH_ITEMS } from "../../fork/settings/forkSettingsSearch";
 import type { MessageResolver } from "../../i18n/messages";
 import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
@@ -509,26 +510,7 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Composer context"),
     to: "/settings/appearance",
   },
-  {
-    id: "right-panel-default-tabs",
-    title: msg("Default side panel tabs"),
-    to: "/settings/appearance",
-    searchTerms: [msg("right panel side panel default tabs files changes diff issues project")],
-  },
-  {
-    id: "fork-visuals",
-    title: msg("Fork visuals"),
-    to: "/settings/appearance",
-    searchTerms: [msg("child agents lineage question popup inline math upstream stock")],
-  },
-  {
-    id: "sidebar-lineage-auto-expand",
-    title: msg("Auto-expand child agents in sidebar"),
-    to: "/settings/appearance",
-    // Shown inside the fork visuals row only while it is on, so search lands on the parent.
-    targetId: "fork-visuals",
-    searchTerms: [msg("lineage child agents subagents auto-expand sidebar tree collapse")],
-  },
+  ...FORK_SETTINGS_SEARCH_ITEMS.appearance,
   {
     id: "project-grouping",
     title: msg("Project grouping"),
@@ -598,28 +580,7 @@ const SETTINGS_SEARCH_ITEMS = [
     targetId: "boring-sidebar",
     searchTerms: [msg("beta boring sidebar folder rows multiline branch pull request details")],
   },
-  {
-    id: "boring-sidebar-custom-row-layout",
-    title: msg("Use custom thread row layout"),
-    to: "/settings/labs",
-    targetId: "boring-sidebar",
-    searchTerms: [msg("beta boring sidebar folder rows custom layout card appearance editor")],
-  },
-  {
-    id: "boring-sidebar-sections",
-    title: msg("Project sections"),
-    to: "/settings/labs",
-    // Nested like the row above.
-    targetId: "boring-sidebar",
-    searchTerms: [msg("beta boring sidebar group folders projects sections")],
-  },
-  {
-    id: "boring-sidebar-dynamic-folder-icons",
-    title: msg("Dynamic folder icons"),
-    to: "/settings/labs",
-    targetId: "boring-sidebar",
-    searchTerms: [msg("beta boring sidebar project folder open closed icon")],
-  },
+  ...FORK_SETTINGS_SEARCH_ITEMS.labs,
   {
     id: "thread-popout-windows",
     title: msg("Thread pop-out windows"),
@@ -906,12 +867,7 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
     searchTerms: [msg("notification toast popup completion input approval failure")],
   },
-  {
-    id: "mobile-notify-desktop-idle",
-    title: msg("Phone alerts when away"),
-    to: "/settings/general",
-    searchTerms: [msg("notification mobile push phone desktop idle away computer")],
-  },
+  ...FORK_SETTINGS_SEARCH_ITEMS.general,
   {
     id: "language",
     title: msg("Language"),
@@ -1304,12 +1260,7 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
     providerSettingsOnly: true,
   },
-  {
-    id: "auto-use-expiring-reset-credits",
-    title: msg("Automatically use expiring reset credits"),
-    to: "/settings/providers",
-    providerSettingsOnly: true,
-  },
+  ...FORK_SETTINGS_SEARCH_ITEMS.providers,
   {
     id: "text-generators",
     title: msg("Text generators"),

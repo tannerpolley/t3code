@@ -40,6 +40,7 @@ import { TypographySection } from "./TypographySettings";
 import { ThreadDetailsItemsRow } from "./ThreadDetailsItemsRow";
 import { SidebarRowLayoutRow } from "./SidebarRowLayoutRow";
 import { RightPanelDefaultTabsRow } from "./RightPanelDefaultTabsRow";
+import { ForkAppearanceVisualSettingsRows } from "../../fork/settings/ForkSidebarSettingsRows";
 
 const ENVIRONMENT_IDENTIFICATION_LABELS: Record<EnvironmentIdentificationMode, string> = {
   artwork: msg("Artwork"),
@@ -409,7 +410,6 @@ export function AppearanceSettingsPanel() {
             searchableSetting("panel-animations").id,
             searchableSetting("environment-identification").id,
             searchableSetting("composer-context").id,
-            // Also where the nested child agent auto-expand search result lands.
             searchableSetting("fork-visuals").id,
           ]}
         >
@@ -533,65 +533,7 @@ export function AppearanceSettingsPanel() {
               />
             }
           />
-          <SettingsRow
-            {...searchableSetting("fork-visuals")}
-            description={gt`Show child agents in the sidebar, questions as pop-ups, and inline math on the text baseline.`}
-            resetAction={
-              settings.forkVisualsEnabled !== DEFAULT_UNIFIED_SETTINGS.forkVisualsEnabled ? (
-                <SettingResetButton
-                  ariaLabel={gt`Reset fork visuals to default`}
-                  onClick={() =>
-                    updateSettings({
-                      forkVisualsEnabled: DEFAULT_UNIFIED_SETTINGS.forkVisualsEnabled,
-                    })
-                  }
-                />
-              ) : null
-            }
-            control={
-              <Switch
-                checked={settings.forkVisualsEnabled}
-                onCheckedChange={(checked) =>
-                  updateSettings({ forkVisualsEnabled: Boolean(checked) })
-                }
-                aria-label={gt`Enable fork visuals`}
-              />
-            }
-          >
-            {settings.forkVisualsEnabled ? (
-              <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
-                <SettingsRow
-                  {...searchableSetting("sidebar-lineage-auto-expand")}
-                  devicePreference
-                  className="px-0 py-2 sm:px-0"
-                  description={gt`Automatically expand parent threads in the sidebar when subagents or child agents are running.`}
-                  resetAction={
-                    settings.sidebarLineageAutoExpand !==
-                    DEFAULT_UNIFIED_SETTINGS.sidebarLineageAutoExpand ? (
-                      <SettingResetButton
-                        ariaLabel={gt`Reset child agent auto-expand to default`}
-                        onClick={() =>
-                          updateSettings({
-                            sidebarLineageAutoExpand:
-                              DEFAULT_UNIFIED_SETTINGS.sidebarLineageAutoExpand,
-                          })
-                        }
-                      />
-                    ) : null
-                  }
-                  control={
-                    <Switch
-                      checked={settings.sidebarLineageAutoExpand}
-                      onCheckedChange={(checked) =>
-                        updateSettings({ sidebarLineageAutoExpand: Boolean(checked) })
-                      }
-                      aria-label={gt`Auto-expand child agents in sidebar`}
-                    />
-                  }
-                />
-              </div>
-            ) : null}
-          </SettingsRow>
+          <ForkAppearanceVisualSettingsRows />
         </AdvancedSettings>
       </SettingsSection>
 
