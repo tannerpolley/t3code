@@ -19,12 +19,6 @@ export function useThreadListV2ShelfPreferences() {
   const workingShelfExpanded =
     loaded && preferencesResult.value.threadListWorkingShelfExpanded === true;
   const boringSidebarEnabled = loaded && preferencesResult.value.boringSidebarEnabled === true;
-  const boringSidebarCustomRowLayout =
-    !loaded || preferencesResult.value.boringSidebarCustomRowLayout !== false;
-  const boringSidebarSectionsEnabled =
-    boringSidebarEnabled && preferencesResult.value.boringSidebarSectionsEnabled === true;
-  const boringSidebarDynamicFolderIcons =
-    !loaded || preferencesResult.value.boringSidebarDynamicFolderIcons !== false;
   const collapsedFolders = loaded
     ? preferencesResult.value.threadListCollapsedProjectFolders
     : null;
@@ -91,9 +85,6 @@ export function useThreadListV2ShelfPreferences() {
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,
-    boringSidebarCustomRowLayout,
-    boringSidebarSectionsEnabled,
-    boringSidebarDynamicFolderIcons,
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
