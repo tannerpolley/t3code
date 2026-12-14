@@ -1613,7 +1613,7 @@
       <section class="group" data-group>
         <div class="group-head">
           <h2>Agents, Alerts &amp; Credits</h2>
-          <span class="group-count">6</span>
+          <span class="group-count">7</span>
         </div>
         <div class="grid">
           <article class="card" data-kind="upstream" data-has-setting="false">
@@ -1956,6 +1956,50 @@
                   </div>
                   <div class="fitem">
                     <span class="fpath">RoleModelsContext.ts</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          <article class="card" data-kind="fork" data-has-setting="false">
+            <div class="card-top">
+              <h3 class="card-title">Per-Thread Codex Auto-Compact Limit</h3>
+              <div class="pills">
+                <span class="pill s-on">Always On</span>
+                <span class="pill t-blue">Fork Server</span>
+              </div>
+            </div>
+            <p class="card-desc">
+              Adds a model-window-bounded autoCompactLimit select option on Codex models and passes
+              non-default limits to app-server thread config, reloading loaded threads on change.
+            </p>
+            <div class="where-line">
+              <span class="where-label">Where:</span> Codex model options picker &amp; delegate_task
+              target.options
+            </div>
+            <div class="card-foot">
+              <span class="surface">Server</span>
+            </div>
+            <div class="dev-block">
+              <div class="dev-meta">
+                <span><strong>Branch:</strong> fork/server/codex-auto-compact-limit</span>
+              </div>
+              <details class="files-box">
+                <summary>Owned files (4)</summary>
+                <div class="flist">
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/codexModelOptions.ts</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/provider/CodexProvider.ts</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath">apps/server/src/provider/CodexChatGptModels.ts</span>
+                  </div>
+                  <div class="fitem">
+                    <span class="fpath"
+                      >apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts</span
+                    >
                   </div>
                 </div>
               </details>

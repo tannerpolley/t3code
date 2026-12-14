@@ -32,6 +32,8 @@ Keep fork code in fork-owned files with small hooks in upstream files. When upst
 
 9. **Unified `role-models.json` context** (`fork/server/role-models-file`: `RoleModelsFile.ts` and `RoleModelsContext.ts`). The repository's `.agents/role-models.json` (searched up to the git root), else `~/.agents/role-models.json`, is the sole source of truth. Injects `t3_role_models` on turn 1 for coordinators and again when the file changes. No migration.
 
+10. **Per-thread Codex `autoCompactLimit` model option** (`fork/server/codex-auto-compact-limit`: `apps/server/src/codexModelOptions.ts`, `CodexProvider.ts`, `CodexChatGptModels.ts`, `CodexAdapterV2.ts`). Exposes a model-window-bounded `autoCompactLimit` select option (`default`, `120k`, `180k`, `240k`, plus `360k`/`450k` on 500k models) and forwards non-default limits as `config.model_auto_compact_token_limit` on `thread/start`, `thread/resume`, and `thread/fork`, reloading loaded threads when changed.
+
 ## Fork Feature Registry
 
 Every isolated feature or upstream fix has its own [topic branch](#branch-and-build-workflow), grouped as `upstream-fix/*`, `upstream-feat/*`, `fork/ui/*`, `fork/server/*`, `fork/workflow/*` and `fork/infra/*` and pushed to `origin`. Update this table and [fork-features.html](fork-features.html) whenever a feature is added, dropped, or upstreamed.
@@ -65,14 +67,15 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 
 ### Fork Server & Desktop (`fork/server/*`)
 
-| Feature                                      | Branch                                 | Base / notes                  |
-| -------------------------------------------- | -------------------------------------- | ----------------------------- |
-| Desktop-idle mobile push alerts              | `fork/server/idle-mobile-alerts`       | standalone; defaults to 5 min |
-| Auto-redeem expiring reset credits           | `fork/server/expiring-reset-credits`   | standalone; defaults on       |
-| Staged Linux AppImage updates & server drain | `fork/server/staged-updates-and-drain` | standalone                    |
-| Safe stale worktree cleanup                  | `fork/server/worktree-cleanup`         | standalone                    |
-| Turn-1 thread orientation & project brief    | `fork/server/thread-orientation`       | standalone; always on         |
-| Unified `role-models.json` context           | `fork/server/role-models-file`         | standalone; always on         |
+| Feature                                      | Branch                                 | Base / notes                         |
+| -------------------------------------------- | -------------------------------------- | ------------------------------------ |
+| Desktop-idle mobile push alerts              | `fork/server/idle-mobile-alerts`       | standalone; defaults to 5 min        |
+| Auto-redeem expiring reset credits           | `fork/server/expiring-reset-credits`   | standalone; defaults on              |
+| Staged Linux AppImage updates & server drain | `fork/server/staged-updates-and-drain` | standalone                           |
+| Safe stale worktree cleanup                  | `fork/server/worktree-cleanup`         | standalone                           |
+| Turn-1 thread orientation & project brief    | `fork/server/thread-orientation`       | standalone; always on                |
+| Unified `role-models.json` context           | `fork/server/role-models-file`         | standalone; always on                |
+| Per-thread Codex `autoCompactLimit` option   | `fork/server/codex-auto-compact-limit` | standalone; defaults to model native |
 
 ### Fork Workflow & Infra (`fork/workflow/*`, `fork/infra/*`)
 
@@ -101,11 +104,11 @@ Upstream's [custom frontends guide](../user/custom-frontends.md) applies. A swap
 
 What each fork feature needs when the frontend is built from this fork:
 
-| Needs                       | Features                                                                                                                                                                                                                                                                                                   |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **UI only** (stock or fork) | `forkVisualsEnabled` toggle, inline math baseline, Boring sidebar custom row layout, Boring sidebar dynamic folder icons, sidebar lineage tree, icon-only thread status, cross-thread question popup, Files pinning, PDF bookmarks, right-panel project issues browser, default side panel tabs            |
-| **Fork server**             | Boring sidebar project sections and drag-reorder, GitHub Projects board (`projectBoard.*`), desktop-idle phone alerts (`mobileNotifyAfterDesktopIdleMinutes`), auto-redeem expiring reset credits, queued wakes during human input, merged-worktree cleanup, turn-1 thread orientation, `role-models.json` |
-| **Fork desktop and server** | Staged Linux AppImage updates and server drain (`drainAndInstallUpdate`, `cancelUpdateDrain`)                                                                                                                                                                                                              |
+| Needs                       | Features                                                                                                                                                                                                                                                                                                                                        |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **UI only** (stock or fork) | `forkVisualsEnabled` toggle, inline math baseline, Boring sidebar custom row layout, Boring sidebar dynamic folder icons, sidebar lineage tree, icon-only thread status, cross-thread question popup, Files pinning, PDF bookmarks, right-panel project issues browser, default side panel tabs                                                 |
+| **Fork server**             | Boring sidebar project sections and drag-reorder, GitHub Projects board (`projectBoard.*`), desktop-idle phone alerts (`mobileNotifyAfterDesktopIdleMinutes`), auto-redeem expiring reset credits, queued wakes during human input, merged-worktree cleanup, turn-1 thread orientation, `role-models.json`, per-thread Codex `autoCompactLimit` |
+| **Fork desktop and server** | Staged Linux AppImage updates and server drain (`drainAndInstallUpdate`, `cancelUpdateDrain`)                                                                                                                                                                                                                                                   |
 
 - On a stock desktop, `forkVisualsEnabled`, `sidebarLineageAutoExpand`, `rightPanelDefaultSurfaces`, `boringSidebarCustomRowLayout`, `boringSidebarSectionsEnabled` and `boringSidebarDynamicFolderIcons` don't persist: its `ClientSettingsSchema` drops them on save, so they return to their default after a restart (`sidebarLineageAutoExpand` off, `rightPanelDefaultSurfaces` empty, the other four on).
 - On a stock server, project sections offer no edits. Nothing else checks for the fork server: the Project pane, the phone alerts row and the reset credit switch can still appear and then fail or not save, and the other server features don't happen.
