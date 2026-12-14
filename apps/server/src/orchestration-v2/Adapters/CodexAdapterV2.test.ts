@@ -1503,6 +1503,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     models?: CodexAdapterV2.CodexAdapterV2Options["models"],
     backgroundCompaction: Effect.Effect<boolean> = Effect.succeed(false),
     attachmentsDir?: string,
+    autoConfigReads = true,
   ) =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
@@ -1515,7 +1516,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         [];
       const commandStopWatchers: Array<PortScanner.AgentCommandStopWatcher> = [];
       const driver = yield* CodexReplay.makeReplayDriver(
-        withConfigReads(transcript),
+        autoConfigReads ? withConfigReads(transcript) : transcript,
         beforeEmitInbound === undefined ? {} : { beforeEmitInbound },
       );
       const clientFactory: CodexAdapterV2.CodexAppServerClientFactoryShape = {
@@ -5346,6 +5347,209 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* resumeWith("180k");
         yield* resumeWith("240k");
         yield* resumeWith("default");
+      }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect(
+    "skips autoCompactLimit reload on failed config/read and reloads on turn start preserving disabled MCP servers",
+    () =>
+      Effect.gen(function* () {
+        const scenario = "codex-auto-compact-failed-config-and-turn-reload";
+        const nativeThreadId = "auto-compact-failed-config-thread";
+        const appThreadId = ThreadId.make(`thread-${scenario}`);
+        const mcpServerConfig = {
+          mcp_servers: {
+            remote: { url: "https://example.com/mcp" },
+          },
+        };
+        const exchange = (
+          id: number,
+          method: string,
+          params: unknown,
+          result: unknown,
+        ): Array<CodexReplay.CodexAppServerReplayEntry> => [
+          { type: "expect_outbound", label: method, frame: { id, method, params } },
+          { type: "emit_inbound", label: method, frame: { id, result } },
+        ];
+        const preamble = codexReplayPreamble({
+          nativeThreadId,
+          nativeTurnId: "unused-turn",
+          prompt: "hello",
+        });
+        const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+        yield* mcpSessions.set({
+          environmentId: EnvironmentId.make("environment-codex-auto-compact"),
+          threadId: appThreadId,
+          providerSessionId: `provider-session-${scenario}`,
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          endpoint: "http://127.0.0.1:43123/mcp",
+          authorizationHeader: "Bearer tok",
+          browserToolsAvailable: true,
+          tools: {
+            servers: [],
+            disabledSkills: [],
+            disabledAgentMcpServers: ["remote"],
+            fingerprint: "a",
+          },
+        });
+        const observed: Array<{ readonly method: string; readonly params: unknown }> = [];
+        const baseMcpConfig = {
+          ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+          [`shell_environment_policy.set.${PortScanner.AGENT_THREAD_ENV}`]: appThreadId,
+          "mcp_servers.t3-code": {
+            url: "http://127.0.0.1:43123/mcp",
+            tool_timeout_sec: 3_900,
+            http_headers: { Authorization: "Bearer tok" },
+            disabled_tools: ["t3_thread_wait", "delegate_task"],
+          },
+          "mcp_servers.t3-code-direct": {
+            url: "http://127.0.0.1:43123/mcp",
+            tool_timeout_sec: 3_900,
+            http_headers: { Authorization: "Bearer tok", "t3-direct-tools": "1" },
+            enabled_tools: ["t3_thread_wait", "delegate_task"],
+            omit_tools_from: ["code_mode", "deferred"],
+          },
+        };
+        const transcript = makeCodexReplayTranscript({
+          scenario,
+          entries: [
+            ...preamble.slice(0, 3),
+            ...exchange(
+              2,
+              "config/read",
+              { includeLayers: false },
+              { config: mcpServerConfig, origins: {} },
+            ),
+            {
+              type: "expect_outbound",
+              label: "thread/start",
+              frame: {
+                id: 3,
+                method: "thread/start",
+                params: {
+                  cwd: CODEX_TEST_RUNTIME_POLICY.cwd,
+                  model: CODEX_TEST_MODEL_SELECTION.model,
+                  threadSource: "user",
+                  config: {
+                    ...baseMcpConfig,
+                    "mcp_servers.remote.enabled": false,
+                  },
+                },
+              },
+            },
+            withReplayRequestId(preamble[4]!, 3),
+            // Failed config/read during resumeThread with changed autoCompactLimit: must NOT unsubscribe.
+            {
+              type: "expect_outbound",
+              label: "config/read failed",
+              frame: {
+                id: 4,
+                method: "config/read",
+                params: { cwd: CODEX_TEST_RUNTIME_POLICY.cwd, includeLayers: false },
+              },
+            },
+            {
+              type: "emit_inbound",
+              label: "config/read failed",
+              frame: { id: 4, error: { code: -32603, message: "transient config read error" } },
+            },
+            ...exchange(
+              5,
+              "thread/resume",
+              {
+                threadId: nativeThreadId,
+                excludeTurns: true,
+                cwd: CODEX_TEST_RUNTIME_POLICY.cwd,
+                model: CODEX_TEST_MODEL_SELECTION.model,
+                config: {
+                  ...baseMcpConfig,
+                  model_auto_compact_token_limit: 180_000,
+                },
+              },
+              { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
+            ),
+            // Next turn sees recovered config/read -> unsubscribes and resumes with 180_000 AND disabled remote MCP preserved.
+            ...exchange(
+              6,
+              "thread/name/set",
+              { threadId: nativeThreadId, name: CODEX_TEST_THREAD_TITLE },
+              {},
+            ),
+            ...exchange(
+              7,
+              "config/read",
+              { cwd: CODEX_TEST_RUNTIME_POLICY.cwd, includeLayers: false },
+              { config: mcpServerConfig, origins: {} },
+            ),
+            ...exchange(
+              8,
+              "thread/unsubscribe",
+              { threadId: nativeThreadId },
+              { status: "notLoaded" },
+            ),
+            ...exchange(
+              9,
+              "thread/resume",
+              {
+                threadId: nativeThreadId,
+                excludeTurns: true,
+                config: {
+                  ...baseMcpConfig,
+                  model_auto_compact_token_limit: 180_000,
+                  "mcp_servers.remote.enabled": false,
+                },
+              },
+              { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
+            ),
+          ],
+        });
+        const harness = yield* makeCodexReplayHarness(
+          transcript,
+          undefined,
+          (method, params) => Effect.sync(() => observed.push({ method, params })),
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          false,
+        );
+        const selectionWith180k = {
+          ...CODEX_TEST_MODEL_SELECTION,
+          options: [{ id: "autoCompactLimit", value: "180k" }],
+        };
+        yield* harness.runtime.resumeThread({
+          threadId: appThreadId,
+          providerThread: harness.providerThread,
+          modelSelection: selectionWith180k,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+        yield* harness.runtime
+          .startTurn({
+            ...makeCodexTestTurnInput({
+              threadId: appThreadId,
+              providerThread: harness.providerThread,
+              now: yield* DateTime.now,
+              attemptId: RunAttemptId.make(`${scenario}-attempt`),
+              text: "hello",
+            }),
+            modelSelection: selectionWith180k,
+          })
+          .pipe(Effect.ignore);
+        const methods = observed.map((entry) => entry.method);
+        assert.equal(methods.filter((method) => method === "thread/unsubscribe").length, 1);
+        assert.equal(methods.at(-1), "turn/start");
+        const resumes = observed.filter((entry) => entry.method === "thread/resume");
+        assert.equal(resumes.length, 2);
+        const turnReloadResumeConfig = (
+          resumes[1]!.params as { readonly config?: Record<string, unknown> }
+        ).config;
+        assert.equal(turnReloadResumeConfig?.["model_auto_compact_token_limit"], 180_000);
+        assert.equal(turnReloadResumeConfig?.["mcp_servers.remote.enabled"], false);
+        assert.isFalse(Object.hasOwn(turnReloadResumeConfig ?? {}, "model_context_window"));
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 

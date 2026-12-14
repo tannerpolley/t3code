@@ -15,6 +15,8 @@ const Catalog = Schema.Struct({
       slug: Schema.NonEmptyString,
       display_name: Schema.NonEmptyString,
       visibility: Schema.String,
+      context_window: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+      effective_context_window_percent: Schema.optionalKey(Schema.NullOr(Schema.Number)),
       default_reasoning_level: Schema.optionalKey(Schema.NullOr(Schema.NonEmptyString)),
       supported_reasoning_levels: Schema.optionalKey(
         Schema.NullOr(
@@ -49,19 +51,25 @@ export const chatGptModels = Effect.fn("chatGptModels")(function* (
       // A pinned Codex CLI can predate a model the account already has; the catalog still lists its efforts.
       const catalogCapabilities =
         model.default_reasoning_level && model.supported_reasoning_levels
-          ? mapCodexModelCapabilities({
-              id: model.slug,
-              model: model.slug,
-              displayName: model.display_name,
-              description: "",
-              hidden: false,
-              isDefault: false,
-              defaultReasoningEffort: model.default_reasoning_level,
-              supportedReasoningEfforts: model.supported_reasoning_levels.map((level) => ({
-                reasoningEffort: level.effort,
-                description: level.description ?? "",
-              })),
-            })
+          ? mapCodexModelCapabilities(
+              {
+                id: model.slug,
+                model: model.slug,
+                displayName: model.display_name,
+                description: "",
+                hidden: false,
+                isDefault: false,
+                defaultReasoningEffort: model.default_reasoning_level,
+                supportedReasoningEfforts: model.supported_reasoning_levels.map((level) => ({
+                  reasoningEffort: level.effort,
+                  description: level.description ?? "",
+                })),
+              },
+              {
+                contextWindow: model.context_window,
+                effectiveContextWindowPercent: model.effective_context_window_percent,
+              },
+            )
           : null;
       return {
         ...native,

@@ -2600,7 +2600,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               }),
             );
         // Read per thread: a workspace's project config can add its own servers.
-        const readMcpServerNames = (cwd: string | null | undefined) =>
+        const readMcpServerNamesOrUndefined = (cwd: string | null | undefined) =>
           ensureInitialized.pipe(
             Effect.andThen(
               client.request("config/read", {
@@ -2610,11 +2610,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             ),
             Effect.map((response) => codexMcpServerNames(response.config.mcp_servers)),
             Effect.catch(() =>
-              Effect.logDebug("Codex config read failed.").pipe(
-                Effect.as(NO_CODEX_MCP_SERVER_NAMES),
-              ),
+              Effect.logDebug("Codex config read failed.").pipe(Effect.as(undefined)),
             ),
             withAppServerDeadline("config/read"),
+          );
+        const readMcpServerNames = (cwd: string | null | undefined) =>
+          readMcpServerNamesOrUndefined(cwd).pipe(
+            Effect.map((names) => names ?? NO_CODEX_MCP_SERVER_NAMES),
           );
         const now = yield* DateTime.now;
         const session = providerSession({
@@ -9551,14 +9553,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const nativeThreadId = yield* getNativeThreadId(threadInput.providerThread);
               const appThreadId = threadInput.threadId ?? threadInput.providerThread.appThreadId;
               if (appThreadId != null) appThreadByNativeThread.set(nativeThreadId, appThreadId);
-              const mcpServerNames = yield* readMcpServerNames(threadInput.runtimePolicy?.cwd);
+              const resolvedMcpServerNames = yield* readMcpServerNamesOrUndefined(
+                threadInput.runtimePolicy?.cwd,
+              );
+              const mcpServerNames = resolvedMcpServerNames ?? NO_CODEX_MCP_SERVER_NAMES;
               const asyncCompaction = yield* backgroundCompactionEnabled;
               const autoCompactTokenLimit = getCodexAutoCompactTokenLimit(
                 threadInput.modelSelection,
               );
               const pinned = loadedConfig.get(nativeThreadId);
+              // Reloading without the server list would lose the user's disabled MCP overrides.
               const reloadBeforeResume =
                 pinned !== undefined &&
+                resolvedMcpServerNames !== undefined &&
                 threadInput.modelSelection !== undefined &&
                 pinned.autoCompactTokenLimit !== autoCompactTokenLimit
                   ? unsubscribeNativeThread(nativeThreadId).pipe(

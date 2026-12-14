@@ -15,6 +15,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import {
+  appendCustomCodexModels,
   applyPreferredCodexDefaultModel,
   checkCodexProviderStatus,
   codexCustomEndpoint,
@@ -467,4 +468,64 @@ it("bounds autoCompactLimit choices strictly below each model's effective contex
     );
     assert.strictEqual(descriptor.options[0]?.isDefault, true, name);
   }
+});
+
+it("derives autoCompactLimit per custom model instead of inheriting a wide built-in window", () => {
+  const wideBuiltIn = {
+    slug: "gpt-wide",
+    name: "GPT Wide",
+    isCustom: false,
+    capabilities: mapCodexModelCapabilities(
+      {
+        defaultReasoningEffort: "medium",
+        description: "Wide built-in",
+        displayName: "GPT Wide",
+        hidden: false,
+        id: "gpt-wide",
+        isDefault: true,
+        model: "gpt-wide",
+        supportedReasoningEfforts: [{ reasoningEffort: "medium", description: "Medium" }],
+      },
+      { contextWindow: 500_000, effectiveContextWindowPercent: 95 },
+    ),
+  };
+  const explicitCapabilities = { optionDescriptors: [] };
+  const resolved = appendCustomCodexModels(
+    [wideBuiltIn],
+    [
+      "custom-unknown",
+      "custom-wide",
+      { slug: "custom-explicit", name: "Explicit", capabilities: explicitCapabilities },
+    ],
+    new Map([["custom-wide", { contextWindow: 500_000, effectiveContextWindowPercent: 95 }]]),
+  );
+  const optionIdsFor = (slug: string) => {
+    const descriptor = resolved
+      .find((model) => model.slug === slug)
+      ?.capabilities?.optionDescriptors?.find((candidate) => candidate.id === "autoCompactLimit");
+    return descriptor?.type === "select"
+      ? descriptor.options.map((option) => option.id)
+      : undefined;
+  };
+  assert.deepStrictEqual(optionIdsFor("gpt-wide"), [
+    "default",
+    "120k",
+    "180k",
+    "240k",
+    "360k",
+    "450k",
+  ]);
+  assert.deepStrictEqual(optionIdsFor("custom-unknown"), ["default", "120k", "180k", "240k"]);
+  assert.deepStrictEqual(optionIdsFor("custom-wide"), [
+    "default",
+    "120k",
+    "180k",
+    "240k",
+    "360k",
+    "450k",
+  ]);
+  assert.deepStrictEqual(
+    resolved.find((model) => model.slug === "custom-explicit")?.capabilities,
+    explicitCapabilities,
+  );
 });
