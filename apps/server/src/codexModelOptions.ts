@@ -5,10 +5,10 @@ import {
 } from "@t3tools/shared/model";
 
 export const CODEX_AUTO_COMPACT_LIMIT_OPTION_ID = "autoCompactLimit";
-export const CODEX_DEFAULT_AUTO_COMPACT_LIMIT_ID = "default";
-export const CODEX_DEFAULT_CONTEXT_WINDOW_TOKENS = 272_000;
+const CODEX_DEFAULT_AUTO_COMPACT_LIMIT_ID = "default";
+const CODEX_DEFAULT_CONTEXT_WINDOW_TOKENS = 272_000;
 
-export const CODEX_AUTO_COMPACT_LIMIT_TIERS = [
+const CODEX_AUTO_COMPACT_LIMIT_TIERS = [
   { id: "120k", label: "120k", tokens: 120_000 },
   { id: "180k", label: "180k", tokens: 180_000 },
   { id: "240k", label: "240k", tokens: 240_000 },
