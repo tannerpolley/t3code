@@ -35,7 +35,6 @@ import {
 import {
   type EnvironmentId,
   type EnvironmentMachineKind,
-  type ProjectIconColor,
   type ThreadGroup,
 } from "@t3tools/contracts";
 import { toServerClock } from "@t3tools/client-runtime/clock";
@@ -72,7 +71,6 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
-import { projectIconColorClassNames } from "../../lib/projectIcon";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type {
   ProjectFolderDot,
@@ -152,11 +150,21 @@ import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
-  findSidebarRowToken,
   resolveSidebarRowLines,
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
+import {
+  ForkCompactThreadRowStatus,
+  ForkPendingStatus,
+  forkCardContentClassName,
+  forkCardDividerClassName,
+  forkSidebarCardContent,
+  isCompactStatusLayout,
+  isForkCardLayout,
+  renderForkProjectSectionRow,
+  useForkBoringSidebarPreferences,
+} from "./fork-boring-sidebar";
 
 interface StatusLabel {
   // Null when the icon and timer carry the status on their own.
@@ -310,7 +318,8 @@ export function ThreadRowStatus(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { compact = false, selected, value } = props;
+  const { selected, value } = props;
+  if (props.compact) return <ForkCompactThreadRowStatus selected={selected} value={value} />;
   if (value.kind === "woke") {
     return (
       <Pressable
@@ -330,26 +339,20 @@ export function ThreadRowStatus(props: {
           type="monochrome"
           weight="semibold"
         />
-        {compact ? null : (
-          <Text
-            className={cn(
-              "text-xs font-t3-bold",
-              selected ? selectedThreadRowColors.foregroundClassName : "text-adaptive-sky-600-400",
-            )}
-          >
-            {gt({ context: "thread came back from snooze" })`Woke`}
-          </Text>
-        )}
+        <Text
+          className={cn(
+            "text-xs font-t3-bold",
+            selected ? selectedThreadRowColors.foregroundClassName : "text-adaptive-sky-600-400",
+          )}
+        >
+          {gt({ context: "thread came back from snooze" })`Woke`}
+        </Text>
       </Pressable>
     );
   }
   const { label } = value;
-  const resolvedLabel = label.label === null ? null : m(label.label);
   return (
-    <View
-      className="flex-row items-center gap-1"
-      accessibilityLabel={compact ? (resolvedLabel ?? undefined) : undefined}
-    >
+    <View className="flex-row items-center gap-1">
       <SymbolView
         name={label.icon}
         size={13}
@@ -359,23 +362,21 @@ export function ThreadRowStatus(props: {
         type="monochrome"
         weight="semibold"
       />
-      {compact ? null : (
-        <Text
-          className={cn(
-            "text-xs font-t3-bold",
-            selected ? selectedThreadRowColors.foregroundClassName : label.className,
-          )}
-        >
-          {resolvedLabel}
-          {value.timerStartedAt === null ? null : (
-            <ThreadListV2Duration
-              environmentId={props.environmentId}
-              startedAt={value.timerStartedAt}
-              leadingSpace={label.label !== null}
-            />
-          )}
-        </Text>
-      )}
+      <Text
+        className={cn(
+          "text-xs font-t3-bold",
+          selected ? selectedThreadRowColors.foregroundClassName : label.className,
+        )}
+      >
+        {label.label === null ? null : m(label.label)}
+        {value.timerStartedAt === null ? null : (
+          <ThreadListV2Duration
+            environmentId={props.environmentId}
+            startedAt={value.timerStartedAt}
+            leadingSpace={label.label !== null}
+          />
+        )}
+      </Text>
     </View>
   );
 }
@@ -581,7 +582,6 @@ const FOLDER_DOT_CLASS_NAME: Record<ProjectFolderDot, string> = {
 const ThreadListV2ProjectFolderHeader = memo(function ThreadListV2ProjectFolderHeader(props: {
   readonly scope: HomeProjectScope;
   readonly collapsed: boolean;
-  readonly dynamicFolderIcons?: boolean | undefined;
   readonly hiddenCount: number;
   readonly dot: ProjectFolderDot | null;
   readonly disabled?: boolean;
@@ -592,6 +592,7 @@ const ThreadListV2ProjectFolderHeader = memo(function ThreadListV2ProjectFolderH
 }) {
   const gt = useGT();
   const { scope, targetProject, onNewThreadInProject } = props;
+  const { dynamicFolderIcons } = useForkBoringSidebarPreferences();
   const project = scope.representative;
   const sidebarPane = props.pane === "sidebar";
   const mutedText = sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-muted";
@@ -620,7 +621,7 @@ const ThreadListV2ProjectFolderHeader = memo(function ThreadListV2ProjectFolderH
         <ProjectFavicon
           environmentId={project.environmentId}
           faviconPath={project.faviconPath}
-          open={Boolean(props.dynamicFolderIcons && !props.collapsed)}
+          open={dynamicFolderIcons && !props.collapsed}
           projectIcon={project.projectIcon}
           size={20}
           projectTitle={project.title}
@@ -673,70 +674,6 @@ const ThreadListV2ProjectFolderHeader = memo(function ThreadListV2ProjectFolderH
         />
       </Pressable>
     </View>
-  );
-});
-
-/** A project section header: the web app's name and colour, closed by tapping. */
-const ThreadListV2ProjectSectionHeader = memo(function ThreadListV2ProjectSectionHeader(props: {
-  readonly rowId: string;
-  readonly name: string;
-  readonly color: ProjectIconColor | undefined;
-  readonly collapsed: boolean;
-  readonly dot: ProjectFolderDot | null;
-  readonly pane?: "screen" | "sidebar";
-  readonly onToggle: (rowId: string, collapsed: boolean) => void;
-}) {
-  const gt = useGT();
-  const sidebarPane = props.pane === "sidebar";
-  const mutedTint = sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted";
-  const label =
-    props.dot === "attention"
-      ? gt`${{ project: props.name }}, needs you`
-      : props.dot === "failed"
-        ? gt`${{ project: props.name }}, failed`
-        : props.dot === "unread"
-          ? gt`${{ project: props.name }}, done`
-          : props.dot === "working"
-            ? gt`${{ project: props.name }}, working`
-            : props.name;
-  return (
-    <Pressable
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      accessibilityState={{ expanded: !props.collapsed }}
-      className={cn(
-        "mt-2 min-h-10 flex-row items-center gap-2",
-        sidebarPane ? "pl-3 pr-3" : "pl-5 pr-5",
-      )}
-      onPress={() => props.onToggle(props.rowId, props.collapsed)}
-      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-    >
-      <SymbolView
-        name={props.collapsed ? "folder" : "folder.open"}
-        size={18}
-        tintColorClassName={props.color ? projectIconColorClassNames(props.color).tint : mutedTint}
-        type="monochrome"
-      />
-      <Text
-        className={cn(
-          "min-w-0 flex-1 text-base font-t3-bold",
-          sidebarPane ? "text-drawer-foreground" : "text-foreground",
-        )}
-        numberOfLines={1}
-      >
-        {props.name}
-      </Text>
-      {props.dot ? (
-        <View className={cn("h-1.5 w-1.5 rounded-full", FOLDER_DOT_CLASS_NAME[props.dot])} />
-      ) : null}
-      <SymbolView
-        name="chevron.down"
-        size={12}
-        tintColorClassName={mutedTint}
-        type="monochrome"
-        style={{ transform: [{ rotate: props.collapsed ? "-90deg" : "0deg" }] }}
-      />
-    </Pressable>
   );
 });
 
@@ -1022,7 +959,6 @@ export function renderThreadListV2ProjectFolderRow(input: {
   readonly onToggle: (folderKey: string) => void;
   readonly onToggleSection: (rowId: string, collapsed: boolean) => void;
   readonly onToggleShowAll: (folderKey: string) => void;
-  readonly dynamicFolderIcons?: boolean | undefined;
   readonly pane: "screen" | "sidebar";
 }) {
   if (input.item.type === "v2-project-folder-more") {
@@ -1036,17 +972,7 @@ export function renderThreadListV2ProjectFolderRow(input: {
     );
   }
   if (input.item.section) {
-    return (
-      <ThreadListV2ProjectSectionHeader
-        rowId={input.item.folderKey}
-        name={input.item.section.name}
-        color={input.item.section.color}
-        collapsed={input.item.collapsed}
-        dot={input.item.dot}
-        pane={input.pane}
-        onToggle={input.onToggleSection}
-      />
-    );
+    return renderForkProjectSectionRow(input.item, input, FOLDER_DOT_CLASS_NAME);
   }
   const scope = input.scopeByKey.get(input.item.folderKey);
   if (scope === undefined) return null;
@@ -1055,7 +981,6 @@ export function renderThreadListV2ProjectFolderRow(input: {
     <ThreadListV2ProjectFolderHeader
       scope={scope}
       collapsed={input.item.collapsed}
-      dynamicFolderIcons={input.dynamicFolderIcons}
       hiddenCount={input.item.hiddenCount}
       dot={input.item.dot}
       disabled={input.item.disabled}
@@ -1543,10 +1468,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const selectionMode = props.selectionMode === true;
   const multiSelected = selectionMode && props.multiSelected === true;
   const inFolder = variant === "folder";
-  const isCardLayout =
-    variant === "card" ||
-    Boolean(props.outline) ||
-    (inFolder && props.customFolderRowLayout === true);
+  const isCardLayout = isForkCardLayout(variant, props.outline, props.customFolderRowLayout);
   const dormant = useSwipeRowDormant(props.activationKey);
 
   const { providerStack, providerIconUrl } = useMemo(() => {
@@ -2359,25 +2281,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       providerSurfaceColor: rowAppearance.providerIconSurfaceColor,
     },
   };
-  const effectiveRowLayout = props.outline?.differences.layout ?? rowLayout;
-  const compactStatus = findSidebarRowToken(effectiveRowLayout, "time")?.token.form === "compact";
+  const compactStatus = isCompactStatusLayout(props.outline?.differences.layout ?? rowLayout);
   const showsError =
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
   const hasTopTrailing = Boolean(props.hasQueuedMessages || pinnedRow || hostPressure);
   const statusNode = pendingSync ? (
-    compactStatus ? (
-      <View accessible accessibilityLabel={pendingLabel} className="flex-row items-center">
-        <SymbolView
-          name="clock"
-          size={12}
-          tintColorClassName={rowItemContent.tone.icon}
-          type="monochrome"
-          weight="semibold"
-        />
-      </View>
-    ) : (
-      <Text className={cn("text-xs", rowItemContent.tone.time)}>{pendingLabel}</Text>
-    )
+    <ForkPendingStatus compact={compactStatus} label={pendingLabel} tone={rowItemContent.tone} />
   ) : showsWoke ? (
     <ThreadRowStatus
       environmentId={thread.environmentId}
@@ -2405,7 +2314,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const cardContent = (
     <ThreadRowLines
       content={rowItemContent}
-      layout={effectiveRowLayout}
+      layout={props.outline?.differences.layout ?? rowLayout}
       error={
         showsError
           ? {
@@ -2616,28 +2525,14 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           />
         ) : null}
         {sidebarPane ? (
-          inFolder ? (
-            <View className={cn("py-2", THREAD_LIST_V2_SIDEBAR_FOLDER_ROW_CONTENT_CLASS_NAME)}>
-              {selectableCardContent}
-            </View>
-          ) : (
-            selectableCardContent
-          )
+          forkSidebarCardContent(inFolder, selectableCardContent)
         ) : (
           <View>
-            <View
-              className={
-                inFolder
-                  ? cn("py-2", THREAD_LIST_V2_FOLDER_ROW_CONTENT_CLASS_NAME)
-                  : THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME
-              }
-            >
-              {selectableCardContent}
-            </View>
+            <View className={forkCardContentClassName(inFolder)}>{selectableCardContent}</View>
             {THREAD_LIST_V2_ROW_DIVIDERS &&
             props.showTrailingDivider !== false &&
             (!grouped || props.groupEnd) ? (
-              <View className={cn("h-px bg-border-subtle", inFolder ? "ml-[45px]" : "ml-5")} />
+              <View className={forkCardDividerClassName(inFolder)} />
             ) : null}
           </View>
         )}
