@@ -1501,16 +1501,36 @@ describe("sidebar thread card layout", () => {
       .closest('[data-slot="sidebar-group"]')!
       .getBoundingClientRect();
 
+    const nestedCaret = item("lineage-child").querySelector(
+      ':scope > button[aria-expanded="true"]',
+    );
+    expect(nestedCaret).not.toBeNull();
+    const nestedCaretBox = nestedCaret!.getBoundingClientRect();
+    const childBox = surface("lineage-child").getBoundingClientRect();
+    const grandchildBox = surface("lineage-grandchild").getBoundingClientRect();
+
     expect(getComputedStyle(item("lineage-parent")).contentVisibility).toBe("visible");
     expect(caret.getAttribute("data-sidebar-action-for")).toBe(
       surface("lineage-parent").dataset.sidebarRow,
+    );
+    expect(nestedCaret!.getAttribute("data-sidebar-action-for")).toBe(
+      surface("lineage-child").dataset.sidebarRow,
     );
     expect(caretBox.width).toBeGreaterThanOrEqual(16);
     expect(caretBox.left).toBeGreaterThanOrEqual(parentBox.left);
     expect(caretBox.right).toBeLessThanOrEqual(left(parentIcon));
     expect(caretBox.left).toBeGreaterThanOrEqual(sidebarBox.left);
-    expect(left(childLead("lineage-child"))).toBeCloseTo(left(parentIcon), 0);
-    expect(left(childLead("lineage-grandchild")) - left(parentIcon)).toBeCloseTo(12, 0);
+    expect(nestedCaretBox.width).toBeGreaterThanOrEqual(20);
+    expect(nestedCaretBox.height).toBeGreaterThanOrEqual(24);
+    expect(nestedCaretBox.left).toBeGreaterThanOrEqual(childBox.left);
+    expect(nestedCaretBox.right).toBeLessThanOrEqual(left(childLead("lineage-child")));
+    expect(childBox.left).toBeCloseTo(left(parentIcon), 0);
+    expect(left(childLead("lineage-child")) - left(parentIcon)).toBeCloseTo(24, 0);
+    expect(grandchildBox.left).toBeCloseTo(left(childLead("lineage-child")), 0);
+    expect(left(childLead("lineage-grandchild")) - left(childLead("lineage-child"))).toBeCloseTo(
+      10,
+      0,
+    );
     for (const [id, depth] of [
       ["lineage-child", 1],
       ["lineage-grandchild", 2],
@@ -1520,21 +1540,14 @@ describe("sidebar thread card layout", () => {
       expect(getComputedStyle(item(id)).contentVisibility).toBe("visible");
       expect(fontSize(id)).toBe("12px");
       const elbow = item(id).querySelector(".rounded-es")!.getBoundingClientRect();
-      if (depth === 1) {
-        expect(elbow.left).toBeCloseTo(caretBox.left + caretBox.width / 2, 0);
-      }
-      expect(elbow.left - parentBox.left).toBeCloseTo((depth - 1) * 12 + 12, 0);
+      const parentCaretBox = depth === 1 ? caretBox : nestedCaretBox;
+      expect(elbow.left).toBeCloseTo(parentCaretBox.left + parentCaretBox.width / 2, 0);
+      expect(elbow.left - parentBox.left).toBeCloseTo((depth - 1) * 24 + 12, 0);
+      expect(elbow.right).toBeCloseTo(row.left, 0);
       expect(elbow.right).toBeLessThan(left(childLead(id)));
       expect(elbow.bottom - row.top).toBeCloseTo(14, 0);
     }
     expect(fontSize("lineage-parent")).toBe("14px");
-    // A nested parent keeps its caret inline, after its own connector, with a usable hit target.
-    const nestedCaret = surface("lineage-child").querySelector(
-      ':scope > .contents > button[aria-expanded="true"]',
-    );
-    expect(nestedCaret).not.toBeNull();
-    expect(nestedCaret!.getBoundingClientRect().width).toBeGreaterThanOrEqual(20);
-    expect(nestedCaret!.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
 
     const worktree = item("lineage-child").querySelector(
       '[data-testid="thread-worktree-lineage-child"]',
@@ -1653,6 +1666,7 @@ describe("sidebar thread card layout", () => {
       .querySelector(":scope > div > :first-child")!
       .getBoundingClientRect();
     const childItemBox = item("grouped-child").getBoundingClientRect();
+    const childBox = surface("grouped-child").getBoundingClientRect();
     const childLead = surface("grouped-child")
       .querySelector(":scope > .contents > :first-child")!
       .getBoundingClientRect();
@@ -1667,7 +1681,9 @@ describe("sidebar thread card layout", () => {
     expect(caretBox.left).toBeGreaterThanOrEqual(parentBox.left);
     expect(caretBox.right).toBeLessThanOrEqual(parentLead.left);
     expect(elbow.left).toBeCloseTo(caretBox.left + caretBox.width / 2, 0);
-    expect(childLead.left).toBeCloseTo(parentLead.left, 0);
+    expect(elbow.right).toBeCloseTo(childBox.left, 0);
+    expect(childBox.left).toBeCloseTo(parentLead.left, 0);
+    expect(childLead.left - parentLead.left).toBeCloseTo(10, 0);
     // Continuing group rail lines up with the parent's start-3 (12px) group rail.
     expect(groupRailBox.left - parentItemBox.left).toBeCloseTo(12, 0);
     // Grouped child carries its root key so group drag translates both the child and later members.
@@ -1687,12 +1703,15 @@ describe("sidebar thread card layout", () => {
     const scaledParentLead = surface("grouped-parent")
       .querySelector(":scope > div > :first-child")!
       .getBoundingClientRect();
+    const scaledChildBox = surface("grouped-child").getBoundingClientRect();
     const scaledChildLead = surface("grouped-child")
       .querySelector(":scope > .contents > :first-child")!
       .getBoundingClientRect();
     const scaledElbow = item("grouped-child").querySelector(".rounded-es")!.getBoundingClientRect();
     expect(scaledElbow.left).toBeCloseTo(scaledCaretBox.left + scaledCaretBox.width / 2, 0);
-    expect(scaledChildLead.left).toBeCloseTo(scaledParentLead.left, 0);
+    expect(scaledElbow.right).toBeCloseTo(scaledChildBox.left, 0);
+    expect(scaledChildBox.left).toBeCloseTo(scaledParentLead.left, 0);
+    expect(scaledChildLead.left - scaledParentLead.left).toBeCloseTo(12.5, 0);
   });
 });
 
@@ -1906,11 +1925,11 @@ describe("boring sidebar project sections", () => {
     const sidebarBox = parentItem.closest('[data-slot="sidebar-group"]')!.getBoundingClientRect();
     const elbow = childItem.querySelector(".rounded-es")!.getBoundingClientRect();
 
-    // Folders and threads inside a section indent by 8px (ps-2 / ms-2); child surface adds 14px inset.
+    // Folders and threads inside a section indent by 8px (ps-2 / ms-2); child surface adds 24px inset.
     expect(folderBox.left - sectionBox.left).toBeCloseTo(8, 0);
     expect(parentBox.left - sectionBox.left).toBeCloseTo(8, 0);
     expect(childItemBox.left - sectionBox.left).toBeCloseTo(8, 0);
-    expect(childBox.left - parentBox.left).toBeCloseTo(14, 0);
+    expect(childBox.left - parentBox.left).toBeCloseTo(24, 0);
 
     // Leading caret sits inside the highlight pill and inside the sidebar with a usable hit target.
     expect(getComputedStyle(parentItem).contentVisibility).toBe("visible");
@@ -1920,6 +1939,7 @@ describe("boring sidebar project sections", () => {
 
     // Depth-1 child elbow drops straight from the parent caret center and meets the h-7 midpoint.
     expect(elbow.left).toBeCloseTo(caretBox.left + caretBox.width / 2, 0);
+    expect(elbow.right).toBeCloseTo(childBox.left, 0);
     expect(elbow.right).toBeLessThan(childLead.getBoundingClientRect().left);
     expect(elbow.bottom - childBox.top).toBeCloseTo(14, 0);
 

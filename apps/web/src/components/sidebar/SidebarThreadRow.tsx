@@ -4,6 +4,7 @@ import {
   SidebarLineageBranches,
   SidebarLineageCaret,
   SidebarLineageTime,
+  sidebarLineageCaretInset,
   sidebarLineageInset,
 } from "~/dispatch/components/SidebarLineage";
 import { deriveCanInterruptRunningThread } from "~/session-logic";
@@ -1536,20 +1537,25 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       other: part`${n} subagents running`,
     },
   )}`;
-  // A top-level parent's caret sits flush inside the row pill's leading edge, level with
-  // its first line. A nested parent's stays inline, clear of its own incoming connector.
+  // Every parent's caret sits flush inside its row pill's leading edge, level with its first line,
+  // so nested child connectors drop straight down from it.
   const hasGroupIndent = props.dragInGroup ?? variant === "outline";
   const lineageCaret =
     familyRow && familyRow.childCount > 0 && onLineageExpansion && !sortable?.isDragging ? (
       <SidebarLineageCaret
         expanded={familyRow.expanded}
         onToggle={() => onLineageExpansion(familyRow.key, !familyRow.expanded)}
-        actionFor={isLineageChild ? undefined : threadKey}
-        className={
+        actionFor={threadKey}
+        style={
           isLineageChild
-            ? "h-6 w-5 shrink-0"
+            ? { insetInlineStart: sidebarLineageCaretInset(familyRow.branches) }
+            : undefined
+        }
+        className={cn(
+          "absolute z-20 w-5",
+          isLineageChild
+            ? "inset-y-0.5"
             : cn(
-                "absolute z-20 w-5",
                 hasGroupIndent ? "start-5.5" : props.inSection ? "start-2.5" : "start-0.5",
                 variant === "card"
                   ? props.inFolderCard
@@ -1558,14 +1564,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   : variant === "folder-multiline" || variant === "outline"
                     ? "top-1.5 h-6"
                     : "inset-y-1",
-              )
-        }
+              ),
+        )}
       />
     ) : null;
-  const hasLeadingLineageCaret = lineageCaret !== null && !isLineageChild;
+  const hasLeadingLineageCaret = lineageCaret !== null;
   const canToggleSubagents =
     familyRow !== undefined && familyRow.childCount > 0 && onLineageExpansion !== undefined;
-  const hasLeadingLineageIndent = canToggleSubagents && !isLineageChild;
+  const hasLeadingLineageIndent = canToggleSubagents;
   const subagentsActionLabel = canToggleSubagents
     ? familyRow.expanded
       ? gt`Collapse child threads`
@@ -2065,7 +2071,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 <T>Regenerating title</T>
               </span>
             ) : null}
-            {isLineageChild ? lineageCaret : null}
             {isLineageChild ? (
               jumpHintLabel ? (
                 <JumpHintBadge label={jumpHintLabel} />

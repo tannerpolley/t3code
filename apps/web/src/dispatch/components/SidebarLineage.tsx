@@ -8,7 +8,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { BotIcon, ChevronRightIcon, SquareIcon } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { ProviderInstanceIcon } from "~/components/chat/ProviderInstanceIcon";
 import type { ProviderInstanceEntry } from "~/providerInstances";
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -63,16 +63,21 @@ export function useSidebarLineage(
   };
 }
 
-const BRANCH_WIDTH_REM = 0.75;
-// Aligns depth-1 vertical rail with the center of the w-5 (1.25rem) leading caret
+// Matches the parent row's ps-6 (1.5rem) leading-caret indent, so each depth steps
+// to its parent's content start and each elbow ends flush at the child row pill.
+const BRANCH_WIDTH_REM = 1.5;
+// Aligns each vertical rail with the center of its parent's w-5 (1.25rem) leading caret
 // (0.125rem inset + 0.625rem half-width; section/group li padding shifts both together).
+const CARET_INSET_REM = 0.125;
 const RAIL_OFFSET_REM = 0.75;
-// Depth 1 adds 0.875rem so child padding (0.875rem + px-2.5 0.625rem = 1.5rem)
-// aligns with the parent's ps-6 (1.5rem) inset at any interface font size.
-const CHILD_BASE_INSET_REM = 0.875;
+
 export function sidebarLineageInset(branches: readonly SidebarFamilyBranch[] | undefined) {
+  return branches && branches.length > 0 ? `${branches.length * BRANCH_WIDTH_REM}rem` : undefined;
+}
+
+export function sidebarLineageCaretInset(branches: readonly SidebarFamilyBranch[] | undefined) {
   return branches && branches.length > 0
-    ? `${CHILD_BASE_INSET_REM + (branches.length - 1) * BRANCH_WIDTH_REM}rem`
+    ? `${branches.length * BRANCH_WIDTH_REM + CARET_INSET_REM}rem`
     : undefined;
 }
 
@@ -96,7 +101,7 @@ export function SidebarLineageBranches({ branches }: { branches: readonly Sideba
             {index === branches.length - 1 ? (
               // Meets the middle of the h-7 child row at any interface font size.
               <span
-                className="absolute -top-px h-[calc(--spacing(3.5)+1px)] w-2 rounded-es border-s border-b border-current"
+                className="absolute -top-px h-[calc(--spacing(3.5)+1px)] w-3 rounded-es border-s border-b border-current"
                 style={{ insetInlineStart }}
               />
             ) : null}
@@ -111,6 +116,7 @@ export function SidebarLineageCaret(props: {
   expanded: boolean;
   onToggle: () => void;
   className: string;
+  style?: CSSProperties | undefined;
   actionFor?: string | undefined;
 }) {
   const gt = useGT();
@@ -120,6 +126,7 @@ export function SidebarLineageCaret(props: {
       data-sidebar-action-for={props.actionFor}
       aria-label={props.expanded ? gt`Collapse child threads` : gt`Expand child threads`}
       aria-expanded={props.expanded}
+      style={props.style}
       onDoubleClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
