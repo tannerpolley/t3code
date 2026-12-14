@@ -13,7 +13,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -22,7 +22,6 @@ import { cn } from "../../lib/cn";
 import { projectIconColorClassNames } from "../../lib/projectIcon";
 import { useServerConfigs } from "../../state/entities";
 import { mobilePreferencesAtom } from "../../state/preferences";
-import type { ThreadRowStatusValue } from "./thread-list-v2-items";
 import {
   selectedThreadRowColors,
   THREAD_LIST_V2_FOLDER_ROW_CONTENT_CLASS_NAME,
@@ -189,7 +188,16 @@ export function isCompactStatusLayout(layout: SidebarRowLayout): boolean {
 /** `time:compact`: the status icon alone, labelled for screen readers. */
 export function ForkCompactThreadRowStatus(props: {
   readonly selected: boolean;
-  readonly value: ThreadRowStatusValue;
+  readonly value:
+    | { readonly kind: "woke"; readonly onDismiss: () => void }
+    | {
+        readonly kind: "run";
+        readonly label: {
+          readonly label: Parameters<ReturnType<typeof useMessages>>[0] | null;
+          readonly icon: ComponentProps<typeof SymbolView>["name"];
+          readonly iconTintClassName: string;
+        };
+      };
 }) {
   const gt = useGT();
   const m = useMessages();

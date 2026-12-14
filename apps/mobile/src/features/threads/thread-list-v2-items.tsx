@@ -300,7 +300,7 @@ export function threadRowStatusLabel(
   return label ?? (options.unread ? DONE_STATUS_LABEL : undefined);
 }
 
-export type ThreadRowStatusValue =
+type ThreadRowStatusValue =
   | { readonly kind: "woke"; readonly onDismiss: () => void }
   | {
       readonly kind: "run";
