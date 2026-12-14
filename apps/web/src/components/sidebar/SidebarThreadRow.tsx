@@ -1,13 +1,11 @@
-import type { SidebarFamilyRow } from "@t3tools/client-runtime/dispatch/sidebar-families";
+import { renderCompactStatusIcon } from "~/fork/sidebar/compactStatus";
 import {
-  SidebarLineageAgentIcon,
-  SidebarLineageBranches,
-  SidebarLineageCaret,
-  SidebarLineageTime,
-  sidebarLineageCaretInset,
-  sidebarLineageInset,
-} from "~/dispatch/components/SidebarLineage";
-import { deriveCanInterruptRunningThread } from "~/session-logic";
+  handleLineageKeyDown,
+  SIDEBAR_LINEAGE_DRAG_DISABLED,
+  SidebarLineageChildRow,
+  useSidebarRowLineage,
+  type SidebarThreadRowForkProps,
+} from "~/fork/sidebar/SidebarLineageRow";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -165,7 +163,6 @@ import {
 import { MiddleTruncate } from "../ui/middle-truncate";
 import {
   resolveSidebarRowLines,
-  findSidebarRowToken,
   sidebarRowItemFlexClassName,
   type SidebarRowItemId,
   type SidebarRowLayout,
@@ -616,7 +613,6 @@ export function sidebarCardHeightRem(input: {
 export const SIDEBAR_GROUP_DRAG_OFFSET = "--sidebar-group-drag-y";
 export const SIDEBAR_SORTABLE_DRAG_DISABLED = { draggable: true } as const;
 export const SIDEBAR_SORTABLE_DRAG_ENABLED = { draggable: false } as const;
-const SIDEBAR_LINEAGE_DRAG_DISABLED = { draggable: true, droppable: true } as const;
 
 // Takes the row's props rather than a render function: a closure from the
 // sidebar body is new on every sidebar render, which rebuilt the bag and
@@ -820,16 +816,6 @@ type SidebarThreadRowProps = {
   activeGroup?: boolean | undefined;
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
-  familyRow?: SidebarFamilyRow | undefined;
-  onLineageExpansion?: ((key: string, expanded: boolean) => void) | undefined;
-  /** Reserve the leading outer caret gutter on every row so threads align with or without children. */
-  reserveLineageCaret?: boolean | undefined;
-  /** A folder row under a project section, indented with its folder. */
-  inSection?: boolean | undefined;
-  /** A lineage child whose root parent sits inside a thread group outline. */
-  inGroup?: boolean | undefined;
-  /** A full card row rendered inside a boring sidebar project folder. */
-  inFolderCard?: boolean | undefined;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
   section?: SidebarSection | undefined;
   variantAction: SidebarSweepAction;
@@ -888,7 +874,7 @@ type SidebarThreadRowProps = {
   onFileDropThreads?: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
   /** A sample row in the layout editor: no live git, pull request or issue lookups, no hover card. */
   preview?: boolean | undefined;
-};
+} & SidebarThreadRowForkProps;
 
 // Mounted only while renaming, so each rename starts uncommitted.
 function ThreadRenameInput(props: {
@@ -1146,8 +1132,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     event.preventDefault();
     onContextMenu(threadRef, { x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
   };
-  const { familyRow, onLineageExpansion } = props;
-  const isLineageChild = familyRow?.parentKey !== undefined;
   const handleKeyDown = (event: ReactKeyboardEvent) => {
     if (event.target !== event.currentTarget) return;
     if (
@@ -1159,21 +1143,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       onStartRename(threadRef, thread.title);
       return;
     }
-    if (
-      familyRow &&
-      familyRow.childCount > 0 &&
-      onLineageExpansion &&
-      !event.altKey &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing &&
-      event.key === (familyRow.expanded ? "ArrowLeft" : "ArrowRight")
-    ) {
-      event.preventDefault();
-      onLineageExpansion(familyRow.key, !familyRow.expanded);
-      return;
-    }
+    if (handleLineageKeyDown(event, props.familyRow, props.onLineageExpansion)) return;
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
     onThreadActivate(threadRef);
@@ -1371,8 +1341,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <span
       ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
       className={cn(
-        "min-w-0 text-start transition-opacity motion-reduce:transition-none",
-        isLineageChild ? "text-xs" : "text-sm",
+        "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
         shouldRecede ? "font-normal" : "font-medium",
         isRegeneratingTitle
@@ -1598,49 +1567,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       other: part`${n} subagents running`,
     },
   )}`;
-  // Every parent's caret sits in the outer left gutter immediately before its row pill, level
-  // with its first line, so nested child connectors drop straight down from it.
-  const hasGroupIndent = props.dragInGroup ?? variant === "outline";
-  const reserveLineageCaret = props.reserveLineageCaret === true && !props.preview;
-  const lineageCaret =
-    familyRow && familyRow.childCount > 0 && onLineageExpansion && !sortable?.isDragging ? (
-      <SidebarLineageCaret
-        expanded={familyRow.expanded}
-        onToggle={() => onLineageExpansion(familyRow.key, !familyRow.expanded)}
-        actionFor={threadKey}
-        style={
-          isLineageChild
-            ? { insetInlineStart: sidebarLineageCaretInset(familyRow.branches) }
-            : undefined
-        }
-        className={cn(
-          "absolute z-20 w-4",
-          isLineageChild
-            ? "inset-y-0.5"
-            : cn(
-                hasGroupIndent ? "start-5" : props.inSection ? "start-0" : "-start-2",
-                variant === "card"
-                  ? props.inFolderCard
-                    ? "top-(--sidebar-content-inset) h-5"
-                    : "top-[calc(var(--sidebar-content-inset)+--spacing(0.5))] h-5"
-                  : variant === "folder-multiline" || variant === "outline"
-                    ? "top-1.5 h-6"
-                    : "inset-y-1",
-              ),
-        )}
-      />
-    ) : null;
-  const hasLeadingLineageCaret = lineageCaret !== null;
-  const canToggleSubagents =
-    familyRow !== undefined && familyRow.childCount > 0 && onLineageExpansion !== undefined;
-  const subagentsActionLabel = canToggleSubagents
-    ? familyRow.expanded
-      ? gt`Collapse child threads`
-      : gt`Expand child threads`
-    : null;
-  const subagentsTooltip = subagentsActionLabel
-    ? `${subagentsLabel} · ${subagentsActionLabel}`
-    : subagentsLabel;
+  const lineage = useSidebarRowLineage(props, threadKey, subagentsLabel);
   const subagentsBadge =
     runningSubagents > 0 ? (
       <SharedTooltipTrigger
@@ -1648,70 +1575,54 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             role="img"
             aria-label={subagentsLabel}
-            onPointerDown={canToggleSubagents ? (event) => event.stopPropagation() : undefined}
-            onDoubleClick={canToggleSubagents ? (event) => event.stopPropagation() : undefined}
-            onClick={
-              canToggleSubagents
-                ? (event) => {
-                    event.stopPropagation();
-                    onLineageExpansion(familyRow.key, !familyRow.expanded);
-                  }
-                : undefined
-            }
+            {...lineage.subagentsTriggerProps}
             className={cn(
               "inline-flex shrink-0 items-center gap-1 text-secondary-label text-xs",
-              canToggleSubagents &&
-                "cursor-pointer rounded px-1 -mx-1 transition-colors hover:bg-accent/70 hover:text-foreground",
+              lineage.subagentsTriggerClassName,
             )}
           />
         }
         side="top"
-        label={subagentsTooltip}
+        label={lineage.subagentsTooltip}
       >
         <BotIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
         {runningSubagents}
       </SharedTooltipTrigger>
     ) : null;
   // The status takes the time's place, wherever the layout puts the time.
-  const compactStatus = findSidebarRowToken(props.layout, "time")?.token.form === "compact";
-  const compactStatusIcon =
-    compactStatus && topStatus ? (
-      <SharedTooltipTrigger
-        label={topStatus.label}
-        render={<span role="img" aria-label={topStatus.label} className={topStatus.className} />}
-      >
-        <TopStatusIcon icon={topStatus.icon} className={variant === "card" ? "size-4" : "size-3"} />
-      </SharedTooltipTrigger>
-    ) : null;
+  const compactStatusIcon = renderCompactStatusIcon(
+    props.layout,
+    topStatus,
+    variant,
+    TopStatusIcon,
+  );
   const statusNode = pendingSync ? (
     <PendingSyncLabel />
+  ) : compactStatusIcon ? (
+    compactStatusIcon
   ) : topStatus ? (
-    compactStatusIcon ? (
-      compactStatusIcon
-    ) : (
-      <span className={cn("inline-flex items-center gap-1 font-medium", topStatus.className)}>
-        <TopStatusIcon icon={topStatus.icon} className="size-3.5" />
-        {/* Not a live region: a collapsed sidebar is inert, so
+    <span className={cn("inline-flex items-center gap-1 font-medium", topStatus.className)}>
+      <TopStatusIcon icon={topStatus.icon} className="size-3.5" />
+      {/* Not a live region: a collapsed sidebar is inert, so
             BackgroundThreadAnnouncer and the open thread's
             timeline speak status changes instead. */}
-        {topStatus.label}
-        {status === "preparing" || status === "working" ? (
-          <span aria-hidden>
-            <WorkingDuration
-              environmentId={thread.environmentId}
-              startedAt={resolveWorkingStartedAt(thread)}
-            />
-          </span>
-        ) : status === "waiting" ? (
-          <span aria-hidden>
-            <WorkingDuration
-              environmentId={thread.environmentId}
-              startedAt={thread.latestRun?.completedAt ?? null}
-            />
-          </span>
-        ) : null}
-      </span>
-    )
+      {topStatus.label}
+      {status === "preparing" || status === "working" ? (
+        <span aria-hidden>
+          <WorkingDuration
+            environmentId={thread.environmentId}
+            startedAt={resolveWorkingStartedAt(thread)}
+          />
+        </span>
+      ) : status === "waiting" ? (
+        <span aria-hidden>
+          <WorkingDuration
+            environmentId={thread.environmentId}
+            startedAt={thread.latestRun?.completedAt ?? null}
+          />
+        </span>
+      ) : null}
+    </span>
   ) : null;
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
@@ -1915,19 +1826,51 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
-  // A child keeps the layout's branch and provider order.
-  const placedIds = [...props.layout.top, ...props.layout.middle, ...props.layout.bottom].map(
-    (token) => token.id,
-  );
-  const branchAfterAgents =
-    placedIds.includes("agents") && placedIds.indexOf("branch") > placedIds.indexOf("agents");
-  const childBranch = shows("branch") ? compactBranch : null;
+  if (props.familyRow?.parentKey !== undefined) {
+    return (
+      <SidebarLineageChildRow
+        rowProps={props}
+        familyRow={props.familyRow}
+        caret={lineage.caret}
+        state={{
+          canOperateThread,
+          status,
+          topStatus,
+          providerEntry,
+          showInstanceBadge,
+          accessibility,
+          rowSurfaceClassName,
+        }}
+        sortableRootProps={sortableRootProps}
+        rowRef={rowRef}
+        dom={{
+          fileDropHandlers,
+          intentPrefetch,
+          handleClick,
+          handleDoubleClick,
+          handleKeyDown,
+          handleContextMenu,
+        }}
+        slots={{
+          detailsTooltip,
+          compactBranch,
+          draftIndicator,
+          title,
+          pinIndicator,
+          hostPressureIcon,
+          subagentsBadge,
+          jumpHint: jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null,
+          activityTime,
+          dragDestination,
+        }}
+      />
+    );
+  }
 
   if (variant !== "card") {
     const outline = variant === "outline";
     const multiline = variant === "folder-multiline" || outline;
     const inFolder = variant === "folder" || multiline;
-    const keepStatusOnHover = compactStatus && (inFolder || isWokeStatus) && topStatus !== null;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
     // sizes the content box, so the surface's hint leaves out its own block padding.
@@ -1952,63 +1895,28 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     return (
       <li
         data-thread-item={threadKey}
-        data-lineage-root={isLineageChild ? familyRow.branches[0]?.parentKey : undefined}
         data-sidebar-section={props.section}
         {...sortableRootProps}
         {...(fileDropHandlers ?? {})}
+        {...lineage.itemProps}
         className={cn(
           "list-none",
-          // Lineage rows skip content-visibility so leading carets and connector overhangs aren't clipped.
-          !outline && !isLineageChild && !hasLeadingLineageCaret && skipOffscreenClassName,
-          // A lineage child pads inline for its branches, so section/group indents are margins.
-          isLineageChild
-            ? props.inGroup
-              ? "ms-7"
-              : props.inSection && "ms-2"
-            : hasGroupIndent
-              ? reserveLineageCaret
-                ? "ps-9"
-                : "ps-5"
-              : props.inSection
-                ? reserveLineageCaret
-                  ? "ps-4"
-                  : "ps-2"
-                : reserveLineageCaret && "ps-2",
+          !outline && skipOffscreenClassName,
           sortable?.isDragging && "relative z-20",
-          (isLineageChild || hasLeadingLineageCaret) && "relative",
           props.followsGroupDrag && "z-20 bg-sidebar",
+          // A dragged row sits at the depth the drop gives it.
+          (props.dragInGroup ?? outline) && "ps-5",
           outline && "relative",
         )}
-        style={
-          isLineageChild
-            ? {
-                ...sortableRootProps.style,
-                paddingInlineStart: sidebarLineageInset(familyRow.branches),
-              }
-            : sortableRootProps.style
-        }
       >
-        {props.inGroup && isLineageChild && !props.lastInGroup ? (
-          <span
-            aria-hidden
-            className={cn(
-              "pointer-events-none absolute -start-4 -top-px bottom-0 w-px bg-current text-sidebar-foreground",
-              props.activeGroup ? "opacity-40" : "opacity-20",
-            )}
-          />
-        ) : null}
-        {isLineageChild ? (
-          <SidebarLineageBranches branches={familyRow.branches} hasCaret={hasLeadingLineageCaret} />
-        ) : null}
-        {hasLeadingLineageCaret ? lineageCaret : null}
+        {lineage.caret}
         {outline && props.dragInGroup !== false ? (
           // One opacity group: the rail and the branch share pixels where they meet, and two
-          // translucent lines add up there. It ends at the row surface or outer caret.
+          // translucent lines add up there. It ends at the row surface.
           <span
             aria-hidden
             className={cn(
-              "pointer-events-none absolute start-3 -top-px bottom-0",
-              reserveLineageCaret && !hasLeadingLineageCaret ? "w-6" : "w-2",
+              "pointer-events-none absolute start-3 -top-px bottom-0 w-2",
               "text-sidebar-foreground",
               props.activeGroup ? "opacity-40" : "opacity-20",
             )}
@@ -2045,10 +1953,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 outline && skipOffscreenClassName,
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
-                  : isLineageChild
-                    ? "flex h-7 items-center gap-1.5 px-2.5"
-                    : "flex h-9 items-center gap-2.5 px-2.5",
-                outline && "ps-3",
+                  : "flex h-9 items-center gap-2.5 px-2.5",
+                // Lines titles up with the folder name, past its chevron and icon.
+                outline ? "ps-3" : inFolder && "ps-9",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -2079,26 +1986,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
               </span>
             )}
-            {isLineageChild && !branchAfterAgents ? childBranch : null}
-            {isLineageChild ? (
-              <SidebarLineageAgentIcon
-                provider={providerEntry}
-                hasInstanceBadge={showInstanceBadge}
-                status={
-                  status !== "ready" && !(status === "waiting" && thread.runtime?.status === "idle")
-                    ? topStatus
-                    : thread.latestRun?.status === "failed"
-                      ? {
-                          label: gt({ context: "thread status" })`Failed`,
-                          className: "text-error-foreground",
-                        }
-                      : thread.latestRun?.status === "completed"
-                        ? { label: gt`Done`, className: "text-success-foreground" }
-                        : topStatus
-                }
-              />
-            ) : null}
-            {isLineageChild && branchAfterAgents ? childBranch : null}
             {outline ? projectFavicon : null}
             {draftIndicator}
             {title}
@@ -2112,31 +1999,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : null}
             {pinIndicator}
             {hostPressureIcon}
-            {multiline || isLineageChild || !shows("terminals") ? null : terminalStatusIcon}
-            {multiline || isLineageChild || !shows("issues") ? null : issueBadge}
+            {multiline || !shows("terminals") ? null : terminalStatusIcon}
+            {multiline || !shows("issues") ? null : issueBadge}
             {multiline || !shows("subagents") ? null : subagentsBadge}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
               </span>
             ) : null}
-            {isLineageChild ? (
-              jumpHintLabel ? (
-                <JumpHintBadge label={jumpHintLabel} />
-              ) : (
-                <SidebarLineageTime
-                  time={activityTime}
-                  interruptibleThread={
-                    canOperateThread && deriveCanInterruptRunningThread(true, thread.runtime)
-                      ? threadRef
-                      : null
-                  }
-                />
-              )
-            ) : sortable?.isDragging ? (
+            {sortable?.isDragging ? (
               dragDestination
             ) : (
               <span
+                data-compact-status={
+                  (inFolder || isWokeStatus) && compactStatusIcon !== null ? "true" : undefined
+                }
                 className={cn(
                   "relative ml-auto flex h-6 shrink-0 items-center justify-end",
                   !outline && "min-w-8",
@@ -2147,19 +2024,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 <span
                   className={cn(
                     "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
-                    hoverControlRenders &&
-                      !keepStatusOnHover &&
-                      "group-any-hover/sidebar-row:opacity-0",
+                    hoverControlRenders && "group-any-hover/sidebar-row:opacity-0",
                     // Snooze and Settle are wider than the time, so they take its place instead of
                     // covering the title. Hidden, it must not take their clicks.
                     hoverControlRenders &&
                       ((variantAction === "settle" && showSnoozeButton) || outline) &&
-                      !keepStatusOnHover &&
                       "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
                     // The open menu takes the row's hover, so it holds the label where hover put it.
-                    snoozeMenuOpen &&
-                      !keepStatusOnHover &&
-                      "pointer-events-none absolute right-0 opacity-0",
+                    snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
                   )}
                 >
                   {pendingSync ? (
@@ -2206,7 +2078,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     onPointerDown={handleActionPointerDown}
                     className={cn(
                       "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                      keepStatusOnHover && "group-any-hover/sidebar-row:static",
                       controlsTakeRoom,
                     )}
                   >
@@ -2223,7 +2094,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         onPointerDown={handleActionPointerDown}
                         className={cn(
                           "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                          keepStatusOnHover && "group-any-hover/sidebar-row:static",
                           controlsTakeRoom,
                         )}
                       />
@@ -2240,8 +2110,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   <span
                     className={cn(
                       "pointer-events-none absolute inset-y-0 right-0 -mr-2 flex items-stretch self-stretch opacity-0 transition-opacity has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                      (keepStatusOnHover || showSnoozeButton) &&
-                        "group-any-hover/sidebar-row:static",
+                      showSnoozeButton && "group-any-hover/sidebar-row:static",
                       controlsTakeRoom,
                       showSnoozeButton && "has-[:focus-visible]:static",
                       snoozeMenuOpen && "pointer-events-auto static opacity-100",
@@ -2297,31 +2166,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       data-sidebar-section={props.section}
       {...sortableRootProps}
       {...(fileDropHandlers ?? {})}
+      {...lineage.itemProps}
       // The hints are the rendered heights inside py-0.5. Revealing the open thread measures rows
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
-        "list-none",
-        !hasLeadingLineageCaret && "[content-visibility:auto]",
-        !props.inFolderCard && "py-0.5",
-        hasGroupIndent
-          ? reserveLineageCaret
-            ? "ps-9"
-            : "ps-5"
-          : props.inSection
-            ? reserveLineageCaret
-              ? "ps-4"
-              : "ps-2"
-            : reserveLineageCaret && "ps-2",
-        hasLeadingLineageCaret && "relative",
+        "list-none py-0.5 [content-visibility:auto]",
         sortable?.isDragging && "relative z-20",
+        props.dragInGroup && "ps-5",
       )}
-      style={
-        hasLeadingLineageCaret
-          ? sortableRootProps.style
-          : { ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }
-      }
+      style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
     >
-      {hasLeadingLineageCaret ? lineageCaret : null}
+      {lineage.caret}
       <ThreadHoverCardTrigger
         card={detailsTooltip}
         disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
@@ -2382,6 +2237,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               dragDestination
             ) : (
               <span
+                data-compact-status={
+                  compactStatusIcon !== null && statusInSlot && !pendingSync ? "true" : undefined
+                }
                 className={cn(
                   "group/sidebar-status-slot relative ml-auto flex h-5 shrink-0 items-stretch justify-end text-xs",
                   props.sweepAction !== null && "hidden",
@@ -2391,16 +2249,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 <span
                   className={cn(
                     // With no controls to swap in, the label stays put and hover cannot reflow the title.
-                    compactStatus && topStatus && statusInSlot && !pendingSync
-                      ? "pointer-events-auto"
-                      : !hasStatusSlotControls
-                        ? undefined
-                        : cn(
-                            "pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0 group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0 group-any-hover/sidebar-row:opacity-0",
-                            // The open menu takes the row's hover, so it holds the label where hover
-                            // put it.
-                            snoozeMenuOpen && "absolute right-0 opacity-0",
-                          ),
+                    !hasStatusSlotControls
+                      ? undefined
+                      : cn(
+                          "pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0 group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0 group-any-hover/sidebar-row:opacity-0",
+                          // The open menu takes the row's hover, so it holds the label where hover
+                          // put it.
+                          snoozeMenuOpen && "absolute right-0 opacity-0",
+                        ),
                     "flex items-center self-center justify-self-end tabular-nums text-secondary-label",
                   )}
                 >
