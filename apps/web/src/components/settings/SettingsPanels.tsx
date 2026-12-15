@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m as resolveMessage } from "~/i18n/messages";
+
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationSettings } from "./NotificationSettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
@@ -51,7 +51,6 @@ import {
   canCheckForUpdate,
   getDesktopUpdateButtonTooltip,
   getDesktopUpdateDisabledReason,
-  getDesktopUpdateDownloadedVersion,
   getDesktopUpdateDrainLabel,
   isDesktopUpdateButtonDisabled,
   manualUpdateGuidance,
@@ -74,6 +73,7 @@ import {
 } from "./useScopedSettings";
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
+import { localSidebarRowLayoutSetAt } from "../../hooks/useDefaultTheme";
 import { scopedIdleCompaction } from "./scopedSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
@@ -197,7 +197,7 @@ function AboutVersionSection() {
   const messages = useMessages();
   const updateState = useDesktopUpdateState();
   const [switchChannel, setSwitchChannel] = useState<DesktopUpdateChannel | null>(null);
-  const [isConfirmingInstall, setIsConfirmingInstall] = useState(false);
+  const [installVersion, setInstallVersion] = useState<string | null>(null);
   const [isUpdateActionPending, setIsUpdateActionPending] = useState(false);
   const { environments } = useEnvironments();
   const localRunningCount = useAtomValue(
@@ -245,6 +245,7 @@ function AboutVersionSection() {
             hostedByThisApp: isHostedByThisApp(environment),
           },
           selectedUpdateChannel,
+          messages,
         ),
     ).length;
 
@@ -259,9 +260,9 @@ function AboutVersionSection() {
       return;
     }
 
-    if (action === "install") {
+    if (action === "install" && updateState) {
       if (isUpdateActionPending) return;
-      setIsConfirmingInstall(true);
+      setInstallVersion(updateState.downloadedVersion);
       return;
     }
 
@@ -290,7 +291,7 @@ function AboutVersionSection() {
             title: gt`Could not check for updates`,
             description:
               error instanceof Error
-                ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+                ? (thrownErrorMessage(error, messages) ?? error.message)
                 : gt`Update check failed.`,
           }),
         );
@@ -299,11 +300,14 @@ function AboutVersionSection() {
 
   const runLocalInstall = (mode: "now" | "when-idle") => {
     const bridge = window.desktopBridge;
-    setIsConfirmingInstall(false);
-    if (!bridge) return;
+    setInstallVersion(null);
+    const version = installVersion ?? updateState?.drain?.targetVersion;
+    if (!bridge || !version) return;
     setIsUpdateActionPending(true);
     const task =
-      mode === "when-idle" ? drainAndInstallLocalUpdate(bridge) : installLocalUpdate(bridge);
+      mode === "when-idle"
+        ? drainAndInstallLocalUpdate(bridge, version)
+        : installLocalUpdate(bridge, version);
     void task.finally(() => setIsUpdateActionPending(false));
   };
 
@@ -410,9 +414,11 @@ function AboutVersionSection() {
         }
       />
       <DesktopUpdateInstallDialog
-        open={isConfirmingInstall}
-        onOpenChange={setIsConfirmingInstall}
-        version={updateState ? getDesktopUpdateDownloadedVersion(updateState) : null}
+        open={installVersion !== null}
+        onOpenChange={(open) => {
+          if (!open) setInstallVersion(null);
+        }}
+        version={installVersion}
         runningCount={localRunningCount}
         canDrain={canDrainLocal}
         busy={isUpdateActionPending}
@@ -842,6 +848,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
       threadTitleInstructions: DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions,
       sidebarRowLayout: DEFAULT_UNIFIED_SETTINGS.sidebarRowLayout,
+      sidebarRowLayoutSetAt: localSidebarRowLayoutSetAt(),
       ...RESET_THREAD_DETAILS_ITEMS,
       fontFamilySans: DEFAULT_UNIFIED_SETTINGS.fontFamilySans,
       fontFamilyComposer: DEFAULT_UNIFIED_SETTINGS.fontFamilyComposer,

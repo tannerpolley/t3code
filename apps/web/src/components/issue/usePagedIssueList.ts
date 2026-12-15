@@ -9,14 +9,14 @@ import {
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, IssueListCursors } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { msg } from "gt-react";
+import { msg, useMessages } from "gt-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { m } from "~/i18n/messages";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { issueEnvironment, useIssueList, type IssueListTarget } from "~/state/issues";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 export function usePagedIssueList(targets: ReadonlyArray<IssueListTarget>) {
+  const m = useMessages();
   const list = useIssueList(targets);
   // Refreshing a list still loading would cancel it and start over, losing the scopes already read.
   useLiveRefresh(

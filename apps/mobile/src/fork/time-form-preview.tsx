@@ -4,7 +4,7 @@ import {
   ThreadRowStatus,
   threadRowStatusLabel,
   type ThreadRowItemContent,
-} from "../features/threads/thread-list-v2-items";
+} from "../features/threads/thread-list-items";
 
 /** The Thread rows editor's sample of a `time` form: a working status, icon-only when compact. */
 export function ForkTimeFormPreview(props: {

@@ -3,7 +3,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { HomeProjectScope } from "@t3tools/client-runtime/state/home-project-scopes";
 import type {
   ProjectFolderDot,
-  ThreadListV2Variant,
+  ThreadListVariant,
 } from "@t3tools/client-runtime/state/thread-list";
 import { folderCardSidebarRowLayout } from "@t3tools/client-runtime/fork/folder-card-layout";
 import {
@@ -24,11 +24,11 @@ import { useServerConfigs } from "../../state/entities";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import {
   selectedThreadRowColors,
-  THREAD_LIST_V2_FOLDER_ROW_CONTENT_CLASS_NAME,
-  THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME,
-  THREAD_LIST_V2_SIDEBAR_FOLDER_ROW_CONTENT_CLASS_NAME,
-} from "./thread-list-v2-row-appearance";
-import type { ThreadListV2ListItem } from "./threadListV2";
+  THREAD_LIST_FOLDER_ROW_CONTENT_CLASS_NAME,
+  THREAD_LIST_ROW_CONTENT_CLASS_NAME,
+  THREAD_LIST_SIDEBAR_FOLDER_ROW_CONTENT_CLASS_NAME,
+} from "./thread-list-row-appearance";
+import type { ThreadListRowItem } from "./threadList";
 
 export function useForkBoringSidebarPreferences() {
   const result = useAtomValue(mobilePreferencesAtom);
@@ -48,12 +48,12 @@ export function useForkFolderRows(rowLayout: SidebarRowLayout) {
   return useMemo(() => {
     const folderRowLayout = customRowLayout ? folderCardSidebarRowLayout(rowLayout) : null;
     return {
-      rowProps: (variant: ThreadListV2Variant) => ({
+      rowProps: (variant: ThreadListVariant) => ({
         rowLayout: variant === "folder" && folderRowLayout ? folderRowLayout : rowLayout,
         customFolderRowLayout: customRowLayout,
       }),
       /** Card and one-line folder rows must not recycle into each other. */
-      recycleVariant: (variant: ThreadListV2Variant) =>
+      recycleVariant: (variant: ThreadListVariant) =>
         variant === "folder" && customRowLayout ? "folder-card" : variant,
     };
   }, [customRowLayout, rowLayout]);
@@ -160,7 +160,7 @@ const ProjectSectionHeader = memo(function ProjectSectionHeader(props: {
 
 /** The header for a folder list item that is a project section. */
 export function renderForkProjectSectionRow(
-  item: Extract<ThreadListV2ListItem, { readonly type: "v2-project-folder" }>,
+  item: Extract<ThreadListRowItem, { readonly type: "list-project-folder" }>,
   input: {
     readonly pane: "screen" | "sidebar";
     readonly onToggleSection: (rowId: string, collapsed: boolean) => void;
@@ -266,7 +266,7 @@ export function ForkPendingStatus(props: {
 
 /** Cards, outlines, and folder threads using the Thread rows layout. */
 export function isForkCardLayout(
-  variant: ThreadListV2Variant,
+  variant: ThreadListVariant,
   outline: unknown,
   customFolderRowLayout: boolean | undefined,
 ): boolean {
@@ -278,16 +278,14 @@ export function isForkCardLayout(
 export function forkSidebarCardContent(inFolder: boolean, content: ReactNode) {
   if (!inFolder) return content;
   return (
-    <View className={cn("py-2", THREAD_LIST_V2_SIDEBAR_FOLDER_ROW_CONTENT_CLASS_NAME)}>
-      {content}
-    </View>
+    <View className={cn("py-2", THREAD_LIST_SIDEBAR_FOLDER_ROW_CONTENT_CLASS_NAME)}>{content}</View>
   );
 }
 
 export function forkCardContentClassName(inFolder: boolean) {
   return inFolder
-    ? cn("py-2", THREAD_LIST_V2_FOLDER_ROW_CONTENT_CLASS_NAME)
-    : THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME;
+    ? cn("py-2", THREAD_LIST_FOLDER_ROW_CONTENT_CLASS_NAME)
+    : THREAD_LIST_ROW_CONTENT_CLASS_NAME;
 }
 
 export function forkCardDividerClassName(inFolder: boolean) {
