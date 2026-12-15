@@ -268,7 +268,9 @@ describe("SidebarUpdatePill graceful drain and install", () => {
     await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
 
     await userEvent.click(page.getByRole("button", { name: "Restart when idle" }));
-    await vi.waitFor(() => expect(drainAndInstallUpdate).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(drainAndInstallUpdate).toHaveBeenCalledExactlyOnceWith("2.13.37"),
+    );
 
     await publish(downloadedUpdate({ targetVersion: "2.13.37", activeCount: 2 }));
     await expect.element(page.getByText("Waiting for 2 agents…")).toBeVisible();
@@ -280,7 +282,7 @@ describe("SidebarUpdatePill graceful drain and install", () => {
     await userEvent.click(screen.getByRole("button", { name: "Waiting for 1 agent…" }));
     await expect.element(page.getByRole("button", { name: "Restart now" })).toBeVisible();
     await userEvent.click(page.getByRole("button", { name: "Restart now" }));
-    await vi.waitFor(() => expect(installUpdate).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(installUpdate).toHaveBeenCalledExactlyOnceWith("2.13.37"));
 
     // Inline Cancel exits drain cleanly.
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }).first());
@@ -315,5 +317,8 @@ describe("SidebarUpdatePill graceful drain and install", () => {
 
     await expect.element(page.getByRole("button", { name: "Restart now" })).toBeVisible();
     expect(document.body.textContent).not.toContain("Restart when idle");
+    await publish({ ...downloadedUpdate(), downloadedVersion: "2.13.38" });
+    await userEvent.click(page.getByRole("button", { name: "Restart now" }));
+    await vi.waitFor(() => expect(installUpdate).toHaveBeenCalledExactlyOnceWith("2.13.37"));
   });
 });

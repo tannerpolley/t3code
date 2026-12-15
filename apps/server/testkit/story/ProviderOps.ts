@@ -27,6 +27,8 @@ interface OpenSessionCallView extends CallViewBase {
   readonly cwd: string | null;
 }
 
+interface EnsureThreadCallView extends CallViewBase {}
+
 interface ResumeThreadCallView extends CallViewBase {
   readonly providerThreadId: ProviderThreadId;
   readonly nativeThreadId: string | undefined;
@@ -43,8 +45,8 @@ export interface StartTurnCallView extends CallViewBase {
   readonly model: string;
   readonly cwd: string | null;
   readonly providerThreadId: ProviderThreadId;
-  readonly appContext: ProviderAdapter.ProviderAdapterV2TurnInput["appContext"];
-  readonly raw: ProviderAdapter.ProviderAdapterV2TurnInput;
+  readonly appContext: ProviderAdapter.ProviderAdapterTurnInput["appContext"];
+  readonly raw: ProviderAdapter.ProviderAdapterTurnInput;
 }
 
 /** A native compaction request; `text` is the `/compact` message that asked for it. */
@@ -59,14 +61,14 @@ export interface SteerTurnCallView extends CallViewBase {
   readonly providerTurnId: ProviderTurnId;
   readonly messageId: MessageId;
   readonly text: string;
-  readonly raw: ProviderAdapter.ProviderAdapterV2SteerInput;
+  readonly raw: ProviderAdapter.ProviderAdapterSteerInput;
 }
 
 export interface InterruptTurnCallView extends CallViewBase {
   readonly providerThreadId: ProviderThreadId;
   readonly providerTurnId: ProviderTurnId;
   readonly requestRuntimeRestart: boolean | undefined;
-  readonly raw: ProviderAdapter.ProviderAdapterV2InterruptInput;
+  readonly raw: ProviderAdapter.ProviderAdapterInterruptInput;
 }
 
 export interface RespondToRuntimeRequestCallView extends CallViewBase {
@@ -78,7 +80,7 @@ export interface RespondToRuntimeRequestCallView extends CallViewBase {
 
 export interface RollbackThreadCallView extends CallViewBase {
   readonly providerThreadId: ProviderThreadId;
-  readonly target: ProviderAdapter.ProviderAdapterV2RollbackTarget;
+  readonly target: ProviderAdapter.ProviderAdapterRollbackTarget;
   readonly turnCount: number;
 }
 
@@ -113,6 +115,7 @@ export interface UnloadThreadCallView extends CallViewBase {
 /** Per operation: what the story sees of a call, and what it may answer it with (`never` = nothing). */
 export interface ProviderOpSpec {
   readonly openSession: { readonly view: OpenSessionCallView; readonly reply: never };
+  readonly ensureThread: { readonly view: EnsureThreadCallView; readonly reply: never };
   readonly resumeThread: { readonly view: ResumeThreadCallView; readonly reply: never };
   readonly resumeTurn: { readonly view: ResumeTurnCallView; readonly reply: never };
   readonly startTurn: { readonly view: StartTurnCallView; readonly reply: never };
@@ -125,7 +128,7 @@ export interface ProviderOpSpec {
   };
   readonly rollbackThread: {
     readonly view: RollbackThreadCallView;
-    readonly reply: ProviderAdapter.ProviderAdapterV2ThreadSnapshot;
+    readonly reply: ProviderAdapter.ProviderAdapterThreadSnapshot;
   };
   readonly applyModelSelection: {
     readonly view: ApplyModelSelectionCallView;
@@ -138,7 +141,7 @@ export interface ProviderOpSpec {
   };
   readonly stopSubagent: {
     readonly view: StopSubagentCallView;
-    readonly reply: ProviderAdapter.ProviderAdapterV2SubagentOutcome;
+    readonly reply: ProviderAdapter.ProviderAdapterSubagentOutcome;
   };
   readonly unloadThread: { readonly view: UnloadThreadCallView; readonly reply: never };
 }
@@ -151,7 +154,7 @@ export interface ProviderOp<
   Name extends ProviderOpName = ProviderOpName,
   View = CallView<Name>,
   Success = CallReply<Name>,
-  Error = ProviderAdapter.ProviderAdapterV2Error,
+  Error = ProviderAdapter.ProviderAdapterError,
 > {
   readonly _tag: "ProviderOp";
   readonly op: Name;
@@ -174,6 +177,7 @@ export const makeProviderOps = (instanceId?: ProviderInstanceId): ProviderOps =>
   });
   return {
     openSession: op("openSession"),
+    ensureThread: op("ensureThread"),
     resumeThread: op("resumeThread"),
     resumeTurn: op("resumeTurn"),
     startTurn: op("startTurn"),
@@ -243,6 +247,15 @@ export const openSessionError =
     new ProviderAdapter.ProviderAdapterOpenSessionError({
       driver: call.driver,
       providerSessionId: call.providerSessionId,
+      cause,
+    });
+
+export const ensureThreadError =
+  (cause: unknown) =>
+  (call: EnsureThreadCallView): ProviderAdapter.ProviderAdapterEnsureThreadError =>
+    new ProviderAdapter.ProviderAdapterEnsureThreadError({
+      driver: call.driver,
+      threadId: call.threadId,
       cause,
     });
 
