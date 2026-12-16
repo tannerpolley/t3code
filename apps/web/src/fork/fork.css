@@ -5,8 +5,8 @@
   grid-template-columns: minmax(0, auto);
   vertical-align: baseline;
   /* Give the scrollport room for glyph overhang without reserving extra space in prose. */
-  padding: 0.15em;
-  margin: -0.15em;
+  padding: 0.15em 0.25em;
+  margin: -0.15em -0.25em;
 }
 
 [data-fork-visuals="true"] .chat-markdown [data-markdown-math="inline"]::before {
