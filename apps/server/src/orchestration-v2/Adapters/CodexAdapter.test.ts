@@ -1356,6 +1356,23 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
+  // Pull request watch updates and delegated task results wake the parent this way.
+  it.effect("marks a T3 notification wake as not typed by the user", () =>
+    Effect.gen(function* () {
+      const { thread, controller } = yield* openCodexHarness();
+      const turn = yield* thread.startTurn("Update on pull request #1", {
+        createdBy: "agent",
+        creationSource: "server",
+      });
+      yield* turn.awaitTerminal();
+      const start = controller.requests().find((request) => request.method === "turn/start");
+      assert.isDefined(start);
+      const params = start.params as { readonly turnTrigger?: string };
+      assert.isString(params.turnTrigger);
+      assert.notEqual(params.turnTrigger, "user");
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("resumes Codex without a prompt for an existing conversation", () =>
     Effect.gen(function* () {
       const { harness, thread, controller } = yield* openCodexHarness({
@@ -2913,8 +2930,60 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
           .find((r) => r.method === "thread/start")?.params as {
           readonly config?: Record<string, unknown>;
         };
-        assert.equal(compactingStart.config?.["features.async_compaction"], true);
+        assert.deepEqual(compactingStart.config?.["features.async_compaction"], {
+          enabled: true,
+          model_async_compact_threshold_percent: 85,
+        });
         assert.equal(compactingStart.config?.["suppress_unstable_features_warning"], true);
+
+        // Codex before 0.163.0 fails to load a thread whose feature is a table.
+        const older = yield* openCodexHarness({
+          scenario: "codex-bg-compaction-flag-older",
+          backgroundCompaction: Effect.succeed(true),
+          client: { userAgent: "T3 Code/0.163.0-alpha.1" },
+        });
+        const olderStart = older.controller.requests().find((r) => r.method === "thread/start")
+          ?.params as {
+          readonly config?: Record<string, unknown>;
+        };
+        assert.equal(olderStart.config?.["features.async_compaction"], true);
+
+        // A user's own compact limit can sit below 85%, where Codex would never start in the background.
+        const limited = yield* openCodexHarness({
+          scenario: "codex-bg-compaction-flag-limited",
+          backgroundCompaction: Effect.succeed(true),
+          client: {
+            onRequest: (method, _params, _controller, defaultHandle) =>
+              method === "config/read"
+                ? Effect.succeed({
+                    config: { model_auto_compact_token_limit: 200_000 },
+                    origins: {},
+                  })
+                : defaultHandle(),
+          },
+        });
+        const limitedStart = limited.controller.requests().find((r) => r.method === "thread/start")
+          ?.params as {
+          readonly config?: Record<string, unknown>;
+        };
+        assert.equal(limitedStart.config?.["features.async_compaction"], true);
+
+        // A failed config read cannot rule that limit out.
+        const unread = yield* openCodexHarness({
+          scenario: "codex-bg-compaction-flag-unread",
+          backgroundCompaction: Effect.succeed(true),
+          client: {
+            onRequest: (method, _params, _controller, defaultHandle) =>
+              method === "config/read"
+                ? Effect.fail(codexRpcError(method, -32001, "Server overloaded"))
+                : defaultHandle(),
+          },
+        });
+        const unreadStart = unread.controller.requests().find((r) => r.method === "thread/start")
+          ?.params as {
+          readonly config?: Record<string, unknown>;
+        };
+        assert.equal(unreadStart.config?.["features.async_compaction"], true);
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
@@ -3015,6 +3084,7 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
       Effect.gen(function* () {
         const { harness, thread, controller } = yield* openCodexHarness({
           scenario: "codex-auto-compact-start-resume-fork",
+          backgroundCompaction: Effect.succeed(true),
         });
         yield* harness.session.ensureThread({
           threadId: ThreadId.make("thread-auto-compact-180k"),
@@ -3081,7 +3151,7 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
             entry.method === "thread/start" &&
             entry.params.config?.["model_auto_compact_token_limit"] === 180_000,
         );
-        const startedDefault = requests.find(
+        const startedDefaults = requests.filter(
           (entry) =>
             entry.method === "thread/start" &&
             !Object.hasOwn(entry.params.config ?? {}, "model_auto_compact_token_limit"),
@@ -3097,9 +3167,18 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
             entry.params.config?.["model_auto_compact_token_limit"] === 450_000,
         );
         assert.isDefined(started180k);
-        assert.isDefined(startedDefault);
+        assert.lengthOf(startedDefaults, 2);
+        for (const entry of startedDefaults) {
+          assert.deepEqual(entry.params.config?.["features.async_compaction"], {
+            enabled: true,
+            model_async_compact_threshold_percent: 85,
+          });
+        }
         assert.isDefined(resumed240k);
         assert.isDefined(forked450k);
+        for (const entry of [started180k, resumed240k, forked450k]) {
+          assert.equal(entry.params.config?.["features.async_compaction"], true);
+        }
         for (const entry of requests) {
           assert.isFalse(
             Object.hasOwn(entry.params.config ?? {}, "model_context_window"),
@@ -4143,7 +4222,11 @@ describe("CodexAdapter retries, failure classification, reasoning & media", () =
         },
       });
       const turn = yield* thread.startTurn("Continue.");
-      yield* harness.awaitEventOf("turn_item.updated", (e) => e.turnItem.type === "error");
+      const retry = yield* harness.awaitEventOf(
+        "turn_item.updated",
+        (e) => e.turnItem.type === "error",
+      );
+      assert.equal(retry.rateLimited, true);
       yield* TestClock.adjust("9 minutes");
       assert.isEmpty(harness.terminals());
       yield* TestClock.adjust("1 minute");
@@ -4156,6 +4239,7 @@ describe("CodexAdapter retries, failure classification, reasoning & media", () =
         "resetAt" in testCase ? testCase.resetAt : null,
       );
       assert.equal(terminal.retry?.attempt, 2);
+      assert.isTrue(terminal.rateLimited);
       assert.equal(
         controller.requests().some((r) => r.method === "account/rateLimits/read"),
         readsAccount,
@@ -4210,6 +4294,14 @@ describe("CodexAdapter retries, failure classification, reasoning & media", () =
       error: {
         message: "Server error",
         codexErrorInfo: { responseTooManyFailedAttempts: { httpStatusCode: 500 } },
+      },
+      expectedClass: "provider_error" as const,
+    },
+    {
+      name: "disconnected-429",
+      error: {
+        message: "Too many requests",
+        codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 429 } },
       },
       expectedClass: "provider_error" as const,
     },
@@ -4282,6 +4374,7 @@ describe("CodexAdapter retries, failure classification, reasoning & media", () =
       assert.equal(terminal.status, "failed");
       if (terminal.status !== "failed") return;
       assert.equal(terminal.failure.class, testCase.expectedClass);
+      if (testCase.name === "disconnected-429") assert.isTrue(terminal.rateLimited);
       assert.notInclude(terminal.failure.message, "dummy-sensitive");
       assert.equal(terminal.threadDisposition, "reusable");
       if ("expectedCode" in testCase) assert.equal(terminal.failure.code, testCase.expectedCode);
@@ -7303,13 +7396,17 @@ describe("CodexAdapter file-change approval paths", () => {
                 ];
                 yield* emitFileChange(controller, "started", threadId, turnId, "single", single);
                 yield* emitFileChange(controller, "completed", threadId, turnId, "single", single);
+                yield* emitFileChange(controller, "started", threadId, turnId, "moved", [renameC]);
+                yield* emitFileChange(controller, "completed", threadId, turnId, "moved", [
+                  renameC,
+                ]);
                 yield* controller.completeTurn({ threadId, turnId, status: "completed" });
               }),
           },
         });
         yield* thread.turn("Edit.");
         const fileChanges = harness.turnItems().filter((item) => item.type === "file_change");
-        assert.lengthOf(fileChanges, 2);
+        assert.lengthOf(fileChanges, 3);
         assert.equal(
           fileChanges[0]?.type === "file_change" ? fileChanges[0].fileName : undefined,
           "/w/c.ts",
@@ -7326,6 +7423,7 @@ describe("CodexAdapter file-change approval paths", () => {
           fileChanges[1]?.type === "file_change" ? fileChanges[1].diffStr : undefined,
           [
             'diff --git "a//w/note.patch" "b//w/note.patch"',
+            "new file mode 100644",
             "--- /dev/null",
             '+++ "b//w/note.patch"',
             "@@ -0,0 +1,4 @@",
@@ -7333,6 +7431,19 @@ describe("CodexAdapter file-change approval paths", () => {
             "++++ b//w/note.patch",
             "+@@ -0,0 +1 @@",
             "++payload",
+            "",
+          ].join("\n"),
+        );
+        assert.equal(
+          fileChanges[2]?.type === "file_change" ? fileChanges[2].diffStr : undefined,
+          [
+            'diff --git "a//w/c.ts" "b//w/d.ts"',
+            "similarity index 0%",
+            "rename from /w/c.ts",
+            "rename to /w/d.ts",
+            '--- "a//w/c.ts"',
+            '+++ "b//w/d.ts"',
+            "@@",
             "",
           ].join("\n"),
         );
