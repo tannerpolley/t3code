@@ -21,13 +21,10 @@ import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 import * as Schema from "effect/Schema";
 import { mSource, msg, type M } from "gt-i18n";
 
-import {
-  threadRuntimeCanArchive,
-  resolveThreadProviderStack,
-  type EnvironmentThreadShell,
-} from "./models.ts";
+import { resolveThreadProviderStack, type EnvironmentThreadShell } from "./models.ts";
 import { buildProjectSectionRows } from "./sidebarProjectSections.ts";
 import { createInboxReturnTracker } from "./threadInbox.ts";
+import { canMarkThreadUnread } from "./threadSelection.ts";
 import { threadLimitRecoveryOwnsSnooze } from "./threadExecution.ts";
 import { threadHandoffClosesComposer } from "./peerLinks.ts";
 import {
@@ -171,6 +168,7 @@ export function threadTitleActions(thread: EnvironmentThreadShell, now: string) 
   const snoozed = effectiveSnoozed(thread, { now });
   if (snoozed && threadLimitRecoveryOwnsSnooze(thread)) return null;
   return {
+    pin: thread.pinnedAt == null ? "pinThread" : "unpinThread",
     primary: snoozed
       ? "unsnoozeThread"
       : thread.settledOverride === "settled"
@@ -302,7 +300,7 @@ export function changeThreadSwipe(
 export function resolveThreadSwipeButtons(
   defaults: ReturnType<typeof resolveThreadListSwipeActions>,
   preferences: ThreadSwipePreferences = DEFAULT_THREAD_SWIPES,
-  thread: Pick<EnvironmentThreadShell, "pinnedAt" | "latestRun" | "runtime">,
+  thread: Pick<EnvironmentThreadShell, "pinnedAt" | "latestRun" | "runtime" | "source">,
   canOperate: boolean,
   pinningSupported: boolean,
 ) {
@@ -312,11 +310,7 @@ export function resolveThreadSwipeButtons(
     if (id === "snooze") return defaults.secondary;
     if (!canOperate) return null;
     if (id === "pin") return pinningSupported ? (thread.pinnedAt == null ? "pin" : "unpin") : null;
-    if (
-      id === "mark-unread" &&
-      !(thread.latestRun?.completedAt != null && threadRuntimeCanArchive(thread.runtime))
-    )
-      return null;
+    if (id === "mark-unread" && !canMarkThreadUnread(thread)) return null;
     return id;
   }
   // A missing primary leaves the second button tap-only.
@@ -464,8 +458,6 @@ export function getThreadListOrderedSection(input: {
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly now: string;
   readonly delegatedUnderParent?: ReadonlySet<string>;
-  readonly settlementEnvironmentIds?: ReadonlySet<EnvironmentId>;
-  readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly queuedThreadKeys?: ReadonlySet<string>;
 }): EnvironmentThreadShell[] {
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
@@ -473,11 +465,8 @@ export function getThreadListOrderedSection(input: {
     delegatedUnderParent: input.delegatedUnderParent,
   });
   const threads = visible.filter((thread) => {
-    const snoozed =
-      (input.snoozeEnvironmentIds?.has(thread.environmentId) ?? true) &&
-      effectiveSnoozed(thread, { now: input.now });
+    const snoozed = effectiveSnoozed(thread, { now: input.now });
     const settled =
-      (input.settlementEnvironmentIds?.has(thread.environmentId) ?? true) &&
       thread.settledOverride === "settled" &&
       queuedThreadKeys?.has(`${thread.environmentId}:${thread.id}`) !== true;
     return (
@@ -1219,8 +1208,6 @@ export function buildThreadListItems(input: {
   /** Titles a search also matches, by `environmentId:projectId`; leave scratch projects out. */
   readonly projectTitleByKey?: ReadonlyMap<string, string>;
   readonly environmentLabelById?: ReadonlyMap<EnvironmentId, string>;
-  readonly settlementEnvironmentIds?: ReadonlySet<EnvironmentId>;
-  readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly settledLimit?: number;
   readonly now: string;
   readonly workingShelfEnabled?: boolean;
@@ -1263,8 +1250,6 @@ export function buildThreadListItems(input: {
     environmentId: input.environmentId,
     scopedProjectKeys,
     delegatedUnderParent: input.delegatedUnderParent,
-    settlementEnvironmentIds: input.settlementEnvironmentIds,
-    snoozeEnvironmentIds: input.snoozeEnvironmentIds,
     queuedThreadKeys: input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined,
     workingShelfEnabled,
     sortActiveBySend: projectFolders !== null,
