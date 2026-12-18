@@ -2136,6 +2136,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     dragState?.contextDrag === true ||
     dragState?.activeSection === "working";
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
+  const clearFolderDrag = folderDrag.clear;
   const finishThreadDrag = (started: boolean) => {
     dragSensorRef.current = null;
     contextDragKeyRef.current = null;
@@ -2146,7 +2147,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (started) {
       listMotionRef.current?.release(scroll && !scroll.outside ? scroll.labelHeight : 0);
       setDragState(null);
-      folderDrag.clear();
+      clearFolderDrag();
     }
   };
   const attachDragSensor = (sensor: SidebarPointerSensor) => {
