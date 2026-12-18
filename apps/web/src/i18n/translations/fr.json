@@ -3182,6 +3182,7 @@
     ]
   ],
   "5906e2d9c2a37c35": ["« ", ["name"], " » dépasse la limite de ", ["size"], " par pièce jointe."],
+  "b4761d662bed1fc9": "Impossible de créer un fork depuis la dernière réponse.",
   "7a852a806bf97a90": "Impossible de joindre cet environnement via T3 Connect avec ce compte.",
   "2cab5cc58b8bf952": "Les versions des outils d’appareil n’ont pas été vérifiées.",
   "faf9a54c3da0cfa0": "Hub d’appareils",
@@ -7995,6 +7996,7 @@
   "58be89b53188dea6": "Cela efface définitivement l’historique de conversation de ce fil.",
   "2713f967f437f01d": "Échec de la suppression du fil",
   "2a75a0477e58f02c": ["Projets : ", ["projects"]],
+  "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
   "985e9f1dac7c604e": "Rechercher des projets",
   "c5411f9b4e5753a8": "Rechercher des projets...",
   "a39800db88f2d5c6": ["Paramètres du projet ", ["project"]],
@@ -8447,11 +8449,7 @@
           [
             "term",
             "select",
-            {
-              "cr": "demande de modification",
-              "mr": "merge request",
-              "other": "pull request"
-            }
+            { "cr": "demande de modification", "mr": "merge request", "other": "pull request" }
           ]
         ],
         "other": [
@@ -8460,11 +8458,7 @@
           [
             "term",
             "select",
-            {
-              "cr": "demandes de modification",
-              "mr": "merge requests",
-              "other": "pull requests"
-            }
+            { "cr": "demandes de modification", "mr": "merge requests", "other": "pull requests" }
           ]
         ]
       }
@@ -9511,6 +9505,8 @@
   "cd4d7b3556bc9fdf": "L’image collée n’a pas fini d’être copiée. Collez-la à nouveau dans un instant.",
   "3a630343c380cc91": "La sortie du terminal ne peut pas être ajoutée à la réponse à une question.",
   "f18898795b277134": "Répondez à la question ou ignorez-la d’abord, puis ajoutez-la à la discussion.",
+  "f375755981ab2e2b": "Résolvez les doublons de noms de clés avant l’envoi.",
+  "32137d14e14a2f21": "Protégez ou supprimez les clés en attente avant l’envoi.",
   "8178a60ae9696668": "Mettez à jour ce serveur pour envoyer des fichiers avec les réponses aux questions",
   "ed9c6eb7c5321dcf": "Joignez à nouveau le fichier interrompu ou retirez-le",
   "9c1fd8d1616cfe23": "Joignez à nouveau les fichiers interrompus ou retirez-les",
@@ -9532,6 +9528,8 @@
   "bbe74fb72b580e54": "Impossible d’ajouter le dossier",
   "3d8f1885a3a44cc6": "Les dossiers ne peuvent être référencés que sur un serveur qui tourne sur cet ordinateur",
   "06b27eebdd3f33be": "Impossible d’ouvrir le sélecteur de dossier",
+  "107939c6a1f8b95e": "Vous devez faire un choix. Vérifiez les clés collées dans votre brouillon après avoir répondu.",
+  "ceb38970ff933095": "Certaines clés n’ont pas pu être protégées. Réessayez.",
   "e09777ac514010b6": "Chargement du contexte du fil…",
   "479375e8d537cea3": [
     [
@@ -9564,6 +9562,8 @@
   "dda50387fe076103": "Choisissez un projet ci-dessus pour démarrer un fil",
   "94722bcbd8fb621e": "Activez un fournisseur dans les Paramètres pour envoyer un message",
   "aa043d5d3cbc027c": "Utiliser le prompt suggéré",
+  "6f4555929091e289": "Protéger la clé",
+  "c26bcadea290b1d5": ["Tout protéger (", ["count"], ")"],
   "f8f53a7be3e36bb7": [
     "Passer à",
     " ",
@@ -10322,6 +10322,11 @@
   "c49793ad30124210": "Agrandir le panneau",
   "624adfca6a962529": ["Rétablir la taille du panneau (", ["shortcut"], ")"],
   "045ede436cff0fe1": ["Agrandir le panneau (", ["shortcut"], ")"],
+  "e899a947a2091ee6": "Nom de la clé",
+  "0754bbb9be3c7dbc": "Coller tel quel",
+  "9b20df3e21a3d401": "Renommer",
+  "8cbef9d49220e19b": "Nom de clé en double",
+  "8322e484448eb9c1": "Remplacer la clé existante",
   "6235ffd3f9e6e53e": "L’API Presse-papiers n’est pas disponible pour copier le plan.",
   "b2087513c8c98673": "Impossible de copier le plan dans le presse-papiers.",
   "4ec45d8f95fdcfe2": "Impossible de copier le plan",
@@ -10470,6 +10475,7 @@
   "9d4dd7d1d3c2c1bf": "Tickets indisponibles",
   "c9036646186708d6": "Mettez à jour le serveur T3 Code de cet environnement pour parcourir les tickets.",
   "d11234c744676a1e": ["Afficher ", ["label"]],
+  "fe7cbb7c366db384": "La clé complète apparaîtra dans le brouillon puis dans l’historique du chat si vous l’envoyez.",
   "993dcd04611f9571": "Enregistrer de façon sécurisée",
   "c4e024a0269050de": ["Supprimer la discussion annexe « ", ["title"], " » ?"],
   "a64b88f40d61fcbb": "Cela efface définitivement son historique de conversation.",
@@ -11565,6 +11571,7 @@
   "9b9e4718603d7ee4": "Changer le modèle de réponse de ce fil",
   "7622fc5f36567f48": "Poser une question annexe dans une nouvelle discussion annexe",
   "fc03ea4f0b8998b7": "Identique à /side",
+  "18617c48ad63b6fb": "Créer un fork depuis la dernière réponse",
   "cdba0f49a3696806": "Démarrer une nouvelle session ; les messages précédents restent visibles",
   "5b64e8bec77304dd": "Exécuter une commande du fournisseur",
   "e9be2b28ba668425": ["Skill ", ["scope"]],
@@ -11643,6 +11650,7 @@
   "742ce4cd7cd769fd": "Certaines pièces jointes n’ont pas été restaurées",
   "6ca648b265e746d8": "L’entrée de la réserve peut revenir",
   "989a6088ad746efc": "Le stockage du navigateur a refusé la suppression ; ce prompt pourrait donc réapparaître après un rechargement.",
+  "fca93266dde179b4": "Protégez ou supprimez les clés en attente avant de mettre le brouillon de côté.",
   "b345a9b725d6628f": "Mettez de côté à nouveau quand sa puce est résolue.",
   "eb62502ae9bd9efb": "Compression d’une image collée en cours.",
   "007822d7fd32df98": "Mettez de côté à nouveau une fois la compression terminée.",
@@ -12810,6 +12818,7 @@
   "df5572b5037fcc00": "Ce lien a expiré",
   "b9c414af6d2a3ed0": "Le propriétaire a arrêté de partager ce fil.",
   "f6edcb17e2af24fe": "Votre nom",
+  "04251538afa1eaf4": "Propriétaire",
   "f5506b73a24c8877": "Vous",
   "9133aab202ae40be": ["Modèle : ", ["model"]],
   "d850daf1b6b2ef12": "Fichiers joints",
@@ -13691,17 +13700,7 @@
   "ec4bf0bce12d6b9c": "Association...",
   "3e42814d5a07cf27": "Associer",
   "2fa87a620c5db1e0": "Associer une pull request",
-  "d623762e04508b76": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " veut fusionner dans ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
+  "d623762e04508b76": [{ "i": 1, "v": "v" }, " veut fusionner dans ", { "i": 2, "v": "v" }],
   "0c29d9cc83d6b7a4": "Impossible d’enregistrer l’accès des mainteneurs",
   "0132728080519974": [
     "Impossible de copier le lien de la ",
@@ -15360,14 +15359,7 @@
   "90084d8fffa782d8": "Associée par vous",
   "d7ed527e069220cf": "Créée depuis ce fil",
   "8f6d43742110dd63": "Associée par l’agent",
-  "a3d03da7c8b9912e": [
-    "associée",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
+  "a3d03da7c8b9912e": ["associée", " ", { "i": 1, "v": "v" }],
   "3b86a20ad2f01d95": "Trouvée dans la pile",
   "edd5611a96a67013": "Écartée",
   "3d6039f3e56f6448": "En attente de l’état de l’hôte",
@@ -15400,24 +15392,10 @@
   "5f029a6440de2840": "Éléments associés indisponibles",
   "f4c3f09d10b451b3": "L’environnement du fil n’est pas disponible.",
   "d2645d42c8609ac7": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " associée"],
-        "other": [["count"], " associées"]
-      }
-    ]
+    ["count", "plural", { "one": [["count"], " associée"], "other": [["count"], " associées"] }]
   ],
   "5b244ccb8a5d771e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " ouverte"],
-        "other": [["count"], " ouvertes"]
-      }
-    ]
+    ["count", "plural", { "one": [["count"], " ouverte"], "other": [["count"], " ouvertes"] }]
   ],
   "106c1bf3308a8c33": "Surveillance : l’agent se réveille quand les checks se terminent, que quelqu’un commente ou que la branche entre en conflit",
   "15a560968264b0ed": "Ouvrir",
@@ -15963,8 +15941,11 @@
   "8945d4f46f6f548f": "Réinitialiser l’affichage de l’effort à la valeur par défaut",
   "ed11c79aa6b8865d": "Affichage de l’effort",
   "09e3374ce6e149d0": "Mot (par défaut)",
+  "45b09710cf223ed7": "Masquer à l’écran les adresses e-mail, les adresses IP et les clés API détectées. Certaines informations peuvent rester visibles. Le texte envoyé et copié reste inchangé.",
   "b39959839820cb3f": "Composer les formules LaTeX, comme $x^2$ ou \\[x^2\\], dans les messages et les aperçus Markdown. La zone de saisie garde la source TeX modifiable.",
   "fbf55f7b88a7ed01": "Réinitialiser le rendu des mathématiques à la valeur par défaut",
+  "a81738c75c1f0847": "Mode diffusion",
+  "2b918a120ee107fa": "streaming partage écran confidentialité secrets",
   "742e09370bcf1022": "Afficher les formules",
   "d63c0bde4186681f": "Définissez la vitesse d’ouverture et de fermeture des panneaux.",
   "a7bf434e6b31c8fd": "Durée d’animation des panneaux",
@@ -16110,16 +16091,7 @@
   "e05df18a60c4310e": "Politique partagée",
   "1a242d5421628927": "Détermine si le travail en arrière-plan peut s’exécuter après le déclenchement d’un intervalle abonné.",
   "77fdf9a4e5c0285d": "Actualiser l’état des branches distantes en arrière-plan.",
-  "f611fca39aa67e8f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "seconde",
-        "other": "secondes"
-      }
-    ]
-  ],
+  "f611fca39aa67e8f": [["count", "plural", { "one": "seconde", "other": "secondes" }]],
   "ec045fc4902f8611": "Intervalle de santé des fournisseurs",
   "bae66b38e31db722": "Actualise la disponibilité, les versions et l’état d’authentification des fournisseurs. Les mises à jour du catalogue de modèles suivent les vérifications de mise à jour des fournisseurs.",
   "4105164e21ea3baf": "Moniteur d’alimentation de l’hôte",
@@ -16371,6 +16343,25 @@
     "Un autre t3 situé à ",
     ["path"],
     " passe en premier dans un nouveau terminal. Supprimez-le pour utiliser celui de T3 Code."
+  ],
+  "fa6555b0b7d0ae5c": [
+    "Exécutez la CLI de T3 Code sous le nom `t3` depuis n’importe quel terminal dans WSL (",
+    ["distro"],
+    ")."
+  ],
+  "985671631c3dd1db": [
+    "Installé dans WSL (",
+    ["distro"],
+    ") dans ",
+    ["path"],
+    ". Ouvrez un nouveau terminal WSL pour l’utiliser."
+  ],
+  "b5de56eab5cea1d8": [
+    "Installé dans WSL (",
+    ["distro"],
+    ") dans ",
+    ["path"],
+    ", qui n’est pas encore dans votre PATH. Ajoutez son dossier à votre PATH pour exécuter `t3`."
   ],
   "003d296d65c98d09": "Exécutez la CLI de T3 Code sous le nom `t3` depuis n’importe quel terminal.",
   "497204e7b2dfae2d": ["Installé dans ", ["path"], ". Ouvrez un nouveau terminal pour l’utiliser."],
@@ -22418,6 +22409,7 @@
       }
     ]
   ],
+  "6595ad358d877e28": "Filtrer les environnements",
   "05df841368f3c7ec": "Certains environnements n’ont pas pu signaler leur utilisation",
   "d66fb5526257009b": "Analyse…",
   "9e0cde6ba449c59f": "Prêt",
@@ -23836,88 +23828,57 @@
   "a0a40e4f3b7652dd": ["Entrées du ", ["label"]],
   "6bfbb7478e35f0f6": "dictionnaire",
   "08af79b31299d04c": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    {
-      "t": "span",
-      "i": 2,
-      "c": [
-        " via ",
-        {
-          "i": 3,
-          "v": "v"
-        }
-      ]
-    }
+    { "i": 1, "v": "v" },
+    { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
   ],
   "1d39176684bf17b3": "Impossible d'insérer les instructions de la compétence. Choisissez un fichier de compétence local complet et lisible.",
+  "c626556267b04869": "La dictée n’a pas été envoyée. Sécurisez ou retirez les clés du brouillon d’origine, puis renvoyez-le.",
   "215ec8bfe5df602c": "Insertion des instructions de la compétence dans ce message en cours.",
   "3f03e263cdc77407": "Renvoyez quand elles apparaissent dans le brouillon.",
-  "77c0f975e83753fb": "Tickets",
-  "8364cd5540e472ac": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["En attente des agents actifs : ", ["count"], "…"]
-      }
-    ]
+  "1774ab1bf4f8947d": "Largeur de panneau partagée",
+  "0a29678f5952bd2d": "droite latéral panneau diff modifications navigateur redimensionner taille chaque tous fils",
+  "b782e83d7a9d58a7": "Utilise la même largeur de panneau de droite dans chaque fil. Si désactivé, chaque fil conserve sa propre largeur.",
+  "73002d07c97d5cdf": "Réinitialiser la largeur de panneau partagée à la valeur par défaut",
+  "7617d40445b3d64c": "Utiliser la même largeur de panneau de droite dans chaque fil",
+  "ecc1823f3b7b99dc": ["Compte ", ["label"], " pour ", ["owner"], " sur ", ["host"]],
+  "371d90deafc56de4": ["Compte ", ["label"], " pour ", ["repository"], " sur ", ["host"]],
+  "54603e12d94d2b7d": ["Compte ", ["label"], " · ", ["environment"]],
+  "d9d03bb9f1e156ab": ["Compte ", ["label"]],
+  "639231705b9eebf8": "L’identifiant choisi n’est plus connecté, le compte par défaut est donc utilisé.",
+  "cdea84304882e4b6": [
+    "L’identifiant avec lequel les pull requests de ",
+    ["repository"],
+    " sont lues et écrites. Par défaut suit le propriétaire ",
+    ["owner"],
+    " dans les réglages de Gestion de versions."
   ],
-  "539e91edef4a8dcc": "Redémarrage après les tâches en cours…",
-  "6f811ef27cf382a4": "Désépingler le fichier",
-  "dbaafabaf2740fc0": "Épingler le fichier",
-  "f75948ebb1afa828": "Signets",
-  "aa084bf8a7a6039b": ["Supprimer le signet de la page ", ["number"]],
-  "820261a71e34a9ec": "Libellé du signet",
+  "a21254b9f28477f8": ["Compte ", ["label"], " pour ", ["repository"]],
+  "ee6b90e6f14ca6b5": ["Par défaut (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "affaa9baf4210546": "Par défaut",
+  "9074ac3bf0bf490a": [
+    "Cet identifiant n’est plus connecté, ",
+    { "i": 1, "v": "v" },
+    " utilise donc le compte par défaut."
+  ],
+  "4e1b110c75783939": "Supprimer le remplacement",
+  "8c55d525001ecbb6": "Propriétaires de dépôts",
+  "4e15e440ba9dc3f5": "Dépôts",
+  "3835b3c7433ed636": [
+    ["variable"],
+    " est défini sur le serveur et remplace ce choix tant qu’il n’est pas supprimé."
+  ],
+  "aaa9c9ba42349d8f": ["Supprimer le remplacement pour ", ["name"]],
+  "a53fb5c2c4ea1862": "Compte par défaut",
+  "db7510b9fd01d062": "Remplacements",
+  "4b0d04596075e4c8": "Chaque dépôt utilise le compte par défaut. Ajoutez un remplacement pour utiliser un autre identifiant pour un propriétaire ou un dépôt.",
+  "1c62629150f90c20": "Tous les dépôts de ce propriétaire",
+  "d474542c17ada902": "Ajouter un remplacement",
+  "8a5545b6a42e019f": "Progression des sous-tickets",
+  "47c77a112e5698f7": "Ou saisissez votre propre réponse",
   "8f87324fe7c12618": "Mes signets",
-  "c86d858fa4ac7dba": "Plan du document",
-  "b50a6260f27e6947": "Ce PDF n’a pas de plan.",
-  "7e42ba5a68cca2de": "Introuvable",
-  "21c84c1271a88375": "Fichiers épinglés",
-  "0b72718439ed59c3": "Show child agents in the sidebar, questions as pop-ups, and inline math on the text baseline.",
-  "f738e38b3d2ec772": "Reset fork visuals to default",
-  "e79d54e8e6893fc8": "Enable fork visuals",
-  "1be2c3931949065f": "Développer automatiquement les fils parents dans la barre latérale lorsque des sous-agents ou des agents enfants sont en cours d’exécution.",
-  "45a57dfadc7826f1": "Rétablir le développement automatique des agents enfants par défaut",
   "c44dd7095187ca72": "Développer automatiquement les agents enfants dans la barre latérale",
-  "cb527ba34bc037c6": "Après 1 minute",
-  "20c3ded4e005642c": ["Après ", ["value"], " minutes"],
-  "cd89282d62b73714": "Réinitialiser les alertes téléphone en cas d'absence",
-  "8958f7f766a65f7b": "Alertes téléphone en cas d'absence",
-  "9680a2abf141762f": "Retient les alertes téléphone jusqu'à ce que cet ordinateur soit inactif. L'application de bureau doit exécuter le serveur ; sinon les alertes arrivent immédiatement.",
-  "de1fb533b9fb04ff": "Render folder threads with your full Sidebar thread rows layout from Appearance (omitting project icon and name).",
-  "c136cf231ecbbaff": "Use custom thread row layout",
-  "7a857d047b8c651c": "Regroupe les dossiers de projet dans des sections nommées que vous pouvez réorganiser. Faites un clic droit sur un dossier de projet pour l’ajouter à une section.",
-  "bffb38f872e4f477": "Sections de projets",
-  "aedf73e887cd64b5": "Les projets utilisant l’icône de dossier affichent un dossier ouvert lorsqu’ils sont dépliés et un dossier fermé lorsqu’ils sont repliés. Les couleurs personnalisées et les autres icônes restent inchangées.",
-  "54bfbcf4981c1455": "Icônes de dossier dynamiques",
-  "8d7985ceeac7c63a": "Onglets ajoutés au panneau latéral de chaque fil. Ils n'ouvrent pas le panneau.",
-  "5ad5017a080ea146": "Réinitialiser les onglets par défaut du panneau latéral",
-  "b51e27120932ebb6": [
-    "Onglets par défaut du panneau latéral : ",
-    ["enabled"],
-    " sur ",
-    ["total"],
-    " activés"
-  ],
-  "f8b30f7710350af1": "Onglets par défaut du panneau latéral",
-  "4c0fe26a3113568e": "Redémarrer maintenant",
-  "56cdee5a3ead0359": "Icône et libellé",
-  "71bf04accff8f2c3": "Utiliser un crédit de réinitialisation des comptes de cet appareil peu avant son expiration.",
-  "c3345c6e13782b16": "Onglets par défaut du panneau latéral",
-  "2a2bf4b3df3202ea": "panneau droit panneau latéral onglets par défaut fichiers modifications diff tickets projet",
-  "dcdb7dbc31a63806": "Fork visuals",
-  "6e2e03281339ef5a": "child agents lineage question popup inline math upstream stock",
-  "bd4f309d7db7f94e": "lignée agents enfants sous-agents développer automatiquement barre latérale arborescence réduire",
-  "59105714115b82b8": "beta boring sidebar folder rows custom layout card appearance editor",
-  "9c6956342503b121": "bêta barre latérale classique regrouper dossiers projets sections",
-  "92f28b9d366cbef7": "bêta barre latérale classique projet dossier ouvert fermé icône",
-  "d77aa467f6fecc46": "notification mobile push téléphone bureau inactif absent ordinateur",
-  "2b751bf74a276200": "Utiliser automatiquement les crédits de réinitialisation arrivant à expiration",
-  "faff2556f492dee6": ["Installer T3 Code ", ["version"], " ?"],
-  "f68191d8222fe66c": "Installer la mise à jour et redémarrer ?",
+  "4beca993956cc147": "Mise à jour",
+  "5ee7ddaf8953b091": "Couloirs",
   "b0b85dd04d6bfc7f": [
     [
       "count",
@@ -23931,91 +23892,147 @@
       }
     ]
   ],
-  "10a593ced7a7311c": "T3 Code redémarrera pour terminer la mise à jour.",
-  "1b91309bc2ca6d88": "Redémarrer après les tâches en cours",
-  "d8328c76b7aa7fe1": "Impossible d’enregistrer les sections de projets",
-  "51446d019c07b66a": "Renommer la section",
-  "758dd61252d2cfdb": "Couleur de la section",
-  "b876faab1b8cf7cf": "Aucune couleur",
-  "3ae883447b83eebe": "Supprimer la section",
-  "2146229c844c526d": "Déplacer vers la section",
-  "9018db28320fe914": "Aucune section",
-  "d7c528feb327d83e": "Nouvelle section…",
-  "064031158ffb297d": "Nom de la section",
-  "7c95a36da22a5eff": "Nouvelle section",
-  "e0d0ac58b0ddb151": "Renommer la section",
-  "2339dc7cd587308f": "Replier les fils enfants",
-  "2184c647b18465b5": "Déplier les fils enfants",
   "5bb0b0f82f836eca": "Impossible d’annuler la mise à jour",
-  "da7e4d694dafe270": "Question d’un agent",
-  "0a36da2fb1553ed5": ["1 sur ", ["total"]],
-  "ebbd6f5cd56fa8c9": "Fermer les questions",
-  "47c77a112e5698f7": "Ou saisissez votre propre réponse",
-  "321de757f3cb7b62": "Votre réponse",
-  "eb84517c95dccad2": "Envoyer",
-  "5eb8c8980296dbfb": "Suivant",
-  "11abf926b7c35e41": "Plus tard",
-  "6a77d9517e0a9989": "Inactif",
-  "0207d7f6621423e4": "Arrêter le fil enfant",
-  "4b4e1cbc716b40e2": "Projets indisponibles",
-  "3664ea00b5099c00": "Cet espace de travail n’a pas de dépôt GitHub.com.",
-  "f18072b57feeba85": "Limite de requêtes de l’API GitHub dépassée",
-  "1f641541fb2f124a": "GitHub a refusé le changement de statut.",
-  "b8280dcc9dac7ca8": "Titre",
-  "5eb143fcfce2f9c5": "Jalon",
-  "0c2f6c3bf4c40905": "Type de ticket",
-  "eb0cafb84bf349b3": "Ticket parent",
-  "8a5545b6a42e019f": "Progression des sous-tickets",
-  "e99415bce01b1962": "Création",
-  "4beca993956cc147": "Mise à jour",
-  "1364a8b12083076f": "Fermé",
-  "2e388bd6c8a6e169": [["field"], ": ", ["value"]],
-  "80110359c3cbfec2": "Vues du projet",
-  "45efa73e6ed87850": "Supprimer la vue enregistrée",
-  "d59df6e2f23f36c1": "Filtrer les éléments du projet",
-  "1075dc3f4efb7632": "Nom de la vue",
-  "f8aacdfbf98537a8": "Filtrer par",
-  "218c9acaf5b76fe4": "Aucune valeur",
-  "e2409a74e480d0c1": "Bloqué",
-  "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-  "6c069d978903fd73": [["completed"], " sur ", ["total"], " sous-tickets"],
+  "84850b32da0ef056": "Fermé comme terminé",
   "958e2fc57cee41dc": ["Afficher les détails de ", ["title"]],
-  "f932f388907dace5": "Vérifications réussies",
-  "31267e9436f284dd": "Vérifications échouées",
-  "0ebc3a7fd7185e43": "Vérifications en attente",
-  "3d87a428b9653285": "Accorder l’accès aux projets",
-  "3b53721e9e2a9bad": "Paramètres de gestion de versions",
-  "24bb6f06495c7235": "Aucun projet GitHub n’est lié à ce dépôt.",
-  "7c80aadd5476fe87": "Lier un projet sur GitHub",
-  "145b0df24526d760": "Exécutez gh auth refresh -h github.com -s project sur l’hôte T3.",
-  "ac527aae344f450f": "Mettez à jour le jeton GitHub dans l’environnement de l’hôte T3 avec l’autorisation project.",
-  "c2c8b3034c9ace76": "Dans les paramètres de gestion de versions, indiquez un jeton GitHub ayant accès aux projets. Les jetons classiques nécessitent l’autorisation project.",
-  "61568abcf1b48038": "Ouvrir sur GitHub",
-  "772851d8e3e47174": "Tous les éléments",
-  "ab6b2efa55b19f43": "Enregistrer la vue",
-  "296b56cb7058449b": "Impossible de modifier le statut du projet.",
-  "43ebed48979f6007": "Aucun élément ne correspond à cette vue.",
-  "eb02771990504ab7": "Déplacer vers…",
-  "5358ed2b17a668c2": "Verticale",
-  "b5844d39de3cc270": "Horizontale",
-  "8aa9ce44f9487e07": "Disposition",
-  "ff777cf07fb14a7a": "Champs",
-  "3fbe47284dee84a4": "Colonnes par",
-  "5ee7ddaf8953b091": "Couloirs",
-  "3da5b37c0ca3a403": "Trier par",
-  "54f7e3a2acde2ffc": "Décroissant",
-  "6042c5ba090df959": "Croissant",
-  "1ddbd3a1b3cae066": "Somme des champs",
-  "f4b617c71af083cc": "Nombre",
-  "3fb9426e27a1e533": "Vue",
-  "517432654b61ca73": "Afficher les indicateurs des fils",
-  "62627d82468bc01f": "Champs du projet",
-  "c63a595081f9fc6c": "Ordre du projet",
-  "3d4b7f678981e8b3": "Croissant",
-  "5abc2ced768d5ca4": "Décroissant",
+  "9018db28320fe914": "Aucune section",
   "017c4e3b38b7950e": "Aucun champ numérique",
+  "8aa9ce44f9487e07": "Disposition",
+  "aedf73e887cd64b5": "Les projets utilisant l’icône de dossier affichent un dossier ouvert lorsqu’ils sont dépliés et un dossier fermé lorsqu’ils sont repliés. Les couleurs personnalisées et les autres icônes restent inchangées.",
+  "d9d9a3d7a0cf8739": ["PR #", ["number"]],
+  "21c84c1271a88375": "Fichiers épinglés",
+  "c63a595081f9fc6c": "Ordre du projet",
+  "f8aacdfbf98537a8": "Filtrer par",
+  "f68191d8222fe66c": "Installer la mise à jour et redémarrer ?",
+  "e0d0ac58b0ddb151": "Renommer la section",
+  "54f7e3a2acde2ffc": "Décroissant",
+  "517432654b61ca73": "Afficher les indicateurs des fils",
+  "da7e4d694dafe270": "Question d’un agent",
+  "6042c5ba090df959": "Croissant",
+  "11abf926b7c35e41": "Plus tard",
+  "3664ea00b5099c00": "Cet espace de travail n’a pas de dépôt GitHub.com.",
+  "0b72718439ed59c3": "Show child agents in the sidebar, questions as pop-ups, and inline math on the text baseline.",
+  "61568abcf1b48038": "Ouvrir sur GitHub",
+  "0ebc3a7fd7185e43": "Vérifications en attente",
+  "c86d858fa4ac7dba": "Plan du document",
   "013e2a7431ceaf1f": "Rétablir la vue",
-  "e72e6b0096408a49": "Brouillon de ticket",
+  "56cdee5a3ead0359": "Icône et libellé",
+  "1075dc3f4efb7632": "Nom de la vue",
+  "f738e38b3d2ec772": "Reset fork visuals to default",
+  "2b751bf74a276200": "Utiliser automatiquement les crédits de réinitialisation arrivant à expiration",
+  "45a57dfadc7826f1": "Rétablir le développement automatique des agents enfants par défaut",
+  "31267e9436f284dd": "Vérifications échouées",
+  "c2c8b3034c9ace76": "Dans les paramètres de gestion de versions, indiquez un jeton GitHub ayant accès aux projets. Les jetons classiques nécessitent l’autorisation project.",
+  "820261a71e34a9ec": "Libellé du signet",
+  "218c9acaf5b76fe4": "Aucune valeur",
+  "1ddbd3a1b3cae066": "Somme des champs",
+  "bd4f309d7db7f94e": "lignée agents enfants sous-agents développer automatiquement barre latérale arborescence réduire",
+  "8364cd5540e472ac": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["En attente des agents actifs : ", ["count"], "…"]
+      }
+    ]
+  ],
+  "8958f7f766a65f7b": "Alertes téléphone en cas d'absence",
+  "8d7985ceeac7c63a": "Onglets ajoutés au panneau latéral de chaque fil. Ils n'ouvrent pas le panneau.",
+  "f18072b57feeba85": "Limite de requêtes de l’API GitHub dépassée",
+  "eb02771990504ab7": "Déplacer vers…",
   "59072ba8c5956a15": "Fermé comme non planifié",
-  "84850b32da0ef056": "Fermé comme terminé"
+  "0207d7f6621423e4": "Arrêter le fil enfant",
+  "1364a8b12083076f": "Fermé",
+  "71bf04accff8f2c3": "Utiliser un crédit de réinitialisation des comptes de cet appareil peu avant son expiration.",
+  "faff2556f492dee6": ["Installer T3 Code ", ["version"], " ?"],
+  "5eb143fcfce2f9c5": "Jalon",
+  "064031158ffb297d": "Nom de la section",
+  "b5844d39de3cc270": "Horizontale",
+  "f75948ebb1afa828": "Signets",
+  "b51e27120932ebb6": [
+    "Onglets par défaut du panneau latéral : ",
+    ["enabled"],
+    " sur ",
+    ["total"],
+    " activés"
+  ],
+  "e2409a74e480d0c1": "Bloqué",
+  "5ad5017a080ea146": "Réinitialiser les onglets par défaut du panneau latéral",
+  "7a857d047b8c651c": "Regroupe les dossiers de projet dans des sections nommées que vous pouvez réorganiser. Faites un clic droit sur un dossier de projet pour l’ajouter à une section.",
+  "e79d54e8e6893fc8": "Enable fork visuals",
+  "1f641541fb2f124a": "GitHub a refusé le changement de statut.",
+  "1b91309bc2ca6d88": "Redémarrer après les tâches en cours",
+  "3d87a428b9653285": "Accorder l’accès aux projets",
+  "9680a2abf141762f": "Retient les alertes téléphone jusqu'à ce que cet ordinateur soit inactif. L'application de bureau doit exécuter le serveur ; sinon les alertes arrivent immédiatement.",
+  "ff777cf07fb14a7a": "Champs",
+  "1be2c3931949065f": "Développer automatiquement les fils parents dans la barre latérale lorsque des sous-agents ou des agents enfants sont en cours d’exécution.",
+  "758dd61252d2cfdb": "Couleur de la section",
+  "6f811ef27cf382a4": "Désépingler le fichier",
+  "ebbd6f5cd56fa8c9": "Fermer les questions",
+  "7c80aadd5476fe87": "Lier un projet sur GitHub",
+  "80110359c3cbfec2": "Vues du projet",
+  "eb84517c95dccad2": "Envoyer",
+  "de1fb533b9fb04ff": "Render folder threads with your full Sidebar thread rows layout from Appearance (omitting project icon and name).",
+  "6a77d9517e0a9989": "Inactif",
+  "d59df6e2f23f36c1": "Filtrer les éléments du projet",
+  "dcdb7dbc31a63806": "Fork visuals",
+  "f932f388907dace5": "Vérifications réussies",
+  "4c0fe26a3113568e": "Redémarrer maintenant",
+  "3da5b37c0ca3a403": "Trier par",
+  "3fb9426e27a1e533": "Vue",
+  "54bfbcf4981c1455": "Icônes de dossier dynamiques",
+  "4b4e1cbc716b40e2": "Projets indisponibles",
+  "2184c647b18465b5": "Déplier les fils enfants",
+  "20c3ded4e005642c": ["Après ", ["value"], " minutes"],
+  "b8280dcc9dac7ca8": "Titre",
+  "aa084bf8a7a6039b": ["Supprimer le signet de la page ", ["number"]],
+  "eb0cafb84bf349b3": "Ticket parent",
+  "3b53721e9e2a9bad": "Paramètres de gestion de versions",
+  "d7c528feb327d83e": "Nouvelle section…",
+  "b50a6260f27e6947": "Ce PDF n’a pas de plan.",
+  "ac527aae344f450f": "Mettez à jour le jeton GitHub dans l’environnement de l’hôte T3 avec l’autorisation project.",
+  "6e2e03281339ef5a": "child agents lineage question popup inline math upstream stock",
+  "dbaafabaf2740fc0": "Épingler le fichier",
+  "e99415bce01b1962": "Création",
+  "772851d8e3e47174": "Tous les éléments",
+  "5abc2ced768d5ca4": "Décroissant",
+  "0c2f6c3bf4c40905": "Type de ticket",
+  "f8b30f7710350af1": "Onglets par défaut du panneau latéral",
+  "bffb38f872e4f477": "Sections de projets",
+  "6c069d978903fd73": [["completed"], " sur ", ["total"], " sous-tickets"],
+  "2146229c844c526d": "Déplacer vers la section",
+  "f4b617c71af083cc": "Nombre",
+  "59105714115b82b8": "beta boring sidebar folder rows custom layout card appearance editor",
+  "7e42ba5a68cca2de": "Introuvable",
+  "321de757f3cb7b62": "Votre réponse",
+  "ab6b2efa55b19f43": "Enregistrer la vue",
+  "3fbe47284dee84a4": "Colonnes par",
+  "e72e6b0096408a49": "Brouillon de ticket",
+  "77c0f975e83753fb": "Tickets",
+  "d77aa467f6fecc46": "notification mobile push téléphone bureau inactif absent ordinateur",
+  "92f28b9d366cbef7": "bêta barre latérale classique projet dossier ouvert fermé icône",
+  "296b56cb7058449b": "Impossible de modifier le statut du projet.",
+  "2339dc7cd587308f": "Replier les fils enfants",
+  "3d4b7f678981e8b3": "Croissant",
+  "c136cf231ecbbaff": "Use custom thread row layout",
+  "145b0df24526d760": "Exécutez gh auth refresh -h github.com -s project sur l’hôte T3.",
+  "539e91edef4a8dcc": "Redémarrage après les tâches en cours…",
+  "9c6956342503b121": "bêta barre latérale classique regrouper dossiers projets sections",
+  "0a36da2fb1553ed5": ["1 sur ", ["total"]],
+  "3ae883447b83eebe": "Supprimer la section",
+  "51446d019c07b66a": "Renommer la section",
+  "2a2bf4b3df3202ea": "panneau droit panneau latéral onglets par défaut fichiers modifications diff tickets projet",
+  "43ebed48979f6007": "Aucun élément ne correspond à cette vue.",
+  "cb527ba34bc037c6": "Après 1 minute",
+  "62627d82468bc01f": "Champs du projet",
+  "c3345c6e13782b16": "Onglets par défaut du panneau latéral",
+  "10a593ced7a7311c": "T3 Code redémarrera pour terminer la mise à jour.",
+  "24bb6f06495c7235": "Aucun projet GitHub n’est lié à ce dépôt.",
+  "d8328c76b7aa7fe1": "Impossible d’enregistrer les sections de projets",
+  "45efa73e6ed87850": "Supprimer la vue enregistrée",
+  "7c95a36da22a5eff": "Nouvelle section",
+  "cd89282d62b73714": "Réinitialiser les alertes téléphone en cas d'absence",
+  "2e388bd6c8a6e169": [["field"], ": ", ["value"]],
+  "b876faab1b8cf7cf": "Aucune couleur",
+  "5358ed2b17a668c2": "Verticale"
 }

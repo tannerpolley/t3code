@@ -310,6 +310,8 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
           ),
     ...options.stagedFileSystem,
     readFileString: (path) => {
+      const marker = updateMarkerContents.get(path);
+      if (marker !== undefined) return Effect.succeed(marker);
       const installRecord = isInstallRecord(path)
         ? (installRecords.get(path) ?? previousInstallRecord)
         : undefined;

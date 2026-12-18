@@ -3153,6 +3153,7 @@
     ]
   ],
   "5906e2d9c2a37c35": ["'", ["name"], "' supera el límite de adjuntos de ", ["size"], "."],
+  "b4761d662bed1fc9": "No se puede bifurcar desde la última respuesta.",
   "7a852a806bf97a90": "No se pudo llegar a ese entorno a través de T3 Connect con esta cuenta.",
   "2cab5cc58b8bf952": "No se han comprobado las versiones de las herramientas del dispositivo.",
   "faf9a54c3da0cfa0": "Device hub",
@@ -7948,6 +7949,7 @@
   "58be89b53188dea6": "Esto borra de forma permanente el historial de conversación de este hilo.",
   "2713f967f437f01d": "No se pudo eliminar el hilo",
   "2a75a0477e58f02c": ["Proyectos: ", ["projects"]],
+  "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
   "985e9f1dac7c604e": "Buscar proyectos",
   "c5411f9b4e5753a8": "Buscar proyectos...",
   "a39800db88f2d5c6": ["Ajustes del proyecto ", ["project"]],
@@ -8400,11 +8402,7 @@
           [
             "term",
             "select",
-            {
-              "cr": "solicitud de cambios",
-              "mr": "merge request",
-              "other": "pull request"
-            }
+            { "cr": "solicitud de cambios", "mr": "merge request", "other": "pull request" }
           ]
         ],
         "other": [
@@ -8413,11 +8411,7 @@
           [
             "term",
             "select",
-            {
-              "cr": "solicitudes de cambios",
-              "mr": "merge requests",
-              "other": "pull requests"
-            }
+            { "cr": "solicitudes de cambios", "mr": "merge requests", "other": "pull requests" }
           ]
         ]
       }
@@ -9449,6 +9443,8 @@
   "cd4d7b3556bc9fdf": "La imagen pegada aún no ha terminado de copiarse. Vuelve a pegarla en un momento.",
   "3a630343c380cc91": "La salida de la terminal no se puede añadir a la respuesta de una pregunta.",
   "f18898795b277134": "Responde o descarta primero la pregunta y luego añádelo al chat.",
+  "f375755981ab2e2b": "Resuelve los nombres de clave duplicados antes de enviar.",
+  "32137d14e14a2f21": "Protege o elimina las claves pendientes antes de enviar.",
   "8178a60ae9696668": "Actualiza este servidor para enviar archivos con las respuestas a preguntas",
   "ed9c6eb7c5321dcf": "Vuelve a adjuntar el archivo interrumpido o quítalo",
   "9c1fd8d1616cfe23": "Vuelve a adjuntar los archivos interrumpidos o quítalos",
@@ -9470,6 +9466,8 @@
   "bbe74fb72b580e54": "No se puede añadir la carpeta",
   "3d8f1885a3a44cc6": "Solo se puede hacer referencia a carpetas en un servidor que se ejecuta en este equipo",
   "06b27eebdd3f33be": "No se pudo abrir el selector de carpetas",
+  "107939c6a1f8b95e": "Esta respuesta requiere una selección. Revisa las claves pegadas en el borrador después de responder.",
+  "ceb38970ff933095": "No se pudieron proteger todas las claves. Inténtalo de nuevo.",
   "e09777ac514010b6": "Cargando el contexto del hilo…",
   "479375e8d537cea3": [
     [
@@ -9502,6 +9500,8 @@
   "dda50387fe076103": "Elige un proyecto arriba para iniciar un hilo",
   "94722bcbd8fb621e": "Activa un proveedor en Ajustes para enviar un mensaje",
   "aa043d5d3cbc027c": "Usar el prompt sugerido",
+  "6f4555929091e289": "Proteger clave",
+  "c26bcadea290b1d5": ["Proteger todas (", ["count"], ")"],
   "f8f53a7be3e36bb7": [
     "Cambiar a",
     " ",
@@ -10251,6 +10251,11 @@
   "c49793ad30124210": "Maximizar el panel",
   "624adfca6a962529": ["Restaurar el tamaño del panel (", ["shortcut"], ")"],
   "045ede436cff0fe1": ["Maximizar el panel (", ["shortcut"], ")"],
+  "e899a947a2091ee6": "Nombre de la clave",
+  "0754bbb9be3c7dbc": "Pegar tal cual",
+  "9b20df3e21a3d401": "Renombrar",
+  "8cbef9d49220e19b": "Nombre de clave duplicado",
+  "8322e484448eb9c1": "Reemplazar la anterior",
   "6235ffd3f9e6e53e": "La API del portapapeles no está disponible al copiar el plan.",
   "b2087513c8c98673": "No se pudo copiar el plan al portapapeles.",
   "4ec45d8f95fdcfe2": "No se pudo copiar el plan",
@@ -10393,6 +10398,7 @@
   "9d4dd7d1d3c2c1bf": "Issues no disponibles",
   "c9036646186708d6": "Actualiza el servidor de T3 Code de este entorno para explorar issues.",
   "d11234c744676a1e": ["Mostrar ", ["label"]],
+  "fe7cbb7c366db384": "La clave completa aparecerá en el borrador y, si lo envías, en el historial del chat.",
   "993dcd04611f9571": "Guardar de forma segura",
   "c4e024a0269050de": ["¿Eliminar el chat lateral \"", ["title"], "\"?"],
   "a64b88f40d61fcbb": "Esto borra de forma permanente su historial de conversación.",
@@ -11489,6 +11495,7 @@
   "9b9e4718603d7ee4": "Cambiar el modelo de respuesta de este hilo",
   "7622fc5f36567f48": "Hacer una pregunta aparte en un chat lateral nuevo",
   "fc03ea4f0b8998b7": "Igual que /side",
+  "18617c48ad63b6fb": "Bifurcar desde la última respuesta",
   "cdba0f49a3696806": "Iniciar una sesión nueva; los mensajes anteriores siguen visibles",
   "5b64e8bec77304dd": "Ejecutar comando del proveedor",
   "e9be2b28ba668425": ["Skill de ", ["scope"]],
@@ -11567,6 +11574,7 @@
   "742ce4cd7cd769fd": "Algunos adjuntos no se restauraron",
   "6ca648b265e746d8": "Puede que la entrada del stash vuelva",
   "989a6088ad746efc": "El almacenamiento del navegador rechazó la eliminación, así que este prompt podría volver a aparecer tras recargar.",
+  "fca93266dde179b4": "Protege o elimina las claves pendientes antes de guardar el borrador.",
   "b345a9b725d6628f": "Vuelve a guardarlo en el stash cuando se resuelva su chip.",
   "eb62502ae9bd9efb": "Aún se está comprimiendo una imagen pegada.",
   "007822d7fd32df98": "Vuelve a guardarlo en el stash cuando termine de comprimirse.",
@@ -12730,6 +12738,7 @@
   "df5572b5037fcc00": "Este enlace terminó",
   "b9c414af6d2a3ed0": "El propietario dejó de compartir este hilo.",
   "f6edcb17e2af24fe": "Tu nombre",
+  "04251538afa1eaf4": "Propietario",
   "f5506b73a24c8877": "Tú",
   "9133aab202ae40be": ["Modelo: ", ["model"]],
   "d850daf1b6b2ef12": "Archivos adjuntos",
@@ -13615,17 +13624,7 @@
   "ec4bf0bce12d6b9c": "Vinculando...",
   "3e42814d5a07cf27": "Vincular",
   "2fa87a620c5db1e0": "Vincular pull request",
-  "d623762e04508b76": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " quiere fusionar en ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
+  "d623762e04508b76": [{ "i": 1, "v": "v" }, " quiere fusionar en ", { "i": 2, "v": "v" }],
   "0c29d9cc83d6b7a4": "No se pudo guardar el acceso de los mantenedores",
   "0132728080519974": [
     "No se pudo copiar el enlace de la ",
@@ -15282,14 +15281,7 @@
   "90084d8fffa782d8": "Vinculada por ti",
   "d7ed527e069220cf": "Creada desde este hilo",
   "8f6d43742110dd63": "Vinculada por el agente",
-  "a3d03da7c8b9912e": [
-    "vinculada",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
+  "a3d03da7c8b9912e": ["vinculada", " ", { "i": 1, "v": "v" }],
   "3b86a20ad2f01d95": "Encontrada en la pila",
   "edd5611a96a67013": "Descartada",
   "3d6039f3e56f6448": "Esperando el estado del host",
@@ -15322,24 +15314,10 @@
   "5f029a6440de2840": "Elementos vinculados no disponibles",
   "f4c3f09d10b451b3": "El entorno del hilo no está disponible.",
   "d2645d42c8609ac7": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " vinculada"],
-        "other": [["count"], " vinculadas"]
-      }
-    ]
+    ["count", "plural", { "one": [["count"], " vinculada"], "other": [["count"], " vinculadas"] }]
   ],
   "5b244ccb8a5d771e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " abierta"],
-        "other": [["count"], " abiertas"]
-      }
-    ]
+    ["count", "plural", { "one": [["count"], " abierta"], "other": [["count"], " abiertas"] }]
   ],
   "106c1bf3308a8c33": "Siguiendo: el agente se activa cuando terminan las comprobaciones, alguien comenta o la rama tiene conflictos",
   "15a560968264b0ed": "Abrir",
@@ -15886,8 +15864,11 @@
   "8945d4f46f6f548f": "Restablecer la visualización del esfuerzo al valor predeterminado",
   "ed11c79aa6b8865d": "Visualización del esfuerzo",
   "09e3374ce6e149d0": "Palabra (predeterminado)",
+  "45b09710cf223ed7": "Oculta en pantalla los correos electrónicos, las direcciones IP y las claves de API que se detecten. Algunos datos podrían seguir visibles. El texto enviado y copiado no cambia.",
   "b39959839820cb3f": "Compone matemáticas LaTeX, como $x^2$ o \\[x^2\\], en los mensajes y las vistas previas de Markdown. El cuadro de mensaje mantiene editable el código TeX.",
   "fbf55f7b88a7ed01": "Restablecer el renderizado matemático al valor predeterminado",
+  "a81738c75c1f0847": "Modo de transmisión",
+  "2b918a120ee107fa": "streaming compartir pantalla privacidad secretos",
   "742e09370bcf1022": "Renderizar matemáticas",
   "d63c0bde4186681f": "Define la rapidez con la que se abren y cierran los paneles.",
   "a7bf434e6b31c8fd": "Duración de la animación de los paneles",
@@ -16029,16 +16010,7 @@
   "e05df18a60c4310e": "Política compartida",
   "1a242d5421628927": "Controla si el trabajo en segundo plano puede ejecutarse cuando vence un intervalo suscrito.",
   "77fdf9a4e5c0285d": "Actualiza en segundo plano el estado de las ramas remotas.",
-  "f611fca39aa67e8f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "segundo",
-        "other": "segundos"
-      }
-    ]
-  ],
+  "f611fca39aa67e8f": [["count", "plural", { "one": "segundo", "other": "segundos" }]],
   "ec045fc4902f8611": "Intervalo de estado de los proveedores",
   "bae66b38e31db722": "Actualiza la disponibilidad, las versiones y el estado de autenticación de los proveedores. Las actualizaciones del catálogo de modelos siguen a las comprobaciones de actualización de proveedores.",
   "4105164e21ea3baf": "Monitor de energía del host",
@@ -16286,6 +16258,25 @@
     "Otro t3 en ",
     ["path"],
     " se ejecuta primero en una terminal nueva. Quítalo para usar el de T3 Code."
+  ],
+  "fa6555b0b7d0ae5c": [
+    "Ejecuta la CLI de T3 Code como `t3` desde cualquier terminal en WSL (",
+    ["distro"],
+    ")."
+  ],
+  "985671631c3dd1db": [
+    "Instalado en WSL (",
+    ["distro"],
+    ") en ",
+    ["path"],
+    ". Abre una terminal de WSL nueva para usarlo."
+  ],
+  "b5de56eab5cea1d8": [
+    "Instalado en WSL (",
+    ["distro"],
+    ") en ",
+    ["path"],
+    ", que aún no está en tu PATH. Añade su carpeta a tu PATH para ejecutar `t3`."
   ],
   "003d296d65c98d09": "Ejecuta la CLI de T3 Code como `t3` desde cualquier terminal.",
   "497204e7b2dfae2d": ["Instalado en ", ["path"], ". Abre una terminal nueva para usarlo."],
@@ -22302,6 +22293,7 @@
       }
     ]
   ],
+  "6595ad358d877e28": "Filtrar entornos",
   "05df841368f3c7ec": "Algunos entornos no pudieron informar del uso",
   "d66fb5526257009b": "Escaneando…",
   "9e0cde6ba449c59f": "Listo",
@@ -23728,88 +23720,57 @@
   "a0a40e4f3b7652dd": ["Entradas del ", ["label"]],
   "6bfbb7478e35f0f6": "diccionario",
   "08af79b31299d04c": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    {
-      "t": "span",
-      "i": 2,
-      "c": [
-        " a través de ",
-        {
-          "i": 3,
-          "v": "v"
-        }
-      ]
-    }
+    { "i": 1, "v": "v" },
+    { "t": "span", "i": 2, "c": [" a través de ", { "i": 3, "v": "v" }] }
   ],
   "1d39176684bf17b3": "No se pudieron insertar las instrucciones de la habilidad. Elige un archivo de habilidad local completo y legible.",
+  "c626556267b04869": "No se envió el dictado. Guarda de forma segura o elimina las claves del borrador original y vuelve a enviarlo.",
   "215ec8bfe5df602c": "Aún se están insertando las instrucciones de la habilidad en este mensaje.",
   "3f03e263cdc77407": "Vuelve a enviar cuando aparezcan en el borrador.",
-  "77c0f975e83753fb": "Incidencias",
-  "8364cd5540e472ac": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["Esperando a los agentes activos: ", ["count"], "…"]
-      }
-    ]
+  "1774ab1bf4f8947d": "Ancho de panel compartido",
+  "0a29678f5952bd2d": "derecho lateral panel diff cambios navegador redimensionar tamaño cada todos hilos",
+  "b782e83d7a9d58a7": "Usa un mismo ancho para el panel derecho en todos los hilos. Si está desactivado, cada hilo conserva su propio ancho.",
+  "73002d07c97d5cdf": "Restablecer el ancho de panel compartido al valor predeterminado",
+  "7617d40445b3d64c": "Usar el mismo ancho del panel derecho en todos los hilos",
+  "ecc1823f3b7b99dc": ["Cuenta de ", ["label"], " para ", ["owner"], " en ", ["host"]],
+  "371d90deafc56de4": ["Cuenta de ", ["label"], " para ", ["repository"], " en ", ["host"]],
+  "54603e12d94d2b7d": ["Cuenta de ", ["label"], " · ", ["environment"]],
+  "d9d03bb9f1e156ab": ["Cuenta de ", ["label"]],
+  "639231705b9eebf8": "El inicio de sesión elegido ya no está activo, así que se usa la cuenta predeterminada.",
+  "cdea84304882e4b6": [
+    "El inicio de sesión con el que se leen y escriben las pull requests de ",
+    ["repository"],
+    ". Predeterminado sigue al propietario ",
+    ["owner"],
+    " en la configuración de Control de versiones."
   ],
-  "539e91edef4a8dcc": "Se reiniciará cuando no haya actividad…",
-  "6f811ef27cf382a4": "Desfijar archivo",
-  "dbaafabaf2740fc0": "Fijar archivo",
-  "f75948ebb1afa828": "Marcadores",
-  "aa084bf8a7a6039b": ["Quitar el marcador de la página ", ["number"]],
-  "820261a71e34a9ec": "Etiqueta del marcador",
+  "a21254b9f28477f8": ["Cuenta de ", ["label"], " para ", ["repository"]],
+  "ee6b90e6f14ca6b5": ["Predeterminada (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "affaa9baf4210546": "Predeterminada",
+  "9074ac3bf0bf490a": [
+    "Este inicio de sesión ya no está activo, así que ",
+    { "i": 1, "v": "v" },
+    " usa la cuenta predeterminada."
+  ],
+  "4e1b110c75783939": "Quitar anulación",
+  "8c55d525001ecbb6": "Propietarios de repositorios",
+  "4e15e440ba9dc3f5": "Repositorios",
+  "3835b3c7433ed636": [
+    ["variable"],
+    " está definido en el servidor, así que anula esta elección hasta que se quite."
+  ],
+  "aaa9c9ba42349d8f": ["Quitar anulación de ", ["name"]],
+  "a53fb5c2c4ea1862": "Cuenta predeterminada",
+  "db7510b9fd01d062": "Anulaciones",
+  "4b0d04596075e4c8": "Todos los repositorios usan la cuenta predeterminada. Añade una anulación para usar otro inicio de sesión en un propietario o repositorio.",
+  "1c62629150f90c20": "Todos los repositorios de este propietario",
+  "d474542c17ada902": "Añadir anulación",
+  "8a5545b6a42e019f": "Progreso de las subincidencias",
+  "47c77a112e5698f7": "O escribe tu propia respuesta",
   "8f87324fe7c12618": "Mis marcadores",
-  "c86d858fa4ac7dba": "Esquema del documento",
-  "b50a6260f27e6947": "Este PDF no tiene esquema.",
-  "7e42ba5a68cca2de": "No encontrado",
-  "21c84c1271a88375": "Archivos fijados",
-  "0b72718439ed59c3": "Show child agents in the sidebar, questions as pop-ups, and inline math on the text baseline.",
-  "f738e38b3d2ec772": "Reset fork visuals to default",
-  "e79d54e8e6893fc8": "Enable fork visuals",
-  "1be2c3931949065f": "Expandir automáticamente los hilos principales en la barra lateral cuando haya subagentes o agentes secundarios en ejecución.",
-  "45a57dfadc7826f1": "Restablecer la expansión automática de agentes secundarios",
   "c44dd7095187ca72": "Expandir automáticamente los agentes secundarios en la barra lateral",
-  "cb527ba34bc037c6": "Tras 1 minuto",
-  "20c3ded4e005642c": ["Tras ", ["value"], " minutos"],
-  "cd89282d62b73714": "Restablecer las alertas del teléfono al ausentarte",
-  "8958f7f766a65f7b": "Alertas en el teléfono al ausentarte",
-  "9680a2abf141762f": "Retiene las alertas del teléfono hasta que este equipo esté inactivo. Requiere que la app de escritorio ejecute el servidor; si no, las alertas llegan al instante.",
-  "de1fb533b9fb04ff": "Render folder threads with your full Sidebar thread rows layout from Appearance (omitting project icon and name).",
-  "c136cf231ecbbaff": "Use custom thread row layout",
-  "7a857d047b8c651c": "Agrupa las carpetas de proyecto en secciones con nombre que puedes reordenar. Haz clic derecho en una carpeta de proyecto para añadirla a una.",
-  "bffb38f872e4f477": "Secciones de proyectos",
-  "aedf73e887cd64b5": "Los proyectos que usan el icono de carpeta muestran una carpeta abierta cuando están expandidos y cerrada cuando están contraídos. Los colores personalizados y otros iconos no cambian.",
-  "54bfbcf4981c1455": "Iconos de carpeta dinámicos",
-  "8d7985ceeac7c63a": "Pestañas que se añaden al panel lateral de cada hilo. No abren el panel.",
-  "5ad5017a080ea146": "Restablecer las pestañas predeterminadas del panel lateral",
-  "b51e27120932ebb6": [
-    "Pestañas predeterminadas del panel lateral: ",
-    ["enabled"],
-    " de ",
-    ["total"],
-    " activadas"
-  ],
-  "f8b30f7710350af1": "Pestañas predeterminadas del panel lateral",
-  "4c0fe26a3113568e": "Reiniciar ahora",
-  "56cdee5a3ead0359": "Icono y etiqueta",
-  "71bf04accff8f2c3": "Canjea un crédito de restablecimiento de las cuentas de este dispositivo poco antes de que caduque.",
-  "c3345c6e13782b16": "Pestañas predeterminadas del panel lateral",
-  "2a2bf4b3df3202ea": "panel derecho panel lateral pestañas predeterminadas archivos cambios diff incidencias proyecto",
-  "dcdb7dbc31a63806": "Fork visuals",
-  "6e2e03281339ef5a": "child agents lineage question popup inline math upstream stock",
-  "bd4f309d7db7f94e": "linaje agentes secundarios subagentes expandir automáticamente barra lateral árbol contraer",
-  "59105714115b82b8": "beta boring sidebar folder rows custom layout card appearance editor",
-  "9c6956342503b121": "beta barra lateral simple agrupar carpetas proyectos secciones",
-  "92f28b9d366cbef7": "beta barra lateral simple proyecto carpeta abierta cerrada icono",
-  "d77aa467f6fecc46": "notificación móvil push teléfono escritorio inactivo ausente equipo",
-  "2b751bf74a276200": "Usar automáticamente los créditos de restablecimiento a punto de caducar",
-  "faff2556f492dee6": ["¿Instalar T3 Code ", ["version"], "?"],
-  "f68191d8222fe66c": "¿Instalar la actualización y reiniciar?",
+  "4beca993956cc147": "Actualizado",
+  "5ee7ddaf8953b091": "Carriles",
   "b0b85dd04d6bfc7f": [
     [
       "count",
@@ -23823,91 +23784,147 @@
       }
     ]
   ],
-  "10a593ced7a7311c": "T3 Code se reiniciará para terminar de instalar la actualización.",
-  "1b91309bc2ca6d88": "Reiniciar cuando no haya actividad",
-  "d8328c76b7aa7fe1": "No se pudieron guardar las secciones de proyectos",
-  "51446d019c07b66a": "Cambiar nombre de la sección",
-  "758dd61252d2cfdb": "Color de la sección",
-  "b876faab1b8cf7cf": "Sin color",
-  "3ae883447b83eebe": "Eliminar sección",
-  "2146229c844c526d": "Mover a sección",
-  "9018db28320fe914": "Sin sección",
-  "d7c528feb327d83e": "Nueva sección…",
-  "064031158ffb297d": "Nombre de la sección",
-  "7c95a36da22a5eff": "Nueva sección",
-  "e0d0ac58b0ddb151": "Cambiar nombre de la sección",
-  "2339dc7cd587308f": "Contraer hilos secundarios",
-  "2184c647b18465b5": "Expandir hilos secundarios",
   "5bb0b0f82f836eca": "No se pudo cancelar la actualización",
-  "da7e4d694dafe270": "Pregunta de un agente",
-  "0a36da2fb1553ed5": ["1 de ", ["total"]],
-  "ebbd6f5cd56fa8c9": "Cerrar preguntas",
-  "47c77a112e5698f7": "O escribe tu propia respuesta",
-  "321de757f3cb7b62": "Tu propia respuesta",
-  "eb84517c95dccad2": "Enviar",
-  "5eb8c8980296dbfb": "Siguiente",
-  "11abf926b7c35e41": "Más tarde",
-  "6a77d9517e0a9989": "Inactivo",
-  "0207d7f6621423e4": "Detener hilo secundario",
-  "4b4e1cbc716b40e2": "Proyectos no disponibles",
-  "3664ea00b5099c00": "Este espacio de trabajo no tiene un repositorio en GitHub.com.",
-  "f18072b57feeba85": "Se excedió el límite de solicitudes de la API de GitHub",
-  "1f641541fb2f124a": "GitHub rechazó el cambio de estado.",
-  "b8280dcc9dac7ca8": "Título",
-  "5eb143fcfce2f9c5": "Hito",
-  "0c2f6c3bf4c40905": "Tipo de incidencia",
-  "eb0cafb84bf349b3": "Incidencia principal",
-  "8a5545b6a42e019f": "Progreso de las subincidencias",
-  "e99415bce01b1962": "Creación",
-  "4beca993956cc147": "Actualizado",
-  "1364a8b12083076f": "Cerrado",
-  "2e388bd6c8a6e169": [["field"], ": ", ["value"]],
-  "80110359c3cbfec2": "Vistas del proyecto",
-  "45efa73e6ed87850": "Eliminar vista guardada",
-  "d59df6e2f23f36c1": "Filtrar elementos del proyecto",
-  "1075dc3f4efb7632": "Nombre de la vista",
-  "f8aacdfbf98537a8": "Filtrar por",
-  "218c9acaf5b76fe4": "Sin valor",
-  "e2409a74e480d0c1": "Bloqueada",
-  "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-  "6c069d978903fd73": [["completed"], " de ", ["total"], " subissues"],
+  "84850b32da0ef056": "Cerrado como completado",
   "958e2fc57cee41dc": ["Mostrar detalles de ", ["title"]],
-  "f932f388907dace5": "Comprobaciones correctas",
-  "31267e9436f284dd": "Comprobaciones fallidas",
-  "0ebc3a7fd7185e43": "Comprobaciones pendientes",
-  "3d87a428b9653285": "Conceder acceso a proyectos",
-  "3b53721e9e2a9bad": "Configuración del control de versiones",
-  "24bb6f06495c7235": "No hay ningún proyecto de GitHub vinculado a este repositorio.",
-  "7c80aadd5476fe87": "Vincular un proyecto en GitHub",
-  "145b0df24526d760": "Ejecuta gh auth refresh -h github.com -s project en el host de T3.",
-  "ac527aae344f450f": "Actualiza el token de GitHub del entorno del host de T3 con el permiso project.",
-  "c2c8b3034c9ace76": "En la configuración del control de versiones, proporciona un token de GitHub con acceso a proyectos. Los tokens clásicos necesitan el permiso project.",
-  "61568abcf1b48038": "Abrir en GitHub",
-  "772851d8e3e47174": "Todos los elementos",
-  "ab6b2efa55b19f43": "Guardar vista",
-  "296b56cb7058449b": "No se pudo cambiar el estado del proyecto.",
-  "43ebed48979f6007": "Ningún elemento coincide con esta vista.",
-  "eb02771990504ab7": "Mover a…",
-  "5358ed2b17a668c2": "Vertical",
-  "b5844d39de3cc270": "Horizontal",
-  "8aa9ce44f9487e07": "Diseño",
-  "ff777cf07fb14a7a": "Campos",
-  "3fbe47284dee84a4": "Columnas por",
-  "5ee7ddaf8953b091": "Carriles",
-  "3da5b37c0ca3a403": "Ordenar por",
-  "54f7e3a2acde2ffc": "Descendente",
-  "6042c5ba090df959": "Ascendente",
-  "1ddbd3a1b3cae066": "Suma de campos",
-  "f4b617c71af083cc": "Recuento",
-  "3fb9426e27a1e533": "Vista",
-  "517432654b61ca73": "Mostrar indicadores de hilos",
-  "62627d82468bc01f": "Campos del proyecto",
-  "c63a595081f9fc6c": "Orden del proyecto",
-  "3d4b7f678981e8b3": "Ascendente",
-  "5abc2ced768d5ca4": "Descendente",
+  "9018db28320fe914": "Sin sección",
   "017c4e3b38b7950e": "No hay campos numéricos",
+  "8aa9ce44f9487e07": "Diseño",
+  "aedf73e887cd64b5": "Los proyectos que usan el icono de carpeta muestran una carpeta abierta cuando están expandidos y cerrada cuando están contraídos. Los colores personalizados y otros iconos no cambian.",
+  "d9d9a3d7a0cf8739": ["PR #", ["number"]],
+  "21c84c1271a88375": "Archivos fijados",
+  "c63a595081f9fc6c": "Orden del proyecto",
+  "f8aacdfbf98537a8": "Filtrar por",
+  "f68191d8222fe66c": "¿Instalar la actualización y reiniciar?",
+  "e0d0ac58b0ddb151": "Cambiar nombre de la sección",
+  "54f7e3a2acde2ffc": "Descendente",
+  "517432654b61ca73": "Mostrar indicadores de hilos",
+  "da7e4d694dafe270": "Pregunta de un agente",
+  "6042c5ba090df959": "Ascendente",
+  "11abf926b7c35e41": "Más tarde",
+  "3664ea00b5099c00": "Este espacio de trabajo no tiene un repositorio en GitHub.com.",
+  "0b72718439ed59c3": "Show child agents in the sidebar, questions as pop-ups, and inline math on the text baseline.",
+  "61568abcf1b48038": "Abrir en GitHub",
+  "0ebc3a7fd7185e43": "Comprobaciones pendientes",
+  "c86d858fa4ac7dba": "Esquema del documento",
   "013e2a7431ceaf1f": "Restablecer la vista",
-  "e72e6b0096408a49": "Borrador de issue",
+  "56cdee5a3ead0359": "Icono y etiqueta",
+  "1075dc3f4efb7632": "Nombre de la vista",
+  "f738e38b3d2ec772": "Reset fork visuals to default",
+  "2b751bf74a276200": "Usar automáticamente los créditos de restablecimiento a punto de caducar",
+  "45a57dfadc7826f1": "Restablecer la expansión automática de agentes secundarios",
+  "31267e9436f284dd": "Comprobaciones fallidas",
+  "c2c8b3034c9ace76": "En la configuración del control de versiones, proporciona un token de GitHub con acceso a proyectos. Los tokens clásicos necesitan el permiso project.",
+  "820261a71e34a9ec": "Etiqueta del marcador",
+  "218c9acaf5b76fe4": "Sin valor",
+  "1ddbd3a1b3cae066": "Suma de campos",
+  "bd4f309d7db7f94e": "linaje agentes secundarios subagentes expandir automáticamente barra lateral árbol contraer",
+  "8364cd5540e472ac": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Esperando a los agentes activos: ", ["count"], "…"]
+      }
+    ]
+  ],
+  "8958f7f766a65f7b": "Alertas en el teléfono al ausentarte",
+  "8d7985ceeac7c63a": "Pestañas que se añaden al panel lateral de cada hilo. No abren el panel.",
+  "f18072b57feeba85": "Se excedió el límite de solicitudes de la API de GitHub",
+  "eb02771990504ab7": "Mover a…",
   "59072ba8c5956a15": "Cerrado como no planificado",
-  "84850b32da0ef056": "Cerrado como completado"
+  "0207d7f6621423e4": "Detener hilo secundario",
+  "1364a8b12083076f": "Cerrado",
+  "71bf04accff8f2c3": "Canjea un crédito de restablecimiento de las cuentas de este dispositivo poco antes de que caduque.",
+  "faff2556f492dee6": ["¿Instalar T3 Code ", ["version"], "?"],
+  "5eb143fcfce2f9c5": "Hito",
+  "064031158ffb297d": "Nombre de la sección",
+  "b5844d39de3cc270": "Horizontal",
+  "f75948ebb1afa828": "Marcadores",
+  "b51e27120932ebb6": [
+    "Pestañas predeterminadas del panel lateral: ",
+    ["enabled"],
+    " de ",
+    ["total"],
+    " activadas"
+  ],
+  "e2409a74e480d0c1": "Bloqueada",
+  "5ad5017a080ea146": "Restablecer las pestañas predeterminadas del panel lateral",
+  "7a857d047b8c651c": "Agrupa las carpetas de proyecto en secciones con nombre que puedes reordenar. Haz clic derecho en una carpeta de proyecto para añadirla a una.",
+  "e79d54e8e6893fc8": "Enable fork visuals",
+  "1f641541fb2f124a": "GitHub rechazó el cambio de estado.",
+  "1b91309bc2ca6d88": "Reiniciar cuando no haya actividad",
+  "3d87a428b9653285": "Conceder acceso a proyectos",
+  "9680a2abf141762f": "Retiene las alertas del teléfono hasta que este equipo esté inactivo. Requiere que la app de escritorio ejecute el servidor; si no, las alertas llegan al instante.",
+  "ff777cf07fb14a7a": "Campos",
+  "1be2c3931949065f": "Expandir automáticamente los hilos principales en la barra lateral cuando haya subagentes o agentes secundarios en ejecución.",
+  "758dd61252d2cfdb": "Color de la sección",
+  "6f811ef27cf382a4": "Desfijar archivo",
+  "ebbd6f5cd56fa8c9": "Cerrar preguntas",
+  "7c80aadd5476fe87": "Vincular un proyecto en GitHub",
+  "80110359c3cbfec2": "Vistas del proyecto",
+  "eb84517c95dccad2": "Enviar",
+  "de1fb533b9fb04ff": "Render folder threads with your full Sidebar thread rows layout from Appearance (omitting project icon and name).",
+  "6a77d9517e0a9989": "Inactivo",
+  "d59df6e2f23f36c1": "Filtrar elementos del proyecto",
+  "dcdb7dbc31a63806": "Fork visuals",
+  "f932f388907dace5": "Comprobaciones correctas",
+  "4c0fe26a3113568e": "Reiniciar ahora",
+  "3da5b37c0ca3a403": "Ordenar por",
+  "3fb9426e27a1e533": "Vista",
+  "54bfbcf4981c1455": "Iconos de carpeta dinámicos",
+  "4b4e1cbc716b40e2": "Proyectos no disponibles",
+  "2184c647b18465b5": "Expandir hilos secundarios",
+  "20c3ded4e005642c": ["Tras ", ["value"], " minutos"],
+  "b8280dcc9dac7ca8": "Título",
+  "aa084bf8a7a6039b": ["Quitar el marcador de la página ", ["number"]],
+  "eb0cafb84bf349b3": "Incidencia principal",
+  "3b53721e9e2a9bad": "Configuración del control de versiones",
+  "d7c528feb327d83e": "Nueva sección…",
+  "b50a6260f27e6947": "Este PDF no tiene esquema.",
+  "ac527aae344f450f": "Actualiza el token de GitHub del entorno del host de T3 con el permiso project.",
+  "6e2e03281339ef5a": "child agents lineage question popup inline math upstream stock",
+  "dbaafabaf2740fc0": "Fijar archivo",
+  "e99415bce01b1962": "Creación",
+  "772851d8e3e47174": "Todos los elementos",
+  "5abc2ced768d5ca4": "Descendente",
+  "0c2f6c3bf4c40905": "Tipo de incidencia",
+  "f8b30f7710350af1": "Pestañas predeterminadas del panel lateral",
+  "bffb38f872e4f477": "Secciones de proyectos",
+  "6c069d978903fd73": [["completed"], " de ", ["total"], " subissues"],
+  "2146229c844c526d": "Mover a sección",
+  "f4b617c71af083cc": "Recuento",
+  "59105714115b82b8": "beta boring sidebar folder rows custom layout card appearance editor",
+  "7e42ba5a68cca2de": "No encontrado",
+  "321de757f3cb7b62": "Tu propia respuesta",
+  "ab6b2efa55b19f43": "Guardar vista",
+  "3fbe47284dee84a4": "Columnas por",
+  "e72e6b0096408a49": "Borrador de issue",
+  "77c0f975e83753fb": "Incidencias",
+  "d77aa467f6fecc46": "notificación móvil push teléfono escritorio inactivo ausente equipo",
+  "92f28b9d366cbef7": "beta barra lateral simple proyecto carpeta abierta cerrada icono",
+  "296b56cb7058449b": "No se pudo cambiar el estado del proyecto.",
+  "2339dc7cd587308f": "Contraer hilos secundarios",
+  "3d4b7f678981e8b3": "Ascendente",
+  "c136cf231ecbbaff": "Use custom thread row layout",
+  "145b0df24526d760": "Ejecuta gh auth refresh -h github.com -s project en el host de T3.",
+  "539e91edef4a8dcc": "Se reiniciará cuando no haya actividad…",
+  "9c6956342503b121": "beta barra lateral simple agrupar carpetas proyectos secciones",
+  "0a36da2fb1553ed5": ["1 de ", ["total"]],
+  "3ae883447b83eebe": "Eliminar sección",
+  "51446d019c07b66a": "Cambiar nombre de la sección",
+  "2a2bf4b3df3202ea": "panel derecho panel lateral pestañas predeterminadas archivos cambios diff incidencias proyecto",
+  "43ebed48979f6007": "Ningún elemento coincide con esta vista.",
+  "cb527ba34bc037c6": "Tras 1 minuto",
+  "62627d82468bc01f": "Campos del proyecto",
+  "c3345c6e13782b16": "Pestañas predeterminadas del panel lateral",
+  "10a593ced7a7311c": "T3 Code se reiniciará para terminar de instalar la actualización.",
+  "24bb6f06495c7235": "No hay ningún proyecto de GitHub vinculado a este repositorio.",
+  "d8328c76b7aa7fe1": "No se pudieron guardar las secciones de proyectos",
+  "45efa73e6ed87850": "Eliminar vista guardada",
+  "7c95a36da22a5eff": "Nueva sección",
+  "cd89282d62b73714": "Restablecer las alertas del teléfono al ausentarte",
+  "2e388bd6c8a6e169": [["field"], ": ", ["value"]],
+  "b876faab1b8cf7cf": "Sin color",
+  "5358ed2b17a668c2": "Vertical"
 }

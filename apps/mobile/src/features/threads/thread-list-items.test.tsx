@@ -140,6 +140,10 @@ vi.mock("../settings/appearance/useScaledTextRole", () => ({
   useScaledTextRole: () => ({ fontSize: 16, lineHeight: 22 }),
 }));
 vi.mock("./CustomSnoozeSheet", () => ({ CustomSnoozeSheet: () => null }));
+vi.mock("./ThreadGroupEditSheet", () => ({
+  ThreadGroupIcon: () => null,
+  ThreadGroupTint: () => null,
+}));
 vi.mock("./ThreadHostPressureIcon", () => ({
   ThreadHostPressureIcon: () => null,
   showThreadHostPressureNote: vi.fn(),
@@ -153,7 +157,6 @@ vi.mock("./threadGroupActions", () => ({
   addThreadToNewGroup: vi.fn(),
   joinThreadGroup: vi.fn(),
   removeThreadFromGroup: vi.fn(),
-  renameThreadGroup: vi.fn(),
   ungroupThreadGroup: vi.fn(),
 }));
 vi.mock("./use-new-task-project-defaults", () => ({
