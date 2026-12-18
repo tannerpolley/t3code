@@ -3803,6 +3803,7 @@
     ]
   ],
   "5906e2d9c2a37c35": ["'", ["name"], "' przekracza limit załącznika ", ["size"], "."],
+  "b4761d662bed1fc9": "Nie można utworzyć forka z ostatniej odpowiedzi.",
   "7a852a806bf97a90": "Nie udało się dotrzeć do tego środowiska przez T3 Connect z tego konta.",
   "2cab5cc58b8bf952": "Wersje narzędzi urządzenia nie zostały sprawdzone.",
   "faf9a54c3da0cfa0": "Hub urządzeń",
@@ -8722,6 +8723,7 @@
   "58be89b53188dea6": "To trwale czyści historię konwersacji tego wątku.",
   "2713f967f437f01d": "Nie udało się usunąć wątku",
   "2a75a0477e58f02c": ["Projekty: ", ["projects"]],
+  "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
   "985e9f1dac7c604e": "Szukaj projektów",
   "c5411f9b4e5753a8": "Szukaj projektów...",
   "a39800db88f2d5c6": ["Ustawienia projektu dla ", ["project"]],
@@ -9298,11 +9300,7 @@
           [
             "term",
             "select",
-            {
-              "cr": "change requesty",
-              "mr": "merge requesty",
-              "other": "pull requesty"
-            }
+            { "cr": "change requesty", "mr": "merge requesty", "other": "pull requesty" }
           ]
         ],
         "many": [
@@ -9311,11 +9309,7 @@
           [
             "term",
             "select",
-            {
-              "cr": "change requestów",
-              "mr": "merge requestów",
-              "other": "pull requestów"
-            }
+            { "cr": "change requestów", "mr": "merge requestów", "other": "pull requestów" }
           ]
         ],
         "one": [
@@ -9324,11 +9318,7 @@
           [
             "term",
             "select",
-            {
-              "cr": "change request",
-              "mr": "merge request",
-              "other": "pull request"
-            }
+            { "cr": "change request", "mr": "merge request", "other": "pull request" }
           ]
         ],
         "other": [
@@ -9337,11 +9327,7 @@
           [
             "term",
             "select",
-            {
-              "cr": "change requesta",
-              "mr": "merge requesta",
-              "other": "pull requesta"
-            }
+            { "cr": "change requesta", "mr": "merge requesta", "other": "pull requesta" }
           ]
         ]
       }
@@ -10437,6 +10423,8 @@
   "cd4d7b3556bc9fdf": "Wklejony obraz nie został jeszcze w pełni skopiowany. Wklej go ponownie za chwilę.",
   "3a630343c380cc91": "Wyjścia terminala nie można dodać do odpowiedzi na pytanie.",
   "f18898795b277134": "Najpierw odpowiedz na pytanie albo je odrzuć, a następnie dodaj je do czatu.",
+  "f375755981ab2e2b": "Przed wysłaniem usuń duplikaty nazw kluczy.",
+  "32137d14e14a2f21": "Przed wysłaniem zabezpiecz lub usuń oczekujące klucze.",
   "8178a60ae9696668": "Zaktualizuj ten serwer, aby wysyłać pliki z odpowiedziami na pytania",
   "ed9c6eb7c5321dcf": "Załącz ponownie przerwany plik albo usuń go",
   "9c1fd8d1616cfe23": "Załącz ponownie przerwane pliki albo usuń je",
@@ -10458,6 +10446,8 @@
   "bbe74fb72b580e54": "Nie udało się dodać folderu",
   "3d8f1885a3a44cc6": "Foldery można przywoływać tylko na serwerze działającym na tym komputerze",
   "06b27eebdd3f33be": "Nie udało się otworzyć wyboru folderu",
+  "107939c6a1f8b95e": "Ta odpowiedź wymaga wyboru. Po udzieleniu odpowiedzi sprawdź wklejone klucze w wersji roboczej.",
+  "ceb38970ff933095": "Nie udało się zabezpieczyć wszystkich kluczy. Spróbuj ponownie.",
   "e09777ac514010b6": "Wczytywanie kontekstu wątku…",
   "479375e8d537cea3": [
     [
@@ -10492,6 +10482,8 @@
   "dda50387fe076103": "Wybierz projekt powyżej, aby rozpocząć wątek",
   "94722bcbd8fb621e": "Włącz dostawcę w Ustawieniach, aby wysłać wiadomość",
   "aa043d5d3cbc027c": "Użyj sugerowanego promptu",
+  "6f4555929091e289": "Zabezpiecz klucz",
+  "c26bcadea290b1d5": ["Zabezpiecz wszystkie (", ["count"], ")"],
   "f8f53a7be3e36bb7": [
     "Przełącz na",
     " ",
@@ -11267,6 +11259,11 @@
   "c49793ad30124210": "Zmaksymalizuj panel",
   "624adfca6a962529": ["Przywróć rozmiar panelu (", ["shortcut"], ")"],
   "045ede436cff0fe1": ["Maksymalizuj panel (", ["shortcut"], ")"],
+  "e899a947a2091ee6": "Nazwa klucza",
+  "0754bbb9be3c7dbc": "Wklej bez zmian",
+  "9b20df3e21a3d401": "Zmień nazwę",
+  "8cbef9d49220e19b": "Powtórzona nazwa klucza",
+  "8322e484448eb9c1": "Zastąp istniejący",
   "6235ffd3f9e6e53e": "Clipboard API jest niedostępne podczas kopiowania planu.",
   "b2087513c8c98673": "Nie udało się skopiować planu do schowka.",
   "4ec45d8f95fdcfe2": "Nie udało się skopiować planu",
@@ -11415,6 +11412,7 @@
   "9d4dd7d1d3c2c1bf": "Zgłoszenia niedostępne",
   "c9036646186708d6": "Zaktualizuj serwer T3 Code tego środowiska, aby przeglądać zgłoszenia.",
   "d11234c744676a1e": ["Pokaż ", ["label"]],
+  "fe7cbb7c366db384": "Cały klucz pojawi się w wersji roboczej, a po wysłaniu również w historii czatu.",
   "993dcd04611f9571": "Zapisz bezpiecznie",
   "c4e024a0269050de": ["Usuń czat boczny \\\"", ["title"], "\\\"?"],
   "a64b88f40d61fcbb": "To trwale wyczyści jego historię rozmowy.",
@@ -12549,6 +12547,7 @@
   "9b9e4718603d7ee4": "Zmień model odpowiedzi dla tego wątku",
   "7622fc5f36567f48": "Zadaj pytanie poboczne w nowym czacie bocznym",
   "fc03ea4f0b8998b7": "To samo co /side",
+  "18617c48ad63b6fb": "Forkuj z ostatniej odpowiedzi",
   "cdba0f49a3696806": "Rozpocznij nową sesję; wcześniejsze wiadomości pozostają widoczne",
   "5b64e8bec77304dd": "Uruchom polecenie dostawcy",
   "e9be2b28ba668425": ["umiejętność ", ["scope"]],
@@ -12627,6 +12626,7 @@
   "742ce4cd7cd769fd": "Część załączników nie została przywrócona",
   "6ca648b265e746d8": "Wpis w schowku może wrócić",
   "989a6088ad746efc": "Pamięć przeglądarki odrzuciła usunięcie, więc ten prompt może ponownie się pojawić po odświeżeniu.",
+  "fca93266dde179b4": "Przed odłożeniem szkicu zabezpiecz lub usuń oczekujące klucze.",
   "b345a9b725d6628f": "Odłóż ponownie, gdy jego kafelek się rozwiąże.",
   "eb62502ae9bd9efb": "Nadal trwa kompresowanie wklejonego obrazu.",
   "007822d7fd32df98": "Odłóż ponownie, gdy skończy się kompresować.",
@@ -13845,6 +13845,7 @@
   "df5572b5037fcc00": "Ten link wygasł",
   "b9c414af6d2a3ed0": "Właściciel zakończył udostępnianie tego wątku.",
   "f6edcb17e2af24fe": "Twoje imię",
+  "04251538afa1eaf4": "Właściciel",
   "f5506b73a24c8877": "Ty",
   "9133aab202ae40be": ["Model: ", ["model"]],
   "d850daf1b6b2ef12": "Załączone pliki",
@@ -14767,17 +14768,7 @@
   "ec4bf0bce12d6b9c": "Podlinkowywanie...",
   "3e42814d5a07cf27": "Podlinkuj",
   "2fa87a620c5db1e0": "Podlinkuj pull requesta",
-  "d623762e04508b76": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " chce scalić do ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
+  "d623762e04508b76": [{ "i": 1, "v": "v" }, " chce scalić do ", { "i": 2, "v": "v" }],
   "0c29d9cc83d6b7a4": "Nie udało się zapisać dostępu opiekuna",
   "0132728080519974": [
     "Nie udało się skopiować linku do ",
@@ -16630,14 +16621,7 @@
   "90084d8fffa782d8": "Powiązane przez Ciebie",
   "d7ed527e069220cf": "Utworzone z tego wątku",
   "8f6d43742110dd63": "Powiązane przez agenta",
-  "a3d03da7c8b9912e": [
-    "powiązano",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
+  "a3d03da7c8b9912e": ["powiązano", " ", { "i": 1, "v": "v" }],
   "3b86a20ad2f01d95": "Znalezione w stacku",
   "edd5611a96a67013": "Odrzucone",
   "3d6039f3e56f6448": "Oczekiwanie na stan hosta",
@@ -17264,8 +17248,11 @@
   "8945d4f46f6f548f": "Przywróć domyślne wyświetlanie poziomu rozumowania",
   "ed11c79aa6b8865d": "Wyświetlanie poziomu rozumowania",
   "09e3374ce6e149d0": "Słowo (domyślnie)",
+  "45b09710cf223ed7": "Ukryj na ekranie wykryte adresy e-mail, adresy IP i klucze API. Niektóre dane mogą pozostać widoczne. Wysyłany i kopiowany tekst pozostaje bez zmian.",
   "b39959839820cb3f": "Składaj matematykę LaTeX, taką jak $x^2$ albo \\[x^2\\], w wiadomościach i podglądach Markdown. Edytor zachowuje edytowalne źródło TeX.",
   "fbf55f7b88a7ed01": "Przywróć domyślne renderowanie matematyki",
+  "a81738c75c1f0847": "Tryb transmisji",
+  "2b918a120ee107fa": "streaming udostępnianie ekranu prywatność sekrety",
   "742e09370bcf1022": "Renderowanie matematyki",
   "d63c0bde4186681f": "Ustaw, jak szybko panele się otwierają i zamykają.",
   "a7bf434e6b31c8fd": "Czas trwania animacji paneli",
@@ -17413,12 +17400,7 @@
     [
       "count",
       "plural",
-      {
-        "few": "sekundy",
-        "many": "sekund",
-        "one": "sekunda",
-        "other": "sekundy"
-      }
+      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
     ]
   ],
   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
@@ -17697,6 +17679,25 @@
     "Inne t3 w ",
     ["path"],
     " uruchamia się pierwsze w nowym terminalu. Usuń je, aby korzystać z wersji T3 Code."
+  ],
+  "fa6555b0b7d0ae5c": [
+    "Uruchamiaj CLI T3 Code jako `t3` z dowolnego terminala w WSL (",
+    ["distro"],
+    ")."
+  ],
+  "985671631c3dd1db": [
+    "Zainstalowano w WSL (",
+    ["distro"],
+    ") w ",
+    ["path"],
+    ". Otwórz nowy terminal WSL, aby z niego korzystać."
+  ],
+  "b5de56eab5cea1d8": [
+    "Zainstalowano w WSL (",
+    ["distro"],
+    ") w ",
+    ["path"],
+    ", ale ten katalog nie jest jeszcze w Twoim PATH. Dodaj jego folder do PATH, aby uruchamiać `t3`."
   ],
   "003d296d65c98d09": "Uruchamiaj CLI T3 Code jako `t3` z dowolnego terminala.",
   "497204e7b2dfae2d": [
@@ -23977,6 +23978,7 @@
       }
     ]
   ],
+  "6595ad358d877e28": "Filtruj środowiska",
   "05df841368f3c7ec": "Niektóre środowiska nie mogły raportować użycia",
   "d66fb5526257009b": "Skanowanie…",
   "9e0cde6ba449c59f": "Gotowe",
@@ -25421,82 +25423,57 @@
   "a0a40e4f3b7652dd": [["label"], ": wpisy"],
   "6bfbb7478e35f0f6": "słownik",
   "08af79b31299d04c": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    {
-      "t": "span",
-      "i": 2,
-      "c": [
-        " przez ",
-        {
-          "i": 3,
-          "v": "v"
-        }
-      ]
-    }
+    { "i": 1, "v": "v" },
+    { "t": "span", "i": 2, "c": [" przez ", { "i": 3, "v": "v" }] }
   ],
   "1d39176684bf17b3": "Nie udało się wstawić instrukcji umiejętności. Wybierz kompletny, czytelny lokalny plik umiejętności.",
+  "c626556267b04869": "Nie wysłano podyktowanej wiadomości. Zabezpiecz lub usuń klucze w pierwotnej wersji roboczej i wyślij ponownie.",
   "215ec8bfe5df602c": "Nadal trwa wstawianie instrukcji umiejętności do tej wiadomości.",
   "3f03e263cdc77407": "Wyślij ponownie, gdy pojawią się w wersji roboczej.",
-  "77c0f975e83753fb": "Zgłoszenia",
-  "8364cd5540e472ac": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["Oczekiwanie na aktywnych agentów: ", ["count"], "…"]
-      }
-    ]
+  "1774ab1bf4f8947d": "Wspólna szerokość panelu",
+  "0a29678f5952bd2d": "prawy boczny panel diff zmiany przeglądarka zmiana rozmiaru rozmiar każdy wszystkie wątki",
+  "b782e83d7a9d58a7": "Używaj jednej szerokości prawego panelu w każdym wątku. Po wyłączeniu każdy wątek zachowuje własną szerokość.",
+  "73002d07c97d5cdf": "Przywróć domyślną wspólną szerokość panelu",
+  "7617d40445b3d64c": "Używaj tej samej szerokości prawego panelu w każdym wątku",
+  "ecc1823f3b7b99dc": ["Konto ", ["label"], " dla ", ["owner"], " na ", ["host"]],
+  "371d90deafc56de4": ["Konto ", ["label"], " dla ", ["repository"], " na ", ["host"]],
+  "54603e12d94d2b7d": ["Konto ", ["label"], " · ", ["environment"]],
+  "d9d03bb9f1e156ab": ["Konto ", ["label"]],
+  "639231705b9eebf8": "Wybrany login nie jest już zalogowany, więc używane jest konto domyślne.",
+  "cdea84304882e4b6": [
+    "Login, jako który odczytywane i zapisywane są pull requesty w ",
+    ["repository"],
+    ". Domyślne podąża za właścicielem ",
+    ["owner"],
+    " w ustawieniach Kontroli wersji."
   ],
-  "539e91edef4a8dcc": "Ponowne uruchomienie po zakończeniu pracy…",
-  "6f811ef27cf382a4": "Odepnij plik",
-  "dbaafabaf2740fc0": "Przypnij plik",
-  "f75948ebb1afa828": "Zakładki",
-  "aa084bf8a7a6039b": ["Usuń zakładkę ze strony ", ["number"]],
-  "820261a71e34a9ec": "Nazwa zakładki",
+  "a21254b9f28477f8": ["Konto ", ["label"], " dla ", ["repository"]],
+  "ee6b90e6f14ca6b5": ["Domyślne (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "affaa9baf4210546": "Domyślne",
+  "9074ac3bf0bf490a": [
+    "Ten login nie jest już zalogowany, więc ",
+    { "i": 1, "v": "v" },
+    " używa konta domyślnego."
+  ],
+  "4e1b110c75783939": "Usuń nadpisanie",
+  "8c55d525001ecbb6": "Właściciele repozytoriów",
+  "4e15e440ba9dc3f5": "Repozytoria",
+  "3835b3c7433ed636": [
+    ["variable"],
+    " jest ustawione na serwerze, więc zastępuje ten wybór, dopóki nie zostanie usunięte."
+  ],
+  "aaa9c9ba42349d8f": ["Usuń nadpisanie dla ", ["name"]],
+  "a53fb5c2c4ea1862": "Konto domyślne",
+  "db7510b9fd01d062": "Nadpisania",
+  "4b0d04596075e4c8": "Każde repozytorium używa konta domyślnego. Dodaj nadpisanie, aby użyć innego loginu dla właściciela lub repozytorium.",
+  "1c62629150f90c20": "Wszystkie repozytoria tego właściciela",
+  "d474542c17ada902": "Dodaj nadpisanie",
+  "8a5545b6a42e019f": "Postęp podzadań",
+  "47c77a112e5698f7": "Lub wpisz własną odpowiedź",
   "8f87324fe7c12618": "Moje zakładki",
-  "c86d858fa4ac7dba": "Konspekt dokumentu",
-  "b50a6260f27e6947": "Ten plik PDF nie ma konspektu.",
-  "7e42ba5a68cca2de": "Nie znaleziono",
-  "21c84c1271a88375": "Przypięte pliki",
-  "0b72718439ed59c3": "Show child agents in the sidebar, questions as pop-ups, and inline math on the text baseline.",
-  "f738e38b3d2ec772": "Reset fork visuals to default",
-  "e79d54e8e6893fc8": "Enable fork visuals",
-  "1be2c3931949065f": "Automatycznie rozwijaj wątki nadrzędne na pasku bocznym, gdy działają podagenci lub agenci podrzędni.",
-  "45a57dfadc7826f1": "Przywróć domyślne automatyczne rozwijanie agentów podrzędnych",
   "c44dd7095187ca72": "Automatycznie rozwijaj agentów podrzędnych na pasku bocznym",
-  "cb527ba34bc037c6": "Po 1 minucie",
-  "20c3ded4e005642c": ["Po ", ["value"], " min"],
-  "cd89282d62b73714": "Przywróć domyślne powiadomienia na telefon podczas nieobecności",
-  "8958f7f766a65f7b": "Powiadomienia na telefon podczas nieobecności",
-  "9680a2abf141762f": "Wstrzymuje powiadomienia na telefon, dopóki ten komputer nie będzie bezczynny. Serwer musi działać w aplikacji desktopowej; w przeciwnym razie powiadomienia przychodzą od razu.",
-  "de1fb533b9fb04ff": "Render folder threads with your full Sidebar thread rows layout from Appearance (omitting project icon and name).",
-  "c136cf231ecbbaff": "Use custom thread row layout",
-  "7a857d047b8c651c": "Grupuj foldery projektów w nazwane sekcje, których kolejność możesz zmieniać. Kliknij folder projektu prawym przyciskiem, aby dodać go do sekcji.",
-  "bffb38f872e4f477": "Sekcje projektów",
-  "aedf73e887cd64b5": "Projekty używające ikony folderu wyświetlają otwarty folder po rozwinięciu i zamknięty po zwinięciu. Niestandardowe kolory i inne ikony pozostają bez zmian.",
-  "54bfbcf4981c1455": "Dynamiczne ikony folderów",
-  "8d7985ceeac7c63a": "Karty dodawane do panelu bocznego każdego wątku. Nie otwierają panelu.",
-  "5ad5017a080ea146": "Przywróć domyślne karty panelu bocznego",
-  "b51e27120932ebb6": ["Domyślne karty panelu bocznego: włączono ", ["enabled"], " z ", ["total"]],
-  "f8b30f7710350af1": "Domyślne karty panelu bocznego",
-  "4c0fe26a3113568e": "Uruchom ponownie teraz",
-  "56cdee5a3ead0359": "Ikona i etykieta",
-  "71bf04accff8f2c3": "Wykorzystaj kredyt resetowania na kontach tego urządzenia na krótko przed jego wygaśnięciem.",
-  "c3345c6e13782b16": "Domyślne karty panelu bocznego",
-  "2a2bf4b3df3202ea": "prawy panel panel boczny domyślne karty pliki zmiany diff zgłoszenia projekt",
-  "dcdb7dbc31a63806": "Fork visuals",
-  "6e2e03281339ef5a": "child agents lineage question popup inline math upstream stock",
-  "bd4f309d7db7f94e": "rodowód agenci podrzędni podagenci automatyczne rozwijanie pasek boczny drzewo zwijanie",
-  "59105714115b82b8": "beta boring sidebar folder rows custom layout card appearance editor",
-  "9c6956342503b121": "beta nieciekawy panel boczny grupowanie foldery projekty sekcje",
-  "92f28b9d366cbef7": "beta nieciekawy nudny panel boczny projekt folder otwarty zamknięty ikona",
-  "d77aa467f6fecc46": "powiadomienie mobilne push telefon komputer bezczynność nieobecność",
-  "2b751bf74a276200": "Automatycznie wykorzystuj wygasające kredyty resetowania",
-  "faff2556f492dee6": ["Zainstalować T3 Code ", ["version"], "?"],
-  "f68191d8222fe66c": "Zainstalować aktualizację i uruchomić ponownie?",
+  "4beca993956cc147": "Zaktualizowano",
+  "5ee7ddaf8953b091": "Tory",
   "b0b85dd04d6bfc7f": [
     [
       "count",
@@ -25510,91 +25487,141 @@
       }
     ]
   ],
-  "10a593ced7a7311c": "T3 Code uruchomi się ponownie, aby zakończyć instalację aktualizacji.",
-  "1b91309bc2ca6d88": "Uruchom ponownie po zakończeniu pracy",
-  "d8328c76b7aa7fe1": "Nie udało się zapisać sekcji projektów",
-  "51446d019c07b66a": "Zmień nazwę sekcji",
-  "758dd61252d2cfdb": "Kolor sekcji",
-  "b876faab1b8cf7cf": "Bez koloru",
-  "3ae883447b83eebe": "Usuń sekcję",
-  "2146229c844c526d": "Przenieś do sekcji",
-  "9018db28320fe914": "Bez sekcji",
-  "d7c528feb327d83e": "Nowa sekcja…",
-  "064031158ffb297d": "Nazwa sekcji",
-  "7c95a36da22a5eff": "Nowa sekcja",
-  "e0d0ac58b0ddb151": "Zmień nazwę sekcji",
-  "2339dc7cd587308f": "Zwiń wątki podrzędne",
-  "2184c647b18465b5": "Rozwiń wątki podrzędne",
   "5bb0b0f82f836eca": "Nie udało się anulować aktualizacji",
-  "da7e4d694dafe270": "Pytanie od agenta",
-  "0a36da2fb1553ed5": ["1 z ", ["total"]],
-  "ebbd6f5cd56fa8c9": "Zamknij pytania",
-  "47c77a112e5698f7": "Lub wpisz własną odpowiedź",
-  "321de757f3cb7b62": "Twoja odpowiedź",
-  "eb84517c95dccad2": "Wyślij",
-  "5eb8c8980296dbfb": "Dalej",
-  "11abf926b7c35e41": "Później",
-  "6a77d9517e0a9989": "Bezczynny",
-  "0207d7f6621423e4": "Zatrzymaj wątek podrzędny",
-  "4b4e1cbc716b40e2": "Projekty niedostępne",
-  "3664ea00b5099c00": "Ten obszar roboczy nie ma repozytorium GitHub.com.",
-  "f18072b57feeba85": "Przekroczono limit zapytań API GitHuba",
-  "1f641541fb2f124a": "GitHub odrzucił zmianę statusu.",
-  "b8280dcc9dac7ca8": "Tytuł",
-  "5eb143fcfce2f9c5": "Kamień milowy",
-  "0c2f6c3bf4c40905": "Typ zgłoszenia",
-  "eb0cafb84bf349b3": "Zgłoszenie nadrzędne",
-  "8a5545b6a42e019f": "Postęp podzadań",
-  "e99415bce01b1962": "Utworzono",
-  "4beca993956cc147": "Zaktualizowano",
-  "1364a8b12083076f": "Zamknięto",
-  "2e388bd6c8a6e169": [["field"], ": ", ["value"]],
-  "80110359c3cbfec2": "Widoki projektu",
-  "45efa73e6ed87850": "Usuń zapisany widok",
-  "d59df6e2f23f36c1": "Filtruj elementy projektu",
-  "1075dc3f4efb7632": "Nazwa widoku",
-  "f8aacdfbf98537a8": "Podziel według",
-  "218c9acaf5b76fe4": "Brak wartości",
-  "e2409a74e480d0c1": "Zablokowane",
-  "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-  "6c069d978903fd73": [["completed"], " z ", ["total"], " podzgłoszeń"],
+  "84850b32da0ef056": "Zamknięte jako ukończone",
   "958e2fc57cee41dc": ["Pokaż szczegóły: ", ["title"]],
-  "f932f388907dace5": "Testy zaliczone",
-  "31267e9436f284dd": "Testy nieudane",
-  "0ebc3a7fd7185e43": "Testy w toku",
-  "3d87a428b9653285": "Przyznaj dostęp do projektów",
-  "3b53721e9e2a9bad": "Ustawienia kontroli wersji",
-  "24bb6f06495c7235": "Z tym repozytorium nie jest połączony żaden projekt GitHub.",
-  "7c80aadd5476fe87": "Połącz projekt w GitHubie",
-  "145b0df24526d760": "Uruchom gh auth refresh -h github.com -s project na hoście T3.",
-  "ac527aae344f450f": "Zaktualizuj token GitHuba w środowisku hosta T3 o zakres project.",
-  "c2c8b3034c9ace76": "W ustawieniach kontroli wersji podaj token GitHuba z dostępem do projektów. Klasyczne tokeny wymagają zakresu project.",
-  "61568abcf1b48038": "Otwórz w GitHubie",
-  "772851d8e3e47174": "Wszystkie elementy",
-  "ab6b2efa55b19f43": "Zapisz widok",
-  "296b56cb7058449b": "Nie udało się zmienić statusu projektu.",
-  "43ebed48979f6007": "Żadne elementy nie pasują do tego widoku.",
-  "eb02771990504ab7": "Przenieś do…",
-  "5358ed2b17a668c2": "Pionowy",
-  "b5844d39de3cc270": "Poziomy",
-  "8aa9ce44f9487e07": "Układ",
-  "ff777cf07fb14a7a": "Pola",
-  "3fbe47284dee84a4": "Kolumny według",
-  "5ee7ddaf8953b091": "Tory",
-  "3da5b37c0ca3a403": "Sortuj według",
-  "54f7e3a2acde2ffc": "Malejąco",
-  "6042c5ba090df959": "Rosnąco",
-  "1ddbd3a1b3cae066": "Suma pola",
-  "f4b617c71af083cc": "Liczba",
-  "3fb9426e27a1e533": "Widok",
-  "517432654b61ca73": "Pokaż wskaźniki wątków",
-  "62627d82468bc01f": "Pola projektu",
-  "c63a595081f9fc6c": "Kolejność w projekcie",
-  "3d4b7f678981e8b3": "Rosnąco",
-  "5abc2ced768d5ca4": "Malejąco",
+  "9018db28320fe914": "Bez sekcji",
   "017c4e3b38b7950e": "Brak pól liczbowych",
+  "8aa9ce44f9487e07": "Układ",
+  "aedf73e887cd64b5": "Projekty używające ikony folderu wyświetlają otwarty folder po rozwinięciu i zamknięty po zwinięciu. Niestandardowe kolory i inne ikony pozostają bez zmian.",
+  "d9d9a3d7a0cf8739": ["PR #", ["number"]],
+  "21c84c1271a88375": "Przypięte pliki",
+  "c63a595081f9fc6c": "Kolejność w projekcie",
+  "f8aacdfbf98537a8": "Podziel według",
+  "f68191d8222fe66c": "Zainstalować aktualizację i uruchomić ponownie?",
+  "e0d0ac58b0ddb151": "Zmień nazwę sekcji",
+  "54f7e3a2acde2ffc": "Malejąco",
+  "517432654b61ca73": "Pokaż wskaźniki wątków",
+  "da7e4d694dafe270": "Pytanie od agenta",
+  "6042c5ba090df959": "Rosnąco",
+  "11abf926b7c35e41": "Później",
+  "3664ea00b5099c00": "Ten obszar roboczy nie ma repozytorium GitHub.com.",
+  "0b72718439ed59c3": "Show child agents in the sidebar, questions as pop-ups, and inline math on the text baseline.",
+  "61568abcf1b48038": "Otwórz w GitHubie",
+  "0ebc3a7fd7185e43": "Testy w toku",
+  "c86d858fa4ac7dba": "Konspekt dokumentu",
   "013e2a7431ceaf1f": "Przywróć ustawienia widoku",
-  "e72e6b0096408a49": "Szkic zgłoszenia",
+  "56cdee5a3ead0359": "Ikona i etykieta",
+  "1075dc3f4efb7632": "Nazwa widoku",
+  "f738e38b3d2ec772": "Reset fork visuals to default",
+  "2b751bf74a276200": "Automatycznie wykorzystuj wygasające kredyty resetowania",
+  "45a57dfadc7826f1": "Przywróć domyślne automatyczne rozwijanie agentów podrzędnych",
+  "31267e9436f284dd": "Testy nieudane",
+  "c2c8b3034c9ace76": "W ustawieniach kontroli wersji podaj token GitHuba z dostępem do projektów. Klasyczne tokeny wymagają zakresu project.",
+  "820261a71e34a9ec": "Nazwa zakładki",
+  "218c9acaf5b76fe4": "Brak wartości",
+  "1ddbd3a1b3cae066": "Suma pola",
+  "bd4f309d7db7f94e": "rodowód agenci podrzędni podagenci automatyczne rozwijanie pasek boczny drzewo zwijanie",
+  "8364cd5540e472ac": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Oczekiwanie na aktywnych agentów: ", ["count"], "…"]
+      }
+    ]
+  ],
+  "8958f7f766a65f7b": "Powiadomienia na telefon podczas nieobecności",
+  "8d7985ceeac7c63a": "Karty dodawane do panelu bocznego każdego wątku. Nie otwierają panelu.",
+  "f18072b57feeba85": "Przekroczono limit zapytań API GitHuba",
+  "eb02771990504ab7": "Przenieś do…",
   "59072ba8c5956a15": "Zamknięte jako nieplanowane",
-  "84850b32da0ef056": "Zamknięte jako ukończone"
+  "0207d7f6621423e4": "Zatrzymaj wątek podrzędny",
+  "1364a8b12083076f": "Zamknięto",
+  "71bf04accff8f2c3": "Wykorzystaj kredyt resetowania na kontach tego urządzenia na krótko przed jego wygaśnięciem.",
+  "faff2556f492dee6": ["Zainstalować T3 Code ", ["version"], "?"],
+  "5eb143fcfce2f9c5": "Kamień milowy",
+  "064031158ffb297d": "Nazwa sekcji",
+  "b5844d39de3cc270": "Poziomy",
+  "f75948ebb1afa828": "Zakładki",
+  "b51e27120932ebb6": ["Domyślne karty panelu bocznego: włączono ", ["enabled"], " z ", ["total"]],
+  "e2409a74e480d0c1": "Zablokowane",
+  "5ad5017a080ea146": "Przywróć domyślne karty panelu bocznego",
+  "7a857d047b8c651c": "Grupuj foldery projektów w nazwane sekcje, których kolejność możesz zmieniać. Kliknij folder projektu prawym przyciskiem, aby dodać go do sekcji.",
+  "e79d54e8e6893fc8": "Enable fork visuals",
+  "1f641541fb2f124a": "GitHub odrzucił zmianę statusu.",
+  "1b91309bc2ca6d88": "Uruchom ponownie po zakończeniu pracy",
+  "3d87a428b9653285": "Przyznaj dostęp do projektów",
+  "9680a2abf141762f": "Wstrzymuje powiadomienia na telefon, dopóki ten komputer nie będzie bezczynny. Serwer musi działać w aplikacji desktopowej; w przeciwnym razie powiadomienia przychodzą od razu.",
+  "ff777cf07fb14a7a": "Pola",
+  "1be2c3931949065f": "Automatycznie rozwijaj wątki nadrzędne na pasku bocznym, gdy działają podagenci lub agenci podrzędni.",
+  "758dd61252d2cfdb": "Kolor sekcji",
+  "6f811ef27cf382a4": "Odepnij plik",
+  "ebbd6f5cd56fa8c9": "Zamknij pytania",
+  "7c80aadd5476fe87": "Połącz projekt w GitHubie",
+  "80110359c3cbfec2": "Widoki projektu",
+  "eb84517c95dccad2": "Wyślij",
+  "de1fb533b9fb04ff": "Render folder threads with your full Sidebar thread rows layout from Appearance (omitting project icon and name).",
+  "6a77d9517e0a9989": "Bezczynny",
+  "d59df6e2f23f36c1": "Filtruj elementy projektu",
+  "dcdb7dbc31a63806": "Fork visuals",
+  "f932f388907dace5": "Testy zaliczone",
+  "4c0fe26a3113568e": "Uruchom ponownie teraz",
+  "3da5b37c0ca3a403": "Sortuj według",
+  "3fb9426e27a1e533": "Widok",
+  "54bfbcf4981c1455": "Dynamiczne ikony folderów",
+  "4b4e1cbc716b40e2": "Projekty niedostępne",
+  "2184c647b18465b5": "Rozwiń wątki podrzędne",
+  "20c3ded4e005642c": ["Po ", ["value"], " min"],
+  "b8280dcc9dac7ca8": "Tytuł",
+  "aa084bf8a7a6039b": ["Usuń zakładkę ze strony ", ["number"]],
+  "eb0cafb84bf349b3": "Zgłoszenie nadrzędne",
+  "3b53721e9e2a9bad": "Ustawienia kontroli wersji",
+  "d7c528feb327d83e": "Nowa sekcja…",
+  "b50a6260f27e6947": "Ten plik PDF nie ma konspektu.",
+  "ac527aae344f450f": "Zaktualizuj token GitHuba w środowisku hosta T3 o zakres project.",
+  "6e2e03281339ef5a": "child agents lineage question popup inline math upstream stock",
+  "dbaafabaf2740fc0": "Przypnij plik",
+  "e99415bce01b1962": "Utworzono",
+  "772851d8e3e47174": "Wszystkie elementy",
+  "5abc2ced768d5ca4": "Malejąco",
+  "0c2f6c3bf4c40905": "Typ zgłoszenia",
+  "f8b30f7710350af1": "Domyślne karty panelu bocznego",
+  "bffb38f872e4f477": "Sekcje projektów",
+  "6c069d978903fd73": [["completed"], " z ", ["total"], " podzgłoszeń"],
+  "2146229c844c526d": "Przenieś do sekcji",
+  "f4b617c71af083cc": "Liczba",
+  "59105714115b82b8": "beta boring sidebar folder rows custom layout card appearance editor",
+  "7e42ba5a68cca2de": "Nie znaleziono",
+  "321de757f3cb7b62": "Twoja odpowiedź",
+  "ab6b2efa55b19f43": "Zapisz widok",
+  "3fbe47284dee84a4": "Kolumny według",
+  "e72e6b0096408a49": "Szkic zgłoszenia",
+  "77c0f975e83753fb": "Zgłoszenia",
+  "d77aa467f6fecc46": "powiadomienie mobilne push telefon komputer bezczynność nieobecność",
+  "92f28b9d366cbef7": "beta nieciekawy nudny panel boczny projekt folder otwarty zamknięty ikona",
+  "296b56cb7058449b": "Nie udało się zmienić statusu projektu.",
+  "2339dc7cd587308f": "Zwiń wątki podrzędne",
+  "3d4b7f678981e8b3": "Rosnąco",
+  "c136cf231ecbbaff": "Use custom thread row layout",
+  "145b0df24526d760": "Uruchom gh auth refresh -h github.com -s project na hoście T3.",
+  "539e91edef4a8dcc": "Ponowne uruchomienie po zakończeniu pracy…",
+  "9c6956342503b121": "beta nieciekawy panel boczny grupowanie foldery projekty sekcje",
+  "0a36da2fb1553ed5": ["1 z ", ["total"]],
+  "3ae883447b83eebe": "Usuń sekcję",
+  "51446d019c07b66a": "Zmień nazwę sekcji",
+  "2a2bf4b3df3202ea": "prawy panel panel boczny domyślne karty pliki zmiany diff zgłoszenia projekt",
+  "43ebed48979f6007": "Żadne elementy nie pasują do tego widoku.",
+  "cb527ba34bc037c6": "Po 1 minucie",
+  "62627d82468bc01f": "Pola projektu",
+  "c3345c6e13782b16": "Domyślne karty panelu bocznego",
+  "10a593ced7a7311c": "T3 Code uruchomi się ponownie, aby zakończyć instalację aktualizacji.",
+  "24bb6f06495c7235": "Z tym repozytorium nie jest połączony żaden projekt GitHub.",
+  "d8328c76b7aa7fe1": "Nie udało się zapisać sekcji projektów",
+  "45efa73e6ed87850": "Usuń zapisany widok",
+  "7c95a36da22a5eff": "Nowa sekcja",
+  "cd89282d62b73714": "Przywróć domyślne powiadomienia na telefon podczas nieobecności",
+  "2e388bd6c8a6e169": [["field"], ": ", ["value"]],
+  "b876faab1b8cf7cf": "Bez koloru",
+  "5358ed2b17a668c2": "Pionowy"
 }
