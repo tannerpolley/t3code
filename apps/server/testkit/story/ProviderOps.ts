@@ -42,6 +42,7 @@ export interface StartTurnCallView extends CallViewBase {
   readonly runId: RunId;
   readonly messageId: MessageId;
   readonly text: string;
+  readonly attachments: ReadonlyArray<string>;
   readonly model: string;
   readonly cwd: string | null;
   readonly providerThreadId: ProviderThreadId;
@@ -61,6 +62,7 @@ export interface SteerTurnCallView extends CallViewBase {
   readonly providerTurnId: ProviderTurnId;
   readonly messageId: MessageId;
   readonly text: string;
+  readonly requeuedIfUnread: boolean;
   readonly raw: ProviderAdapter.ProviderAdapterSteerInput;
 }
 

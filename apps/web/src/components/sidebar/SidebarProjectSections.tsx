@@ -1,4 +1,3 @@
-import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
@@ -23,6 +22,7 @@ import {
   type ContextMenuSource,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import * as Equal from "effect/Equal";
 import { ChevronDownIcon, FolderIcon, FolderOpenIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 import { useRef, useState } from "react";
@@ -32,6 +32,7 @@ import { contextMenuSourceOf } from "../../contextMenuSource";
 import { readLocalApi } from "../../localApi";
 import { PROJECT_ICON_COLORS, projectIconColorClassName } from "../../projectIconColors";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
+import { useSidebarSectionConfigs } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentsWithScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -58,10 +59,11 @@ type NameDialog =
 /** Project sections of every environment, and the edits this connection may make to them. */
 export function useSidebarProjectSections(input: {
   enabled: boolean;
-  serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
+  serverConfigs: ReadonlySet<EnvironmentId>;
   connectedEnvironmentIds: readonly EnvironmentId[];
 }) {
   const { enabled, serverConfigs, connectedEnvironmentIds } = input;
+  const configs = new Map(useSidebarSectionConfigs().filter(([id]) => serverConfigs.has(id)));
   const gt = useGT();
   const m = useMessages();
   const canWriteSettings = useEnvironmentsWithScope(
@@ -72,7 +74,7 @@ export function useSidebarProjectSections(input: {
   // Edits show at once and stay until the server's settings change, so rows never snap back
   // while a write is in flight and a second edit builds on the first.
   const [pending, setPending] = useState<
-    ReadonlyMap<EnvironmentId, { base: object; layout: SidebarProjectLayout }>
+    ReadonlyMap<EnvironmentId, { base: SidebarProjectLayout; layout: SidebarProjectLayout }>
   >(() => new Map());
   // Closed state for connections that may not save it.
   const [collapseOverrides, setCollapseOverrides] = useState<ReadonlyMap<string, boolean>>(
@@ -82,16 +84,11 @@ export function useSidebarProjectSections(input: {
 
   const layouts = new Map<EnvironmentId, SidebarProjectLayout>(
     enabled
-      ? [...serverConfigs].map(([environmentId, config]) => {
+      ? [...configs].map(([environmentId, config]) => {
           const edit = pending.get(environmentId);
           return [
             environmentId,
-            edit?.base === config.settings
-              ? edit.layout
-              : {
-                  sidebarProjectSections: config.settings.sidebarProjectSections,
-                  sidebarProjectOrder: config.settings.sidebarProjectOrder,
-                },
+            edit && Equal.equals(edit.base, config.settings) ? edit.layout : config.settings,
           ];
         })
       : [],
@@ -101,7 +98,7 @@ export function useSidebarProjectSections(input: {
       (environmentId) =>
         layouts.has(environmentId) &&
         canWriteSettings.has(environmentId) &&
-        serverConfigs.get(environmentId)?.environment.capabilities.sidebarProjectSections === true,
+        configs.get(environmentId)?.supported,
     ),
   );
 
@@ -110,7 +107,7 @@ export function useSidebarProjectSections(input: {
     edit: (layout: SidebarProjectLayout) => SidebarProjectLayout,
   ) => {
     const current = layouts.get(environmentId);
-    const base = serverConfigs.get(environmentId)?.settings;
+    const base = configs.get(environmentId)?.settings;
     if (!current || !base || !writable.has(environmentId)) return false;
     const next = edit(current);
     setPending((edits) => new Map(edits).set(environmentId, { base, layout: next }));

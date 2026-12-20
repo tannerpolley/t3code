@@ -74,6 +74,7 @@ it.effect(
           slug: "first",
           name: "Cached first",
           isCustom: false,
+          supportsAudioInput: true,
           capabilities: { optionDescriptors: [] },
         },
         { slug: "not-entitled", name: "Cached other", isCustom: false, capabilities: null },
@@ -90,6 +91,7 @@ it.effect(
         ],
       );
       assert.deepEqual(a[2]!.capabilities, native[0]!.capabilities);
+      assert.isNotTrue(a[2]!.supportsAudioInput);
       assert.deepEqual(a[0]!.capabilities?.optionDescriptors, [
         {
           id: "reasoningEffort",

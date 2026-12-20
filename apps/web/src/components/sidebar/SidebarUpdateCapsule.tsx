@@ -50,7 +50,7 @@ function useUpdateRunMachineViews(
   );
   return run.machines.map((machine, index) => ({
     machine,
-    status: resolveUpdateRunMachineStatus(machine, run.phase, updateStates[index]!),
+    status: resolveUpdateRunMachineStatus(machine, updateStates[index]!),
     restoredRetry: resolveRestoredRetry(machine, current, m),
   }));
 }
