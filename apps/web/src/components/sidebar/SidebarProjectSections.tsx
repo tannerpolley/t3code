@@ -22,7 +22,6 @@ import {
   type ContextMenuSource,
   type EnvironmentId,
 } from "@t3tools/contracts";
-import * as Equal from "effect/Equal";
 import { ChevronDownIcon, FolderIcon, FolderOpenIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 import { useRef, useState } from "react";
@@ -86,10 +85,7 @@ export function useSidebarProjectSections(input: {
     enabled
       ? [...configs].map(([environmentId, config]) => {
           const edit = pending.get(environmentId);
-          return [
-            environmentId,
-            edit && Equal.equals(edit.base, config.settings) ? edit.layout : config.settings,
-          ];
+          return [environmentId, edit?.base === config.settings ? edit.layout : config.settings];
         })
       : [],
   );
