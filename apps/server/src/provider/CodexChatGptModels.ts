@@ -73,6 +73,7 @@ export const chatGptModels = Effect.fn("chatGptModels")(function* (
           : null;
       return {
         ...native,
+        supportsAudioInput: false,
         capabilities: native?.capabilities ?? catalogCapabilities,
         slug: model.slug,
         name: model.display_name,

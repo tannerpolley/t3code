@@ -10,6 +10,7 @@ import { PullRequestSearchInput } from "../pullRequest/PullRequestListFilters";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
 import { resolveFilterOptions } from "../pullRequest/pullRequestListOptions";
 import { IssueListGroups } from "./IssueListGroups";
+import { IssueGlyph } from "./issuePresentation";
 import { STATE_TABS } from "./issueStateOptions";
 import { usePagedIssueList } from "./usePagedIssueList";
 
@@ -52,10 +53,11 @@ export default function ProjectIssuesPanel({
         />
       </div>
       {held.size === 0 && list.isPending ? (
-        <PullRequestListGhost />
+        <PullRequestListGhost ariaLabel={gt`Loading issues`} />
       ) : held.size === 0 && list.error ? (
         <PullRequestsUnavailableState
-          title={gt`Issues unavailable`}
+          icon={<IssueGlyph.issue />}
+          title={gt`Could not load issues`}
           error={list.error}
           onRetry={list.retry}
         />

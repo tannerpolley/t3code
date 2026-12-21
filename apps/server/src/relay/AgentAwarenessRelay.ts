@@ -802,6 +802,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       if (unsettled?.state?.phase === "completed" && !(yield* desktopIdle.desktopInUse)) {
         const completion = unsettled.state;
         const released = yield* desktopIdle.admit(threadId, completion);
+        yield* setPendingRemoval(threadId, true);
         yield* publishState({
           projectId: unsettled.projectId,
           state: released === "hold" ? completion : released,
