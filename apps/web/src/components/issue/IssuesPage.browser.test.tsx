@@ -4,14 +4,16 @@ import {
   IssueTrackerKind,
   ProjectId,
   ThreadId,
+  type IssueDetail,
   type IssueListInput,
   type IssueListResult,
 } from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import { Profiler } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { act, render } from "../../../test/render";
+import { act, fakeTimers, render } from "../../../test/render";
 
 const selectedIssue = {
   who: "all",
@@ -31,6 +33,12 @@ const state = vi.hoisted(() => ({
     >(),
   registry: null as unknown as AtomRegistry.AtomRegistry,
   detailReads: [] as Array<string>,
+  detailAtomFactory: null as
+    | ((target: {
+        readonly environmentId: EnvironmentId;
+        readonly input: { readonly key: string };
+      }) => Atom.Atom<AsyncResult.AsyncResult<IssueDetail, Error>>)
+    | null,
   search: null as Record<string, string> | null,
   listError: null as string | null,
 }));
@@ -74,7 +82,7 @@ vi.mock(import("~/state/issues"), async (original) => {
       ...actual.issueEnvironment,
       detail: ((target: Parameters<typeof actual.issueEnvironment.detail>[0]) => {
         state.detailReads.push(JSON.stringify(target));
-        return actual.issueEnvironment.detail(target);
+        return state.detailAtomFactory?.(target) ?? actual.issueEnvironment.detail(target);
       }) as never,
     },
     useIssueList: (targets) => {
@@ -129,6 +137,7 @@ function setup() {
   state.listTargets.mockClear();
   state.loadPage.mockReset();
   state.detailReads = [];
+  state.detailAtomFactory = null;
   state.search = null;
   state.listError = null;
   const registry = AtomRegistry.make();
@@ -261,6 +270,38 @@ describe("IssuesPage selection", () => {
     });
 
     expect(writeText).toHaveBeenCalledWith("https://github.com/owner/repo/issues/7");
+  });
+
+  it("mounts hovered issue detail without re-rendering IssuesPage when it loads", async () => {
+    using setupState = setup();
+    state.search = { who: "all", status: "open" };
+    const page = issuePage("7", "First issue", "next");
+    setupState.registry.set(answers, [[environmentId, page]]);
+    const detailAtom = Atom.make<AsyncResult.AsyncResult<IssueDetail, Error>>(
+      AsyncResult.initial(true),
+    );
+    state.detailAtomFactory = () => detailAtom;
+    let renderCount = 0;
+
+    await using screen = await render(
+      <RegistryContext value={setupState.registry}>
+        <Profiler id="issues-page" onRender={() => (renderCount += 1)}>
+          <IssuesPage />
+        </Profiler>
+      </RegistryContext>,
+    );
+    using _timers = fakeTimers();
+
+    const row = screen.getByRole("button", { name: /First issue/ }).element() as HTMLElement;
+    await act(() => row.focus());
+    await act(() => vi.advanceTimersByTime(150));
+    expect(setupState.registry.getNodes().has(detailAtom)).toBe(true);
+    const rendersAfterHover = renderCount;
+
+    const detail = { ...page.entries[0]!, comments: [], events: [] } as unknown as IssueDetail;
+    await act(() => setupState.registry.set(detailAtom, AsyncResult.success(detail)));
+
+    expect(renderCount).toBe(rendersAfterHover);
   });
 });
 
