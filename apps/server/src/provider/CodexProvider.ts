@@ -168,6 +168,7 @@ const CODEX_PRESENTATION = {
 export interface CodexAppServerProviderSnapshot {
   readonly account: CodexSchema.V2GetAccountResponse;
   readonly endpoint?: string | undefined;
+  readonly endpointUnknown?: boolean | undefined;
   readonly nativeUsage?: boolean;
   readonly rateLimits?: CodexRateLimitsProbe;
   readonly version: string | undefined;
@@ -186,7 +187,7 @@ const CODEX_RUNTIME_MODE_SANDBOX_MODES = {
   "auto-accept-edits": "workspace-write",
   auto: "workspace-write",
   "full-access": "danger-full-access",
-} as const satisfies Record<RuntimeMode, CodexSchema.V2ConfigRequirementsReadResponse__SandboxMode>;
+} as const satisfies Record<RuntimeMode, CodexSchema.V2SandboxMode>;
 
 /** The modes whose sandbox Codex's managed requirements (requirements.toml or MDM) allow. */
 export function codexSupportedRuntimeModes(
@@ -288,7 +289,7 @@ export function codexDefaultReasoningEffortOverride(model: string): "medium" | u
 }
 
 export function mapCodexModelCapabilities(
-  model: CodexSchema.V2ModelListResponse__Model,
+  model: CodexSchema.V2Model,
   contextWindowMetadata?: CodexModelContextWindowMetadata,
 ): ModelCapabilities {
   const reasoningOptions = model.supportedReasoningEfforts.map(({ reasoningEffort }) =>
@@ -713,7 +714,7 @@ export const codexAppServerEnvironment = (
   ...environment,
 });
 
-export function buildCodexInitializeParams(): CodexSchema.V1InitializeParams {
+export function buildCodexInitializeParams(): CodexSchema.InitializeParams {
   return {
     clientInfo: {
       name: CODEX_CLIENT_NAME,
@@ -943,6 +944,8 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
   return {
     account: accountResponse,
     endpoint: config ? codexCustomEndpoint(config) : undefined,
+    // A config that could not be read cannot rule out a custom endpoint.
+    endpointUnknown: config === undefined,
     nativeUsage,
     ...(rateLimits ? { rateLimits } : {}),
     version,
@@ -1472,9 +1475,11 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
       installed: true,
       version: snapshot.version ?? null,
       status: snapshot.models === undefined ? "warning" : accountStatus.status,
-      auth: snapshot.endpoint
-        ? { ...accountStatus.auth, endpoint: snapshot.endpoint }
-        : accountStatus.auth,
+      auth: {
+        ...accountStatus.auth,
+        ...(snapshot.endpoint ? { endpoint: snapshot.endpoint } : {}),
+        ...(snapshot.endpointUnknown ? { endpointUnknown: true } : {}),
+      },
       ...(accountStatus.message
         ? { message: accountStatus.message }
         : snapshot.models === undefined

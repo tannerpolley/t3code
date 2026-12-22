@@ -1,4 +1,4 @@
-import { useAtom } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import {
   applyIssueContinuations,
   holdIssuePages,
@@ -13,11 +13,28 @@ import { msg, useMessages } from "gt-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { issueEnvironment, useIssueList, type IssueListTarget } from "~/state/issues";
+import { environmentSummaries } from "~/state/presentation";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 export function usePagedIssueList(targets: ReadonlyArray<IssueListTarget>) {
   const m = useMessages();
-  const list = useIssueList(targets);
+  const connections = useAtomValue(environmentSummaries.environmentsAtom);
+  const read = useIssueList(targets);
+  // A saved list settles while its machine connects. It counts as loading then, as without one, but
+  // not once connecting has failed before the first answer: a machine that is down holds up no other.
+  const list = {
+    ...read,
+    isPending:
+      read.isPending ||
+      read.answers.some(([environmentId, answer]) =>
+        connections.some(
+          (each) =>
+            each.environmentId === environmentId &&
+            (each.connectionState === "connecting" || each.connectionState === "reconnecting") &&
+            (each.connectionError === null || !("saved" in answer)),
+        ),
+      ),
+  };
   // Refreshing a list still loading would cancel it and start over, losing the scopes already read.
   useLiveRefresh(
     () => {

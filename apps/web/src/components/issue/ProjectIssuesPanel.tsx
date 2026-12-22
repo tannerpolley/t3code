@@ -52,7 +52,7 @@ export default function ProjectIssuesPanel({
           onChange={setState}
         />
       </div>
-      {held.size === 0 && list.isPending ? (
+      {held.size === 0 && list.awaitingFirstAnswer ? (
         <PullRequestListGhost ariaLabel={gt`Loading issues`} />
       ) : held.size === 0 && list.error ? (
         <PullRequestsUnavailableState
