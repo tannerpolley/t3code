@@ -44,7 +44,7 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 | ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------ |
 | Grouped sidebar respects Created thread sort     | `upstream-fix/grouped-sidebar-created-sort`      | [#50868](https://github.com/pingdotgg/t3code/pull/50868)                             |
 | Sidebar row editor Boring preview fix            | `upstream-fix/sidebar-row-editor-boring-preview` | [#50869](https://github.com/pingdotgg/t3code/pull/50869), closed unmerged 2026-12-08 |
-| Sidebar row preview sample environment name      | `upstream-fix/sidebar-row-preview-sample-env`    | [#50870](https://github.com/pingdotgg/t3code/pull/50870)                             |
+| Sidebar row preview sample environment name      | `upstream-fix/sidebar-row-preview-sample-env`    | [#50870](https://github.com/pingdotgg/t3code/pull/50870), closed unmerged 2026-12-23 |
 | Inline math baseline alignment                   | `upstream-fix/inline-math-baseline`              | queued                                                                               |
 | Queue automatic wakes while awaiting human input | `upstream-fix/queue-wakes-during-human-input`    | [#51512](https://github.com/pingdotgg/t3code/pull/51512)                             |
 | Right-panel project issues browser               | `upstream-feat/right-panel-project-issues`       | queued                                                                               |
