@@ -1,4 +1,4 @@
-import type { ProjectBoard, ProjectBoardItem } from "@t3tools/contracts";
+import type { ProjectBoard, ProjectBoardItem } from "@t3tools/contracts/dispatch/projectBoard";
 
 const nativeFieldKeys: Readonly<Record<string, string>> = {
   TITLE: "title",

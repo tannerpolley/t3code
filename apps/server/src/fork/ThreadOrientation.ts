@@ -3,7 +3,7 @@ import {
   isListedThreadLineage,
   type OrchestrationV2AppThread,
   type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

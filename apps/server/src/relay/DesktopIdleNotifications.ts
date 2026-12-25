@@ -3,7 +3,8 @@
  * `mobileNotifyAfterDesktopIdleMinutes`. The relay alerts when a published state enters an
  * alerting phase, so the only lever on this side is to hold that publish.
  */
-import type { HostPowerSnapshot, ThreadId } from "@t3tools/contracts";
+import type { HostPowerSnapshot } from "@t3tools/contracts/background";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

@@ -1,6 +1,9 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
+    // Thread search imports mobile TypeScript sources from packages with different module formats.
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
     "types": ["node"],
     "lib": ["ESNext", "esnext.disposable"]
   },

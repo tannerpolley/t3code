@@ -1,11 +1,10 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  ProjectId,
-  ThreadId,
   type OrchestrationV2AppThread,
   type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

@@ -7,13 +7,12 @@ import {
 import {
   projectBoardStatusField,
   projectStatusValue,
-  type EnvironmentId,
   type ProjectBoard,
   type ProjectBoardItem,
   type ProjectBoardGrant,
-  type ProjectId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/dispatch/projectBoard";
+import { type EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -38,7 +37,7 @@ import {
   UsersIcon,
   XIcon,
 } from "lucide-react";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { type ComponentProps, useState, useSyncExternalStore } from "react";
 
 import { readableFailure } from "~/components/pullRequest/pullRequestDetail.logic";

@@ -2,8 +2,8 @@ import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2ThreadShell,
   OrchestrationV2TurnItem,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   backgroundWorkHoldsCompletion,
   EXECUTION_TURN_ITEM_TYPES,

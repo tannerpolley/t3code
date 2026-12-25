@@ -7,8 +7,9 @@ import {
   type HeldIssuePage,
 } from "@t3tools/client-runtime/issue-list";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, IssueListCursors } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { IssueListCursors } from "@t3tools/contracts/issue";
+import * as Atom from "effect/reactivity/Atom";
 import { msg, useMessages } from "gt-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";

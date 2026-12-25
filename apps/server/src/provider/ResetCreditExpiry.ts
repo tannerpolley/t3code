@@ -1,9 +1,9 @@
 import type {
   ProviderConsumeResetCreditOutcome,
-  ProviderInstanceId,
   UsageLimitSourceError,
-  UsageLimitSourceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import type { AutomaticResetCredit } from "@t3tools/provider-core/server/driver";
 import { accountKeyResolver } from "@t3tools/shared/usageLimits";
 import * as Clock from "effect/Clock";

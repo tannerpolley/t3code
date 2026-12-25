@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { type HostPowerSnapshot, ThreadId } from "@t3tools/contracts";
+import { type HostPowerSnapshot } from "@t3tools/contracts/background";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

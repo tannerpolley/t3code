@@ -42,13 +42,15 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 
 | Feature / fix                                    | Branch                                           | Upstream PR                                                                          |
 | ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Grouped sidebar respects Created thread sort     | `upstream-fix/grouped-sidebar-created-sort`      | [#50868](https://github.com/pingdotgg/t3code/pull/50868)                             |
+| Grouped sidebar respects Created thread sort     | `upstream-fix/grouped-sidebar-created-sort`      | [#50868](https://github.com/pingdotgg/t3code/pull/50868), closed unmerged 2026-12-24 |
 | Sidebar row editor Boring preview fix            | `upstream-fix/sidebar-row-editor-boring-preview` | [#50869](https://github.com/pingdotgg/t3code/pull/50869), closed unmerged 2026-12-08 |
 | Sidebar row preview sample environment name      | `upstream-fix/sidebar-row-preview-sample-env`    | [#50870](https://github.com/pingdotgg/t3code/pull/50870), closed unmerged 2026-12-23 |
 | Inline math baseline alignment                   | `upstream-fix/inline-math-baseline`              | queued                                                                               |
-| Queue automatic wakes while awaiting human input | `upstream-fix/queue-wakes-during-human-input`    | [#51512](https://github.com/pingdotgg/t3code/pull/51512)                             |
+| Queue automatic wakes while awaiting human input | `upstream-fix/queue-wakes-during-human-input`    | [#51512](https://github.com/pingdotgg/t3code/pull/51512), closed unmerged 2026-12-24 |
 | Right-panel project issues browser               | `upstream-feat/right-panel-project-issues`       | queued                                                                               |
 | Boring sidebar project sections & folder reorder | `upstream-feat/boring-sidebar-sections`          | queued                                                                               |
+
+All four closed PRs remain active in this fork. [#55295](https://github.com/pingdotgg/t3code/pull/55295) and [#52085](https://github.com/pingdotgg/t3code/pull/52085) cover ACP and agent-send steers. The fork still queues delegated results and notifications across providers while human input is pending.
 
 ### Fork UI (`fork/ui/*`)
 

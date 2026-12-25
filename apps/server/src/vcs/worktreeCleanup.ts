@@ -1,4 +1,4 @@
-import type { WorktreeKeepWhen } from "@t3tools/contracts";
+import type { WorktreeKeepWhen } from "@t3tools/contracts/settings";
 import { isTemporaryWorktreeBranch, WORKTREE_BRANCH_PREFIX } from "@t3tools/shared/git";
 import * as Effect from "effect/Effect";
 import type * as GitVcsDriver from "./GitVcsDriver.ts";

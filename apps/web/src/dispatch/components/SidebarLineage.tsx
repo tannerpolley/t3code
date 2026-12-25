@@ -5,7 +5,7 @@ import {
 } from "@t3tools/client-runtime/dispatch/sidebar-families";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { BotIcon, ChevronRightIcon, SquareIcon } from "lucide-react";
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";

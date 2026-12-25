@@ -1,12 +1,11 @@
 import { expect, it } from "@effect/vitest";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ServerProvider } from "@t3tools/contracts/server";
 import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ServerProvider,
   UsageLimitSourceError,
-  UsageLimitSourceId,
   type UsageLimitSourceSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
+import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import {
   defaultProviderContinuationIdentity,
   type ProviderInstance,

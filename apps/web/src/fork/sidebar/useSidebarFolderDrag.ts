@@ -5,7 +5,8 @@ import {
   type SidebarProjectLayout,
 } from "@t3tools/client-runtime/state/sidebar-project-sections";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { useState } from "react";
 
 import { sidebarFolderRowId } from "~/components/sidebar/SidebarProjectFolderHeader";

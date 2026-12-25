@@ -1,4 +1,4 @@
-import type { ProjectBoard, ProjectBoardItem } from "@t3tools/contracts";
+import type { ProjectBoard, ProjectBoardItem } from "@t3tools/contracts/dispatch/projectBoard";
 import { CircleCheckIcon, CircleDashedIcon, CircleDotIcon, CircleSlashIcon } from "lucide-react";
 import { describe, expect, it } from "vite-plus/test";
 

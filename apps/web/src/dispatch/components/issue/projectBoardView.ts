@@ -1,12 +1,11 @@
+import { IssueTrackerKind } from "@t3tools/contracts/issue";
 import {
-  IssueTrackerKind,
   projectBoardStatusField,
-  type EnvironmentId,
   type ProjectBoard,
   type ProjectBoardItem,
-  type ProjectId,
-} from "@t3tools/contracts";
-import { Schema } from "effect";
+} from "@t3tools/contracts/dispatch/projectBoard";
+import { type EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import * as Schema from "effect/Schema";
 
 import { boardFieldIndex, boardFieldKey, fieldValues } from "./projectBoardFilter";
 

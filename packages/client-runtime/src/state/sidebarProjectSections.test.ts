@@ -1,4 +1,5 @@
-import { EnvironmentId, ProjectId, type SidebarProjectSection } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type SidebarProjectSection } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

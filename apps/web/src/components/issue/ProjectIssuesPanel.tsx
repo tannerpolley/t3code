@@ -1,5 +1,7 @@
 import { groupIssues } from "@t3tools/client-runtime/issue-list";
-import type { IssueListState, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
+import type { IssueListState } from "@t3tools/contracts/issue";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 import { useRightPanelStore } from "~/rightPanelStore";

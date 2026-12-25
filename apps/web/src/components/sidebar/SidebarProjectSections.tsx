@@ -16,12 +16,9 @@ import {
   type ProjectSectionRow,
   type SidebarProjectLayout,
 } from "@t3tools/client-runtime/state/sidebar-project-sections";
-import {
-  AuthSettingsWriteScope,
-  type ContextMenuItem,
-  type ContextMenuSource,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { type ContextMenuItem, type ContextMenuSource } from "@t3tools/contracts/ipc";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ChevronDownIcon, FolderIcon, FolderOpenIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 import { useRef, useState } from "react";
