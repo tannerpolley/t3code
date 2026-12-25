@@ -55,7 +55,7 @@ it("keeps flat project-folder rows in send order when threads share a hidden gro
       thread("middle-grouped", at(2), true),
     ],
     now: NOW,
-    sortActiveBySend: true,
+    activeSortOrder: "updated_at",
     isWorking: () => false,
   });
   expect(activeThreads.map((row) => row.id)).toEqual(["latest", "middle-grouped", "older-grouped"]);

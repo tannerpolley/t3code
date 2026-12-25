@@ -50,7 +50,7 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 | Right-panel project issues browser               | `upstream-feat/right-panel-project-issues`       | queued                                                                               |
 | Boring sidebar project sections & folder reorder | `upstream-feat/boring-sidebar-sections`          | queued                                                                               |
 
-All four closed PRs remain active in this fork. [#55295](https://github.com/pingdotgg/t3code/pull/55295) and [#52085](https://github.com/pingdotgg/t3code/pull/52085) cover ACP and agent-send steers. The fork still queues delegated results and notifications across providers while human input is pending.
+The fork retains the Created sort, preview environment and queued wake fixes. [#55295](https://github.com/pingdotgg/t3code/pull/55295) and [#52085](https://github.com/pingdotgg/t3code/pull/52085) cover ACP and agent-send steers. The fork still queues delegated results and notifications across providers while human input is pending.
 
 ### Fork UI (`fork/ui/*`)
 
