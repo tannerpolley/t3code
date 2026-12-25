@@ -8,7 +8,8 @@ import {
   type ProjectSectionRow,
   type SidebarProjectLayout,
 } from "@t3tools/client-runtime/state/sidebar-project-sections";
-import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 
 /**
  * Collisions for dragging a project folder or section header. Everything but its targets is

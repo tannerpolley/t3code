@@ -15,22 +15,16 @@ import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import * as shelfHooks from "../state/olderSettledShelf";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import {
-  DEFAULT_CLIENT_SETTINGS,
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
-  IssueTrackerKind,
-  ProjectId,
-  ProviderInstanceId,
-  SourceControlProviderKind,
-  RunId,
-  ThreadId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { IssueTrackerKind } from "@t3tools/contracts/issue";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_CLIENT_SETTINGS, DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import * as Effect from "effect/Effect";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { useState } from "react";
@@ -250,6 +244,49 @@ it("offers a way back when the environment filter hides every thread", async () 
   await screen.getByRole("button", { name: "Show all environments" }).click();
   await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
   expect(useUiStateStore.getState().sidebarExcludedEnvironmentIds).toEqual([]);
+});
+
+// regression: #33251 opening a thread outside the project filter reset it to All projects
+it("keeps unrelated projects filtered out when a thread outside the filter opens", async () => {
+  using stack = new DisposableStack();
+  const ui = useUiStateStore.getState();
+  stack.defer(() => useUiStateStore.setState(ui, true));
+  const [filtered, opened, unrelated] = [project("web"), project("api"), project("docs")];
+  useUiStateStore.setState({
+    sidebarProjectScopeKeys: [`local:${filtered.workspaceRoot}`],
+    sidebarExcludedEnvironmentIds: [],
+  });
+  const openedThread = threadShell(opened.id, 1);
+  vi.mocked(useProjects).mockReturnValue([filtered, opened, unrelated]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    threadShell(filtered.id, 0),
+    openedThread,
+    threadShell(unrelated.id, 2),
+  ]);
+  vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+  stack.defer(() => vi.mocked(useProjects).mockRestore());
+  stack.defer(() => vi.mocked(useQuietThreadShells).mockRestore());
+  stack.defer(() => vi.mocked(useThreadRouteTarget).mockRestore());
+  const routeReveal = { observedKey: null, pendingKey: null };
+  const sidebar = () => (
+    <SidebarProvider>
+      <Sidebar routeReveal={routeReveal} />
+    </SidebarProvider>
+  );
+
+  await using screen = await render(sidebar());
+  await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
+  await expect.element(screen.getByText("Thread 1")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Thread 2")).not.toBeInTheDocument();
+
+  vi.mocked(useThreadRouteTarget).mockReturnValue({
+    kind: "server",
+    threadRef: scopeThreadRef(openedThread.environmentId, openedThread.id),
+  });
+  await screen.rerender(sidebar());
+  await expect.element(screen.getByText("Thread 1").first()).toBeInTheDocument();
+  expect(useUiStateStore.getState().sidebarProjectScopeKeys).not.toEqual([]);
+  await expect.element(screen.getByText("Thread 2")).not.toBeInTheDocument();
 });
 
 // regression: #38623 unsent drafts are listed above threads but mod+1..9 skipped them
@@ -2602,4 +2639,90 @@ describe("sidebar thread project name", () => {
       .element(screen.getByRole("button", { name: "Thread 0, storefront" }))
       .toBeInTheDocument();
   });
+});
+
+// regression: #49117 grouped sidebar promoted working threads to the top even when thread sort was "created_at"
+describe("boring sidebar thread sort order", () => {
+  it.each([
+    { sortOrder: "created_at", expectedIds: ["thread-newer", "thread-older"] },
+    { sortOrder: "updated_at", expectedIds: ["thread-older", "thread-newer"] },
+  ] as const)(
+    "orders a working thread by $sortOrder inside its project folder",
+    async ({ sortOrder, expectedIds }) => {
+      using stack = new DisposableStack();
+      const previousSettings = getClientSettings();
+      stack.defer(() => __setClientSettingsForTests(previousSettings));
+      __setClientSettingsForTests({
+        ...DEFAULT_CLIENT_SETTINGS,
+        boringSidebarEnabled: true,
+        sidebarWorkingShelfEnabled: false,
+        sidebarThreadSortOrder: sortOrder,
+      });
+
+      const proj = project("proj");
+      const olderWorking = makeThreadFixture({
+        environmentId: proj.environmentId,
+        id: ThreadId.make("thread-older"),
+        projectId: proj.id,
+        title: "Older thread",
+        createdAt: "2026-06-01T10:00:00.000Z",
+        updatedAt: "2026-06-01T12:00:00.000Z",
+        latestUserMessageAt: "2026-06-01T12:00:00.000Z",
+        latestUserAuthoredMessageAt: "2026-06-01T12:00:00.000Z",
+        runtime: {
+          status: "running",
+          activeRunId: RunId.make("run-older"),
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          providerName: "codex",
+          lastError: null,
+          updatedAt: "2026-06-01T12:00:00.000Z",
+        },
+        latestRun: {
+          runId: RunId.make("run-older"),
+          status: "running",
+          requestedAt: "2026-06-01T12:00:00.000Z",
+          startedAt: "2026-06-01T12:00:00.000Z",
+          completedAt: null,
+          assistantMessageId: null,
+        },
+      });
+      const newerIdle = makeThreadFixture({
+        environmentId: proj.environmentId,
+        id: ThreadId.make("thread-newer"),
+        projectId: proj.id,
+        title: "Newer thread",
+        createdAt: "2026-06-01T11:00:00.000Z",
+        updatedAt: "2026-06-01T11:00:00.000Z",
+        latestUserMessageAt: "2026-06-01T11:00:00.000Z",
+        latestUserAuthoredMessageAt: "2026-06-01T11:00:00.000Z",
+      });
+
+      vi.mocked(useProjects).mockReturnValue([proj]);
+      vi.mocked(useQuietThreadShells).mockReturnValue([olderWorking, newerIdle]);
+      vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+      vi.mocked(useHandleNewThread).mockReturnValue({
+        activeDraftThread: null,
+        activeThread: null,
+        defaultProjectRef: { environmentId: proj.environmentId, projectId: proj.id },
+        defaultProjectFallbackReady: true,
+        handleNewThread: vi.fn().mockResolvedValue(null),
+        routeDraftId: null,
+        routeThreadRef: null,
+      });
+
+      await using screen = await render(
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>,
+      );
+
+      await expect.element(screen.getByText("Older thread")).toBeVisible();
+      await expect.element(screen.getByText("Newer thread")).toBeVisible();
+
+      const renderedIds = Array.from(
+        screen.container.querySelectorAll<HTMLElement>("li[data-thread-item]"),
+      ).map((row) => row.dataset.threadItem?.split(":")[1]);
+      expect(renderedIds).toEqual(expectedIds);
+    },
+  );
 });

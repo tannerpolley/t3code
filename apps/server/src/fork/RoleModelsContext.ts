@@ -2,8 +2,8 @@ import {
   isDelegatedAppThread,
   linkOriginIsFenced,
   type OrchestrationV2AppThread,
-  type ProviderThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { type ProviderThreadId } from "@t3tools/contracts/baseSchemas";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

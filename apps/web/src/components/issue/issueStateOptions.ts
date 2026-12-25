@@ -1,4 +1,4 @@
-import type { IssueListState } from "@t3tools/contracts";
+import type { IssueListState } from "@t3tools/contracts/issue";
 import { msg } from "gt-react";
 import { CircleCheckIcon, LayersIcon } from "lucide-react";
 import type { Unresolved } from "~/i18n/messages";

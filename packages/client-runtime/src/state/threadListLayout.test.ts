@@ -1,4 +1,5 @@
-import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { mSource, type M } from "gt-i18n";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -54,7 +55,7 @@ it("keeps flat project-folder rows in send order when threads share a hidden gro
       thread("middle-grouped", at(2), true),
     ],
     now: NOW,
-    sortActiveBySend: true,
+    activeSortOrder: "updated_at",
     isWorking: () => false,
   });
   expect(activeThreads.map((row) => row.id)).toEqual(["latest", "middle-grouped", "older-grouped"]);

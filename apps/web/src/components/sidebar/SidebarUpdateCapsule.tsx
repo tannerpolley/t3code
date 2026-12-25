@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { DesktopUpdateDrainState } from "@t3tools/contracts";
+import type { DesktopUpdateDrainState } from "@t3tools/contracts/ipc";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { type ReactNode, useSyncExternalStore } from "react";
 
@@ -8,7 +8,7 @@ import { cn } from "~/lib/utils";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentUpdateStatesAtom } from "~/state/server";
 import { getDesktopUpdateDrainLabel } from "../desktopUpdate.logic";
-import { useServerUpdate } from "../ServerUpdateAction";
+import { ServerUpdateErrorText, useServerUpdate } from "../ServerUpdateAction";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import {
@@ -225,7 +225,9 @@ export function SidebarUpdateCapsule({
                 </span>
               </div>
               {machine.failure !== null ? (
-                <span className="break-words text-muted-foreground">{machine.failure}</span>
+                <span className="break-words text-muted-foreground">
+                  <ServerUpdateErrorText message={machine.failure} />
+                </span>
               ) : null}
             </div>
           ))}

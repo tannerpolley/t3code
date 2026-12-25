@@ -1,15 +1,16 @@
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import { presentThreadShell, type EnvironmentProject } from "./state/models.ts";
 import type { EnvironmentThreadShell } from "./state/shell.ts";
 import {
   type EnvironmentId,
-  IssueTrackerKind,
-  type OrchestrationV2ThreadShell,
   ProjectId,
-  type ProviderInstanceId,
   RunId,
   RuntimeRequestId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { IssueTrackerKind } from "@t3tools/contracts/issue";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import { mSource, msg, type M } from "gt-i18n";
 
@@ -49,6 +50,35 @@ export interface PreviewThread {
   readonly project: EnvironmentProject;
   readonly wokeAt: string | null;
   readonly remote: boolean;
+  readonly remoteIndex: number | null;
+}
+
+export interface PreviewRemoteEnvironment {
+  readonly label: string;
+  readonly machine: EnvironmentMachineKind;
+}
+
+export const SAMPLE_REMOTE_ENVIRONMENT_LABEL = msg({
+  context: "sample machine name",
+})`Example Mac`;
+
+// Real linked environments come first so the preview never invents a device the user lacks.
+export function resolvePreviewRemoteEnvironment(input: {
+  readonly remoteEnvironments: ReadonlyArray<{
+    readonly label: string | null | undefined;
+    readonly machine: EnvironmentMachineKind;
+  }>;
+  readonly index: number;
+  readonly resolve?: M;
+}): PreviewRemoteEnvironment {
+  const real = input.remoteEnvironments.flatMap((environment) => {
+    const label = environment.label?.trim();
+    return label ? [{ label, machine: environment.machine }] : [];
+  });
+  const picked = real[input.index % Math.max(real.length, 1)];
+  if (picked) return picked;
+  const resolve = input.resolve ?? mSource;
+  return { label: resolve(SAMPLE_REMOTE_ENVIRONMENT_LABEL), machine: "laptop" };
 }
 
 const TITLES = [
@@ -252,6 +282,7 @@ function previewProjects(
 function previewThread(
   spec: PreviewSpec,
   index: number,
+  remoteIndex: number | null,
   context: {
     readonly environmentId: EnvironmentId;
     readonly providerInstanceId: ProviderInstanceId;
@@ -362,6 +393,7 @@ function previewThread(
     wokeAt: spec.status === "woke" ? iso(now, 2) : null,
     pinned: spec.pinned === true,
     remote: spec.remote,
+    remoteIndex,
   };
 }
 
@@ -379,5 +411,8 @@ export function previewThreads(input: {
     projects: previewProjects(input.environmentId),
   };
   const specs = input.random === null ? EXAMPLES : randomSpecs(input.random);
-  return specs.map((spec, index) => previewThread(spec, index, context));
+  let remoteCount = 0;
+  return specs.map((spec, index) =>
+    previewThread(spec, index, spec.remote ? remoteCount++ : null, context),
+  );
 }

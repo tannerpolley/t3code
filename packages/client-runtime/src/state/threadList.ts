@@ -1,4 +1,5 @@
-import { ProjectId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import type { SidebarThreadSortOrder } from "@t3tools/contracts/settings";
+import { ProjectId, type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   foldSearchQuery,
   isMessageWordMatch,
@@ -30,6 +31,7 @@ import {
   sortActiveThreadsByOrderKey,
   sortPinnedThreadsByOrderKey,
   sortSettledThreads,
+  sortThreads,
   type SettledThreadTimestampInput,
 } from "./threadSort.ts";
 
@@ -217,8 +219,8 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
   /** Settled threads with queued offline outbox messages stay out of Settled. */
   readonly queuedThreadKeys?: ReadonlySet<string> | undefined;
   readonly workingShelfEnabled?: boolean | undefined;
-  /** Boring mode: sort active threads by user's latest message instead of order key. */
-  readonly sortActiveBySend?: boolean | undefined;
+  /** Boring mode: sort active threads by user's latest message or creation time instead of order key. */
+  readonly activeSortOrder?: SidebarThreadSortOrder | undefined;
   readonly isWorking?: ((thread: T) => boolean) | undefined;
   readonly inboxReturnAt?: ((thread: T) => number | undefined) | undefined;
   readonly sortSettled?: ((threads: readonly T[]) => readonly T[]) | undefined;
@@ -298,16 +300,19 @@ export function partitionThreadList<T extends PartitionableThread>(
   const pinnedThreads = adjacentGroupMembers(
     input.sortSections?.pinned(pinned) ?? sortPinnedThreadsByOrderKey(pinned),
   );
-  // Project folders show flat rows, so hidden groups must not change send order.
-  const activeThreads = input.sortActiveBySend
-    ? sortWorkingThreadsBySend(active)
-    : adjacentGroupMembers(
-        workingShelfEnabled
-          ? sortInboxThreadsByReturn(active, input.inboxReturnAt, visibleThreads)
-          : (input.sortSections?.active(active, visibleThreads) ??
-              sortActiveThreadsByOrderKey(active, undefined, visibleThreads)),
-        true,
-      );
+  // Project folders show flat rows, so hidden groups must not change their sort order.
+  const activeThreads =
+    input.activeSortOrder === "created_at"
+      ? sortThreads(active, "created_at")
+      : input.activeSortOrder === "updated_at"
+        ? sortWorkingThreadsBySend(active)
+        : adjacentGroupMembers(
+            workingShelfEnabled
+              ? sortInboxThreadsByReturn(active, input.inboxReturnAt, visibleThreads)
+              : (input.sortSections?.active(active, visibleThreads) ??
+                  sortActiveThreadsByOrderKey(active, undefined, visibleThreads)),
+            true,
+          );
   const workingThreads = adjacentGroupMembers(sortWorkingThreadsBySend(working), true);
   const snoozedByWake = sortSnoozedThreads(snoozed);
   const snoozedThreads = adjacentGroupMembers(snoozedByWake, true);

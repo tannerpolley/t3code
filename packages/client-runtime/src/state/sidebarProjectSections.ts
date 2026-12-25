@@ -2,13 +2,10 @@
  * Boring-sidebar project sections: how they group folders, and the immutable edits to them.
  * Each environment stores its own sections and project order in its server settings.
  */
-import type {
-  EnvironmentId,
-  ProjectIconColor,
-  ProjectId,
-  ScopedProjectRef,
-  SidebarProjectSection,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectIconColor } from "@t3tools/contracts/project";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { SidebarProjectSection } from "@t3tools/contracts/settings";
 
 export interface SidebarProjectLayout {
   readonly sidebarProjectSections: ReadonlyArray<SidebarProjectSection>;

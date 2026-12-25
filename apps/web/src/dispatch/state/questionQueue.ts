@@ -1,13 +1,15 @@
+import type { EnvironmentId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   OrchestrationV2ThreadShell,
   OrchestrationV2ShellSnapshot,
-  RuntimeRequestId,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
-import { isDelegatedAppThread, isProviderNativeSubagentThread } from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import {
+  isDelegatedAppThread,
+  isProviderNativeSubagentThread,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 
 export interface PendingQuestion {

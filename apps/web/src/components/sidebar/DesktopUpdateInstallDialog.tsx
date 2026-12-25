@@ -1,5 +1,5 @@
 import { T, useGT, plural, part } from "gt-react";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 
 import {
   AlertDialog,
@@ -15,6 +15,7 @@ import { Button } from "../ui/button";
 interface DesktopUpdateInstallDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  readonly releaseNotes?: ReactNode;
   readonly version: string | null;
   readonly runningCount: number;
   readonly canDrain: boolean;
@@ -26,6 +27,7 @@ interface DesktopUpdateInstallDialogProps {
 export function DesktopUpdateInstallDialog({
   open,
   onOpenChange,
+  releaseNotes,
   version,
   runningCount,
   canDrain,
@@ -53,6 +55,7 @@ export function DesktopUpdateInstallDialog({
               : gt`T3 Code will restart to finish installing the update.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {releaseNotes}
         <AlertDialogFooter>
           <AlertDialogClose ref={cancelRef} render={<Button variant="outline" disabled={busy} />}>
             <T>Cancel</T>

@@ -32,7 +32,7 @@ Keep fork code in fork-owned files with small hooks in upstream files. When upst
 
 9. **Unified `role-models.json` context** (`fork/server/role-models-file`: `RoleModelsFile.ts` and `RoleModelsContext.ts`). The repository's `.agents/role-models.json` (searched up to the git root), else `~/.agents/role-models.json`, is the sole source of truth. Injects `t3_role_models` on turn 1 for coordinators and again when the file changes. No migration.
 
-10. **Per-thread Codex `autoCompactLimit` model option** (`fork/server/codex-auto-compact-limit`: `apps/server/src/codexModelOptions.ts`, `CodexProvider.ts`, `CodexChatGptModels.ts`, `CodexAdapterV2.ts`). Exposes a model-window-bounded `autoCompactLimit` select option (`default`, `120k`, `180k`, `240k`, plus `360k`/`450k` on 500k models) and forwards non-default limits as `config.model_auto_compact_token_limit` on `thread/start`, `thread/resume`, and `thread/fork`, reloading loaded threads when changed.
+10. **Per-thread Codex `autoCompactLimit` model option** (`fork/server/codex-auto-compact-limit`: `apps/server/src/codexModelOptions.ts`, `CodexProvider.ts`, `CodexChatGptModels.ts`, `CodexAdapter.ts`). Exposes a model-window-bounded `autoCompactLimit` select option (`default`, `120k`, `180k`, `240k`, plus `360k`/`450k` on 500k models) and forwards non-default limits as `config.model_auto_compact_token_limit` on `thread/start`, `thread/resume`, and `thread/fork`, reloading loaded threads when changed.
 
 ## Fork Feature Registry
 
@@ -42,13 +42,15 @@ Every isolated feature or upstream fix has its own [topic branch](#branch-and-bu
 
 | Feature / fix                                    | Branch                                           | Upstream PR                                                                          |
 | ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Grouped sidebar respects Created thread sort     | `upstream-fix/grouped-sidebar-created-sort`      | [#50868](https://github.com/pingdotgg/t3code/pull/50868)                             |
+| Grouped sidebar respects Created thread sort     | `upstream-fix/grouped-sidebar-created-sort`      | [#50868](https://github.com/pingdotgg/t3code/pull/50868), closed unmerged 2026-12-24 |
 | Sidebar row editor Boring preview fix            | `upstream-fix/sidebar-row-editor-boring-preview` | [#50869](https://github.com/pingdotgg/t3code/pull/50869), closed unmerged 2026-12-08 |
 | Sidebar row preview sample environment name      | `upstream-fix/sidebar-row-preview-sample-env`    | [#50870](https://github.com/pingdotgg/t3code/pull/50870), closed unmerged 2026-12-23 |
 | Inline math baseline alignment                   | `upstream-fix/inline-math-baseline`              | queued                                                                               |
-| Queue automatic wakes while awaiting human input | `upstream-fix/queue-wakes-during-human-input`    | [#51512](https://github.com/pingdotgg/t3code/pull/51512)                             |
+| Queue automatic wakes while awaiting human input | `upstream-fix/queue-wakes-during-human-input`    | [#51512](https://github.com/pingdotgg/t3code/pull/51512), closed unmerged 2026-12-24 |
 | Right-panel project issues browser               | `upstream-feat/right-panel-project-issues`       | queued                                                                               |
 | Boring sidebar project sections & folder reorder | `upstream-feat/boring-sidebar-sections`          | queued                                                                               |
+
+The fork retains the Created sort, preview environment and queued wake fixes. [#55295](https://github.com/pingdotgg/t3code/pull/55295) and [#52085](https://github.com/pingdotgg/t3code/pull/52085) cover ACP and agent-send steers. The fork still queues delegated results and notifications across providers while human input is pending.
 
 ### Fork UI (`fork/ui/*`)
 

@@ -1,14 +1,20 @@
+import { IssueTrackerKind } from "@t3tools/contracts/issue";
 import {
-  IssueTrackerKind,
   projectBoardStatusField,
   type ProjectBoard,
   type ProjectBoardItem,
   type ProjectBoardMoveInput,
   type ProjectBoardResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/dispatch/projectBoard";
 import { IssueTrackerError } from "@t3tools/source-control-core/server/IssueTracker";
-import { Cache, Effect, Equal, Exit, PubSub, Schema, Stream } from "effect";
-import { GraphQLClient } from "effect/graphql";
+import * as Cache from "effect/Cache";
+import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
+import * as Exit from "effect/Exit";
+import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as GraphQLClient from "effect/graphql/GraphQLClient";
 import * as GraphQl from "../gitHubGraphQlClient.ts";
 import * as Policy from "../GitHubRequestPolicy.ts";
 import {
@@ -348,11 +354,13 @@ export const make = Effect.gen(function* () {
     boardId: string,
     itemId: string,
   ) {
-    const { node } = yield* client.DispatchProjectItem({ nodeId: itemId }).pipe(
-      call("findProjectItem"),
-      Effect.catchTag("GitHubApiNotFoundError", () => Effect.succeed({ node: null })),
-      Effect.mapError(mutationError("findProjectItem")),
-    );
+    const { node } = yield* client
+      .DispatchProjectItem({ nodeId: itemId })
+      .pipe(
+        call("findProjectItem"),
+        Effect.catchTags({ GitHubApiNotFoundError: () => Effect.succeed({ node: null }) }),
+        Effect.mapError(mutationError("findProjectItem")),
+      );
     if (!node || !("isArchived" in node) || node.isArchived || node.project.id !== boardId) return;
     const { content } = node;
     if (

@@ -1,5 +1,5 @@
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
-import type { ProjectBoardItem } from "@t3tools/contracts";
+import type { ProjectBoardItem } from "@t3tools/contracts/dispatch/projectBoard";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { mSource, msg } from "gt-react";
 import { CircleDashedIcon } from "lucide-react";

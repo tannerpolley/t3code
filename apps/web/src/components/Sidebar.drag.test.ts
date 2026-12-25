@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { type CollisionDetection } from "@dnd-kit/core";
 import type { SortingStrategy } from "@dnd-kit/sortable";
 import { buildProjectSectionRows } from "@t3tools/client-runtime/state/sidebar-project-sections";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   createSidebarLayoutCollisionDetection,
   createSidebarProjectSectionDrag,

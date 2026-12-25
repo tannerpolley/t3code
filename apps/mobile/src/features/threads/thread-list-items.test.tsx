@@ -4,13 +4,9 @@ import {
   resolveSidebarRowLayout,
 } from "@t3tools/client-runtime/thread-row-layout";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import {
-  EnvironmentId,
-  IssueTrackerKind,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { IssueTrackerKind } from "@t3tools/contracts/issue";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { act, type CSSProperties, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -236,6 +232,7 @@ describe("ThreadListRow Boring folder layout and icon-only status", () => {
           snoozePresetMinute={undefined}
           resolvedSnoozePresets={undefined}
           project={PROJECT}
+          projectDisplayName={PROJECT.title}
           projectIconFallbacks={undefined}
           providers={undefined}
           providerInstance={PROVIDER}
@@ -291,6 +288,7 @@ describe("ThreadListRow Boring folder layout and icon-only status", () => {
           snoozePresetMinute={undefined}
           resolvedSnoozePresets={undefined}
           project={PROJECT}
+          projectDisplayName={PROJECT.title}
           projectIconFallbacks={undefined}
           providers={undefined}
           providerInstance={PROVIDER}
@@ -391,6 +389,7 @@ describe("ThreadListRow Boring folder layout and icon-only status", () => {
           snoozePresetMinute={undefined}
           resolvedSnoozePresets={undefined}
           project={PROJECT}
+          projectDisplayName={PROJECT.title}
           projectIconFallbacks={undefined}
           providers={undefined}
           providerInstance={PROVIDER}
@@ -443,6 +442,7 @@ describe("ThreadListRow Boring folder layout and icon-only status", () => {
           snoozePresetMinute={undefined}
           resolvedSnoozePresets={undefined}
           project={PROJECT}
+          projectDisplayName={PROJECT.title}
           projectIconFallbacks={undefined}
           providers={undefined}
           providerInstance={PROVIDER}
@@ -492,6 +492,7 @@ describe("ThreadListRow Boring folder layout and icon-only status", () => {
           snoozePresetMinute={undefined}
           resolvedSnoozePresets={undefined}
           project={PROJECT}
+          projectDisplayName={PROJECT.title}
           projectIconFallbacks={undefined}
           providers={undefined}
           providerInstance={PROVIDER}
@@ -544,6 +545,7 @@ describe("ThreadListRow Boring folder layout and icon-only status", () => {
           snoozePresetMinute={undefined}
           resolvedSnoozePresets={undefined}
           project={PROJECT}
+          projectDisplayName={PROJECT.title}
           projectIconFallbacks={undefined}
           providers={undefined}
           providerInstance={PROVIDER}
@@ -593,6 +595,7 @@ describe("ThreadListRow Boring folder layout and icon-only status", () => {
           snoozePresetMinute={undefined}
           resolvedSnoozePresets={undefined}
           project={PROJECT}
+          projectDisplayName={PROJECT.title}
           projectIconFallbacks={undefined}
           providers={undefined}
           providerInstance={PROVIDER}
@@ -642,6 +645,7 @@ describe("ThreadListRow Boring folder layout and icon-only status", () => {
           snoozePresetMinute={undefined}
           resolvedSnoozePresets={undefined}
           project={PROJECT}
+          projectDisplayName={PROJECT.title}
           projectIconFallbacks={undefined}
           providers={undefined}
           providerInstance={PROVIDER}
@@ -741,6 +745,7 @@ describe("ThreadListRow Boring folder layout and icon-only status", () => {
           snoozePresetMinute={undefined}
           resolvedSnoozePresets={undefined}
           project={PROJECT}
+          projectDisplayName={PROJECT.title}
           projectIconFallbacks={undefined}
           providers={undefined}
           providerInstance={PROVIDER}

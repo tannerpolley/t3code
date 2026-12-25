@@ -466,9 +466,9 @@
           <h1>Fork Feature Catalog</h1>
           <div class="stats">
             <span><strong>22</strong> features (19 Auto-ON)</span>
-            <span><strong>2</strong> open upstream PRs</span>
+            <span><strong>0</strong> open upstream PRs</span>
             <span><strong>0</strong> custom DB tables</span>
-            <span>Updated 2026-12-11</span>
+            <span>Updated 2026-12-25</span>
           </div>
         </div>
         <div class="controls">
@@ -493,7 +493,7 @@
       <section class="pr-box" aria-label="Upstream PRs">
         <div class="pr-head">
           <span>Upstream PRs (pingdotgg/t3code)</span>
-          <span>2 open upstream PRs · #50869 and #50870 closed unmerged</span>
+          <span>All four PRs closed unmerged · #50868, #50870 and #51512 active in the fork</span>
         </div>
 
         <a
@@ -504,7 +504,7 @@
         >
           <span class="pr-num">#50868</span>
           <span class="pr-title">Grouped sidebar keeps Created sort when working</span>
-          <span class="pill t-green">Approved · CI Green</span>
+          <span class="pill t-red">Closed unmerged 2026-12-24</span>
         </a>
         <a
           class="pr-row"
@@ -528,7 +528,7 @@
           <span class="pr-title"
             >Automatic wakes no longer cancel a pending question or approval</span
           >
-          <span class="pill t-green">Open</span>
+          <span class="pill t-red">Closed unmerged 2026-12-24</span>
         </a>
         <a
           class="pr-row"
@@ -1630,18 +1630,18 @@
               <div class="pills">
                 <span class="pill s-on">Always On</span>
                 <a
-                  class="pill t-green"
+                  class="pill t-red"
                   href="https://github.com/pingdotgg/t3code/pull/51512"
                   target="_blank"
                   rel="noreferrer"
                   style="text-decoration: none"
-                  >PR #51512</a
+                  >PR #51512 closed unmerged</a
                 >
               </div>
             </div>
             <p class="card-desc">
-              Holds child-agent completion wakes while a thread waits on your question or approval
-              answer instead of cancelling it.
+              Queues delegated results and notifications across providers while a question or
+              approval is pending. Upstream #55295 and #52085 cover ACP and agent-send steers.
             </p>
             <div class="where-line">
               <span class="where-label">Where:</span> Automatic in server orchestration (no toggle
@@ -2006,7 +2006,7 @@
                   </div>
                   <div class="fitem">
                     <span class="fpath"
-                      >apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts</span
+                      >apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts</span
                     >
                   </div>
                 </div>
