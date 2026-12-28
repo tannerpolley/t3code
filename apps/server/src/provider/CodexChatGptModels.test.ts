@@ -80,7 +80,7 @@ it.effect(
         },
         { slug: "not-entitled", name: "Cached other", isCustom: false, capabilities: null },
       ];
-      const a = yield* chatGptModels("account-a", native).pipe(
+      const a = yield* chatGptModels("account-a", native, "high").pipe(
         Effect.provideService(HttpClient.HttpClient, http),
       );
       assert.deepEqual(
@@ -99,10 +99,10 @@ it.effect(
           label: "Reasoning",
           type: "select",
           options: [
-            { id: "low", label: "Low", isDefault: true },
-            { id: "high", label: "High" },
+            { id: "low", label: "Low" },
+            { id: "high", label: "High", isDefault: true },
           ],
-          currentValue: "low",
+          currentValue: "high",
         },
         {
           id: "autoCompactLimit",
@@ -127,7 +127,7 @@ it.effect(
           : undefined,
         ["default", "120k", "180k", "240k", "360k", "450k"],
       );
-      const b = yield* chatGptModels("account-b", native).pipe(
+      const b = yield* chatGptModels("account-b", native, "high").pipe(
         Effect.provideService(HttpClient.HttpClient, http),
       );
       assert.deepEqual(

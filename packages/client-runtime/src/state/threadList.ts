@@ -46,6 +46,7 @@ export type VisibleThreadListThread = Pick<
 > & {
   readonly projectId: string;
   readonly handoff?: EnvironmentThreadShell["handoff"];
+  readonly movedFrom?: EnvironmentThreadShell["movedFrom"];
 };
 
 export interface FilterVisibleThreadListOptions {
@@ -190,6 +191,7 @@ export type PartitionableThread = Pick<
   | "latestUserAuthoredMessageAt"
   | "latestUserMessageAt"
   | "lineage"
+  | "movedFrom"
   | "pendingGuestMessageCount"
   | "pendingSubagentRequest"
   | "pendingUserInputAt"
