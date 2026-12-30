@@ -468,7 +468,7 @@
             <span><strong>22</strong> features (19 Auto-ON)</span>
             <span><strong>0</strong> open upstream PRs</span>
             <span><strong>0</strong> custom DB tables</span>
-            <span>Updated 2026-12-25</span>
+            <span>Updated 2026-12-30</span>
           </div>
         </div>
         <div class="controls">
@@ -503,7 +503,10 @@
           rel="noreferrer"
         >
           <span class="pr-num">#50868</span>
-          <span class="pr-title">Grouped sidebar keeps Created sort when working</span>
+          <span class="pr-title"
+            >Grouped sidebar keeps Created sort for working threads (#49117). Upstream #55980 covers
+            send order.</span
+          >
           <span class="pill t-red">Closed unmerged 2026-12-24</span>
         </a>
         <a
@@ -514,7 +517,8 @@
         >
           <span class="pr-num">#50870</span>
           <span class="pr-title"
-            >Row preview uses real linked environments or clear sample name</span
+            >Row preview keeps linked environment names or “Example Mac” after the PR closed over
+            conflicts.</span
           >
           <span class="pill t-red">Closed unmerged 2026-12-23</span>
         </a>
@@ -526,7 +530,7 @@
         >
           <span class="pr-num">#51512</span>
           <span class="pr-title"
-            >Automatic wakes no longer cancel a pending question or approval</span
+            >Delegated results and notifications wait for human input across providers.</span
           >
           <span class="pill t-red">Closed unmerged 2026-12-24</span>
         </a>
@@ -594,7 +598,7 @@
               manual project drag-reorder even with sections off.
             </p>
             <div class="where-line">
-              <span class="where-label">Where:</span> Settings → Labs → Boring sidebar → Project
+              <span class="where-label">Where:</span> Settings → General → Boring sidebar → Project
               sections
             </div>
             <div class="card-foot">
@@ -748,8 +752,8 @@
               rows (omitting redundant project icon/name).
             </p>
             <div class="where-line">
-              <span class="where-label">Where:</span> Settings → Labs → Boring sidebar → Use custom
-              thread row layout
+              <span class="where-label">Where:</span> Settings → General → Boring sidebar → Use
+              custom thread row layout
             </div>
             <div class="card-foot">
               <span class="surface">Desktop · Web · Mobile</span>
@@ -773,7 +777,8 @@
                 <summary>Owned files (7)</summary>
                 <div class="flist">
                   <div class="fitem">
-                    <span class="fpath">apps/web/src/components/settings/LabsSettingsPanel.tsx</span
+                    <span class="fpath"
+                      >apps/web/src/components/settings/BoringSidebarSettings.tsx</span
                     ><span class="fstat">+50/-0</span>
                   </div>
                   <div class="fitem">
@@ -821,7 +826,7 @@
               their expanded state.
             </p>
             <div class="where-line">
-              <span class="where-label">Where:</span> Settings → Labs → Boring sidebar → Dynamic
+              <span class="where-label">Where:</span> Settings → General → Boring sidebar → Dynamic
               folder icons
             </div>
             <div class="card-foot">
@@ -835,7 +840,7 @@
                 <span><strong>Footprint:</strong> +338 / -30 (43 files)</span>
                 <span
                   ><strong>Seams:</strong> ProjectFavicon.tsx, SidebarProjectFolderHeader.tsx,
-                  LabsSettingsPanel.tsx, thread-list-v2-items.tsx, settings.ts</span
+                  BoringSidebarSettings.tsx, thread-list-v2-items.tsx, settings.ts</span
                 >
               </div>
               <details class="files-box">
@@ -855,7 +860,8 @@
                     ><span class="fstat">+38/-1</span>
                   </div>
                   <div class="fitem">
-                    <span class="fpath">apps/web/src/components/settings/LabsSettingsPanel.tsx</span
+                    <span class="fpath"
+                      >apps/web/src/components/settings/BoringSidebarSettings.tsx</span
                     ><span class="fstat">+25/-0</span>
                   </div>
                   <div class="fitem">
@@ -1640,8 +1646,9 @@
               </div>
             </div>
             <p class="card-desc">
-              Queues delegated results and notifications across providers while a question or
-              approval is pending. Upstream #55295 and #52085 cover ACP and agent-send steers.
+              Upstream #55295 and #52085 cover ACP questions and agent sends. The fork also queues
+              delegated results and notifications during questions, approvals and secret requests,
+              including when a provider reports launch notice reads.
             </p>
             <div class="where-line">
               <span class="where-label">Where:</span> Automatic in server orchestration (no toggle

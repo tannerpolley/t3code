@@ -9,8 +9,8 @@ import {
 } from "../../components/settings/useScopedSettings";
 import { Switch } from "../../components/ui/switch";
 
-/** Nested under the Boring sidebar row in Settings → Labs. */
-export function ForkLabsSidebarSettingsRows() {
+/** Nested under the Boring sidebar row in Settings → General. */
+export function ForkBoringSidebarSettingsRows() {
   return (
     <>
       <BoringSidebarCustomRowLayoutRow />
