@@ -26,28 +26,28 @@ export const FORK_SETTINGS_SEARCH_ITEMS = {
       searchTerms: [msg("lineage child agents subagents auto-expand sidebar tree collapse")],
     },
   ],
-  labs: [
+  sidebar: [
     {
       id: "boring-sidebar-custom-row-layout",
       title: msg("Use custom thread row layout"),
-      to: "/settings/labs",
+      to: "/settings/general",
       targetId: "boring-sidebar",
-      searchTerms: [msg("beta boring sidebar folder rows custom layout card appearance editor")],
+      searchTerms: [msg("boring sidebar folder rows custom layout card appearance editor")],
     },
     {
       id: "boring-sidebar-sections",
       title: msg("Project sections"),
-      to: "/settings/labs",
+      to: "/settings/general",
       // Nested like the row above.
       targetId: "boring-sidebar",
-      searchTerms: [msg("beta boring sidebar group folders projects sections")],
+      searchTerms: [msg("boring sidebar group folders projects sections")],
     },
     {
       id: "boring-sidebar-dynamic-folder-icons",
       title: msg("Dynamic folder icons"),
-      to: "/settings/labs",
+      to: "/settings/general",
       targetId: "boring-sidebar",
-      searchTerms: [msg("beta boring sidebar project folder open closed icon")],
+      searchTerms: [msg("boring sidebar project folder open closed icon")],
     },
   ],
   general: [

@@ -6,7 +6,6 @@ import { useForkBoringSidebarPreferences } from "../features/threads/fork-boring
 import { saveMobilePreferences } from "../state/preferences";
 import { useAtomCommand } from "../state/use-atom-command";
 
-/** The fork's Labs switches, listed under the Boring sidebar switch while it is on. */
 export function ForkBoringSidebarSettingsRows() {
   const gt = useGT();
   const savePreferences = useAtomCommand(saveMobilePreferences);
