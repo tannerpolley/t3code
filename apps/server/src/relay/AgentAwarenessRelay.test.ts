@@ -682,8 +682,9 @@ describe("AgentAwarenessRelay", () => {
     Effect.gen(function* () {
       const harness = yield* makeTestRelay({
         notifyAfterIdleMinutes: 5,
-        readShell: () => Effect.succeed(waitingChild({ id: THREAD_ID, lineage: shell().lineage })),
       });
+      const approval = waitingChild({ id: THREAD_ID, lineage: shell().lineage });
+      yield* Ref.set(harness.currentShell, approval);
       yield* harness.reportDesktopIdle(10);
 
       yield* harness.relay.publishThread(THREAD_ID);
@@ -696,6 +697,27 @@ describe("AgentAwarenessRelay", () => {
       assert.deepStrictEqual(
         harness.publications.map((publication) => publication.state?.phase),
         ["waiting_for_approval"],
+      );
+
+      // A new top-level approval in the same phase must wait again after the user returns.
+      yield* harness.reportDesktopIdle(10);
+      yield* Ref.set(harness.currentShell, {
+        ...approval,
+        pendingRuntimeRequest: {
+          id: RuntimeRequestId.make("second-approval"),
+          kind: "command",
+          createdAt: yield* DateTime.now,
+        },
+      });
+      yield* harness.relay.publishThread(THREAD_ID);
+      assert.equal(harness.publications.length, 1);
+      yield* harness.reportDesktopIdle(300);
+      yield* TestClock.adjust("30 seconds");
+      yield* harness.relay.drain;
+      assert.equal(harness.publications.length, 2);
+      assert.notEqual(
+        harness.publications[1]?.state?.updatedAt,
+        harness.publications[0]?.state?.updatedAt,
       );
     }),
   );
