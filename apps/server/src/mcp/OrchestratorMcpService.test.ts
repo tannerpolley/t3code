@@ -2006,6 +2006,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
   it.effect.each([
     { name: "default", timeoutMs: undefined, budgetMs: 30_000 },
     { name: "capped", timeoutMs: 3_600_000, budgetMs: 45_000 },
+    { name: "user-steered", timeoutMs: undefined, budgetMs: 5_000, steerMs: 5_000 },
   ])("returns task and thread handles at the $name wait budget", (scenario) =>
     Effect.gen(function* () {
       const subscribed = yield* Deferred.make<void>();
@@ -2044,7 +2045,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
 
         if (scenario.timeoutMs === undefined) {
           yield* service.waitForThread(scope, { threadId: parentThreadId });
-          assert.deepEqual(yield* Ref.get(threadWaitBudgets), [scenario.budgetMs]);
+          assert.deepEqual(yield* Ref.get(threadWaitBudgets), [30_000]);
         } else {
           const overCap = yield* service
             .waitForThread(scope, { threadId: parentThreadId, timeoutMs: scenario.timeoutMs })
@@ -2111,6 +2112,8 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                     Stream.drain,
                     Stream.concat(Stream.never),
                   ),
+                awaitUserSteer: () =>
+                  scenario.steerMs === undefined ? Effect.never : Effect.sleep(scenario.steerMs),
                 waitForThread: (input) =>
                   Ref.update(threadWaitBudgets, (budgets) => [...budgets, input.timeoutMs]).pipe(
                     Effect.as({ threadId: parentThreadId, run: null, timedOut: true }),
@@ -2851,6 +2854,20 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
             baseRef: "feature/other",
             repositories: [{ path: `${workspaceRoot}/a` }],
           });
+
+          // Another project's repositories start fresh from their own default branches.
+          yield* service.delegateTask(scope, {
+            task: "Add a line to a/README.md.",
+            target: { projectId: ProjectId.make("project:other") },
+            isolation: "worktree",
+            mode: "async",
+            clientRequestId: "worktree-several-repos-other-project",
+          });
+          assert.deepInclude((commands[2] as { workspaceStrategy?: object }).workspaceStrategy, {
+            baseRef: "HEAD",
+            startFromOrigin: true,
+            repositories: [{ path: `${workspaceRoot}/a` }],
+          });
         }).pipe(
           Effect.provide(
             layerOrchestratorMcp({
@@ -2994,6 +3011,21 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                 assert.equal(refused.failure.code, "invalid_request", refused.failure.message);
             }
             assert.equal(commands.length, 2);
+
+            // In another project the parent's branch means nothing, so the child starts from its default.
+            const otherProjectId = ProjectId.make("project:other");
+            yield* service.delegateTask(scope, {
+              task: "Change the other project.",
+              target: { projectId: otherProjectId },
+              isolation: "worktree",
+              mode: "async",
+              clientRequestId: "worktree-other-project",
+            });
+            assert.deepInclude(commands[2], { projectId: otherProjectId });
+            assert.deepInclude((commands[2] as { workspaceStrategy?: object }).workspaceStrategy, {
+              type: "worktree",
+              baseRef: "main",
+            });
           }).pipe(
             Effect.provide(
               layerOrchestratorMcp({
@@ -3037,10 +3069,8 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                 wrapProjects: (real) =>
                   ProjectService.ProjectService.of({
                     ...real,
-                    getById: () =>
-                      Effect.succeedSome(
-                        makeProject({ id: projectId, title: "parent", workspaceRoot }),
-                      ),
+                    getById: (id) =>
+                      Effect.succeedSome(makeProject({ id, title: "parent", workspaceRoot })),
                   }),
                 wrapThreadLaunch: (real) =>
                   ThreadLaunchService.ThreadLaunchService.of({
@@ -3156,10 +3186,8 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                 wrapProjects: (real) =>
                   ProjectService.ProjectService.of({
                     ...real,
-                    getById: () =>
-                      Effect.succeedSome(
-                        makeProject({ id: projectId, title: "parent", workspaceRoot }),
-                      ),
+                    getById: (id) =>
+                      Effect.succeedSome(makeProject({ id, title: "parent", workspaceRoot })),
                   }),
                 wrapThreadLaunch: (real) =>
                   ThreadLaunchService.ThreadLaunchService.of({
@@ -3175,8 +3203,9 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       ),
   );
 
-  it.effect("driver-only delegation skips an instance the project turned off", () =>
+  it.effect("driver-only delegation skips an instance the target project turned off", () =>
     Effect.gen(function* () {
+      const destination = ProjectId.make("project:other");
       const altInstanceId = ProviderInstanceId.make("codex-alt");
       const dispatched = yield* Ref.make<ReadonlyArray<OrchestrationV2ServerCommand>>([]);
       const task = makeSubagent({
@@ -3196,7 +3225,10 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
         const result = yield* service.delegateTask(scope, {
           task: "Summarize the diff.",
-          target: { driverKind: ProviderDriverKind.make("codex") },
+          target: {
+            driverKind: ProviderDriverKind.make("codex"),
+            projectId: destination,
+          },
           mode: "async",
           clientRequestId: "delegate-driver-skip-disabled-1",
         });
@@ -3223,6 +3255,14 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
               }),
             ],
             adapterInstanceIds: [codexInstanceId, altInstanceId],
+            wrapProjects: (real) =>
+              ProjectService.ProjectService.of({
+                ...real,
+                getById: (id) =>
+                  Effect.succeedSome(
+                    makeProject({ id, title: "project", workspaceRoot: `/work/${id}` }),
+                  ),
+              }),
             wrapThreads: (real) =>
               ThreadManagementService.ThreadManagementService.of({
                 ...real,
@@ -3233,10 +3273,10 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                       ? parentProjection(delegated ? [task] : [])
                       : childProjection,
                   ),
-                isProviderInstanceEnabledForProject: ({ instanceId }) =>
-                  Effect.succeed(instanceId !== codexInstanceId),
+                isProviderInstanceEnabledForProject: ({ projectId, instanceId }) =>
+                  Effect.succeed(projectId !== destination || instanceId !== codexInstanceId),
                 assertProviderInstanceEnabled: ({ projectId, instanceId }) =>
-                  instanceId === codexInstanceId
+                  projectId === destination && instanceId === codexInstanceId
                     ? Effect.fail(
                         new ThreadManagementService.ThreadManagementProviderInstanceDisabledError({
                           projectId,
@@ -3417,10 +3457,27 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
             attachments: [],
             dispatchMode: { type: "start_immediately" },
           });
+          const here = { projectId, environmentId: scope.environmentId };
           const request = {
-            threads: [{ target: { driverKind: driver, model } }],
+            threads: [{ target: { driverKind: driver, model, ...here } }],
             clientRequestId: "create-retry",
           };
+          // A batch naming another project or machine is refused whole, never created here.
+          for (const elsewhere of [
+            { projectId: ProjectId.make("project:elsewhere") },
+            { environmentId: EnvironmentId.make("environment:elsewhere") },
+          ]) {
+            const refused = yield* service
+              .createThreads(scope, {
+                threads: [
+                  ...request.threads,
+                  { target: { driverKind: driver, model, ...elsewhere } },
+                ],
+              })
+              .pipe(Effect.flip);
+            assert.equal(refused.code, "invalid_request");
+          }
+          assert.equal((yield* service.listThreads(scope, {})).total, 1);
           const first = yield* service.createThreads(scope, request);
           const child = first.threads[0]!;
           const selection = parentEnabled
@@ -4282,6 +4339,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       defaults: {
         readonly project: ScheduledTask["modelSelection"] | null;
         readonly environment?: ScheduledTask["modelSelection"];
+        readonly startFromOrigin?: boolean | undefined;
         readonly hiddenModels?: ReadonlyArray<string>;
         readonly providers?: McpServiceOverrides["providers"];
       } = { project: existing.modelSelection },
@@ -4289,7 +4347,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       layerOrchestratorMcp({
         settings:
           defaults.environment === undefined
-            ? {}
+            ? { newWorktreesStartFromOrigin: defaults.startFromOrigin ?? true }
             : {
                 defaultModelSelection: defaults.environment,
                 providerModelPreferences: {
@@ -4521,7 +4579,23 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
         refs: ["refs/remotes/upstream/develop"],
         baseRef: "upstream/develop",
       },
-    ])("$name starts from $baseRef", ({ remote, remoteDefault, refs, baseRef }) =>
+      {
+        name: "start from remote off, local and remote main",
+        remote: "origin",
+        remoteDefault: "main",
+        refs: ["refs/heads/main", "refs/remotes/origin/main"],
+        startFromOrigin: false,
+        baseRef: "main",
+      },
+      {
+        name: "start from remote off, no local main",
+        remote: "origin",
+        remoteDefault: "main",
+        refs: ["refs/remotes/origin/main"],
+        startFromOrigin: false,
+        baseRef: "origin/main",
+      },
+    ])("$name starts from $baseRef", ({ remote, remoteDefault, refs, startFromOrigin, baseRef }) =>
       Effect.gen(function* () {
         const saved = yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]);
         const gitFailure = (cwd: string, detail: string) =>
@@ -4541,12 +4615,14 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                     : Effect.fail(gitFailure(cwd, "Needed a single revision")),
               },
               saved,
+              undefined,
+              { project: existing.modelSelection, startFromOrigin },
             ),
           ),
         );
         yield* mcp.scheduleTask(client, { projectId, prompt: "Check the build", schedule });
         assert.deepEqual(yield* Ref.get(saved), [
-          { type: "worktree", baseRef, startFromOrigin: true },
+          { type: "worktree", baseRef, startFromOrigin: startFromOrigin ?? true },
         ]);
       }),
     );
@@ -4822,6 +4898,23 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
             expected: { instanceId: codexInstanceId, model: "config-fast" },
           },
           {
+            name: "an inherited option gives way to a picked one it cannot run with",
+            parent: {
+              instanceId: codexInstanceId,
+              model: "partial-model",
+              options: [{ id: "contextWindow", value: "1m" }],
+            },
+            target: { options: { fastMode: true } },
+            expected: {
+              instanceId: codexInstanceId,
+              model: "partial-model",
+              options: [
+                { id: "contextWindow", value: "300k" },
+                { id: "fastMode", value: true },
+              ],
+            },
+          },
+          {
             name: "a configured Flex tier still applies",
             target: { model: "config-flex" },
             expected: { instanceId: codexInstanceId, model: "config-flex" },
@@ -4864,6 +4957,29 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                   ],
                 },
               })),
+              {
+                slug: "partial-model",
+                name: "partial-model",
+                isCustom: false,
+                capabilities: {
+                  optionDescriptors: [
+                    {
+                      id: "contextWindow",
+                      label: "Context",
+                      type: "select",
+                      options: [
+                        { id: "300k", label: "300K" },
+                        {
+                          id: "1m",
+                          label: "1M",
+                          conflictsWith: [{ id: "fastMode", value: true }],
+                        },
+                      ],
+                    },
+                    { id: "fastMode", label: "Fast", type: "boolean" },
+                  ],
+                },
+              },
               {
                 slug: "ultracode-model",
                 name: "ultracode-model",
@@ -4930,6 +5046,13 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
             ],
           },
         ];
+        const refused = yield* Effect.flip(
+          OrchestratorMcpService.validateModelOptions(providers[0]!, "partial-model", [
+            { id: "contextWindow", value: "1m" },
+            { id: "fastMode", value: true },
+          ]),
+        );
+        assert.include(refused.message, "contextWindow=1m cannot run with fastMode=true.");
         for (const testCase of cases) {
           const commands: Array<OrchestrationV2ServerCommand> = [];
           const parent: ModelSelection = "parent" in testCase ? testCase.parent : inherited;
