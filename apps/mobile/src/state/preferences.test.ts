@@ -67,6 +67,7 @@ describe("mobile preferences state", () => {
             persisted = { ...persisted, ...patch };
             return persisted;
           }),
+        saveNoticed: () => Effect.void,
         update: (transform) =>
           Effect.sync(() => {
             persisted = { ...persisted, ...transform(persisted) };
@@ -142,6 +143,12 @@ describe("mobile preferences state", () => {
           MobileDatabase.MobileDatabase,
           MobileDatabase.MobileDatabase.of({
             loadCache: () => Effect.succeedNone,
+            loadCacheRow: () => Effect.succeedNone,
+            readAhead: () => {},
+            cacheRevision: () => 0,
+            clearCount: () => 0,
+            saveCaches: () => Effect.succeed(true),
+            addHomeRow: () => Effect.void,
             listCache: () => Effect.succeed([]),
             saveCache: () => Effect.void,
             removeCache: () => Effect.void,

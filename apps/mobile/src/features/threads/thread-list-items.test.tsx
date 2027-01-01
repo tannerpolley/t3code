@@ -126,7 +126,7 @@ vi.mock("../../state/threads", () => ({
 }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
 vi.mock("../../state/use-thread-pr", () => ({ useThreadPr: () => null }));
-vi.mock("../home/swipe-row-activation", () => ({ useSwipeRowDormant: () => false }));
+vi.mock("../../state/launch-fresh", () => ({ useLaunchFresh: () => true }));
 vi.mock("../home/thread-swipe-actions", () => ({
   ThreadSwipeable: ({ children }: { children: (close: () => void) => ReactNode }) => (
     <>{children(() => {})}</>
