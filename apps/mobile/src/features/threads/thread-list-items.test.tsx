@@ -7,14 +7,22 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { IssueTrackerKind } from "@t3tools/contracts/issue";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act, type CSSProperties, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("@effect/atom-react", () => ({
-  useAtomValue: (atom: { value: unknown }, select?: (value: unknown) => unknown) =>
-    select ? select(atom.value) : atom.value,
+  useAtomValue: (
+    atom: Atom.Atom<unknown> | { value: unknown },
+    select?: (value: unknown) => unknown,
+  ) => {
+    const value = Atom.isAtom(atom) ? registry.get(atom) : atom.value;
+    return select ? select(value) : value;
+  },
 }));
+const registry = AtomRegistry.make();
 vi.mock("@react-navigation/native", () => ({
   StackActions: { push: vi.fn() },
   useNavigation: () => ({ dispatch: vi.fn(), navigate: vi.fn() }),
@@ -117,6 +125,7 @@ vi.mock("../../state/queries", () => ({ useBranches: () => ({ data: undefined })
 vi.mock("../../state/thread-order", () => ({ threadArrangementOpenAtom: {} }));
 const pendingSyncThreadIds = new Set<string>();
 vi.mock("../../state/threads", () => ({
+  environmentThreadShells: { listedCaptainsAtom: { value: [] } },
   staleThreadRowEnvironmentIdsAtom: { value: new Set() },
   threadEnvironment: {
     markUnread: {},
@@ -126,7 +135,7 @@ vi.mock("../../state/threads", () => ({
 }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
 vi.mock("../../state/use-thread-pr", () => ({ useThreadPr: () => null }));
-vi.mock("../home/swipe-row-activation", () => ({ useSwipeRowDormant: () => false }));
+vi.mock("../../state/launch-fresh", () => ({ useLaunchFresh: () => true }));
 vi.mock("../home/thread-swipe-actions", () => ({
   ThreadSwipeable: ({ children }: { children: (close: () => void) => ReactNode }) => (
     <>{children(() => {})}</>
@@ -134,6 +143,11 @@ vi.mock("../home/thread-swipe-actions", () => ({
 }));
 vi.mock("../settings/appearance/useScaledTextRole", () => ({
   useScaledTextRole: () => ({ fontSize: 16, lineHeight: 22 }),
+}));
+vi.mock("./threadCaptainActions", () => ({
+  captainClaimEnvironmentsAtom: { value: new Set() },
+  moveThreadToCaptain: vi.fn(),
+  setThreadCaptain: vi.fn(),
 }));
 vi.mock("./CustomSnoozeSheet", () => ({ CustomSnoozeSheet: () => null }));
 vi.mock("./ThreadGroupEditSheet", () => ({
