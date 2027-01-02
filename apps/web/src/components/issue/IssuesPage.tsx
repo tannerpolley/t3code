@@ -53,7 +53,12 @@ import { type MessageResolver, type Unresolved } from "~/i18n/messages";
 import { resolveFilterOptions } from "../pullRequest/pullRequestListOptions";
 import { STATE_TABS } from "./issueStateOptions";
 import { IssueFiltersMenu } from "./IssueListFilterPickers";
-import { issueFilterProjects, issueListTargets, issueProjectKeys } from "./issuesSearch.logic";
+import {
+  clearedIssueSelection,
+  issueFilterProjects,
+  issueListTargets,
+  issueProjectKeys,
+} from "./issuesSearch.logic";
 import { ISSUE_SAVED_VIEWS } from "./issueSavedViews";
 import { SavedViewsMenu } from "~/components/SavedViewsMenu";
 import { PullRequestCompactFilterMenu } from "../pullRequest/PullRequestCompactFilterMenu";
@@ -320,14 +325,6 @@ export function IssuesPage() {
   };
   // Typing must not add a history entry per character.
   const updateQuery = (q: string) => updateSearch({ q: q || undefined }, { replace: true });
-  const clearedSelection = {
-    selectedEnvironmentId: undefined,
-    selectedProjectId: undefined,
-    selectedHost: undefined,
-    tracker: undefined,
-    scope: undefined,
-    key: undefined,
-  } as const;
 
   // One shared panel for the page, with a fixed sentinel ref, as the pull-request page does.
   const rightPanelRef = capableEnvironments.length === 0 ? null : ISSUES_PANEL_REF;
@@ -383,7 +380,7 @@ export function IssuesPage() {
             scope: surface.scope,
             key: surface.key,
           }
-        : clearedSelection,
+        : clearedIssueSelection,
     );
 
   const selectEntry = (entry: Omit<IssueRowTarget, "host"> & { readonly host?: string }) => {
@@ -448,7 +445,7 @@ export function IssuesPage() {
     if (rightPanelRef === null) return;
     if (rightPanelState.isOpen) {
       useRightPanelStore.getState().close(rightPanelRef);
-      updateSearch(clearedSelection);
+      updateSearch(clearedIssueSelection);
       return;
     }
     if (panelSurface === null) return;
@@ -767,6 +764,7 @@ export function IssuesPage() {
                       ...(reference.host === undefined ? {} : { host: reference.host }),
                       environmentId: panelEnvironmentId,
                     });
+                    selectSurfaceInUrl(null);
                   }}
                   onSelectIssue={({ host, ...reference }) =>
                     selectEntry({
